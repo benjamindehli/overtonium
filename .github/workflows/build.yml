@@ -278,20 +278,23 @@ jobs:
           esac
 
           set +e
-          "${run[@]}" validate "$clap" 2>&1 | tee clap-validator.log
+          NO_COLOR=1 "${run[@]}" validate "$clap" 2>&1 | tee clap-validator.log
           status=${PIPESTATUS[0]}
           set -e
 
           # The last line reads "44 tests run, 32 passed, 0 failed, 1
-          # warnings, 11 skipped". Without it the run did not finish.
-          summary=$(grep -E '^[0-9]+ tests run' clap-validator.log | tail -1)
+          # warnings, 11 skipped". Without it the run did not finish. The
+          # counts can be coloured, so colour codes and carriage returns
+          # come off before the line is read.
+          summary=$(perl -pe 's/\e\[[0-9;]*m//g; s/\r//g' clap-validator.log |
+            grep -E '^[0-9]+ tests run' | tail -1)
 
           if [ -z "$summary" ]; then
             echo "::error::clap-validator exited with $status before it finished"
             exit 1
           fi
 
-          failed=$(echo "$summary" | sed -n 's/.* \([0-9][0-9]*\) failed.*/\1/p')
+          failed=$(echo "$summary" | grep -oE '[0-9]+ failed' | grep -oE '[0-9]+')
 
           if [ "${failed:-1}" -ne 0 ]; then
             echo "::error::clap-validator: $summary"
