@@ -119,7 +119,7 @@ C7 under Adaptive. C is 15.4 cents above equal, where just major on C puts it wi
 
 **Load Scala file...**, at the end of the Temperament list in Settings and on the Tuning bar, reads a tuning from a Scala file (.scl). Scala is the common format for tunings, and thousands of historical, regional and experimental tunings are published in it. Once a file is loaded, the list shows it by its name, and the Tuning bar shows its notes in cents from equal temperament, as it does for the built-in temperaments.
 
-The file must have twelve notes, the last one being where the scale repeats. That is usually the octave, but it can be any interval above the first note, such as 3/1, and the scale then repeats every twelve keys at that interval. Scales of other sizes are refused, because Root and the Tuning bar work with twelve pitch classes. Root sets the key the scale starts on, and A stays on the reference pitch, as with the built-in temperaments. Keyboard mapping files (.kbm) are not read.
+The file must have twelve notes, the last one being where the scale repeats. That is usually the octave, but it can be any interval above the first note, such as 3/1, and the scale then repeats every twelve keys at that interval. Scales of other sizes are refused, because Root and the Tuning bar work with twelve pitch classes. Root sets the key the scale starts on, and that key keeps its equal-tempered pitch, so with Root on C and a reference of 440 Hz the scale starts on middle C at 261.63 Hz. Scala itself and MTS-ESP masters place a scale the same way, so a file sounds the same in each. Keyboard mapping files (.kbm) are not read.
 
 The tuning belongs to the session, like the temperament. It is saved with your project as text, so the project opens the same on a computer without the file, and loading a preset does not change it. Choosing another temperament keeps the file loaded, so you can go back to it from the list. Notes that are already sounding keep their pitch, and the next ones take the new tuning.
 
@@ -139,7 +139,7 @@ On a root of C every temperament is laid out the way organs were tuned. Pythagor
 
 ### Reference pitch
 
-One of eleven pitches for A: 415, 430, 432, 435, 438, 440, 442, 443, 444, 446 or 466 Hz. A stays exactly at this pitch in every fixed temperament, because the offsets are measured relative to A, the same way a tuner tunes A first and works outwards. Only the other eleven notes move. Under Adaptive, A's middle version sits on the reference, and an A in a chord that needs it takes the version a comma either side.
+One of eleven pitches for A: 415, 430, 432, 435, 438, 440, 442, 443, 444, 446 or 466 Hz. A stays exactly at this pitch in every fixed temperament, because the offsets are measured relative to A, the same way a tuner tunes A first and works outwards. Only the other eleven notes move. Under Adaptive, A's middle version sits on the reference, and an A in a chord that needs it takes the version a comma either side. A [Scala file](https://benjamindehli.github.io/overtonium/tuning/#scala) is the exception: it starts on the root's equal-tempered pitch at this reference, wherever that leaves A.
 
 The [resonator](https://benjamindehli.github.io/overtonium/effects/#resonator)'s strings are tuned the same way, so they follow the temperament, the root and the reference pitch. Its Series mode is built on the root's own harmonics, and its Fifths mode on the root and its fifth.
 

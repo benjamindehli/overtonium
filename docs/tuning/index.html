@@ -1028,7 +1028,9 @@
                         The file must have twelve notes, the last one being where the scale repeats. That is usually the octave, but it can be any
                         interval above the first note, such as 3/1, and the scale then repeats every twelve keys at that interval. Scales of other
                         sizes are refused, because Root and the Tuning bar work with twelve pitch classes. Root sets the key the scale starts on, and
-                        A stays on the reference pitch, as with the built-in temperaments. Keyboard mapping files (.kbm) are not read.
+                        that key keeps its equal-tempered pitch, so with Root on C and a reference of 440 Hz the scale starts on middle C at 261.63
+                        Hz. Scala itself and MTS-ESP masters place a scale the same way, so a file sounds the same in each. Keyboard mapping files
+                        (.kbm) are not read.
                     </p>
 
                     <p>
@@ -1079,7 +1081,8 @@
                         One of eleven pitches for A: 415, 430, 432, 435, 438, 440, 442, 443, 444, 446 or 466 Hz. A stays exactly at this pitch in
                         every fixed temperament, because the offsets are measured relative to A, the same way a tuner tunes A first and works
                         outwards. Only the other eleven notes move. Under Adaptive, A's middle version sits on the reference, and an A in a chord that
-                        needs it takes the version a comma either side.
+                        needs it takes the version a comma either side. A <a href="#scala">Scala file</a> is the exception: it starts on the root's
+                        equal-tempered pitch at this reference, wherever that leaves A.
                     </p>
 
                     <p>
