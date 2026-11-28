@@ -3535,11 +3535,76 @@ void testActivityLamps(OvertoniumProcessor &p) {
     check(out.stepOf(0) == 0 && out.stepOf(1) == 0 && out.stepOf(2) == kFull,
           "and the pressure row the right one (" + parts() + ")");
 
+    // Laid out at its real size from here on, so the lamp has bounds to
+    // measure. The checks above read steps, which need none.
+    strip.setSize(kStripWidth, preferredStripHeight());
+
     // It spans the rule, so a glow is never cut where a lamp's bounds end.
     check(out.getWidth() >= strip.getWidth() - 2 * ovt::ui::kStripPadX,
           "the slot runs the width of the strip (" +
               std::to_string(out.getWidth()) + " of " +
               std::to_string(strip.getWidth()) + ")");
+
+    // ---- the letters: V, K and A, lit like the sidebar's lamps -------------
+    //
+    // The right part is fully lit and the other two dark from the last push.
+    const auto screen = out.screenBounds();
+    check(std::string(ovt::ui::SplitLamp::kLetters[0]) == "V" &&
+              std::string(ovt::ui::SplitLamp::kLetters[1]) == "K" &&
+              std::string(ovt::ui::SplitLamp::kLetters[2]) == "A",
+          "the parts are lettered V, K and A in the order of the rows");
+    check(std::abs(screen.getHeight() - ovt::ui::SplitLamp::kScreenHeight) <
+                  0.01f &&
+              out.getLocalBounds().toFloat().contains(screen),
+          "the screen is " +
+              std::to_string((int)ovt::ui::SplitLamp::kScreenHeight) +
+              " px tall and inside the lamp's own bounds (" +
+              std::to_string(screen.getHeight()) + " in " +
+              std::to_string(out.getHeight()) + ")");
+
+    const auto unlit = ovt::ui::colours::textDim.withAlpha(0.55f);
+    const auto lit = out.letterColour(2);
+    check(out.letterColour(0) == unlit && out.letterColour(1) == unlit &&
+              lit != unlit && lit.getAlpha() == 255,
+          "an unlit letter is the sidebar's faint grey and a lit one the "
+          "channel's own colour");
+
+    // Drawn: the lit A shows the channel colour inside its own part, and the
+    // dark V shows none of it.
+    // Taken from the strip over the lamp's bounds, so the picture's pixels
+    // line up with the lamp's own.
+    const auto shot =
+        strip.createComponentSnapshot(out.getBounds(), true, 1.0f);
+    const auto closest = [&shot, lit](juce::Rectangle<float> area) {
+      int best = 1 << 30;
+      const auto r = area.getSmallestIntegerContainer();
+      for (int y = r.getY(); y < r.getBottom(); ++y)
+        for (int x = r.getX(); x < r.getRight(); ++x) {
+          const auto c = shot.getPixelAt(x, y);
+          const int d = std::abs(c.getRed() - lit.getRed()) +
+                        std::abs(c.getGreen() - lit.getGreen()) +
+                        std::abs(c.getBlue() - lit.getBlue());
+          best = std::min(best, d);
+        }
+      return best;
+    };
+    const auto inA = closest(out.partBounds(2));
+    const auto inV = closest(out.partBounds(0));
+    check(inA < 30 && inV > 120,
+          "the lit A is drawn in the channel colour and the dark V is not "
+          "(distance " +
+              std::to_string(inA) + " and " + std::to_string(inV) + ")");
+
+    // Halfway lit is halfway between the two.
+    bands.clearQuick();
+    strip.setActivity(0.8f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, bands);
+    const auto half = out.letterColour(1);
+    check(half == unlit.interpolatedWith(lit,
+                                         (float)out.stepOf(1) / (float)kFull) &&
+              out.stepOf(1) > 0 && out.stepOf(1) < kFull,
+          "a part lit halfway has its letter halfway between grey and the "
+          "channel colour (" +
+              parts() + ")");
   }
 }
 
