@@ -145,6 +145,8 @@ set(OVERTONIUM_SOURCES
     Source/MidiLearn.cpp
     Source/ChannelCopy.cpp
     Source/Scala.cpp
+    Source/MtsEsp.cpp
+    Source/MtsEspClient.cpp
     Source/UI/MacroPanel.cpp
     Source/UpdateCheck.cpp
     Source/UI/ChannelStrip.cpp

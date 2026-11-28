@@ -50,9 +50,10 @@ int choiceIndex(const juce::AudioProcessorValueTreeState &apvts,
   return p != nullptr ? juce::roundToInt(p->convertFrom0to1(p->getValue())) : 0;
 }
 
-bool rootInUse(juce::AudioProcessorValueTreeState &apvts) {
+bool rootInUse(juce::AudioProcessorValueTreeState &apvts, bool followingMts) {
   const auto resonator = choiceIndex(apvts, params::resonatorModeId);
-  return choiceIndex(apvts, params::temperamentId) != (int)Temperament::Equal ||
+  return (!followingMts && choiceIndex(apvts, params::temperamentId) !=
+                               (int)Temperament::Equal) ||
          resonator == (int)ResonatorMode::Series ||
          resonator == (int)ResonatorMode::Fifths;
 }
@@ -122,8 +123,12 @@ juce::PopupMenu slideTo(juce::AudioProcessorValueTreeState &apvts) {
 }
 
 juce::PopupMenu temperament(juce::AudioProcessorValueTreeState &apvts,
-                            const juce::String &scaleName, bool canLoad) {
-  const auto current = choiceIndex(apvts, params::temperamentId);
+                            const juce::String &scaleName, bool canLoad,
+                            const MtsStatus &mts) {
+  // While a master tunes the keys none of these is ticked, though choosing
+  // one still sets what plays when it stops.
+  const auto current =
+      mts.following ? -1 : choiceIndex(apvts, params::temperamentId);
   const auto scala = (int)Temperament::Scala;
 
   juce::PopupMenu m;
@@ -143,6 +148,18 @@ juce::PopupMenu temperament(juce::AudioProcessorValueTreeState &apvts,
     m.addItem(kTemperament + scala, "Scala (no file loaded)", false, true);
 
   m.addItem(kLoadScala, "Load Scala file...", canLoad);
+
+  m.addSeparator();
+
+  // What the keys play while a master tunes them. A report, not a choice.
+  if (mts.following)
+    m.addItem(kMtsMaster,
+              mts.scaleName.isNotEmpty() ? "MTS-ESP: " + mts.scaleName
+                                         : juce::String("MTS-ESP"),
+              false, true);
+
+  m.addItem(kFollowMts, "Follow MTS-ESP", mts.libraryFound,
+            isOn(apvts, params::mtsFollowId));
 
   return m;
 }
@@ -213,6 +230,9 @@ bool apply(juce::AudioProcessorValueTreeState &apvts, int id) {
     return true;
   case kAdaptiveHome:
     flip(apvts, params::adaptiveHomeId);
+    return true;
+  case kFollowMts:
+    flip(apvts, params::mtsFollowId);
     return true;
 
   case kLegato: {

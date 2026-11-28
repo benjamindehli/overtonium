@@ -1606,6 +1606,102 @@ void testAdaptiveTuning() {
         "it is called Adaptive");
 }
 
+/// A key table, which an MTS-ESP master fills: while active it decides every
+/// key under any temperament, Adaptive included, a legato phrase falling back
+/// to a held key keeps it, and the temperament plays again the moment it is
+/// not active.
+void testKeyTable() {
+  section("Key table");
+
+  constexpr double sr = 48000.0;
+  const auto engineOwner = std::make_unique<SynthEngine>();
+  auto &engine = *engineOwner;
+  std::vector<float> l, r;
+
+  const auto render = [&](const SynthParams &p, double seconds) {
+    const auto n = (size_t)(seconds * sr);
+    l.assign(n, 0.0f);
+    r.assign(n, 0.0f);
+    engine.render(l.data(), r.data(), (int)n, p);
+  };
+
+  // Uneven, on 432 Hz, so no temperament could play it by chance.
+  KeyTable keys;
+  keys.active = true;
+  for (int n = 0; n < 128; ++n)
+    keys.hz[(size_t)n] =
+        432.0 * std::exp2(((double)(n - 69) + 0.37 * (double)(n % 5)) / 12.0);
+
+  check(exactly(keys.at(-5), keys.hz[0]) && exactly(keys.at(200), keys.hz[127]),
+        "a key outside 0 to 127 takes the nearest end");
+
+  const auto patch = [&keys](Temperament t, bool active) {
+    auto p = makeFlatParams(0.0f);
+    p.osc[0].volume = 0.5f;
+    p.global.temperament = t;
+    p.global.tuningRoot = 2;
+    p.global.referenceHz = 440.0;
+    p.global.keys = keys;
+    p.global.keys.active = active;
+    return p;
+  };
+
+  const auto close = [](double a, double b) {
+    return std::abs(a / b - 1.0) < 1.0e-12;
+  };
+
+  const std::vector<int> chord{36, 60, 61, 64, 67, 70};
+
+  for (const auto t : {Temperament::Equal, Temperament::Werckmeister3,
+                       Temperament::Scala, Temperament::Adaptive}) {
+    engine.prepare(sr);
+    engine.setPolyphony(16);
+    const auto p = patch(t, true);
+
+    for (const auto note : chord)
+      engine.noteOn(note, 0.8f, p);
+    render(p, 0.05);
+
+    bool played = close(engine.restingFrequency(62, p), keys.hz[62]);
+    for (const auto note : chord)
+      played &= close(engine.frequencyOfNote(note), keys.hz[(size_t)note]);
+
+    check(played, std::string("every key plays the table under ") +
+                      temperamentName(t) + ", held and at rest");
+  }
+
+  {
+    engine.prepare(sr);
+    engine.setPolyphony(16);
+    const auto p = patch(Temperament::Werckmeister3, false);
+    engine.noteOn(64, 0.8f, p);
+    render(p, 0.01);
+
+    check(close(engine.frequencyOfNote(64),
+                noteFrequency(64, Temperament::Werckmeister3, 2, 440.0)) &&
+              close(engine.restingFrequency(62, p),
+                    noteFrequency(62, Temperament::Werckmeister3, 2, 440.0)),
+          "not active, the temperament plays");
+  }
+
+  {
+    engine.prepare(sr);
+    engine.setPolyphony(1);
+    engine.setLegato(true);
+    const auto p = patch(Temperament::Equal, true);
+    engine.noteOn(60, 0.8f, p);
+    render(p, 0.01);
+    engine.noteOn(64, 0.8f, p);
+    render(p, 0.01);
+    engine.noteOff(64);
+    render(p, 0.01);
+
+    check(close(engine.frequencyOfNote(60), keys.hz[60]),
+          "a legato phrase falling back to a held key plays the table");
+    engine.setLegato(false);
+  }
+}
+
 /// Every chord type music-utils knows, in all twelve keys, held to the two
 /// things Adaptive promises: the same keys are tuned the same however they
 /// are played, and a chord that cannot all be pure gives up as little as it
@@ -14978,6 +15074,7 @@ int main() {
   testTuningTable();
   testTemperaments();
   testAdaptiveTuning();
+  testKeyTable();
   testAdaptiveChordTypes();
   testBlendEndpoints();
   testStretch();

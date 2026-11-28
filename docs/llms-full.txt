@@ -90,7 +90,7 @@ It builds a sound by adding sine waves together, instead of filtering a rich wav
 
 **Can Overtonium do microtonal tunings and just intonation?**
 
-Yes, both, and they are set separately. TUNE moves each partial between its equal-tempered position and its exact whole-number ratio. The keyboard has its own tuning: equal, just, Pythagorean, quarter-comma meantone, Werckmeister III, Vallotti, Kirnberger III or Young, on any root, at any of eleven reference pitches from 415 to 466 Hz. It can also use [Adaptive](https://benjamindehli.github.io/overtonium/tuning/#adaptive), which keeps the chord you hold in just intonation as you play, and moves a held note when the next chord needs it, or any [Scala file](https://benjamindehli.github.io/overtonium/tuning/#scala) of twelve notes.
+Yes, both, and they are set separately. TUNE moves each partial between its equal-tempered position and its exact whole-number ratio. The keyboard has its own tuning: equal, just, Pythagorean, quarter-comma meantone, Werckmeister III, Vallotti, Kirnberger III or Young, on any root, at any of eleven reference pitches from 415 to 466 Hz. It can also use [Adaptive](https://benjamindehli.github.io/overtonium/tuning/#adaptive), which keeps the chord you hold in just intonation as you play, and moves a held note when the next chord needs it, or any [Scala file](https://benjamindehli.github.io/overtonium/tuning/#scala) of twelve notes, and it can follow an [MTS-ESP](https://benjamindehli.github.io/overtonium/tuning/#mts-esp) master.
 
 **Does Overtonium support MPE?**
 
@@ -207,7 +207,7 @@ One note while STRETCH turns from a harmonic series to beyond a piano. The botto
 
 ## Tuning the keyboard
 
-Everything above is about where a partial sits above the note you play. This section is about how that note is tuned. Settings and the [Tuning bar](https://benjamindehli.github.io/overtonium/playing/#bars) have nine temperaments: eight fixed ones, and one that retunes as you play. They can also play a tuning loaded from a [Scala file](https://benjamindehli.github.io/overtonium/tuning/#scala).
+Everything above is about where a partial sits above the note you play. This section is about how that note is tuned. Settings and the [Tuning bar](https://benjamindehli.github.io/overtonium/playing/#bars) have nine temperaments: eight fixed ones, and one that retunes as you play. They can also play a tuning loaded from a [Scala file](https://benjamindehli.github.io/overtonium/tuning/#scala), or follow an [MTS-ESP](https://benjamindehli.github.io/overtonium/tuning/#mts-esp) master.
 
 | Temperament | Major third | Fifth | What it is |
 |---|---|---|---|
@@ -252,6 +252,14 @@ C7 under Adaptive. C is 15.4 cents above equal, where just major on C puts it wi
 The file must have twelve notes, the last one being where the scale repeats. That is usually the octave, but it can be any interval above the first note, such as 3/1, and the scale then repeats every twelve keys at that interval. Scales of other sizes are refused, because Root and the Tuning bar work with twelve pitch classes. Root sets the key the scale starts on, and A stays on the reference pitch, as with the built-in temperaments. Keyboard mapping files (.kbm) are not read.
 
 The tuning belongs to the session, like the temperament. It is saved with your project as text, so the project opens the same on a computer without the file, and loading a preset does not change it. Choosing another temperament keeps the file loaded, so you can go back to it from the list. Notes that are already sounding keep their pitch, and the next ones take the new tuning.
+
+### MTS-ESP
+
+MTS-ESP lets one master plugin in a project tune every instrument that supports it, so they all change together, also during playback. When a master is in the project, Overtonium takes every key's pitch from it. The Temperament list shows **MTS-ESP** ticked, with the name of the master's tuning, and the Tuning bar shows MTS-ESP and the master's notes in cents from equal temperament on 440 Hz. The master decides where every key is, so Root and Reference pitch are greyed out, and so are Adaptive's settings.
+
+Your temperament is not changed. When the master leaves the project, or you turn off **Follow MTS-ESP** at the end of the Temperament list, Overtonium plays its own temperament again. Follow MTS-ESP is on by default and saved with the project. Notes that are already sounding keep their pitch when the master changes its tuning, and the next ones take the new tuning.
+
+MTS-ESP needs its library, which is installed along with a master such as ODDSound's free MTS-ESP Mini. Without it, Follow MTS-ESP is greyed out and nothing changes. The plugins connect, and the standalone app on macOS does not, because a master runs inside a host.
 
 ### Root
 
@@ -714,10 +722,11 @@ Settings you set once and then leave. The menu is where you set up the instrumen
 | MPE | off by default | Whether a note's channel is part of its identity, which lets pitch bend and pressure work per note |
 | Aftertouch from | Channel pressure, Mod wheel, Either. Either by default | What drives the AT row on every strip. Polyphonic aftertouch is not on the list because it is always routed, whatever this is set to |
 | Slide to | Off, Brightness, Tuning. Brightness by default | What the forward and back movement of an MPE finger controls |
-| Temperament, Root, Reference pitch | Nine temperaments or a Scala file, twelve roots, 415 to 466 Hz | What the keyboard is tuned to, as explained in [the tuning system](https://benjamindehli.github.io/overtonium/tuning/). Root is greyed out for equal temperament, which has no centre |
+| Temperament, Root, Reference pitch | Nine temperaments, a Scala file or an MTS-ESP master, twelve roots, 415 to 466 Hz | What the keyboard is tuned to, as explained in [the tuning system](https://benjamindehli.github.io/overtonium/tuning/). Root is greyed out for equal temperament, which has no centre |
 | Retune | Fast, 30 ms, the default, or Smooth, 300 ms | How long a held note takes to slide to its new tuning when the [Adaptive](https://benjamindehli.github.io/overtonium/tuning/#adaptive) temperament retunes the chord around it. These are two quick settings for the Retune knob in the Tuning bar, which runs from an instant jump at zero up to one second. Greyed out for every other temperament |
 | Harmonic sevenths | on by default | Whether Adaptive tunes a minor seventh 7:4 above its root, the harmonic seventh, when nothing else in the chord would beat against it. When off, every seventh has the size the chain of fifths gives it. Also the 7:4 switch in the Tuning bar. Greyed out for every other temperament |
 | No drift | off by default | Whether Adaptive keeps the chord you hold as close to home as it can. When on, a progression that would shift the keyboard by a comma moves a held note by a comma instead, and a key played after silence goes home. When off, the keyboard follows the music, up to two commas either way. Also the NO DRIFT switch in the Tuning bar. Greyed out for every other temperament |
+| Follow MTS-ESP | on by default | Whether an [MTS-ESP](https://benjamindehli.github.io/overtonium/tuning/#mts-esp) master in the project tunes the keys in place of the temperament. At the end of the Temperament list. Greyed out when the MTS-ESP library is not installed |
 | Phase reset | on by default | When a note begins from silence, starts each partial at the point its ATTACK sets: a rising zero crossing, or nearer its peak when the attack is turned below its shortest time. When off, a partial carries on from wherever its cycle was |
 | Safety clip | on by default | Whether the output stage at the end of the chain is on. Best left on when you push 32 faders up. Which of its eight machines it uses is chosen on the bar, under the meter |
 | Limiter lookahead | off by default | Whether the Limiter can look ahead at the incoming signal. On makes it smoother but adds two milliseconds of latency on every shape. Only the Limiter, Console, Cassette and Print use the lookahead, but the latency must not change with the patch. The plugin always reports its latency to your host, so the host can line it up with your other tracks: 12 samples for the bus stage, a quarter of a millisecond at 48 kHz, and two milliseconds more with this on. Some hosts leave an instrument's latency uncompensated below a threshold: Bitwig Studio does so under 64 samples, so it lines Overtonium up only with this on. The only setting here that changes what it reports |
@@ -730,7 +739,7 @@ The safety clip is the exception in this table, and the master fader is the exce
 
 ## Automating it from the host
 
-Eight hundred and eighty-four parameters reach the host: forty-five global ones, twenty-four on each of the 32 partials, twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last.
+Eight hundred and eighty-five parameters reach the host: forty-five global ones, twenty-four on each of the 32 partials, twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last.
 
 Every per-channel name includes its channel, so you can search a parameter list either way. Type `H7` to find that partial, or type `Tune` to find that row across the whole mixer. A screen reader reads the same names, which is why they are words, not numbers.
 
@@ -752,9 +761,9 @@ LINK is not a parameter, because it is a mouse tool, not part of the sound. A LI
 
 ### Every parameter
 
-All 884 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin rather than by hand.
+All 885 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin rather than by hand.
 
-**Global**, forty-five of them.
+**Global**, forty-six of them.
 
 | What the host calls it | Id | Range | Default |
 |---|---|---|---|
@@ -803,6 +812,7 @@ All 884 as the host lists them, with a control that every partial or every macro
 | `Resonator Decay` | `resonatorDecay` | 200 ms to 10.00 s | 4.00 s |
 | `Resonator Damp` | `resonatorDamp` | 0 % to 100 % | 40 % |
 | `Velocity Curve` | `velocityCurve` | Classic, dB | dB |
+| `Follow MTS-ESP` | `mtsFollow` | Off or on | On |
 
 **On every partial**, twenty-four controls, each one on all 32 partials.
 
@@ -898,7 +908,7 @@ A full sweep reaches the ends of the range, so if the patch value is already nea
 
 **Right-click any control and choose MIDI Learn**, then move something on your controller. A violet ring marks the control while it waits, so you can see which control is listening without opening the menu again. Only one control can wait at a time. Right-click the same control afterwards and the menu shows which controller moves it, with options to remove the binding or bind a different one. In the mixer these items are below the LINK settings in the right-click menu. On the top bar, the Playing and Tuning bars and the noise channel, they have a menu of their own, because none of these is part of the series LINK gangs.
 
-Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, instead of finding `H17 AM Rate` in a list of 884 parameters, and it works the same way in every host.
+Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, instead of finding `H17 AM Rate` in a list of 885 parameters, and it works the same way in every host.
 
 **Eighteen controllers cannot be bound**, because the instrument already uses them and losing them would affect your playing. Controller 1 is the mod wheel, which can drive aftertouch. 64 and 66 are the sustain and sostenuto pedals. 74 is the slide axis, the easiest to bind by accident because it moves whenever a finger moves on an MPE keyboard. Controllers 6, 38, 98, 99, 100 and 101 are how a keyboard tells the instrument what kind of keyboard it is. 120 to 127 are the channel mode messages, which stop notes, reset controllers and switch modes. Some hosts send 121 when the transport stops. If you arm a knob and then touch the slide to steady a note, the note is steadied and the knob keeps waiting.
 

@@ -543,6 +543,8 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   tuningBar.scaleTable = [this] { return plugin().scaleTable(); };
   topBar.onLoadScale = [this] { chooseScaleFile(); };
   tuningBar.onLoadScale = [this] { chooseScaleFile(); };
+  topBar.mtsStatus = [this] { return mtsStatus(); };
+  tuningBar.mtsStatus = [this] { return mtsStatus(); };
   topBar.onFitAllChannels = [this] { fitAllChannels(); };
 
   topBar.onUndo = [this] { stepHistory(false); };
@@ -1259,6 +1261,23 @@ void OvertoniumEditor::chooseScaleFile() {
                                 self->complain("Could not load that Scala file",
                                                error);
                             });
+}
+
+ovt::ui::settings::MtsStatus OvertoniumEditor::mtsStatus() const {
+  ovt::ui::settings::MtsStatus status;
+  const auto &p = plugin();
+
+  status.libraryFound = p.mtsLibraryFound();
+  status.following = p.followingMts();
+
+  if (status.following) {
+    status.scaleName = p.mtsScaleName();
+
+    for (int pc = 0; pc < 12; ++pc)
+      status.hz[(size_t)pc] = p.mtsFrequency(60 + pc);
+  }
+
+  return status;
 }
 
 juce::String OvertoniumEditor::loadScaleFile(const juce::File &file) {

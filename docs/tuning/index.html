@@ -337,6 +337,7 @@
                                         <ul>
                                             <li><a href="#adaptive">Adaptive</a></li>
                                             <li><a href="#scala">Scala files</a></li>
+                                            <li><a href="#mts-esp">MTS-ESP</a></li>
                                             <li><a href="#root">Root</a></li>
                                             <li><a href="#reference-pitch">Reference pitch</a></li>
                                         </ul>
@@ -842,7 +843,7 @@
                     <p>
                         Everything above is about where a partial sits above the note you play. This section is about how that note is tuned. Settings
                         and the <a href="../playing/#bars">Tuning bar</a> have nine temperaments: eight fixed ones, and one that retunes as you play.
-                        They can also play a tuning loaded from a <a href="#scala">Scala file</a>.
+                        They can also play a tuning loaded from a <a href="#scala">Scala file</a>, or follow an <a href="#mts-esp">MTS-ESP</a> master.
                     </p>
 
                     <div class="scroll">
@@ -1035,6 +1036,28 @@
                         on a computer without the file, and loading a preset does not change it. Choosing another temperament keeps the file loaded,
                         so you can go back to it from the list. Notes that are already sounding keep their pitch, and the next ones take the new
                         tuning.
+                    </p>
+
+                    <h3 id="mts-esp">MTS-ESP</h3>
+                    <p>
+                        MTS-ESP lets one master plugin in a project tune every instrument that supports it, so they all change together, also during
+                        playback. When a master is in the project, Overtonium takes every key's pitch from it. The Temperament list shows
+                        <strong>MTS-ESP</strong> ticked, with the name of the master's tuning, and the Tuning bar shows MTS-ESP and the master's notes
+                        in cents from equal temperament on 440 Hz. The master decides where every key is, so Root and Reference pitch are greyed out,
+                        and so are Adaptive's settings.
+                    </p>
+
+                    <p>
+                        Your temperament is not changed. When the master leaves the project, or you turn off <strong>Follow MTS-ESP</strong> at the
+                        end of the Temperament list, Overtonium plays its own temperament again. Follow MTS-ESP is on by default and saved with the
+                        project. Notes that are already sounding keep their pitch when the master changes its tuning, and the next ones take the new
+                        tuning.
+                    </p>
+
+                    <p>
+                        MTS-ESP needs its library, which is installed along with a master such as ODDSound's free MTS-ESP Mini. Without it, Follow
+                        MTS-ESP is greyed out and nothing changes. The plugins connect, and the standalone app on macOS does not, because a master
+                        runs inside a host.
                     </p>
 
                     <h3 id="root">Root</h3>

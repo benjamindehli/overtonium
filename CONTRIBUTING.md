@@ -99,7 +99,7 @@ Comments explain why, not what. The repository has a lot of them. The useful one
 
 Prose in the repository describes the present, not its own history. Git already records what changed.
 
-Nothing in `Source/` holds anything in a static except plain data, such as tables and identifiers. A plugin is unloaded by its host, and a static that owns an image, a font, a timer or a thread is destroyed at unload, which on Windows can deadlock the host. Keep caches and shared resources in the editor or the look and feel. [ARCHITECTURE.md](ARCHITECTURE.md#threading) explains why.
+Nothing in `Source/` holds anything in a static except plain data, such as tables and identifiers. ODDSound's MTS-ESP client in `ThirdParty/MTS-ESP` is the one exception, since it is their code and copied unchanged. A plugin is unloaded by its host, and a static that owns an image, a font, a timer or a thread is destroyed at unload, which on Windows can deadlock the host. Keep caches and shared resources in the editor or the look and feel. [ARCHITECTURE.md](ARCHITECTURE.md#threading) explains why.
 
 ## Building
 

@@ -13,6 +13,7 @@
 #include "../dsp/Temperament.h"
 #include "ChannelStrip.h"
 #include "LearnMenu.h"
+#include "SettingsMenus.h"
 #include "Theme.h"
 
 namespace ovt::ui {
@@ -315,8 +316,16 @@ public:
   std::function<juce::String()> scaleName;
   std::function<ScaleTable()> scaleTable;
 
+  /// What MTS-ESP is doing. Set by the editor, and read on every refresh, so
+  /// the bar follows a master arriving, leaving and retuning. Without it the
+  /// bar shows no master.
+  std::function<settings::MtsStatus()> mtsStatus;
+
 private:
   juce::AudioProcessorValueTreeState &apvts;
+
+  /// What mtsStatus said at the last refresh.
+  settings::MtsStatus mts;
 
   SegmentDisplay temperament{{}, SegmentDisplay::Bars::Fourteen, 8};
   SegmentDisplay root{{}, SegmentDisplay::Bars::Fourteen, 1};

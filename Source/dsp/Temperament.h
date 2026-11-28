@@ -40,6 +40,22 @@ struct ScaleTable {
   double periodCents = 1200.0;
 };
 
+/// Every key's frequency, given from outside rather than worked out from a
+/// temperament: an MTS-ESP master's tuning. When active it decides every key,
+/// whatever the temperament, and the temperament plays again the moment it is
+/// not.
+struct KeyTable {
+  bool active = false;
+
+  /// Hz for each MIDI key, 0 to 127.
+  std::array<double, 128> hz{};
+
+  /// The key's frequency, with a key outside 0 to 127 taken as the nearest end.
+  double at(int midiNote) const noexcept {
+    return hz[(size_t)(midiNote < 0 ? 0 : midiNote > 127 ? 127 : midiNote)];
+  }
+};
+
 /// The name the menus show.
 inline const char *temperamentName(Temperament t) {
   switch (t) {

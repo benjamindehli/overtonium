@@ -174,6 +174,10 @@ struct GlobalParams {
   /// The tuning Temperament::Scala plays, from the file the user loaded.
   /// Equal temperament until one is.
   ScaleTable scale;
+  /// An MTS-ESP master's tuning, which when active plays in place of the
+  /// temperament, Scala and Adaptive included. Filled by the processor each
+  /// block. See ovt::mts.
+  KeyTable keys;
   /// How long a held note takes to slide to its new version when the adaptive
   /// temperament retunes it. See SynthEngine::settleAdaptive.
   double adaptiveRetuneSeconds = 0.03;

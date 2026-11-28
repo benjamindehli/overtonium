@@ -998,34 +998,36 @@ juce::PopupMenu TopBar::buildSettingsMenu() {
   m.addSubMenu("Aftertouch from", settings::aftertouchFrom(apvts));
   m.addSubMenu("Slide to", settings::slideTo(apvts));
 
-  // The keyboard's tuning.
-  const auto temperamentIndex =
-      settings::choiceIndex(apvts, params::temperamentId);
+  // The keyboard's tuning. While an MTS-ESP master tunes the keys, what only
+  // the temperament uses is greyed out.
+  const auto mts = mtsStatus != nullptr ? mtsStatus() : settings::MtsStatus{};
+  const auto adaptive = settings::choiceIndex(apvts, params::temperamentId) ==
+                            (int)Temperament::Adaptive &&
+                        !mts.following;
 
   m.addSeparator();
   m.addSectionHeader("Tuning");
   m.addSubMenu("Temperament",
                settings::temperament(
                    apvts, scaleName != nullptr ? scaleName() : juce::String(),
-                   onLoadScale != nullptr));
+                   onLoadScale != nullptr, mts));
 
   // Greyed out when nothing uses the root.
-  m.addSubMenu("Root", settings::root(apvts), settings::rootInUse(apvts));
+  m.addSubMenu("Root", settings::root(apvts),
+               settings::rootInUse(apvts, mts.following));
 
-  m.addSubMenu("Reference pitch", settings::referencePitch(apvts));
+  m.addSubMenu("Reference pitch", settings::referencePitch(apvts),
+               !mts.following);
 
   // How fast the adaptive temperament moves a held note. Adaptive only.
-  m.addSubMenu("Retune", settings::retune(apvts),
-               temperamentIndex == (int)Temperament::Adaptive);
+  m.addSubMenu("Retune", settings::retune(apvts), adaptive);
 
   // Whether Adaptive puts a seventh on 7:4. Adaptive only.
-  m.addItem(settings::kHarmonicSevenths, "Harmonic sevenths",
-            temperamentIndex == (int)Temperament::Adaptive,
+  m.addItem(settings::kHarmonicSevenths, "Harmonic sevenths", adaptive,
             settings::isOn(apvts, params::adaptiveSeventhId));
 
   // Whether Adaptive stays home rather than letting the keyboard drift.
-  m.addItem(settings::kAdaptiveHome, "No drift",
-            temperamentIndex == (int)Temperament::Adaptive,
+  m.addItem(settings::kAdaptiveHome, "No drift", adaptive,
             settings::isOn(apvts, params::adaptiveHomeId));
 
   juce::PopupMenu zooms;

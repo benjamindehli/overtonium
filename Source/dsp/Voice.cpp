@@ -360,8 +360,9 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
   retuneSemis = 0.0;
   retuneStep = 0.0;
   baseFreq =
-      frequency > 0.0
-          ? frequency
+      frequency > 0.0 ? frequency
+      : p.global.keys.active
+          ? p.global.keys.at(note)
           : noteFrequency(note, p.global.temperament, p.global.tuningRoot,
                           p.global.referenceHz, &p.global.scale);
 
