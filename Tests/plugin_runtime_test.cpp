@@ -12576,6 +12576,102 @@ void testScalaFiles(OvertoniumProcessor &p) {
   p.undo().clearUndoHistory();
 }
 
+/// That every parameter reads back the text it writes, so a value typed into a
+/// host's parameter field, or a CLAP host's text conversion, lands where the
+/// readout said. Typed without the unit too.
+void testParameterTextReadsBack(OvertoniumProcessor &p) {
+  section("Parameter text reads back");
+
+  int checked = 0;
+  std::string broken;
+
+  for (auto *raw : p.getParameters()) {
+    auto *param = dynamic_cast<juce::RangedAudioParameter *>(raw);
+    if (param == nullptr)
+      continue;
+
+    ++checked;
+
+    for (int step = 0; step <= 40; ++step) {
+      const auto v = (float)step / 40.0f;
+      const auto text = param->getText(v, 1024);
+      const auto again = param->getText(param->getValueForText(text), 1024);
+
+      if (again != text) {
+        if (broken.size() < 600)
+          broken += param->getName(64).toStdString() + " (" +
+                    text.toStdString() + " reads back as " +
+                    again.toStdString() + ") ";
+        break;
+      }
+    }
+  }
+
+  check(checked == p.getParameters().size() && broken.empty(),
+        "every one of the " + std::to_string(checked) +
+            " parameters reads back its own text at 41 points across its "
+            "range " +
+            broken);
+
+  // Typed values, by the name the host shows.
+  const auto named = [&p](const juce::String &name) {
+    for (auto *raw : p.getParameters())
+      if (auto *param = dynamic_cast<juce::RangedAudioParameter *>(raw))
+        if (param->getName(64) == name)
+          return param;
+    return static_cast<juce::RangedAudioParameter *>(nullptr);
+  };
+
+  const auto typed = [&named](const juce::String &name,
+                              const juce::String &text) {
+    auto *param = named(name);
+    return param != nullptr
+               ? param->convertFrom0to1(param->getValueForText(text))
+               : -999.0f;
+  };
+
+  const auto near = [](float a, float b) {
+    return std::abs(a - b) <= 1.0e-4f * std::max(1.0f, std::abs(b));
+  };
+
+  check(near(typed("H1 Amp Mod Depth", "25 %"), 0.25f) &&
+            near(typed("H1 Amp Mod Depth", "25"), 0.25f) &&
+            near(typed("H1 Amp Mod Depth", "999 %"), 1.0f),
+        "a percentage, with or without %, and past the top lands on it");
+
+  check(near(typed("H1 Release", "250 ms"), 0.25f) &&
+            near(typed("H1 Release", "250"), 0.25f) &&
+            near(typed("H1 Release", "1.5 s"), 1.5f),
+        "a time in milliseconds, also without the unit, or in seconds");
+
+  check(near(typed("H1 Glide", "Off"), 0.0f) &&
+            near(typed("H1 Glide", "120 ms"), 0.12f),
+        "a glide, off or a time");
+
+  check(
+      near(typed("H1 Level", "-6 dB"), juce::Decibels::decibelsToGain(-6.0f)) &&
+          near(typed("H1 Level", "-6"),
+               juce::Decibels::decibelsToGain(-6.0f)) &&
+          near(typed("H1 Level", "-inf dB"), 0.0f),
+      "a level in decibels, also without the unit, and silence");
+
+  check(near(typed("H1 Pan", "L30"), -0.3f) &&
+            near(typed("H1 Pan", "R30"), 0.3f) &&
+            near(typed("H1 Pan", "Centre"), 0.0f) &&
+            near(typed("H1 Pan", "-30"), -0.3f),
+        "a pan as a side and a distance, or a signed percent");
+
+  check(near(typed("H1 Tune", "Just"), 1.0f) &&
+            near(typed("H1 Tune", "Equal temp."), 0.0f) &&
+            near(typed("H1 Tune", "40% just"), 0.4f) &&
+            near(typed("H1 Tune", "40"), 0.4f),
+        "TUNE by its names or as a percentage");
+
+  check(near(typed("H1 Velocity", "-50 %"), -0.5f) &&
+            near(typed("H1 Velocity", "+50 %"), 0.5f),
+        "a signed percentage keeps its sign");
+}
+
 /// MTS-ESP, with a stand-in for the master, since none can be installed where
 /// the tests run: the keys play the master's tuning under any temperament and
 /// follow it when it changes, the temperament plays again when the master
@@ -16103,6 +16199,7 @@ int main(int argc, char **argv) {
   testPlayingReadouts(processor);
   testPlayingBar(processor);
   testPlayingMetersReadAloud(processor);
+  testParameterTextReadsBack(processor);
   testScalaFiles(processor);
   testMtsEsp(processor);
   testBarRightClicks(processor);
