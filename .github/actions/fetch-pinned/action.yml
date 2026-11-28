@@ -7,8 +7,8 @@ description: >
 inputs:
   name:
     description: >
-      The name given to FetchContent_Declare in CMakeLists.txt, JUCE or
-      dm_plugin_core.
+      The name given to FetchContent_Declare in CMakeLists.txt, such as JUCE,
+      dm_plugin_core or clap_juce_extensions.
     required: true
 
 outputs:

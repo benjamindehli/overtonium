@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-11-17",
+                "dateModified": "2026-11-28",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/install/#breadcrumb"
                 }
@@ -198,6 +198,7 @@
                                             <li><a href="#macos">macOS</a></li>
                                             <li><a href="#windows">Windows</a></li>
                                             <li><a href="#linux">Linux</a></li>
+                                            <li><a href="#clap">CLAP</a></li>
                                         </ul>
                                     </li>
                                     <li><a href="#troubleshooting">When a host does not see it</a></li>
@@ -258,8 +259,8 @@
                                             >macOS installer</a
                                         >
                                     </td>
-                                    <td>VST3, Audio Unit, Standalone</td>
-                                    <td>The usual choice on a Mac. You choose which of the three formats to install</td>
+                                    <td>VST3, Audio Unit, CLAP, Standalone</td>
+                                    <td>The usual choice on a Mac. You choose which of the four formats to install</td>
                                 </tr>
                                 <tr>
                                     <td>
@@ -267,7 +268,7 @@
                                             >macOS zip</a
                                         >
                                     </td>
-                                    <td>VST3, Audio Unit, Standalone</td>
+                                    <td>VST3, Audio Unit, CLAP, Standalone</td>
                                     <td>On a Mac without administrator rights, or if you keep your plugins in a folder of your own</td>
                                 </tr>
                                 <tr>
@@ -276,7 +277,7 @@
                                             >Windows installer</a
                                         >
                                     </td>
-                                    <td>VST3, Standalone</td>
+                                    <td>VST3, CLAP, Standalone</td>
                                     <td>
                                         The usual choice on Windows. It needs administrator rights, and SmartScreen will say the publisher is unknown
                                     </td>
@@ -287,7 +288,7 @@
                                             >Windows zip</a
                                         >
                                     </td>
-                                    <td>VST3, Standalone</td>
+                                    <td>VST3, CLAP, Standalone</td>
                                     <td>
                                         On Windows without administrator rights, if you keep your plugins in a folder of your own, or if you would
                                         rather not run an unsigned installer
@@ -299,7 +300,7 @@
                                             >Linux zip</a
                                         >
                                     </td>
-                                    <td>VST3, LV2, Standalone</td>
+                                    <td>VST3, LV2, CLAP, Standalone</td>
                                     <td>
                                         The only download for Linux. There is no installer, because Linux distributions do not agree on where plugins
                                         go
@@ -332,17 +333,17 @@
                                 <tr>
                                     <td>macOS</td>
                                     <td><code>.pkg</code>, with a chooser</td>
-                                    <td>VST3, Audio Unit, Standalone</td>
+                                    <td>VST3, Audio Unit, CLAP, Standalone</td>
                                 </tr>
                                 <tr>
                                     <td>Windows</td>
                                     <td><code>.exe</code></td>
-                                    <td>VST3, Standalone</td>
+                                    <td>VST3, CLAP, Standalone</td>
                                 </tr>
                                 <tr>
                                     <td>Linux</td>
                                     <td>none, use the zip</td>
-                                    <td>VST3, LV2, Standalone</td>
+                                    <td>VST3, LV2, CLAP, Standalone</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -350,7 +351,7 @@
 
                     <h3 id="macos">macOS</h3>
                     <p>
-                        The package asks which of the three formats you want and installs only those. It is a universal binary, so one download covers
+                        The package asks which of the four formats you want and installs only those. It is a universal binary, so one download covers
                         Apple Silicon and Intel, and it is signed and notarised, so it opens without a warning. The minimum is macOS 10.13 on Intel
                         and 11.0 on Apple Silicon, which is the lowest version the toolchain supports for that architecture.
                     </p>
@@ -358,14 +359,24 @@
                     <h3 id="windows">Windows</h3>
                     <p>
                         The installer is not signed, so SmartScreen says the publisher is unknown. Choose "More info" and then "Run anyway". If you
-                        would rather not, <a href="#building">build it from source</a> instead. The VST3 goes to the shared plugin folder, so the
-                        installer asks for administrator rights.
+                        would rather not, <a href="#building">build it from source</a> instead. The VST3 and the CLAP go to the shared plugin folders,
+                        so the installer asks for administrator rights.
                     </p>
 
                     <h3 id="linux">Linux</h3>
                     <p>
-                        There is no installer, because Linux distributions do not agree on an install location. The zip holds VST3, LV2 and
-                        standalone, and the two plugin folders go in <code>~/.vst3</code> and <code>~/.lv2</code>.
+                        There is no installer, because Linux distributions do not agree on an install location. The zip holds VST3, LV2, CLAP and
+                        standalone. The VST3 and LV2 folders go in <code>~/.vst3</code> and <code>~/.lv2</code>, and the CLAP file in
+                        <code>~/.clap</code>.
+                    </p>
+
+                    <h3 id="clap">CLAP</h3>
+                    <p>
+                        The CLAP is there for hosts that load CLAP plugins and for anyone who prefers the format. It is the same instrument, with the
+                        same sound, settings and latency as the VST3. Most hosts show the parameters that are a list of choices, such as the
+                        temperament, as sliders, which step through the choices. It has been tried in REAPER on macOS and is checked with
+                        clap-validator on every platform. It has not been tried in Bitwig Studio or with an MPE controller, so please report anything
+                        that differs from the VST3 there.
                     </p>
                 </section>
 
@@ -509,10 +520,10 @@
                     <h2>What has been tested</h2>
 
                     <p>
-                        All three platforms are built and run through the test suite on every push, and the VST3 is checked with pluginval at
-                        strictness 8 on each of them. macOS is the only platform where the plugin has been loaded into a real host, and there the
-                        Audio Unit and the VST3 also pass <code>auval</code>. Nobody has run the Windows or Linux builds in a DAW yet, so treat those
-                        as untested.
+                        All three platforms are built and run through the test suite on every push, the VST3 is checked with pluginval at strictness 8
+                        on each of them, and the CLAP with clap-validator. macOS is the only platform where the plugin has been loaded into a real
+                        host, and there the Audio Unit and the VST3 also pass <code>auval</code>. Nobody has run the Windows or Linux builds in a DAW
+                        yet, so treat those as untested.
                     </p>
                 </section>
 
@@ -531,7 +542,8 @@ cmake --build build</code></pre>
 
                     <p>
                         The plugins are copied into your user plugin folders as part of the build. Pass
-                        <code>-DOVERTONIUM_INSTALL_AFTER_BUILD=OFF</code> to skip that. Linux needs a handful of development packages first, which the
+                        <code>-DOVERTONIUM_INSTALL_AFTER_BUILD=OFF</code> to skip that, and <code>-DOVERTONIUM_CLAP=ON</code> to build the CLAP too,
+                        which downloads three more archives. Linux needs a handful of development packages first, which the
                         <a href="https://github.com/benjamindehli/overtonium/blob/main/CONTRIBUTING.md#linux">contributing guide</a> lists.
                     </p>
 

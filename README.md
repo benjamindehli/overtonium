@@ -8,7 +8,7 @@ Start with TUNE. It sweeps each partial continuously between equal temperament a
 
 [![Build and test](https://github.com/benjamindehli/overtonium/actions/workflows/build.yml/badge.svg)](https://github.com/benjamindehli/overtonium/actions/workflows/build.yml)
 
-- **Formats:** VST3, AU (macOS), Standalone, LV2 (Linux)
+- **Formats:** VST3, AU (macOS), CLAP, Standalone, LV2 (Linux)
 - **Platforms:** macOS (universal), Windows, Linux
 - **Framework:** JUCE 9
 - **Licence:** AGPLv3. See [Licensing](#licensing)

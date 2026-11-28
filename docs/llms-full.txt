@@ -1,6 +1,6 @@
 # Overtonium, the whole site
 
-> A free, open source additive synthesizer plugin laid out like a 32-channel mixer. Every channel is one sine oscillator locked to a harmonic of the played note, and every channel has its own tuning, envelope, modulation and place in the stereo field. VST3, Audio Unit, LV2 and standalone, for macOS, Windows and Linux, under the AGPLv3.
+> A free, open source additive synthesizer plugin laid out like a 32-channel mixer. Every channel is one sine oscillator locked to a harmonic of the played note, and every channel has its own tuning, envelope, modulation and place in the stereo field. VST3, Audio Unit, CLAP, LV2 and standalone, for macOS, Windows and Linux, under the AGPLv3.
 
 Every page of https://benjamindehli.github.io/overtonium/ as Markdown, in the order the site lists them, so the whole of it can be read in one request. The short version, with links into each page, is https://benjamindehli.github.io/overtonium/llms.txt.
 
@@ -23,7 +23,7 @@ An additive synthesizer laid out like a 32-channel mixer. Every channel is one s
 
 **Formats**
 
-VST3, Standalone, AU on macOS, LV2 on Linux
+VST3, CLAP, Standalone, AU on macOS, LV2 on Linux
 
 **Platforms**
 
@@ -78,7 +78,7 @@ What changed in each version, newest first, and what to know before upgrading ar
 
 **Which hosts does Overtonium run in?**
 
-It comes as a VST3 on macOS, Windows and Linux, an Audio Unit on macOS and an LV2 on Linux, so it loads in any host that supports those formats. There is also a standalone build.
+It comes as a VST3 and a CLAP on macOS, Windows and Linux, an Audio Unit on macOS and an LV2 on Linux, so it loads in any host that supports those formats. There is also a standalone build.
 
 **Is Overtonium free?**
 
@@ -1205,7 +1205,7 @@ They are small XML files of parameter values, plus the channels of any macro set
 
 Page: Installing Overtonium on macOS, Windows and Linux
 URL: https://benjamindehli.github.io/overtonium/install/
-Last changed: 2026-11-17
+Last changed: 2026-11-28
 
 # Installing Overtonium
 
@@ -1217,11 +1217,11 @@ Five files. Most people want the installer for their platform.
 
 | File | Holds | When to use it |
 |---|---|---|
-| [macOS installer](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-macOS.pkg) | VST3, Audio Unit, Standalone | The usual choice on a Mac. You choose which of the three formats to install |
-| [macOS zip](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-macOS.zip) | VST3, Audio Unit, Standalone | On a Mac without administrator rights, or if you keep your plugins in a folder of your own |
-| [Windows installer](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-Windows.exe) | VST3, Standalone | The usual choice on Windows. It needs administrator rights, and SmartScreen will say the publisher is unknown |
-| [Windows zip](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-Windows.zip) | VST3, Standalone | On Windows without administrator rights, if you keep your plugins in a folder of your own, or if you would rather not run an unsigned installer |
-| [Linux zip](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-Linux.zip) | VST3, LV2, Standalone | The only download for Linux. There is no installer, because Linux distributions do not agree on where plugins go |
+| [macOS installer](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-macOS.pkg) | VST3, Audio Unit, CLAP, Standalone | The usual choice on a Mac. You choose which of the four formats to install |
+| [macOS zip](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-macOS.zip) | VST3, Audio Unit, CLAP, Standalone | On a Mac without administrator rights, or if you keep your plugins in a folder of your own |
+| [Windows installer](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-Windows.exe) | VST3, CLAP, Standalone | The usual choice on Windows. It needs administrator rights, and SmartScreen will say the publisher is unknown |
+| [Windows zip](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-Windows.zip) | VST3, CLAP, Standalone | On Windows without administrator rights, if you keep your plugins in a folder of your own, or if you would rather not run an unsigned installer |
+| [Linux zip](https://github.com/benjamindehli/overtonium/releases/download/v1.18.0/Overtonium-v1.18.0-Linux.zip) | VST3, LV2, CLAP, Standalone | The only download for Linux. There is no installer, because Linux distributions do not agree on where plugins go |
 
 Every file above is from **version 1.18.0**, released 17 November 2026. [What changed in it](https://benjamindehli.github.io/overtonium/releases/), and in every version before it, has a page of its own. Older builds and the source are on the [releases page](https://github.com/benjamindehli/overtonium/releases/latest).
 
@@ -1229,21 +1229,25 @@ Every file above is from **version 1.18.0**, released 17 November 2026. [What ch
 
 | Platform | Installer | Formats |
 |---|---|---|
-| macOS | `.pkg`, with a chooser | VST3, Audio Unit, Standalone |
-| Windows | `.exe` | VST3, Standalone |
-| Linux | none, use the zip | VST3, LV2, Standalone |
+| macOS | `.pkg`, with a chooser | VST3, Audio Unit, CLAP, Standalone |
+| Windows | `.exe` | VST3, CLAP, Standalone |
+| Linux | none, use the zip | VST3, LV2, CLAP, Standalone |
 
 ### macOS
 
-The package asks which of the three formats you want and installs only those. It is a universal binary, so one download covers Apple Silicon and Intel, and it is signed and notarised, so it opens without a warning. The minimum is macOS 10.13 on Intel and 11.0 on Apple Silicon, which is the lowest version the toolchain supports for that architecture.
+The package asks which of the four formats you want and installs only those. It is a universal binary, so one download covers Apple Silicon and Intel, and it is signed and notarised, so it opens without a warning. The minimum is macOS 10.13 on Intel and 11.0 on Apple Silicon, which is the lowest version the toolchain supports for that architecture.
 
 ### Windows
 
-The installer is not signed, so SmartScreen says the publisher is unknown. Choose "More info" and then "Run anyway". If you would rather not, [build it from source](https://benjamindehli.github.io/overtonium/install/#building) instead. The VST3 goes to the shared plugin folder, so the installer asks for administrator rights.
+The installer is not signed, so SmartScreen says the publisher is unknown. Choose "More info" and then "Run anyway". If you would rather not, [build it from source](https://benjamindehli.github.io/overtonium/install/#building) instead. The VST3 and the CLAP go to the shared plugin folders, so the installer asks for administrator rights.
 
 ### Linux
 
-There is no installer, because Linux distributions do not agree on an install location. The zip holds VST3, LV2 and standalone, and the two plugin folders go in `~/.vst3` and `~/.lv2`.
+There is no installer, because Linux distributions do not agree on an install location. The zip holds VST3, LV2, CLAP and standalone. The VST3 and LV2 folders go in `~/.vst3` and `~/.lv2`, and the CLAP file in `~/.clap`.
+
+### CLAP
+
+The CLAP is there for hosts that load CLAP plugins and for anyone who prefers the format. It is the same instrument, with the same sound, settings and latency as the VST3. Most hosts show the parameters that are a list of choices, such as the temperament, as sliders, which step through the choices. It has been tried in REAPER on macOS and is checked with clap-validator on every platform. It has not been tried in Bitwig Studio or with an MPE controller, so please report anything that differs from the VST3 there.
 
 ## When a host does not see it
 
@@ -1283,7 +1287,7 @@ What keeps it affordable is that the engine stays a plain bank of oscillators. I
 
 ## What has been tested
 
-All three platforms are built and run through the test suite on every push, and the VST3 is checked with pluginval at strictness 8 on each of them. macOS is the only platform where the plugin has been loaded into a real host, and there the Audio Unit and the VST3 also pass `auval`. Nobody has run the Windows or Linux builds in a DAW yet, so treat those as untested.
+All three platforms are built and run through the test suite on every push, the VST3 is checked with pluginval at strictness 8 on each of them, and the CLAP with clap-validator. macOS is the only platform where the plugin has been loaded into a real host, and there the Audio Unit and the VST3 also pass `auval`. Nobody has run the Windows or Linux builds in a DAW yet, so treat those as untested.
 
 ## Building from source
 
@@ -1296,7 +1300,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-The plugins are copied into your user plugin folders as part of the build. Pass `-DOVERTONIUM_INSTALL_AFTER_BUILD=OFF` to skip that. Linux needs a handful of development packages first, which the [contributing guide](https://github.com/benjamindehli/overtonium/blob/main/CONTRIBUTING.md#linux) lists.
+The plugins are copied into your user plugin folders as part of the build. Pass `-DOVERTONIUM_INSTALL_AFTER_BUILD=OFF` to skip that, and `-DOVERTONIUM_CLAP=ON` to build the CLAP too, which downloads three more archives. Linux needs a handful of development packages first, which the [contributing guide](https://github.com/benjamindehli/overtonium/blob/main/CONTRIBUTING.md#linux) lists.
 
 The build treats warnings as errors, the same as the project's own checks. If your compiler is one the project has not been tested with, add `-DOVERTONIUM_WARNINGS_AS_ERRORS=OFF` to the first cmake command and it builds anyway.
 

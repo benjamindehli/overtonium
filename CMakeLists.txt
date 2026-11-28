@@ -312,16 +312,20 @@ if(OVERTONIUM_WARNINGS_AS_ERRORS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 
 # ------------------------------------------------------------------------------------------
-# CLAP, as a trial
+# CLAP
 #
 # JUCE does not build CLAP. clap-juce-extensions, from the CLAP project and MIT licensed,
-# wraps the plugin as one. Off by default, so the release and CI build exactly what they did,
-# until the trial says whether to keep it. Turn it on with -DOVERTONIUM_CLAP=ON.
+# wraps the plugin as one. Off by default for a build from source, since it fetches three
+# more archives. CI and the release turn it on with -DOVERTONIUM_CLAP=ON.
 #
 # Its JUCE 9 support is only on its main branch, so it is pinned by commit, with the CLAP
 # headers and clap-helpers at the commits its own submodules name. GitHub's archives leave
 # submodules out, so those two are fetched into the folders the extension expects them in.
 # Each is fetched and not added, since the extension adds the two itself.
+#
+# CI fetches the three itself, with retries and a cache, and hands over one folder with the
+# two already in place through FETCHCONTENT_SOURCE_DIR_CLAP_JUCE_EXTENSIONS. Then nothing
+# more is fetched here. See .github/actions/fetch-clap.
 # ------------------------------------------------------------------------------------------
 option(OVERTONIUM_CLAP "Build a CLAP too, through clap-juce-extensions" OFF)
 
@@ -332,17 +336,20 @@ if(OVERTONIUM_CLAP)
         SOURCE_SUBDIR not-added)
     FetchContent_MakeAvailable(clap_juce_extensions)
 
-    FetchContent_Declare(clap
-        URL        https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz
-        URL_HASH   SHA256=30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca
-        SOURCE_DIR ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap
-        SOURCE_SUBDIR not-added)
-    FetchContent_Declare(clap_helpers
-        URL        https://github.com/free-audio/clap-helpers/archive/a380c978f429103e08afc1d17e9efbf3e3c96ee2.tar.gz
-        URL_HASH   SHA256=e902dd65e6b3996c656ece9dfb09e57d7cc28b118ba482cbdf61a1dbdf27abbf
-        SOURCE_DIR ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap-helpers
-        SOURCE_SUBDIR not-added)
-    FetchContent_MakeAvailable(clap clap_helpers)
+    if(NOT EXISTS ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap/CMakeLists.txt OR
+       NOT EXISTS ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap-helpers/CMakeLists.txt)
+        FetchContent_Declare(clap
+            URL        https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz
+            URL_HASH   SHA256=30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca
+            SOURCE_DIR ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap
+            SOURCE_SUBDIR not-added)
+        FetchContent_Declare(clap_helpers
+            URL        https://github.com/free-audio/clap-helpers/archive/a380c978f429103e08afc1d17e9efbf3e3c96ee2.tar.gz
+            URL_HASH   SHA256=e902dd65e6b3996c656ece9dfb09e57d7cc28b118ba482cbdf61a1dbdf27abbf
+            SOURCE_DIR ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap-helpers
+            SOURCE_SUBDIR not-added)
+        FetchContent_MakeAvailable(clap clap_helpers)
+    endif()
 
     add_subdirectory(${clap_juce_extensions_SOURCE_DIR}
         ${CMAKE_CURRENT_BINARY_DIR}/clap-juce-extensions EXCLUDE_FROM_ALL)

@@ -15,7 +15,7 @@ An additive synthesizer laid out like a 32-channel mixer. Every channel is one s
 
 **Formats**
 
-VST3, Standalone, AU on macOS, LV2 on Linux
+VST3, CLAP, Standalone, AU on macOS, LV2 on Linux
 
 **Platforms**
 
@@ -70,7 +70,7 @@ What changed in each version, newest first, and what to know before upgrading ar
 
 **Which hosts does Overtonium run in?**
 
-It comes as a VST3 on macOS, Windows and Linux, an Audio Unit on macOS and an LV2 on Linux, so it loads in any host that supports those formats. There is also a standalone build.
+It comes as a VST3 and a CLAP on macOS, Windows and Linux, an Audio Unit on macOS and an LV2 on Linux, so it loads in any host that supports those formats. There is also a standalone build.
 
 **Is Overtonium free?**
 

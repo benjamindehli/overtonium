@@ -1,6 +1,6 @@
 # Overtonium
 
-> A free, open source additive synthesizer plugin laid out like a 32-channel mixer. Every channel is one sine oscillator locked to a harmonic of the played note, and every channel has its own tuning, envelope, modulation and place in the stereo field. VST3, Audio Unit, LV2 and standalone, for macOS, Windows and Linux, under the AGPLv3.
+> A free, open source additive synthesizer plugin laid out like a 32-channel mixer. Every channel is one sine oscillator locked to a harmonic of the played note, and every channel has its own tuning, envelope, modulation and place in the stereo field. VST3, Audio Unit, CLAP, LV2 and standalone, for macOS, Windows and Linux, under the AGPLv3.
 
 The first control to try is TUNE. It moves each partial continuously between equal temperament and just intonation. At the just end a partial sits at an exact whole-number ratio with the fundamental, and the partials blend into one timbre. At the equal end each partial snaps to the nearest semitone, and the same partials sound more like a chord. The factory presets Just Saw and Equal Saw differ only in this control and sound completely different.
 
@@ -31,7 +31,7 @@ Written in C++ with JUCE 9 by Benjamin Dehli for Dehli Musikk. Hosts list it und
 
 ## Facts
 
-- Formats: VST3, Audio Unit on macOS, LV2 on Linux, and a standalone application.
+- Formats: VST3, CLAP, Audio Unit on macOS, LV2 on Linux, and a standalone application.
 - Platforms: macOS as a universal binary for Apple Silicon and Intel, Windows, Linux.
 - Licence: GNU Affero General Public License v3, which follows from JUCE.
 - Price: free, and free software rather than only free of charge.

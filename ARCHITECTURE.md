@@ -138,4 +138,4 @@ The factory presets are generated C++ rather than data files, converted from pat
 
 ## Formats
 
-`juce_add_plugin` builds VST3 and standalone everywhere, an Audio Unit on macOS and LV2 on Linux. Most of the plugin does not know which format it is running in, with one deliberate exception. `getNumPrograms` reports the forty-seven factory presets to the Audio Unit alone, because Logic reads its preset menu from there. A program count above one would make the VST3 wrapper publish an automatable parameter that rewrites every other parameter when it moves.
+`juce_add_plugin` builds VST3 and standalone everywhere, an Audio Unit on macOS and LV2 on Linux. With `OVERTONIUM_CLAP` on, as CI and the release have it, clap-juce-extensions wraps the same plugin as a CLAP on all three, since JUCE builds no CLAP itself. Most of the plugin does not know which format it is running in, with one deliberate exception. `getNumPrograms` reports the forty-seven factory presets to the Audio Unit alone, because Logic reads its preset menu from there. A program count above one would make the VST3 wrapper publish an automatable parameter that rewrites every other parameter when it moves.
