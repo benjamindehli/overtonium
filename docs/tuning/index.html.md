@@ -77,7 +77,7 @@ One note while STRETCH turns from a harmonic series to beyond a piano. The botto
 
 ## Tuning the keyboard
 
-Everything above is about where a partial sits above the note you play. This section is about how that note is tuned. Settings and the [Tuning bar](https://benjamindehli.github.io/overtonium/playing/#bars) have nine temperaments: eight fixed ones, and one that retunes as you play. They can also play a tuning loaded from a [Scala file](https://benjamindehli.github.io/overtonium/tuning/#scala).
+Everything above is about where a partial sits above the note you play. This section is about how that note is tuned. Settings and the [Tuning bar](https://benjamindehli.github.io/overtonium/playing/#bars) have nine temperaments: eight fixed ones, and one that retunes as you play. They can also play a tuning loaded from a [Scala file](https://benjamindehli.github.io/overtonium/tuning/#scala), or follow an [MTS-ESP](https://benjamindehli.github.io/overtonium/tuning/#mts-esp) master.
 
 | Temperament                                                             | Major third | Fifth  | What it is                                                                      |
 | ----------------------------------------------------------------------- | ----------- | ------ | ------------------------------------------------------------------------------- |
@@ -122,6 +122,14 @@ C7 under Adaptive. C is 15.4 cents above equal, where just major on C puts it wi
 The file must have twelve notes, the last one being where the scale repeats. That is usually the octave, but it can be any interval above the first note, such as 3/1, and the scale then repeats every twelve keys at that interval. Scales of other sizes are refused, because Root and the Tuning bar work with twelve pitch classes. Root sets the key the scale starts on, and A stays on the reference pitch, as with the built-in temperaments. Keyboard mapping files (.kbm) are not read.
 
 The tuning belongs to the session, like the temperament. It is saved with your project as text, so the project opens the same on a computer without the file, and loading a preset does not change it. Choosing another temperament keeps the file loaded, so you can go back to it from the list. Notes that are already sounding keep their pitch, and the next ones take the new tuning.
+
+### MTS-ESP
+
+MTS-ESP lets one master plugin in a project tune every instrument that supports it, so they all change together, also during playback. When a master is in the project, Overtonium takes every key's pitch from it. The Temperament list shows **MTS-ESP** ticked, with the name of the master's tuning, and the Tuning bar shows MTS-ESP and the master's notes in cents from equal temperament on 440 Hz. The master decides where every key is, so Root and Reference pitch are greyed out, and so are Adaptive's settings.
+
+Your temperament is not changed. When the master leaves the project, or you turn off **Follow MTS-ESP** at the end of the Temperament list, Overtonium plays its own temperament again. Follow MTS-ESP is on by default and saved with the project. Notes that are already sounding keep their pitch when the master changes its tuning, and the next ones take the new tuning.
+
+MTS-ESP needs its library, which is installed along with a master such as ODDSound's free MTS-ESP Mini. Without it, Follow MTS-ESP is greyed out and nothing changes. The plugins connect, and the standalone app on macOS does not, because a master runs inside a host.
 
 ### Root
 

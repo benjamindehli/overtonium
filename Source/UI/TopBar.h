@@ -14,6 +14,7 @@
 #include "ChannelMenu.h"
 #include "ChannelStrip.h"
 #include "LookAndFeel.h"
+#include "SettingsMenus.h"
 #include "Theme.h"
 
 namespace ovt::ui {
@@ -77,6 +78,10 @@ public:
   /// "Load Scala file..." there does. Set by the editor.
   std::function<juce::String()> scaleName;
   std::function<void()> onLoadScale;
+
+  /// What MTS-ESP is doing, for the Tuning section. Set by the editor. Without
+  /// it the menu shows no library and no master.
+  std::function<settings::MtsStatus()> mtsStatus;
 
   /// Sets the window back to the size that shows the whole mixer.
   std::function<void()> onFitAllChannels;

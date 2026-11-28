@@ -20,9 +20,11 @@ enum Id : int {
   kLegato = 305,
   kHarmonicSevenths = 306,
   kAdaptiveHome = 307,
+  kFollowMts = 308,
   kAftertouchFrom = 600,
   kTemperament = 900,
   kLoadScala = 950,
+  kMtsMaster = 951,
   kRoot = 1000,
   kReferencePitch = 1100,
   kSlideTo = 1200,
@@ -41,17 +43,36 @@ juce::PopupMenu aftertouchFrom(juce::AudioProcessorValueTreeState &);
 /// What an MPE slide moves.
 juce::PopupMenu slideTo(juce::AudioProcessorValueTreeState &);
 
+/// What the menus and the Tuning bar show of MTS-ESP. See ovt::mts.
+struct MtsStatus {
+  /// Whether the MTS-ESP library is on this computer.
+  bool libraryFound = false;
+
+  /// Whether a master is tuning the keys now, in place of the temperament.
+  bool following = false;
+
+  /// The name the master gives its tuning, which may be empty.
+  juce::String scaleName;
+
+  /// The master's frequencies for the keys from middle C to the B above it,
+  /// while following.
+  std::array<double, 12> hz{};
+};
+
 /// The temperaments, the root they are built on, and the reference pitch.
 ///
 /// The temperament list ends with the session's Scala file, by name, when it
 /// holds one, and with "Load Scala file...", which apply leaves to the caller,
-/// since it opens a file chooser.
+/// since it opens a file chooser. Then, while a master is tuning the keys, an
+/// MTS-ESP item, ticked in place of the temperament, and last the Follow
+/// MTS-ESP switch, greyed out without the library.
 ///
 /// @param scaleName  the session's Scala file, empty when it holds none
 /// @param canLoad    whether the caller can open a file chooser
+/// @param mts        what MTS-ESP is doing
 juce::PopupMenu temperament(juce::AudioProcessorValueTreeState &,
                             const juce::String &scaleName = {},
-                            bool canLoad = false);
+                            bool canLoad = false, const MtsStatus &mts = {});
 juce::PopupMenu root(juce::AudioProcessorValueTreeState &);
 juce::PopupMenu referencePitch(juce::AudioProcessorValueTreeState &);
 
@@ -74,8 +95,9 @@ bool isOn(const juce::AudioProcessorValueTreeState &, juce::StringRef id);
 int choiceIndex(const juce::AudioProcessorValueTreeState &, juce::StringRef id);
 
 /// Whether the root decides anything you can hear: under any temperament but
-/// equal, or with the resonator in Series or Fifths.
-bool rootInUse(juce::AudioProcessorValueTreeState &);
+/// equal, unless an MTS-ESP master is tuning the keys in its place, or with
+/// the resonator in Series or Fifths.
+bool rootInUse(juce::AudioProcessorValueTreeState &, bool followingMts = false);
 
 /// Carries out a choice from any of the lists above, or one of the switches.
 /// Returns false, and does nothing, for an id that is none of them.

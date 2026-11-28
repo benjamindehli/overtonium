@@ -262,8 +262,11 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
   legatoTemperament = p.global.temperament;
   legatoRoot = p.global.tuningRoot;
   legatoScale = p.global.scale;
+  legatoKeys = p.global.keys;
   legatoReferenceHz = p.global.referenceHz;
-  adaptiveOn = p.global.temperament == Temperament::Adaptive;
+  // An MTS-ESP master decides every key, so Adaptive has nothing to settle.
+  adaptiveOn =
+      p.global.temperament == Temperament::Adaptive && !p.global.keys.active;
   adaptiveRetune = p.global.adaptiveRetuneSeconds;
   harmonicSevenths = p.global.harmonicSevenths;
   adaptiveHome = p.global.adaptiveHome;
@@ -334,7 +337,8 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
       const auto own = v.notePitches();
       v.retune(channel, note,
                frequencyFor(note, p.global.temperament, p.global.tuningRoot,
-                            p.global.referenceHz, p.global.scale, &v));
+                            p.global.referenceHz, p.global.scale, p.global.keys,
+                            &v));
       v.startGlide(own, glide);
       v.setAge(++ageCounter);
       lastNoteFrequency = v.getFrequency();
@@ -462,7 +466,8 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
       pressedWithOthers[heldIndex] = withOthers;
       held->noteOn(channel, note, velocity, p,
                    frequencyFor(note, p.global.temperament, p.global.tuningRoot,
-                                p.global.referenceHz, p.global.scale, held));
+                                p.global.referenceHz, p.global.scale,
+                                p.global.keys, held));
 
       if (glides)
         held->startGlide(from, glide);
@@ -515,7 +520,8 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
 
   target->noteOn(channel, note, velocity, p,
                  frequencyFor(note, p.global.temperament, p.global.tuningRoot,
-                              p.global.referenceHz, p.global.scale, target));
+                              p.global.referenceHz, p.global.scale,
+                              p.global.keys, target));
 
   if (carryFrom >= 0 && carryFrom != (int)index &&
       voices[(size_t)carryFrom].isActive()) {
@@ -538,7 +544,11 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
 
 double SynthEngine::frequencyFor(int note, Temperament temperament, int root,
                                  double referenceHz, const ScaleTable &scale,
+                                 const KeyTable &keys,
                                  const Voice *self) noexcept {
+  if (keys.active)
+    return keys.at(note);
+
   if (temperament != Temperament::Adaptive)
     return noteFrequency(note, temperament, root, referenceHz, &scale);
 
@@ -981,6 +991,9 @@ double SynthEngine::restingFrequency(int note,
   const auto root = p.global.tuningRoot;
   const auto reference = p.global.referenceHz;
 
+  if (p.global.keys.active)
+    return p.global.keys.at(note);
+
   if (t != Temperament::Adaptive)
     return noteFrequency(note, t, root, reference, &p.global.scale);
 
@@ -1289,7 +1302,8 @@ void SynthEngine::noteOffImpl(int channel, int note, float lift) noexcept {
 
           v.retune(channel, back,
                    frequencyFor(back, legatoTemperament, legatoRoot,
-                                legatoReferenceHz, legatoScale, &v));
+                                legatoReferenceHz, legatoScale, legatoKeys,
+                                &v));
           v.startGlide(own, glide);
           lastNoteFrequency = v.getFrequency();
           return;

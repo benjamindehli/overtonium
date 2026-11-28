@@ -1249,6 +1249,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::NormalisableRange<float>(-kKeyboardMaxAmount, kKeyboardMaxAmount),
       0.0f, keyboardAttributes));
 
+  // Whether an MTS-ESP master tunes the keys, on the end so existing
+  // automation keeps its place. A session setting, on by default.
+  layout.add(std::make_unique<BoolP>(juce::ParameterID{mtsFollowId, 1},
+                                     "Follow MTS-ESP", true));
+
   return layout;
 }
 
@@ -1369,6 +1374,7 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
   adaptiveRetune = apvts.getRawParameterValue(adaptiveRetuneId);
   adaptiveSeventh = apvts.getRawParameterValue(adaptiveSeventhId);
   adaptiveHome = apvts.getRawParameterValue(adaptiveHomeId);
+  mtsFollow = apvts.getRawParameterValue(mtsFollowId);
   bendRange = apvts.getRawParameterValue(bendRangeId);
   phaseReset = apvts.getRawParameterValue(phaseResetId);
   stretch = apvts.getRawParameterValue(stretchId);
@@ -1399,17 +1405,17 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
 
   // Every pointer comes from the layout, so a missing one is a typo in an id,
   // and snapshot reads them without checking.
-  jassert(masterGain != nullptr && polyphony != nullptr &&
-          oneVoicePerKey != nullptr && pmInPhase != nullptr &&
-          amInPhase != nullptr && glideTrigger != nullptr &&
-          glideMode != nullptr && velocityCurve != nullptr &&
-          legato != nullptr && adaptiveRetune != nullptr &&
-          adaptiveSeventh != nullptr && adaptiveHome != nullptr &&
-          bendRange != nullptr && phaseReset != nullptr && stretch != nullptr &&
-          atSource != nullptr && slideDest != nullptr && track != nullptr &&
-          character != nullptr && wobble != nullptr && temperament != nullptr &&
-          tuningRoot != nullptr && referenceHz != nullptr &&
-          safetyClip != nullptr && lookahead != nullptr);
+  jassert(
+      masterGain != nullptr && polyphony != nullptr &&
+      oneVoicePerKey != nullptr && pmInPhase != nullptr &&
+      amInPhase != nullptr && glideTrigger != nullptr && glideMode != nullptr &&
+      velocityCurve != nullptr && legato != nullptr &&
+      adaptiveRetune != nullptr && adaptiveSeventh != nullptr &&
+      adaptiveHome != nullptr && mtsFollow != nullptr && bendRange != nullptr &&
+      phaseReset != nullptr && stretch != nullptr && atSource != nullptr &&
+      slideDest != nullptr && track != nullptr && character != nullptr &&
+      wobble != nullptr && temperament != nullptr && tuningRoot != nullptr &&
+      referenceHz != nullptr && safetyClip != nullptr && lookahead != nullptr);
 
   // Read once here rather than per block, since a row's range cannot change.
   for (int r = 0; r < kNumMacroRows; ++r) {

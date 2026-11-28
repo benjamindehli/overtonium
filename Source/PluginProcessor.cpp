@@ -626,6 +626,7 @@ void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,
     setMpeEnabled(on);
 
   paramCache.snapshot(currentParams, pitchBendNormalised);
+  followMtsMaster();
   publishPedal();
   updateAftertouch();
   engine.setPolyphony(paramCache.polyphonyValue());
@@ -821,6 +822,45 @@ ovt::ScaleTable OvertoniumProcessor::scaleTable() const {
   table.periodCents = paramCache.scalePeriod.load();
 
   return table;
+}
+
+bool OvertoniumProcessor::mtsLibraryFound() const {
+  return mts != nullptr && mts->libraryFound();
+}
+
+bool OvertoniumProcessor::followingMts() const {
+  return mts != nullptr && paramCache.mtsFollowValue() && mts->hasMaster();
+}
+
+juce::String OvertoniumProcessor::mtsScaleName() const {
+  return mts != nullptr ? mts->scaleName() : juce::String();
+}
+
+double OvertoniumProcessor::mtsFrequency(int midiNote) const {
+  return mts != nullptr && mts->hasMaster() ? mts->frequency(midiNote) : 0.0;
+}
+
+void OvertoniumProcessor::useMtsConnection(
+    std::unique_ptr<ovt::mts::Connection> connection) {
+  mts = std::move(connection);
+}
+
+void OvertoniumProcessor::followMtsMaster() noexcept {
+  auto &keys = currentParams.global.keys;
+  keys.active = followingMts();
+
+  if (!keys.active)
+    return;
+
+  // Read every block, so a note struck after the master changes its tuning
+  // takes the new one. A key the master gives no sensible pitch to plays as
+  // equal temperament on 440 Hz, which is what MTS-ESP measures from.
+  for (int note = 0; note < 128; ++note) {
+    const auto hz = mts->frequency(note);
+    keys.hz[(size_t)note] = std::isfinite(hz) && hz > 0.0
+                                ? hz
+                                : 440.0 * std::exp2((double)(note - 69) / 12.0);
+  }
 }
 
 void OvertoniumProcessor::getStateInformation(juce::MemoryBlock &destData) {

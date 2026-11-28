@@ -232,6 +232,9 @@ public:
   /// @returns why it cannot be used, or empty when it was loaded
   juce::String loadScaleFile(const juce::File &);
 
+  /// What MTS-ESP is doing, for both temperament lists and the Tuning bar.
+  ovt::ui::settings::MtsStatus mtsStatus() const;
+
   /// The MIDI Learn items alone, for controls LINK does not gang: the bars and
   /// the noise channel.
   void showLearnMenu(const juce::String &parameterId);

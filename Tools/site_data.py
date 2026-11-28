@@ -93,7 +93,7 @@ PRODUCT = {
         "Twelve oscillator characters: an exact sine, five analogue circuits, and six measured from recordings of real instruments, a tonewheel organ, an FM and a phase distortion synthesizer, a 6581 sound chip, an analogue VCO and a transistor combo organ",
         "A Karplus-Strong string in the noise channel, tuned to the note, that the noise plucks or blows into",
         "Continuous blend between equal temperament and just intonation",
-        "Nine keyboard temperaments on any root, one of them adaptive, and tunings loaded from Scala files",
+        "Nine keyboard temperaments on any root, one of them adaptive, tunings loaded from Scala files, and MTS-ESP",
         "Inharmonic stretch and keyboard tracking",
         "Per-partial envelope, tremolo, pitch modulation and pan",
         "MPE, with pitch bend and pressure per note",
@@ -182,7 +182,7 @@ QUESTIONS = [
         "ratio. The keyboard has its own tuning: equal, just, Pythagorean, quarter-comma meantone, Werckmeister III, Vallotti, Kirnberger III or Young, on any root, at "
         'any of eleven reference pitches from 415 to 466 Hz. It can also use <a href="tuning/#adaptive">Adaptive</a>, which keeps the chord you hold in '
         "just intonation as you play, and moves a held note when the next chord needs it, or any "
-        '<a href="tuning/#scala">Scala file</a> of twelve notes.',
+        '<a href="tuning/#scala">Scala file</a> of twelve notes, and it can follow an <a href="tuning/#mts-esp">MTS-ESP</a> master.',
     ),
     (
         "Does Overtonium support MPE?",
@@ -271,7 +271,7 @@ PAGES = [
         "jsonld": ["breadcrumbs"],
         "card": "TUNE, inharmonic stretch, eight historical temperaments, an adaptive one and Scala files on any root, and how the spectrum thins out higher up the keyboard.",
         "card_404": "TUNE, inharmonic stretch, nine temperaments, Scala files and keyboard tracking.",
-        "llms": 'TUNE from equal to just, inharmonic stretch, eight historical temperaments, an adaptive one that retunes each key as it is played, and tunings loaded from Scala files, on any root, at a reference pitch from a list running 415 to 466 Hz, keyboard tracking, and per-partial drift. Includes audio of each and a diagram of where every partial falls against the semitone it snaps to.',
+        "llms": 'TUNE from equal to just, inharmonic stretch, eight historical temperaments, an adaptive one that retunes each key as it is played, and tunings loaded from Scala files, on any root, at a reference pitch from a list running 415 to 466 Hz, or the tuning of an MTS-ESP master, keyboard tracking, and per-partial drift. Includes audio of each and a diagram of where every partial falls against the semitone it snaps to.',
         "priority": "0.8",
     },
     {

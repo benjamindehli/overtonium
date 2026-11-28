@@ -882,5 +882,6 @@
     {"id": "h30_keyboard", "name": "H30 Keyboard", "type": "continuous", "min": "24 dB/oct above C-1", "max": "24 dB/oct below C9", "default": "0 dB/oct"},
     {"id": "h31_keyboard", "name": "H31 Keyboard", "type": "continuous", "min": "24 dB/oct above C-1", "max": "24 dB/oct below C9", "default": "0 dB/oct"},
     {"id": "h32_keyboard", "name": "H32 Keyboard", "type": "continuous", "min": "24 dB/oct above C-1", "max": "24 dB/oct below C9", "default": "0 dB/oct"},
-    {"id": "noise_keyboard", "name": "Noise Keyboard", "type": "continuous", "min": "24 dB/oct above C-1", "max": "24 dB/oct below C9", "default": "0 dB/oct"}
+    {"id": "noise_keyboard", "name": "Noise Keyboard", "type": "continuous", "min": "24 dB/oct above C-1", "max": "24 dB/oct below C9", "default": "0 dB/oct"},
+    {"id": "mtsFollow", "name": "Follow MTS-ESP", "type": "switch", "default": "On"}
 ]

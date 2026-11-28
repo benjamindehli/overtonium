@@ -834,6 +834,9 @@ namespace {
 constexpr const char *kTemperamentWords[] = {
     "EQUAL", "JUST",     "PYTHAG",   "MEANTONE", "WERCKIII",
     "YOUNG", "ADAPTIVE", "KIRNBIII", "VALLOTTI", "SCALA"};
+
+/// What the temperament display shows while an MTS-ESP master tunes the keys.
+constexpr const char *kMtsWord = "MTS-ESP";
 static_assert(std::size(kTemperamentWords) ==
                   (size_t)Temperament::NumTemperaments,
               "a word for every temperament");
@@ -869,18 +872,20 @@ TuningBar::TuningBar(juce::AudioProcessorValueTreeState &state,
     showList(temperament,
              settings::temperament(
                  apvts, scaleName != nullptr ? scaleName() : juce::String(),
-                 onLoadScale != nullptr),
+                 onLoadScale != nullptr, mts),
              apvts);
   };
 
   // Opens nothing when nothing uses the root. See settings::rootInUse.
   root.onClick = [this] {
-    if (settings::rootInUse(apvts))
+    if (settings::rootInUse(apvts, mts.following))
       showList(root, settings::root(apvts), apvts);
   };
 
+  // Opens nothing while an MTS-ESP master decides where A is.
   reference.onClick = [this] {
-    showList(reference, settings::referencePitch(apvts), apvts);
+    if (!mts.following)
+      showList(reference, settings::referencePitch(apvts), apvts);
   };
 
   // Every display as wide as its cells need. See PlayingBar.
@@ -945,35 +950,45 @@ TuningBar::TuningBar(juce::AudioProcessorValueTreeState &state,
 }
 
 void TuningBar::refresh() {
-  const auto picked = settings::choiceIndex(apvts, params::temperamentId);
-  const auto adaptive = picked == (int)Temperament::Adaptive;
+  mts = mtsStatus != nullptr ? mtsStatus() : settings::MtsStatus{};
 
-  temperament.setReading(temperamentWord(picked), true);
+  const auto picked = settings::choiceIndex(apvts, params::temperamentId);
+  const auto adaptive = picked == (int)Temperament::Adaptive && !mts.following;
+
+  temperament.setReading(mts.following ? kMtsWord : temperamentWord(picked),
+                         true);
 
   // A Scala file by its name, or as equal temperament when there is none.
   const auto file = picked == (int)Temperament::Scala && scaleName != nullptr
                         ? scaleName()
                         : juce::String();
-  temperament.setTitle(juce::String("Temperament: ") +
-                       (picked != (int)Temperament::Scala
-                            ? juce::String(temperamentName((Temperament)picked))
-                        : file.isNotEmpty()
-                            ? "Scala file, " + file
-                            : juce::String("Scala, no file loaded, so equal")));
+  temperament.setTitle(
+      juce::String("Temperament: ") +
+      (mts.following
+           ? (mts.scaleName.isNotEmpty() ? "MTS-ESP, " + mts.scaleName
+                                         : juce::String("MTS-ESP master"))
+       : picked != (int)Temperament::Scala
+           ? juce::String(temperamentName((Temperament)picked))
+       : file.isNotEmpty() ? "Scala file, " + file
+                           : juce::String("Scala, no file loaded, so equal")));
 
   const auto key =
       juce::jlimit(0, (int)params::kPitchClassNames.size() - 1,
                    settings::choiceIndex(apvts, params::tuningRootId));
-  const auto rootUsed = settings::rootInUse(apvts);
+  const auto rootUsed = settings::rootInUse(apvts, mts.following);
   root.setReading(params::kPitchClassNames[(size_t)key], rootUsed);
   root.setTitle(juce::String("Root: ") + params::kPitchClassNames[(size_t)key] +
-                (rootUsed ? "" : ", not used by equal temperament"));
+                (rootUsed        ? ""
+                 : mts.following ? ", not used while MTS-ESP tunes the keys"
+                                 : ", not used by equal temperament"));
 
   const auto hz = params::kReferenceHzChoices[(size_t)juce::jlimit(
       0, (int)params::kReferenceHzChoices.size() - 1,
       settings::choiceIndex(apvts, params::referenceHzId))];
-  reference.setReading(juce::String(hz), true);
-  reference.setTitle("Reference pitch: " + juce::String(hz) + " Hz");
+  reference.setReading(juce::String(hz), !mts.following);
+  reference.setTitle(
+      "Reference pitch: " + juce::String(hz) + " Hz" +
+      (mts.following ? ", not used while MTS-ESP tunes the keys" : ""));
 
   // The switches, PURE, Retune and the drift are only shown under Adaptive.
   setGroupShown(adaptiveGroup, adaptive);
@@ -1081,7 +1096,7 @@ void TuningBar::paintGroupGround(juce::Graphics &g, int group,
 
 void TuningBar::showScale() {
   const auto picked = settings::choiceIndex(apvts, params::temperamentId);
-  const auto adaptive = picked == (int)Temperament::Adaptive;
+  const auto adaptive = picked == (int)Temperament::Adaptive && !mts.following;
   const auto rootClass =
       juce::jlimit(0, 11, settings::choiceIndex(apvts, params::tuningRootId));
   const auto referenceHz = (double)params::kReferenceHzChoices[(
@@ -1116,6 +1131,11 @@ void TuningBar::showScale() {
         hz = noteFrequency(key, Temperament::Adaptive, rootClass, referenceHz) *
              std::exp2((double)version * tuning::kAdaptiveComma / 1200.0);
       }
+    } else if (mts.following) {
+      // From equal temperament on 440 Hz, which is what MTS-ESP measures
+      // from, since the master decides where A is.
+      equal = 440.0 * std::exp2((double)(key - 69) / 12.0);
+      hz = mts.hz[(size_t)pc] > 0.0 ? mts.hz[(size_t)pc] : equal;
     } else {
       hz = noteFrequency(key, (Temperament)picked, rootClass, referenceHz,
                          &table);

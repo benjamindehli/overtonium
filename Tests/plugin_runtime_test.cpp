@@ -673,9 +673,9 @@ void testLegatoSwitch(OvertoniumProcessor &p) {
   legato->setValueNotifyingHost(0.0f);
 }
 
-/// The KEYBOARD row as the host and the panel see it: 33 parameters on the
-/// end, a readout naming the slope and the centre, older files reading as
-/// zero, and a macro that can drive it.
+/// The KEYBOARD row as the host and the panel see it: 33 parameters near the
+/// end, before Follow MTS-ESP, a readout naming the slope and the centre, older
+/// files reading as zero, and a macro that can drive it.
 void testKeyboardRowParameters(OvertoniumProcessor &p) {
   section("The keyboard row");
 
@@ -696,12 +696,13 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
     ids.push_back(oscParamId(keySuffix, i));
   ids.push_back(noiseParamId(keySuffix));
 
-  // On the end of the list, so automation already written keeps its place.
+  // On the end of the list when they came, so automation already written
+  // keeps its place, and only Follow MTS-ESP after them.
   const auto &all = p.getParameters();
   int onTheEnd = 0;
 
   for (size_t i = 0; i < ids.size(); ++i) {
-    const auto at = all.size() - (int)ids.size() + (int)i;
+    const auto at = all.size() - 1 - (int)ids.size() + (int)i;
     auto *ranged = dynamic_cast<juce::RangedAudioParameter *>(all[at]);
 
     if (ranged != nullptr && ranged->paramID == ids[i] &&
@@ -712,13 +713,15 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
       ++onTheEnd;
   }
 
-  check(onTheEnd == 33, "33 keyboard parameters on the end of the list, each "
+  check(onTheEnd == 33, "33 keyboard parameters before the last, each "
                         "from -200% to 200% and starting at zero (" +
                             std::to_string(onTheEnd) + ")");
 
-  check(all[all.size() - 33]->getName(64) == "H1 Keyboard" &&
-            all[all.size() - 1]->getName(64) == "Noise Keyboard",
-        "named after their channels, as the host lists them");
+  check(all[all.size() - 34]->getName(64) == "H1 Keyboard" &&
+            all[all.size() - 2]->getName(64) == "Noise Keyboard" &&
+            all[all.size() - 1]->getName(64) == "Follow MTS-ESP",
+        "named after their channels, as the host lists them, and Follow "
+        "MTS-ESP last");
 
   // The readout.
   const std::pair<float, const char *> readings[] = {
@@ -1327,11 +1330,11 @@ void testParameterWiring(OvertoniumProcessor &p) {
   //
   // And six for each macro: the amount, the row it reaches, the channels it
   // reaches, how it is shared out, the channel a taper leans on, and its
-  // colour. Then the velocity curve, and the keyboard row on every channel and
-  // on noise.
+  // colour. Then the velocity curve, the keyboard row on every channel and
+  // on noise, and Follow MTS-ESP.
   const int expected = ovt::kNumHarmonics * 23 + 20 + 18 + 10 + 4 + 2 + 1 + 1 +
                        1 + 1 + 4 + 4 + ovt::params::kNumMacros * 6 + 1 +
-                       ovt::kNumHarmonics + 1;
+                       ovt::kNumHarmonics + 1 + 1;
 
   // No stack defaults to on. Asked of the parameter rather than of the tree, so
   // the answer does not depend on what an earlier test left behind.
@@ -7297,9 +7300,9 @@ void testSettingsMenu(OvertoniumProcessor &p) {
     check(joined(temperaments) ==
               "Equal / Just (major) / Pythagorean / Quarter-comma meantone / "
               "Werckmeister III / Vallotti / Kirnberger III / Young / "
-              "Adaptive /  / Load Scala file... / ",
+              "Adaptive /  / Load Scala file... /  / Follow MTS-ESP / ",
           "the Temperament menu lists the fixed ones by age, then Adaptive, "
-          "then Load Scala file (" +
+          "then Load Scala file, then Follow MTS-ESP (" +
               joined(temperaments) + ")");
 
     if (auto *t = p.apvts.getParameter(ovt::params::temperamentId)) {
@@ -12291,7 +12294,8 @@ void testScalaFiles(OvertoniumProcessor &p) {
 
       for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
         const auto &item = it.getItem();
-        if (item.itemID != 0)
+        if (item.itemID != 0 && item.itemID != st::kFollowMts &&
+            item.itemID != st::kMtsMaster)
           items.push_back(item.text.toStdString() +
                           (item.isTicked ? " (ticked)" : "") +
                           (item.isEnabled ? "" : " (off)"));
@@ -12429,6 +12433,246 @@ void testScalaFiles(OvertoniumProcessor &p) {
     p.setStateInformation(state.getData(), (int)state.getSize());
   }
 
+  p.applyFactoryPreset(presetIndex("Init"));
+  p.undo().clearUndoHistory();
+}
+
+/// MTS-ESP, with a stand-in for the master, since none can be installed where
+/// the tests run: the keys play the master's tuning under any temperament and
+/// follow it when it changes, the temperament plays again when the master
+/// leaves or Follow MTS-ESP is turned off, and the menus and the Tuning bar
+/// say which is playing. See ovt::mts.
+void testMtsEsp(OvertoniumProcessor &p) {
+  section("MTS-ESP");
+
+  using ovt::Temperament;
+  namespace st = ovt::ui::settings;
+
+  struct StandIn final : ovt::mts::Connection {
+    bool library = false, master = false;
+    juce::String name;
+    std::array<double, 128> hz{};
+
+    bool libraryFound() const override { return library; }
+    bool hasMaster() const override { return master; }
+    double frequency(int note) const override {
+      return hz[(size_t)juce::jlimit(0, 127, note)];
+    }
+    juce::String scaleName() const override { return name; }
+  };
+
+  auto owned = std::make_unique<StandIn>();
+  auto &master = *owned;
+  p.useMtsConnection(std::move(owned));
+
+  // Each pitch class a different number of cents from equal on 440 Hz.
+  const std::array<double, 12> offsets{0.0,   15.0, -10.0, 20.0, -5.0, 30.0,
+                                       -25.0, 10.0, -15.0, 0.0,  5.0,  -20.0};
+  for (int n = 0; n < 128; ++n)
+    master.hz[(size_t)n] =
+        440.0 *
+        std::exp2(((double)(n - 69) + offsets[(size_t)(n % 12)] / 100.0) /
+                  12.0);
+  master.name = "Test tuning";
+
+  p.applyFactoryPreset(presetIndex("Init"));
+
+  auto *follow = p.apvts.getParameter(ovt::params::mtsFollowId);
+  auto *temperament = p.apvts.getParameter(ovt::params::temperamentId);
+
+  check(follow != nullptr && follow->getDefaultValue() > 0.5f &&
+            ovt::params::isSessionParam(ovt::params::mtsFollowId),
+        "Follow MTS-ESP is a session setting, on by default");
+
+  if (follow == nullptr || temperament == nullptr)
+    return;
+
+  // Root on C and A on 440 Hz, whatever an earlier test left, since a preset
+  // does not set them.
+  if (auto *root = p.apvts.getParameter(ovt::params::tuningRootId))
+    root->setValueNotifyingHost(root->convertTo0to1(0.0f));
+
+  if (auto *reference = p.apvts.getParameter(ovt::params::referenceHzId))
+    for (size_t i = 0; i < ovt::params::kReferenceHzChoices.size(); ++i)
+      if (ovt::params::kReferenceHzChoices[i] == 440)
+        reference->setValueNotifyingHost(reference->convertTo0to1((float)i));
+
+  temperament->setValueNotifyingHost(
+      temperament->convertTo0to1((float)(int)Temperament::Werckmeister3));
+
+  // Where a key sounds once struck, and after it is let go.
+  const auto strike = [&p](int note) {
+    juce::MidiBuffer on;
+    on.addEvent(juce::MidiMessage::noteOn(1, note, 0.8f), 0);
+    renderBlocks(p, 2, 256, on);
+    const auto hz = p.frequencyOfNote(note);
+
+    juce::MidiBuffer off;
+    off.addEvent(juce::MidiMessage::noteOff(1, note), 0);
+    renderBlocks(p, 2, 256, off);
+    return hz;
+  };
+
+  const auto werckmeister = [](int note) {
+    return ovt::noteFrequency(note, Temperament::Werckmeister3, 0, 440.0);
+  };
+
+  const auto close = [](double a, double b) {
+    return b > 0.0 && std::abs(a / b - 1.0) < 1.0e-9;
+  };
+
+  // The temperament list's last items, as text with their state.
+  const auto ending = [&p, &master] {
+    st::MtsStatus status;
+    status.libraryFound = master.library;
+    status.following = p.followingMts();
+    status.scaleName = p.mtsScaleName();
+
+    const auto menu = st::temperament(p.apvts, {}, true, status);
+    std::vector<std::string> items;
+
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
+      const auto &item = it.getItem();
+      if (item.itemID != 0)
+        items.push_back(item.text.toStdString() +
+                        (item.isTicked ? " (ticked)" : "") +
+                        (item.isEnabled ? "" : " (off)"));
+    }
+
+    std::string out;
+    for (const auto &item : items)
+      if (item.find("Werckmeister") != std::string::npos ||
+          item.find("MTS-ESP") != std::string::npos)
+        out += item + " / ";
+    return out;
+  };
+
+  // ---- no library, then a library and no master
+  // -------------------------------
+  check(!p.followingMts() && close(strike(64), werckmeister(64)) &&
+            ending() == "Werckmeister III (ticked) / Follow MTS-ESP (ticked) "
+                        "(off) / ",
+        "without the library the temperament plays and Follow MTS-ESP is "
+        "greyed out (" +
+            ending() + ")");
+
+  master.library = true;
+
+  check(!p.followingMts() && close(strike(64), werckmeister(64)) &&
+            ending() ==
+                "Werckmeister III (ticked) / Follow MTS-ESP (ticked) / ",
+        "with the library and no master, the same, and the switch can be "
+        "used (" +
+            ending() + ")");
+
+  // ---- a master -------------------------------------------------------------
+  master.master = true;
+
+  bool every = true;
+  for (const auto note : {21, 60, 61, 64, 66, 69, 70, 108})
+    every &= close(strike(note), master.hz[(size_t)note]);
+
+  check(p.followingMts() && every &&
+            st::choiceIndex(p.apvts, ovt::params::temperamentId) ==
+                (int)Temperament::Werckmeister3,
+        "with a master every key plays its tuning, and the temperament is left "
+        "as it was");
+
+  check(ending() == "Werckmeister III / MTS-ESP: Test tuning (ticked) (off) / "
+                    "Follow MTS-ESP (ticked) / ",
+        "the list ticks the master in place of the temperament (" + ending() +
+            ")");
+
+  temperament->setValueNotifyingHost(
+      temperament->convertTo0to1((float)(int)Temperament::Adaptive));
+
+  check(close(strike(64), master.hz[64]),
+        "under Adaptive too, which has nothing to settle");
+
+  temperament->setValueNotifyingHost(
+      temperament->convertTo0to1((float)(int)Temperament::Werckmeister3));
+
+  master.hz[64] *= std::exp2(10.0 / 1200.0);
+  check(close(strike(64), master.hz[64]),
+        "a key struck after the master retunes takes the new tuning");
+
+  // ---- Follow off, and the master leaving
+  // -------------------------------------
+  follow->setValueNotifyingHost(0.0f);
+
+  check(!p.followingMts() && close(strike(64), werckmeister(64)) &&
+            ending() == "Werckmeister III (ticked) / Follow MTS-ESP / ",
+        "with Follow MTS-ESP off the temperament plays beside a master (" +
+            ending() + ")");
+
+  follow->setValueNotifyingHost(1.0f);
+  check(close(strike(64), master.hz[64]), "and on again, the master");
+
+  master.master = false;
+  check(!p.followingMts() && close(strike(64), werckmeister(64)),
+        "when the master leaves, the temperament plays again");
+
+  // ---- the Tuning bar -------------------------------------------------------
+  {
+    auto base = openEditor(p);
+    auto *editor = base.get();
+
+    ovt::ui::TuningBar *bar = nullptr;
+    std::function<void(juce::Component &)> look = [&](juce::Component &c) {
+      for (auto *child : c.getChildren()) {
+        if (auto *b = dynamic_cast<ovt::ui::TuningBar *>(child))
+          bar = b;
+        look(*child);
+      }
+    };
+
+    if (editor != nullptr)
+      look(*editor);
+
+    check(bar != nullptr, "there is a Tuning bar");
+    if (bar == nullptr)
+      return;
+
+    const auto titled = [bar](const juce::String &start) {
+      for (auto *child : bar->getChildren())
+        if (auto *d = dynamic_cast<ovt::ui::SegmentDisplay *>(child))
+          if (d->getTitle().startsWith(start))
+            return d;
+      return static_cast<ovt::ui::SegmentDisplay *>(nullptr);
+    };
+
+    master.master = true;
+    bar->refresh();
+
+    const auto *shown = titled("Temperament:");
+    const auto *reference = titled("Reference pitch:");
+
+    bool cents = true;
+    for (int pc = 0; pc < 12; ++pc)
+      cents &=
+          std::abs(bar->scaleDisplay(pc).getReading().trim().getDoubleValue() -
+                   offsets[(size_t)pc] - (pc == 4 ? 10.0 : 0.0)) < 0.051;
+
+    check(shown != nullptr && shown->getReading().trim() == "MTS-ESP" &&
+              shown->getTitle() == "Temperament: MTS-ESP, Test tuning" &&
+              reference != nullptr && !reference->isActive() && cents,
+          "while following, the bar says MTS-ESP, darkens the reference and "
+          "shows the master's cents");
+
+    master.master = false;
+    bar->refresh();
+
+    check(shown != nullptr && shown->getReading().trim() == "WERCKIII" &&
+              reference != nullptr && reference->isActive(),
+          "and goes back with it");
+
+    check(editor->mtsStatus().libraryFound && !editor->mtsStatus().following,
+          "the editor reports the library and no master");
+  }
+
+  p.useMtsConnection(ovt::mts::connect());
+  temperament->setValueNotifyingHost(
+      temperament->convertTo0to1((float)(int)Temperament::Equal));
   p.applyFactoryPreset(presetIndex("Init"));
   p.undo().clearUndoHistory();
 }
@@ -15721,6 +15965,7 @@ int main(int argc, char **argv) {
   testPlayingBar(processor);
   testPlayingMetersReadAloud(processor);
   testScalaFiles(processor);
+  testMtsEsp(processor);
   testBarRightClicks(processor);
   testTuningBar(processor);
   testAdaptiveReadouts(processor);

@@ -73,6 +73,11 @@ inline constexpr const char *adaptiveSeventhId = "adaptiveSeventh";
 /// comma when a progression would drift. Off by default.
 inline constexpr const char *adaptiveHomeId = "adaptiveHome";
 
+/// Whether the keys take their tuning from an MTS-ESP master when one is in
+/// the project, in place of the temperament. On by default. A session
+/// setting. See ovt::mts.
+inline constexpr const char *mtsFollowId = "mtsFollow";
+
 /// The longest a retune can take, in seconds.
 inline constexpr float kMaxAdaptiveRetuneSeconds = 1.0f;
 
@@ -480,6 +485,7 @@ struct Cache {
   std::atomic<float> *adaptiveRetune = nullptr;
   std::atomic<float> *adaptiveSeventh = nullptr;
   std::atomic<float> *adaptiveHome = nullptr;
+  std::atomic<float> *mtsFollow = nullptr;
   std::atomic<float> *glideMode = nullptr;
   std::atomic<float> *velocityCurve = nullptr;
 
@@ -525,6 +531,9 @@ struct Cache {
   /// Whether legato is on, from its switch or the old Legato choice.
   bool legatoValue() const;
 
+  /// Whether Follow MTS-ESP is on.
+  bool mtsFollowValue() const { return mtsFollow->load() > 0.5f; }
+
   /// One flag for each partial and, at kNoiseSource, the noise channel.
   using ChannelFlags = std::array<bool, kNumHarmonics + 1>;
 
@@ -561,11 +570,11 @@ juce::String polyphonyName(int index);
 /// tuned to, which is everything the Settings menu offers. Adding a setting
 /// means adding it here too. Named here so the preset code and its test
 /// share one list.
-inline const std::array<const char *, 15> kSessionParamIds{
-    polyphonyId,      bendRangeId,       atSourceId,    referenceHzId,
-    temperamentId,    tuningRootId,      mpeId,         slideDestId,
-    oneVoicePerKeyId, phaseResetId,      lookaheadId,   legatoId,
-    adaptiveRetuneId, adaptiveSeventhId, adaptiveHomeId};
+inline const std::array<const char *, 16> kSessionParamIds{
+    polyphonyId,      bendRangeId,       atSourceId,     referenceHzId,
+    temperamentId,    tuningRootId,      mpeId,          slideDestId,
+    oneVoicePerKeyId, phaseResetId,      lookaheadId,    legatoId,
+    adaptiveRetuneId, adaptiveSeventhId, adaptiveHomeId, mtsFollowId};
 
 /// What a parameter reads as when a saved session or preset file comes from
 /// before the parameter existed.

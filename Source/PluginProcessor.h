@@ -8,6 +8,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "MidiLearn.h"
+#include "MtsEsp.h"
 #include "PluginParameters.h"
 #include "UpdateCheck.h"
 #include "dsp/SynthEngine.h"
@@ -127,6 +128,12 @@ public:
     return engine.readAdaptiveSnapshot(out);
   }
 
+  /// Where a key that is down is sounding, before any bend or glide, or zero
+  /// when nothing holds it. For the tests, from the thread that renders.
+  double frequencyOfNote(int note) const noexcept {
+    return engine.frequencyOfNote(note);
+  }
+
   float getPartialPitch(int index0) const noexcept {
     return engine.getPartialPitch(index0);
   }
@@ -224,6 +231,25 @@ public:
   /// The tuning Temperament::Scala plays: the session's Scala file, or equal
   /// temperament when it holds none.
   ovt::ScaleTable scaleTable() const;
+
+  /// Whether the MTS-ESP library is on this computer.
+  bool mtsLibraryFound() const;
+
+  /// Whether an MTS-ESP master is tuning the keys now: Follow MTS-ESP is on
+  /// and a master is in the project. The temperament is left as it was, and
+  /// plays again when this stops being true.
+  bool followingMts() const;
+
+  /// The name the master gives its tuning, which may be empty. Message thread.
+  juce::String mtsScaleName() const;
+
+  /// The master's frequency for a MIDI key, in Hz, or 0 when no master is
+  /// there.
+  double mtsFrequency(int midiNote) const;
+
+  /// Replaces the MTS-ESP connection with a stand-in, for the tests. Not while
+  /// audio is running.
+  void useMtsConnection(std::unique_ptr<ovt::mts::Connection>);
 
   /// What every direct write to apvts.state has to hold, and what the host's
   /// state calls hold while they read or replace it.
@@ -413,6 +439,13 @@ private:
   /// The session's Scala file and its name, empty when it holds none. Under
   /// sessionLock. Written into the state when the host asks for it.
   juce::String scaleText, scaleNameHeld;
+
+  /// Registered with MTS-ESP for as long as the instance lives.
+  std::unique_ptr<ovt::mts::Connection> mts = ovt::mts::connect();
+
+  /// Fills the block's key table from an MTS-ESP master when Follow MTS-ESP
+  /// is on and one is there, and turns it off when not. Audio thread.
+  void followMtsMaster() noexcept;
 
   /// Last, so it is destroyed first and its network thread is joined before
   /// the rest of the instance is torn down.
