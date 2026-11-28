@@ -162,7 +162,7 @@ VIDEOS["6scfdVeF3D8"] = {
 QUESTIONS = [
     (
         "Which hosts does Overtonium run in?",
-        "It comes as a VST3 on macOS, Windows and Linux, an Audio Unit on macOS and an LV2 on Linux, so it loads in any host that supports "
+        "It comes as a VST3 and a CLAP on macOS, Windows and Linux, an Audio Unit on macOS and an LV2 on Linux, so it loads in any host that supports "
         "those formats. There is also a standalone build.",
     ),
     (
@@ -247,8 +247,8 @@ PAGES = [
         "path": "",
         "nav": "Overview",
         "title": "Overtonium, a free 32-partial additive synthesizer plugin",
-        "description": "A free additive synthesizer laid out like a 32-channel mixer, one sine partial per channel, with TUNE sweeping between equal and just. VST3, AU and LV2.",
-        "social": "A free additive synthesizer laid out like a 32-channel mixer. Every channel is one sine partial with its own tuning, envelope, modulation and pan, and TUNE sweeps the whole series between equal temperament and just intonation. VST3, AU and LV2 for macOS, Windows and Linux.",
+        "description": "A free additive synthesizer laid out like a 32-channel mixer, one sine partial per channel, with TUNE sweeping between equal and just. VST3, AU, CLAP and LV2.",
+        "social": "A free additive synthesizer laid out like a 32-channel mixer. Every channel is one sine partial with its own tuning, envelope, modulation and pan, and TUNE sweeps the whole series between equal temperament and just intonation. VST3, AU, CLAP and LV2 for macOS, Windows and Linux.",
         "image": "overtonium-card.jpg",
         "image_alt": "The Overtonium wordmark over the plugin window: rows of per-partial knobs above 32 channel faders and lit meters.",
         "scripts": ["video.js", "contents.js"],
@@ -373,7 +373,7 @@ PAGES = [
 # llms.txt, in the shape llmstxt.org describes: a summary, then the pages,
 # then the rest. The page entries are each page's "llms" field above.
 
-LLMS_SUMMARY = 'A free, open source additive synthesizer plugin laid out like a 32-channel mixer. Every channel is one sine oscillator locked to a harmonic of the played note, and every channel has its own tuning, envelope, modulation and place in the stereo field. VST3, Audio Unit, LV2 and standalone, for macOS, Windows and Linux, under the AGPLv3.'
+LLMS_SUMMARY = 'A free, open source additive synthesizer plugin laid out like a 32-channel mixer. Every channel is one sine oscillator locked to a harmonic of the played note, and every channel has its own tuning, envelope, modulation and place in the stereo field. VST3, Audio Unit, CLAP, LV2 and standalone, for macOS, Windows and Linux, under the AGPLv3.'
 
 LLMS_INTRO = [
     'The first control to try is TUNE. It moves each partial continuously between equal temperament and just intonation. At the just end a partial sits at an exact whole-number ratio with the fundamental, and the partials blend into one timbre. At the equal end each partial snaps to the nearest semitone, and the same partials sound more like a chord. The factory presets Just Saw and Equal Saw differ only in this control and sound completely different.',
@@ -401,7 +401,7 @@ LLMS_OPTIONAL = [
 ]
 
 LLMS_FACTS = [
-    ('Formats', 'VST3, Audio Unit on macOS, LV2 on Linux, and a standalone application.'),
+    ('Formats', 'VST3, CLAP, Audio Unit on macOS, LV2 on Linux, and a standalone application.'),
     ('Platforms', 'macOS as a universal binary for Apple Silicon and Intel, Windows, Linux.'),
     ('Licence', 'GNU Affero General Public License v3, which follows from JUCE.'),
     ('Price', 'free, and free software rather than only free of charge.'),

@@ -1,0 +1,66 @@
+name: Fetch what the CLAP is built with
+description: >
+  clap-juce-extensions, the CLAP headers and clap-helpers, each at the commit
+  CMakeLists.txt pins, put together the way the extension expects them, with
+  the two in its clap-libs folder. Give CMake the path this outputs as
+  FETCHCONTENT_SOURCE_DIR_CLAP_JUCE_EXTENSIONS.
+
+outputs:
+  path:
+    description: The assembled source tree, in a form CMake reads on every platform.
+    value: ${{ steps.assemble.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    # Each through fetch-pinned, so each gets its cache, its retries and its
+    # hash check, the same as JUCE.
+    - name: Fetch clap-juce-extensions
+      id: extensions
+      uses: ./.github/actions/fetch-pinned
+      with:
+        name: clap_juce_extensions
+
+    - name: Fetch the CLAP headers
+      id: clap
+      uses: ./.github/actions/fetch-pinned
+      with:
+        name: clap
+
+    - name: Fetch clap-helpers
+      id: helpers
+      uses: ./.github/actions/fetch-pinned
+      with:
+        name: clap_helpers
+
+    # A copy, so the cached trees are never written into. GitHub's archives
+    # leave the extension's submodules out, and this is where they go back.
+    - name: Put them together
+      id: assemble
+      shell: bash
+      env:
+        EXTENSIONS: ${{ steps.extensions.outputs.path }}
+        CLAP: ${{ steps.clap.outputs.path }}
+        HELPERS: ${{ steps.helpers.outputs.path }}
+      run: |
+        dir="$RUNNER_TEMP/clap-juce-extensions"
+        rm -rf "$dir"
+        cp -R "$EXTENSIONS" "$dir"
+        rm -rf "$dir/clap-libs/clap" "$dir/clap-libs/clap-helpers"
+        mkdir -p "$dir/clap-libs"
+        cp -R "$CLAP" "$dir/clap-libs/clap"
+        cp -R "$HELPERS" "$dir/clap-libs/clap-helpers"
+
+        for want in clap-libs/clap/CMakeLists.txt clap-libs/clap-helpers/CMakeLists.txt; do
+          if [ ! -f "$dir/$want" ]; then
+            echo "::error::the assembled tree has no $want"
+            exit 1
+          fi
+        done
+
+        # Windows' bash gives /c/... paths, which CMake there cannot read.
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          dir=$(cygpath -m "$dir")
+        fi
+
+        echo "path=$dir" >> "$GITHUB_OUTPUT"

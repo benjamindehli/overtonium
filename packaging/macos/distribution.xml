@@ -19,6 +19,7 @@
     <choices-outline>
         <line choice="vst3"/>
         <line choice="au"/>
+        <line choice="clap"/>
         <line choice="app"/>
     </choices-outline>
 
@@ -37,6 +38,12 @@
         <pkg-ref id="com.dehlimusikk.overtonium.au"/>
     </choice>
 
+    <choice id="clap" title="CLAP plugin" visible="true"
+            start_selected="true" start_enabled="true"
+            description="Installs Overtonium.clap into /Library/Audio/Plug-Ins/CLAP, for hosts that load CLAP plugins.">
+        <pkg-ref id="com.dehlimusikk.overtonium.clap"/>
+    </choice>
+
     <choice id="app" title="Standalone application" visible="true"
             start_selected="true" start_enabled="true"
             description="Installs Overtonium.app into /Applications, for playing without a host.">
@@ -45,5 +52,6 @@
 
     <pkg-ref id="com.dehlimusikk.overtonium.vst3" version="__VERSION__">VST3.pkg</pkg-ref>
     <pkg-ref id="com.dehlimusikk.overtonium.au" version="__VERSION__">AU.pkg</pkg-ref>
+    <pkg-ref id="com.dehlimusikk.overtonium.clap" version="__VERSION__">CLAP.pkg</pkg-ref>
     <pkg-ref id="com.dehlimusikk.overtonium.app" version="__VERSION__">Standalone.pkg</pkg-ref>
 </installer-gui-script>

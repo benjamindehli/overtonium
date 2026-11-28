@@ -78,7 +78,7 @@ This is one person working on it in his own time, and that limits what can be pr
 
 ## Where it has been tried
 
-The plugin runs as VST3, AU and LV2 on macOS, Windows and Linux, and as a standalone application. The site is static HTML and uses no framework.
+The plugin runs as VST3, AU, CLAP and LV2 on macOS, Windows and Linux, and as a standalone application. The site is static HTML and uses no framework.
 
 Neither has been tested with a screen reader by someone who uses one daily. The accessible names are checked by the tests, which proves they exist and are all different. It proves nothing about whether they are useful to listen to.
 

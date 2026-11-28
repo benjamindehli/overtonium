@@ -81,6 +81,10 @@ jobs:
         with:
           name: dm_plugin_core
 
+      - name: Fetch what the CLAP is built with
+        id: clap
+        uses: ./.github/actions/fetch-clap
+
       # Warnings are errors, which is now the default in CMakeLists and asked
       # for here anyway. The flag is what this job needs rather than what the
       # file happens to default to, and it costs one line to say so.
@@ -90,8 +94,10 @@ jobs:
           -DCMAKE_BUILD_TYPE=Release
           -DOVERTONIUM_INSTALL_AFTER_BUILD=OFF
           -DOVERTONIUM_WARNINGS_AS_ERRORS=ON
+          -DOVERTONIUM_CLAP=ON
           -DJUCE_PATH=${{ steps.juce.outputs.path }}
           -DFETCHCONTENT_SOURCE_DIR_DM_PLUGIN_CORE=${{ steps.core.outputs.path }}
+          -DFETCHCONTENT_SOURCE_DIR_CLAP_JUCE_EXTENSIONS=${{ steps.clap.outputs.path }}
           ${{ matrix.extra }}
 
       # The job count is given rather than left to the build tool. Without a
@@ -247,6 +253,56 @@ jobs:
               --validate "$vst3"
           fi
 
+      # clap-validator is the CLAP project's own checker, the CLAP's pluginval:
+      # it loads the plugin, processes audio and notes at odd rates and block
+      # sizes, fuzzes the parameters, round-trips the state and checks the
+      # text conversions. On all three platforms, since nobody here loads the
+      # CLAP on Windows or Linux.
+      #
+      # A failed test fails the step. A warning does not: the one it gives is
+      # that random bytes load as a state, which is the CLAP add-on reporting
+      # every load as a success, not something Overtonium can change.
+      # Skipped tests are features Overtonium does not have, such as 64-bit
+      # audio and preset discovery.
+      - name: Validate the CLAP
+        shell: bash
+        run: |
+          bash .github/scripts/fetch_clap_validator.sh
+
+          clap=build/Overtonium_artefacts/Release/CLAP/Overtonium.clap
+
+          case "$RUNNER_OS" in
+            Windows) run=(./clap-validator.exe) ;;
+            Linux)   run=(xvfb-run -a ./clap-validator) ;;
+            *)       run=(./clap-validator) ;;
+          esac
+
+          set +e
+          NO_COLOR=1 "${run[@]}" validate "$clap" 2>&1 | tee clap-validator.log
+          status=${PIPESTATUS[0]}
+          set -e
+
+          # The last line reads "44 tests run, 32 passed, 0 failed, 1
+          # warnings, 11 skipped". Without it the run did not finish. The
+          # counts can be coloured, so colour codes and carriage returns
+          # come off before the line is read.
+          summary=$(perl -pe 's/\e\[[0-9;]*m//g; s/\r//g' clap-validator.log |
+            grep -E '^[0-9]+ tests run' | tail -1)
+
+          if [ -z "$summary" ]; then
+            echo "::error::clap-validator exited with $status before it finished"
+            exit 1
+          fi
+
+          failed=$(echo "$summary" | grep -oE '[0-9]+ failed' | grep -oE '[0-9]+')
+
+          if [ "${failed:-1}" -ne 0 ]; then
+            echo "::error::clap-validator: $summary"
+            exit 1
+          fi
+
+          echo "clap-validator: $summary (exit $status)"
+
       # Steinberg's own conformance suite, which is a different thing from
       # pluginval. pluginval is a JUCE host that misuses the plugin; this
       # checks the VST3 contracts themselves, and the last VST3 bug here was
@@ -370,6 +426,10 @@ jobs:
         with:
           name: dm_plugin_core
 
+      - name: Fetch what the CLAP is built with
+        id: clap
+        uses: ./.github/actions/fetch-clap
+
       - name: Configure
         run: >
           cmake -B build
@@ -377,8 +437,10 @@ jobs:
           -DOVERTONIUM_WARNINGS_AS_ERRORS=OFF
           -DOVERTONIUM_INSTALL_AFTER_BUILD=OFF
           -DOVERTONIUM_BUILD_TOOLS=OFF
+          -DOVERTONIUM_CLAP=ON
           -DJUCE_PATH=${{ steps.juce.outputs.path }}
           -DFETCHCONTENT_SOURCE_DIR_DM_PLUGIN_CORE=${{ steps.core.outputs.path }}
+          -DFETCHCONTENT_SOURCE_DIR_CLAP_JUCE_EXTENSIONS=${{ steps.clap.outputs.path }}
 
       - name: Build
         run: cmake --build build --config Release --parallel 2
