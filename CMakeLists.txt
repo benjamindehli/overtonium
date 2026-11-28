@@ -312,6 +312,52 @@ if(OVERTONIUM_WARNINGS_AS_ERRORS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 
 # ------------------------------------------------------------------------------------------
+# CLAP, as a trial
+#
+# JUCE does not build CLAP. clap-juce-extensions, from the CLAP project and MIT licensed,
+# wraps the plugin as one. Off by default, so the release and CI build exactly what they did,
+# until the trial says whether to keep it. Turn it on with -DOVERTONIUM_CLAP=ON.
+#
+# Its JUCE 9 support is only on its main branch, so it is pinned by commit, with the CLAP
+# headers and clap-helpers at the commits its own submodules name. GitHub's archives leave
+# submodules out, so those two are fetched into the folders the extension expects them in.
+# Each is fetched and not added, since the extension adds the two itself.
+# ------------------------------------------------------------------------------------------
+option(OVERTONIUM_CLAP "Build a CLAP too, through clap-juce-extensions" OFF)
+
+if(OVERTONIUM_CLAP)
+    FetchContent_Declare(clap_juce_extensions
+        URL      https://github.com/free-audio/clap-juce-extensions/archive/3837f4a6ed2ab0ba46aba69ae5b7041c7c64ce74.tar.gz
+        URL_HASH SHA256=b090b192db56582b77d5b6adc0999f0d5d0b88a9d80d0f92994bf267a50ad3ad
+        SOURCE_SUBDIR not-added)
+    FetchContent_MakeAvailable(clap_juce_extensions)
+
+    FetchContent_Declare(clap
+        URL        https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz
+        URL_HASH   SHA256=30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca
+        SOURCE_DIR ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap
+        SOURCE_SUBDIR not-added)
+    FetchContent_Declare(clap_helpers
+        URL        https://github.com/free-audio/clap-helpers/archive/a380c978f429103e08afc1d17e9efbf3e3c96ee2.tar.gz
+        URL_HASH   SHA256=e902dd65e6b3996c656ece9dfb09e57d7cc28b118ba482cbdf61a1dbdf27abbf
+        SOURCE_DIR ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap-helpers
+        SOURCE_SUBDIR not-added)
+    FetchContent_MakeAvailable(clap clap_helpers)
+
+    add_subdirectory(${clap_juce_extensions_SOURCE_DIR}
+        ${CMAKE_CURRENT_BINARY_DIR}/clap-juce-extensions EXCLUDE_FROM_ALL)
+
+    # Choice parameters with their own ranges, so a host shows a temperament as 0 to 9
+    # and not 0 to 1. Switches are marked stepped either way.
+    clap_juce_extensions_plugin(TARGET Overtonium
+        CLAP_ID "com.dehlimusikk.overtonium"
+        CLAP_FEATURES instrument synthesizer stereo
+        CLAP_MANUAL_URL "https://benjamindehli.github.io/overtonium/"
+        CLAP_SUPPORT_URL "https://github.com/benjamindehli/overtonium/issues"
+        CLAP_USE_JUCE_PARAMETER_RANGES DISCRETE)
+endif()
+
+# ------------------------------------------------------------------------------------------
 # Sanitizers
 #
 # Address and undefined behaviour, for the test targets. The gates that already run say
