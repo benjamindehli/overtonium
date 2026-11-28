@@ -820,6 +820,8 @@ ovt::ScaleTable OvertoniumProcessor::scaleTable() const {
   for (size_t i = 0; i < table.cents.size(); ++i)
     table.cents[i] = paramCache.scaleCents[i].load();
   table.periodCents = paramCache.scalePeriod.load();
+  table.size =
+      juce::jlimit(1, ovt::ScaleTable::kMaxNotes, paramCache.scaleSize.load());
 
   return table;
 }

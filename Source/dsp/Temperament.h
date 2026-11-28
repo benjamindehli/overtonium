@@ -28,12 +28,24 @@ enum class Temperament {
   NumTemperaments
 };
 
-/// A tuning read from a Scala file: where each of the twelve notes from the
-/// root sits, and where the scale repeats. See ovt::scala.
+/// A tuning read from a Scala file: how many notes it has, where each sits
+/// above the first, and where the scale repeats. See ovt::scala.
 struct ScaleTable {
-  /// Cents above the root, note 0 the root itself at nought.
-  std::array<double, 12> cents{0.0,   100.0, 200.0, 300.0, 400.0,  500.0,
-                               600.0, 700.0, 800.0, 900.0, 1000.0, 1100.0};
+  /// The most notes a scale can have, one for every MIDI key.
+  static constexpr int kMaxNotes = 128;
+
+  /// How many notes the scale has before it repeats, 1 to kMaxNotes. Each key
+  /// up is the next of them.
+  int size = 12;
+
+  /// Cents above the first note, note 0 the first itself at nought. Only the
+  /// first size are used. Equal temperament until a file is loaded.
+  std::array<double, kMaxNotes> cents = [] {
+    std::array<double, kMaxNotes> out{};
+    for (size_t i = 0; i < 12; ++i)
+      out[i] = 100.0 * (double)i;
+    return out;
+  }();
 
   /// Where it repeats, in cents. An octave in most files, but 3/1 or a
   /// stretched octave are allowed.
@@ -305,10 +317,16 @@ inline double noteFrequency(int midiNote, Temperament t, int root,
     // place a scale with no keyboard mapping. Counted from that key and not a
     // pitch class, since a period other than an octave does not repeat on the
     // same keys.
+    // Each key up is the next note, so a scale of n notes repeats every n
+    // keys, as Scala lays out a file with no keyboard mapping.
+    const auto size = scale->size < 1 ? 1
+                      : scale->size > ScaleTable::kMaxNotes
+                          ? ScaleTable::kMaxNotes
+                          : scale->size;
     const auto rootKey = 60 + ((root % 12) + 12) % 12;
     const auto steps = midiNote - rootKey;
-    const auto period = steps >= 0 ? steps / 12 : (steps - 11) / 12;
-    const auto degree = steps - 12 * period;
+    const auto period = steps >= 0 ? steps / size : (steps - size + 1) / size;
+    const auto degree = steps - size * period;
     const auto above =
         (double)period * scale->periodCents + scale->cents[(size_t)degree];
 

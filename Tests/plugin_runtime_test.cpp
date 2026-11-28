@@ -12131,8 +12131,7 @@ void testScalaFiles(OvertoniumProcessor &p) {
        std::vector<std::pair<juce::String, std::string>>{
            {"", "an empty file"},
            {"Only a description\n", "no count"},
-           {"Seven notes\n7\n200.0\n400.0\n500.0\n700.0\n900.0\n1100.0\n2/1\n",
-            "seven notes"},
+           {"No notes\n0\n", "no notes"},
            {"Short\n12\n100.0\n200.0\n", "fewer notes than it says"},
            {"Bad note\n12\n100.0\nabc\n300.0\n400.0\n500.0\n600.0\n700.0\n"
             "800.0\n900.0\n1000.0\n1100.0\n2/1\n",
@@ -12153,8 +12152,74 @@ void testScalaFiles(OvertoniumProcessor &p) {
               ")");
   }
 
-  check(ovt::scala::read("Seven\n7\n").error.contains("This file has 7"),
-        "and a scale of another size is told how many notes it has");
+  check(
+      ovt::scala::read("Too many\n129\n").error.contains("This file has 129") &&
+          ovt::scala::read("Far too many\n99999999999\n")
+              .error.contains("This file has more"),
+      "and a scale of more than 128 notes is told how many it has");
+
+  // ---- any size ------------------------------------------------------------
+  //
+  // Each key up is the next note, from the root's key in middle C's octave at
+  // its equal-tempered pitch, as Scala lays out a file with no keyboard
+  // mapping.
+  {
+    const auto equalSteps = [](int steps, const juce::String &period,
+                               double periodCents) {
+      juce::String text = "Equal steps\n" + juce::String(steps) + "\n";
+      for (int i = 1; i < steps; ++i)
+        text << juce::String(periodCents * i / steps, 9) << "\n";
+      return text + period + "\n";
+    };
+
+    const auto layout = [&near](const juce::String &text, int size,
+                                double stepCents) {
+      const auto reading = ovt::scala::read(text);
+      if (!reading.table.has_value() || reading.table->size != size)
+        return false;
+
+      bool even = near(
+          ovt::noteFrequency(60, Temperament::Scala, 0, 440.0, &*reading.table),
+          440.0 * std::exp2(-9.0 / 12.0), 1.0e-12);
+      for (int key = 0; key < 127; ++key)
+        even &= near(ovt::noteFrequency(key + 1, Temperament::Scala, 0, 440.0,
+                                        &*reading.table) /
+                         ovt::noteFrequency(key, Temperament::Scala, 0, 440.0,
+                                            &*reading.table),
+                     std::exp2(stepCents / 1200.0), 1.0e-12);
+      return even;
+    };
+
+    check(layout(equalSteps(19, "2/1", 1200.0), 19, 1200.0 / 19.0),
+          "19 equal steps play 1200/19 cents a key, from middle C on C");
+    check(layout(equalSteps(31, "2/1", 1200.0), 31, 1200.0 / 31.0), "and 31");
+    check(layout("Fifths\n1\n3/2\n", 1, 1200.0 * std::log2(1.5)),
+          "a one-note file climbs by its period every key");
+
+    juce::String most = "Most\n128\n";
+    for (int i = 1; i <= 128; ++i)
+      most << juce::String(10.0 * i, 1) << "\n";
+    check(layout(most, 128, 10.0), "a file of 128 notes, one for every key");
+
+    const auto five =
+        ovt::scala::read("Pentatonic\n5\n200.0\n400.0\n700.0\n900.0\n2/1\n");
+    if (five.table.has_value()) {
+      const auto hz = [&five](int key, int root) {
+        return ovt::noteFrequency(key, Temperament::Scala, root, 440.0,
+                                  &*five.table);
+      };
+
+      check(
+          near(hz(65, 0), 2.0 * hz(60, 0), 1.0e-12) &&
+              near(hz(55, 0), 0.5 * hz(60, 0), 1.0e-12) &&
+              near(hz(63, 0) / hz(60, 0), std::exp2(700.0 / 1200.0), 1.0e-12) &&
+              near(hz(62, 2), 440.0 * std::exp2(-7.0 / 12.0), 1.0e-12) &&
+              near(hz(67, 2), 2.0 * hz(62, 2), 1.0e-12),
+          "a five-note file repeats every five keys, from the root's key");
+    } else {
+      check(false, "a five-note file reads");
+    }
+  }
 
   // ---- what it tunes ------------------------------------------------------
   const auto equal = *ovt::scala::read(equalText).table;
@@ -12448,6 +12513,41 @@ void testScalaFiles(OvertoniumProcessor &p) {
               as.getReading().toStdString() + ")");
 
     tuningRoot->setValueNotifyingHost(tuningRoot->convertTo0to1(0.0f));
+
+    // 19 equal steps on C: each key from middle C another 1200/19 cents, so
+    // every display reads 36.8 cents a step further below equal.
+    const auto nineteen = folder.getChildFile("Nineteen.scl");
+    {
+      juce::String text = "Nineteen\n19\n";
+      for (int i = 1; i < 19; ++i)
+        text << juce::String(1200.0 * i / 19.0, 9) << "\n";
+      nineteen.replaceWithText(text + "2/1\n");
+    }
+
+    check(editor->loadScaleFile(nineteen).isEmpty(), "a 19-note file loads");
+
+    {
+      bool step = true;
+      for (int pc = 0; pc < 12; ++pc)
+        step &= std::abs(
+                    bar->scaleDisplay(pc).getReading().trim().getDoubleValue() -
+                    (1200.0 / 19.0 - 100.0) * pc) < 0.51;
+
+      ovt::SynthParams played;
+      p.parameters().snapshot(played, 0.0f);
+
+      auto other = std::make_unique<OvertoniumProcessor>();
+      juce::MemoryBlock saved;
+      p.getStateInformation(saved);
+      other->setStateInformation(saved.getData(), (int)saved.getSize());
+
+      check(step && played.global.scale.size == 19 &&
+                other->scaleTable().size == 19 &&
+                std::abs(other->scaleTable().cents[18] - 1200.0 * 18 / 19.0) <
+                    1.0e-6,
+            "the Tuning bar reads its keys, the engine gets all 19 notes, and "
+            "a session brings them back");
+    }
 
     check(editor->loadScaleFile(good).isEmpty(), "the first file loads again");
 

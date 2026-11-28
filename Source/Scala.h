@@ -24,8 +24,8 @@ struct Reading {
 /// number such as 2. Anything after the number on a line is ignored. The last
 /// note is where the scale repeats.
 ///
-/// Only scales of twelve notes are accepted, the twelfth being the period,
-/// since Root and the Tuning bar are built around twelve pitch classes.
+/// Scales of 1 to ScaleTable::kMaxNotes notes are accepted, the last being
+/// the period. Each key up plays the next note.
 Reading read(const juce::String &text);
 
 /// Where the session keeps the loaded file's text and the name it is shown by.
@@ -42,7 +42,7 @@ juce::String nameIn(const juce::ValueTree &state);
 ScaleTable tableIn(const juce::ValueTree &state);
 
 /// Files longer than this are refused before they are read, since no real
-/// Scala file of twelve notes comes near it.
+/// Scala file of up to 128 notes comes near it.
 inline constexpr juce::int64 kMaxFileBytes = 256 * 1024;
 
 } // namespace ovt::scala

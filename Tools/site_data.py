@@ -182,7 +182,7 @@ QUESTIONS = [
         "ratio. The keyboard has its own tuning: equal, just, Pythagorean, quarter-comma meantone, Werckmeister III, Vallotti, Kirnberger III or Young, on any root, at "
         'any of eleven reference pitches from 415 to 466 Hz. It can also use <a href="tuning/#adaptive">Adaptive</a>, which keeps the chord you hold in '
         "just intonation as you play, and moves a held note when the next chord needs it, or any "
-        '<a href="tuning/#scala">Scala file</a> of twelve notes, and it can follow an <a href="tuning/#mts-esp">MTS-ESP</a> master.',
+        '<a href="tuning/#scala">Scala file</a> of up to 128 notes, and it can follow an <a href="tuning/#mts-esp">MTS-ESP</a> master.',
     ),
     (
         "Does Overtonium support MPE?",
