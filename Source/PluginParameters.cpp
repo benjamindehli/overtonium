@@ -1355,6 +1355,7 @@ void Cache::publishScale(const ScaleTable &table) {
     scaleCents[i].store(table.cents[i]);
 
   scalePeriod.store(table.periodCents);
+  scaleSize.store(table.size);
 }
 
 void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
@@ -1870,7 +1871,10 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
     out.global.referenceHz = (double)kReferenceHzChoices[(size_t)pick(
         referenceHz, (int)kReferenceHzChoices.size())];
 
-    for (size_t i = 0; i < scaleCents.size(); ++i)
+    // Only the notes in use, which is twelve for most files.
+    out.global.scale.size =
+        juce::jlimit(1, ScaleTable::kMaxNotes, scaleSize.load());
+    for (size_t i = 0; i < (size_t)out.global.scale.size; ++i)
       out.global.scale.cents[i] = scaleCents[i].load();
     out.global.scale.periodCents = scalePeriod.load();
 

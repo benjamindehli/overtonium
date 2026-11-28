@@ -79,12 +79,23 @@ Reading read(const juce::String &text) {
     return out;
   }
 
-  const auto count = countWord.getIntValue();
+  // A count too long to be a number of notes is refused before it is read,
+  // since it would not fit an int.
+  const auto count = countWord.length() > 6 ? ScaleTable::kMaxNotes + 1
+                                            : countWord.getIntValue();
 
-  if (count != 12) {
-    out.error = "Overtonium reads Scala files with twelve notes to the period, "
-                "the last being the period. This file has " +
-                juce::String(count) + ".";
+  if (count < 1) {
+    out.error = "This Scala file has no notes.";
+    return out;
+  }
+
+  if (count > ScaleTable::kMaxNotes) {
+    out.error =
+        "Overtonium reads Scala files with up to " +
+        juce::String(ScaleTable::kMaxNotes) +
+        " notes, one for every key. This file has " +
+        (countWord.length() > 6 ? juce::String("more") : juce::String(count)) +
+        ".";
     return out;
   }
 
@@ -95,7 +106,8 @@ Reading read(const juce::String &text) {
   }
 
   ScaleTable table;
-  table.cents[0] = 0.0;
+  table.size = count;
+  table.cents.fill(0.0);
 
   for (int i = 0; i < count; ++i) {
     const auto cents = centsOf(kept[2 + i]);

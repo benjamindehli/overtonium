@@ -448,8 +448,9 @@ struct Cache {
   /// file is loaded or a session restored, and read on the audio thread. One
   /// atomic each, so neither waits. A block read halfway through a change
   /// mixes two tunings for that block only, and only new notes take them.
-  std::array<std::atomic<double>, 12> scaleCents{};
+  std::array<std::atomic<double>, ScaleTable::kMaxNotes> scaleCents{};
   std::atomic<double> scalePeriod{1200.0};
+  std::atomic<int> scaleSize{12};
 
   /// Sets the above. Message thread only.
   void publishScale(const ScaleTable &);

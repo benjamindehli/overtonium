@@ -82,7 +82,7 @@ It builds a sound by adding sine waves together, instead of filtering a rich wav
 
 **Can Overtonium do microtonal tunings and just intonation?**
 
-Yes, both, and they are set separately. TUNE moves each partial between its equal-tempered position and its exact whole-number ratio. The keyboard has its own tuning: equal, just, Pythagorean, quarter-comma meantone, Werckmeister III, Vallotti, Kirnberger III or Young, on any root, at any of eleven reference pitches from 415 to 466 Hz. It can also use [Adaptive](https://benjamindehli.github.io/overtonium/tuning/#adaptive), which keeps the chord you hold in just intonation as you play, and moves a held note when the next chord needs it, or any [Scala file](https://benjamindehli.github.io/overtonium/tuning/#scala) of twelve notes, and it can follow an [MTS-ESP](https://benjamindehli.github.io/overtonium/tuning/#mts-esp) master.
+Yes, both, and they are set separately. TUNE moves each partial between its equal-tempered position and its exact whole-number ratio. The keyboard has its own tuning: equal, just, Pythagorean, quarter-comma meantone, Werckmeister III, Vallotti, Kirnberger III or Young, on any root, at any of eleven reference pitches from 415 to 466 Hz. It can also use [Adaptive](https://benjamindehli.github.io/overtonium/tuning/#adaptive), which keeps the chord you hold in just intonation as you play, and moves a held note when the next chord needs it, or any [Scala file](https://benjamindehli.github.io/overtonium/tuning/#scala) of up to 128 notes, and it can follow an [MTS-ESP](https://benjamindehli.github.io/overtonium/tuning/#mts-esp) master.
 
 **Does Overtonium support MPE?**
 

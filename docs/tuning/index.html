@@ -1025,12 +1025,17 @@
                     </p>
 
                     <p>
-                        The file must have twelve notes, the last one being where the scale repeats. That is usually the octave, but it can be any
-                        interval above the first note, such as 3/1, and the scale then repeats every twelve keys at that interval. Scales of other
-                        sizes are refused, because Root and the Tuning bar work with twelve pitch classes. Root sets the key the scale starts on, and
-                        that key keeps its equal-tempered pitch, so with Root on C and a reference of 440 Hz the scale starts on middle C at 261.63
-                        Hz. Scala itself and MTS-ESP masters place a scale the same way, so a file sounds the same in each. Keyboard mapping files
-                        (.kbm) are not read.
+                        A file can have from 1 to 128 notes, the last one being where the scale repeats. That is usually the octave, but it can be any
+                        interval above the first note, such as 3/1. Each key up plays the next note, so a twelve-note scale repeats every twelve keys,
+                        a five-note scale every five keys and a 19-note scale every 19 keys. Root sets the key the scale starts on, and that key keeps
+                        its equal-tempered pitch, so with Root on C and a reference of 440 Hz the scale starts on middle C at 261.63 Hz. Scala itself
+                        and MTS-ESP masters lay out a scale the same way, so a file sounds the same in each. Keyboard mapping files (.kbm) are not
+                        read.
+                    </p>
+
+                    <p>
+                        The Tuning bar shows the keys from middle C to B. For a scale of twelve notes that octave stands for every octave. For any
+                        other size the keys do not repeat in each octave, so the readouts describe that one octave.
                     </p>
 
                     <p>

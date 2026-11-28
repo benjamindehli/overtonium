@@ -1108,7 +1108,9 @@ void TuningBar::showScale() {
 
   for (int pc = 0; pc < 12; ++pc) {
     // Middle C's octave stands for every octave, since a pitch class sits the
-    // same distance from equal temperament in all of them.
+    // same distance from equal temperament in all of them. A Scala file of
+    // another size than twelve, or an MTS-ESP master, does not repeat each
+    // octave, so for those it is that octave alone.
     const auto key = 60 + pc;
     double hz = 0.0, equal = referenceHz * std::exp2((double)(key - 69) / 12.0);
     bool sounding = !adaptive;
