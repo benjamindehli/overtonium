@@ -36,81 +36,84 @@ bool SplitLamp::push(const std::array<float, kParts> &brightness) {
   return moved;
 }
 
-void SplitLamp::paint(juce::Graphics &g) {
+juce::Rectangle<float> SplitLamp::screenBounds() const {
   const auto bounds = getLocalBounds().toFloat();
+  const auto height =
+      juce::jmin(bounds.getHeight() - 2.0f * kScreenInset, kScreenHeight);
 
+  return juce::Rectangle<float>(bounds.getWidth() - 2.0f * kScreenInset, height)
+      .withCentre(
+          {bounds.getCentreX(), std::floor(bounds.getCentreY()) + 0.5f});
+}
+
+juce::Rectangle<float> SplitLamp::partBounds(int part) const {
+  // Whole pixels, with the odd ones going to the middle part.
+  const auto screen = screenBounds();
+  const auto side = std::floor(screen.getWidth() / (float)kParts);
+  const float widths[kParts] = {side, screen.getWidth() - 2.0f * side, side};
+
+  auto x = screen.getX();
+  for (int i = 0; i < part; ++i)
+    x += widths[i];
+
+  return {x, screen.getY(), widths[juce::jlimit(0, kParts - 1, part)],
+          screen.getHeight()};
+}
+
+juce::Colour SplitLamp::letterColour(int part) const {
+  const auto lit = (float)stepOf(part) / (float)ActivityLamp::kSteps;
+
+  // Unlit, the same faint grey as an unlit letter on the sidebar's lamps.
+  return colours::textDim.withAlpha(0.55f).interpolatedWith(colour, lit);
+}
+
+void SplitLamp::resized() {
+  const auto font = makeFont(screenBounds().getHeight() * 0.8f, true);
+
+  for (int i = 0; i < kParts; ++i) {
+    juce::GlyphArrangement glyphs;
+    glyphs.addLineOfText(font, kLetters[i], 0.0f, 0.0f);
+
+    auto &outline = letters[(size_t)i];
+    outline.clear();
+    glyphs.createPath(outline);
+
+    // Centred on the outline rather than the font's full height, and on whole
+    // pixels so the strokes stay sharp.
+    const auto part = partBounds(i);
+    const auto shape = outline.getBounds();
+    outline.applyTransform(juce::AffineTransform::translation(
+        std::round(part.getCentreX() - shape.getCentreX()),
+        std::round(part.getCentreY() - shape.getCentreY())));
+  }
+}
+
+void SplitLamp::paint(juce::Graphics &g) {
   if (isOpaque()) {
     g.setColour(backdrop);
-    g.fillRect(bounds);
+    g.fillRect(getLocalBounds());
   }
 
-  // The same slot as the needle's, the same height as a round lamp, and
-  // standing in for the rule in the same way.
-  const auto midY = std::floor(bounds.getCentreY());
-  const auto height = juce::jmin(bounds.getHeight() - 2.0f, 7.0f);
-  const auto corner = height * 0.35f;
-  const auto slot =
-      juce::Rectangle<float>(bounds.getWidth() - 2.0f * kSlotInset, height)
-          .withCentre({bounds.getCentreX(), midY + 0.5f});
+  // The sidebar lamps' screen, with its wash in the channel's colour rather
+  // than the accent, so each strip's lamp keeps its own colour.
+  const auto screen = screenBounds();
+  const auto corner = screen.getHeight() * 0.3f;
 
-  // Where each part starts and ends, whole pixels so the gaps stay sharp. A
-  // pixel between parts, and the odd pixels to the middle one.
-  constexpr float kGap = 1.0f;
-  const auto inner = slot.getWidth() - kGap * (float)(kParts - 1);
-  const auto side = std::floor(inner / (float)kParts);
-  const float widths[kParts] = {side, inner - 2.0f * side, side};
+  paintRecess(g, screen, corner);
+  paintDisplayGround(g, screen, corner, false, colour);
 
-  std::array<juce::Rectangle<float>, kParts> parts;
-  {
-    auto x = slot.getX();
-    for (size_t i = 0; i < parts.size(); ++i) {
-      parts[i] = {x, slot.getY(), widths[i], slot.getHeight()};
-      x += widths[i] + kGap;
+  for (int i = 0; i < kParts; ++i) {
+    const auto lit = (float)stepOf(i) / (float)ActivityLamp::kSteps;
+    const auto &outline = letters[(size_t)i];
+
+    // The sidebar's half-pixel echo under a lit letter, its bloom.
+    if (lit > 0.0f) {
+      g.setColour(colour.withAlpha(0.35f * lit));
+      g.fillPath(outline, juce::AffineTransform::translation(0.0f, 0.5f));
     }
-  }
 
-  // The glow under every lit part, all of it inside this component, so it is
-  // never cut off where one lamp's bounds would end.
-  for (size_t i = 0; i < parts.size(); ++i) {
-    const auto lit = (float)steps[i] / (float)ActivityLamp::kSteps;
-
-    if (lit <= 0.02f)
-      continue;
-
-    g.setColour(colour.withAlpha(0.10f * lit));
-    g.fillRoundedRectangle(parts[i].expanded(height * 0.30f), corner * 2.0f);
-
-    g.setColour(colour.withAlpha(0.12f * lit));
-    g.fillRoundedRectangle(parts[i].expanded(height * 0.14f), corner * 1.5f);
-  }
-
-  paintRecess(g, slot, corner);
-
-  // The parts, clipped to the slot so the outer two take its rounded ends.
-  juce::Path opening;
-  opening.addRoundedRectangle(slot, corner);
-
-  juce::Graphics::ScopedSaveState keep(g);
-  g.reduceClipRegion(opening);
-
-  std::array<juce::Colour, kParts> fills;
-
-  for (size_t i = 0; i < parts.size(); ++i) {
-    const auto lit = (float)steps[i] / (float)ActivityLamp::kSteps;
-
-    fills[i] = isOpaque()
-                   ? backdrop.interpolatedWith(colour, 0.16f + 0.84f * lit)
-                   : colour.withAlpha(0.16f + 0.84f * lit);
-    g.setColour(fills[i]);
-    g.fillRect(parts[i]);
-  }
-
-  // Each gap is the two parts beside it mixed and taken a little darker, so
-  // it reads as a seam in one lamp rather than a black bar, between two lit
-  // parts as well as two dark ones.
-  for (size_t i = 0; i + 1 < parts.size(); ++i) {
-    g.setColour(fills[i].interpolatedWith(fills[i + 1], 0.5f).darker(0.6f));
-    g.fillRect(parts[i].getRight(), slot.getY(), kGap, slot.getHeight());
+    g.setColour(letterColour(i));
+    g.fillPath(outline);
   }
 }
 

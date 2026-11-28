@@ -15,12 +15,13 @@
 
 namespace ovt::ui {
 
-/// One long lamp across a rule, in a slot like the needle's, split into a part
-/// for each row under the rule and in the same order. For the OUTPUT rule,
-/// whose three rows would leave three round lamps too little room each for
-/// their glow.
+/// One long lamp across a rule, split into a part for each row under the rule
+/// and in the same order. For the OUTPUT rule, whose three rows would leave
+/// three round lamps too little room each.
 ///
-/// Each part is lit on its own, quantised like an ActivityLamp.
+/// The lamp is a dark screen like the sidebar's lettered lamps, with a letter
+/// for each part, V, K and A, that glows in the channel's colour as far as its
+/// part is lit. Each part is lit on its own, quantised like an ActivityLamp.
 class SplitLamp : public juce::Component {
 public:
   static constexpr int kParts = 3;
@@ -42,15 +43,34 @@ public:
     return part >= 0 && part < kParts ? steps[(size_t)part] : 0;
   }
 
-  void paint(juce::Graphics &) override;
+  /// The letter on each part, left to right.
+  static constexpr const char *kLetters[kParts] = {"V", "K", "A"};
 
-  /// The margin the slot leaves itself inside the component, each side, so a
-  /// lit outer part has room for its glow.
-  static constexpr float kSlotInset = 2.0f;
+  /// The screen's height at most, and its margin inside the component on
+  /// every side.
+  static constexpr float kScreenHeight = 13.0f;
+  static constexpr float kScreenInset = 1.0f;
+
+  /// Where the screen sits inside the component.
+  juce::Rectangle<float> screenBounds() const;
+
+  /// Where a part sits inside the screen, left to right.
+  juce::Rectangle<float> partBounds(int part) const;
+
+  /// The colour a letter is drawn in, from unlit grey to the full channel
+  /// colour.
+  juce::Colour letterColour(int part) const;
+
+  void paint(juce::Graphics &) override;
+  void resized() override;
 
 private:
   juce::Colour colour, backdrop;
   std::array<int, kParts> steps{};
+
+  /// The letters' outlines, centred on their parts, made when the size
+  /// changes rather than on every repaint.
+  std::array<juce::Path, kParts> letters;
 };
 
 /// A needle on a rule, showing where pitch modulation, drift and a glide still
