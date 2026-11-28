@@ -12120,9 +12120,10 @@ void testScalaFiles(OvertoniumProcessor &p) {
       };
 
       check(near(hz(62 + 12, 2) / hz(62, 2), 3.0, 1.0e-12) &&
-                near(hz(69, 2), 440.0, 1.0e-12) &&
+                near(hz(62, 2), 440.0 * std::exp2(-7.0 / 12.0), 1.0e-12) &&
                 near(hz(69, 9), 440.0, 1.0e-12),
-            "and repeats there, twelve keys up, with A on the reference");
+            "and repeats there, twelve keys up from the root's key in middle "
+            "C's octave, which keeps its equal-tempered pitch");
     }
   }
 
@@ -12184,20 +12185,31 @@ void testScalaFiles(OvertoniumProcessor &p) {
                    ovt::noteFrequency(key, Temperament::Equal, root, reference),
                    1.0e-12);
 
-          if (werckRead.table.has_value())
+          // The built-in keeps A on the reference and the file its first note
+          // on the root's equal-tempered pitch, so the two are the same tuning
+          // a fixed distance apart: the built-in's root from equal.
+          if (werckRead.table.has_value()) {
+            const auto rootKey = 60 + root;
+            const auto shift =
+                ovt::noteFrequency(rootKey, Temperament::Equal, root,
+                                   reference) /
+                ovt::noteFrequency(rootKey, Temperament::Werckmeister3, root,
+                                   reference);
             sameAsWerck =
                 sameAsWerck &&
                 near(ovt::noteFrequency(key, Temperament::Scala, root,
                                         reference, &*werckRead.table),
                      ovt::noteFrequency(key, Temperament::Werckmeister3, root,
-                                        reference),
+                                        reference) *
+                         shift,
                      1.0e-9);
+          }
         }
 
     check(sameAsEqual, "every key of the equal file plays exactly as Equal, on "
                        "any root and reference");
     check(sameAsWerck, "and of the Werckmeister file as the built-in "
-                       "Werckmeister III");
+                       "Werckmeister III, moved so its root is on equal");
 
     check(near(ovt::noteFrequency(60, Temperament::Scala, 0, 440.0),
                ovt::noteFrequency(60, Temperament::Equal, 0, 440.0), 1.0e-12),
@@ -12358,7 +12370,17 @@ void testScalaFiles(OvertoniumProcessor &p) {
     temperament->setValueNotifyingHost(
         temperament->convertTo0to1((float)(int)Temperament::Werckmeister3));
     bar->refresh();
-    const auto builtIn = readouts();
+
+    // The twelve readouts as numbers.
+    const auto cents = [bar] {
+      std::array<double, 12> out{};
+      for (int pc = 0; pc < 12; ++pc)
+        out[(size_t)pc] =
+            bar->scaleDisplay(pc).getReading().trim().getDoubleValue();
+      return out;
+    };
+
+    const auto builtIn = cents();
 
     const auto folder =
         juce::File::getSpecialLocation(juce::File::tempDirectory)
@@ -12372,19 +12394,23 @@ void testScalaFiles(OvertoniumProcessor &p) {
               p.scaleName() == "My Werckmeister",
           "a file loads by its name, without the extension");
 
-    const auto fromFile = readouts();
-    auto expected = builtIn;
-    const auto from = expected.find("Temperament: Werckmeister III");
+    // The same tuning as the built-in, moved so the root is on equal, since
+    // the file puts its first note there and the built-in keeps A on the
+    // reference. Each reading is rounded to a tenth, so two of them can be a
+    // tenth apart.
+    const auto fromFile = cents();
+    const auto rootClass = st::choiceIndex(p.apvts, ovt::params::tuningRootId);
+    bool moved = true;
+    for (size_t pc = 0; pc < 12; ++pc)
+      moved &= std::abs(fromFile[pc] -
+                        (builtIn[pc] - builtIn[(size_t)rootClass])) < 0.11;
 
-    if (from != std::string::npos)
-      expected.replace(from,
-                       std::string("Temperament: Werckmeister III").size(),
-                       "Temperament: Scala file, My Werckmeister");
-
-    check(fromFile == expected,
-          "the Tuning bar shows it by name, with the same cents as the "
-          "built-in Werckmeister III (" +
-              fromFile + ")");
+    check(moved &&
+              readouts().find("Temperament: Scala file, My Werckmeister") !=
+                  std::string::npos,
+          "the Tuning bar shows it by name, with the built-in Werckmeister "
+          "III's cents moved so the root is on equal (" +
+              readouts() + ")");
 
     // A list of measured notes spanning more than an octave, read as Scala
     // reads it, with the last as the period. Far from equal, so the cells
@@ -12401,14 +12427,27 @@ void testScalaFiles(OvertoniumProcessor &p) {
 
     const auto &c = bar->scaleDisplay(0), &a = bar->scaleDisplay(9),
                &as = bar->scaleDisplay(10), &b = bar->scaleDisplay(11);
-    check(c.getReading().trim() == "-729" && a.getReading().trim() == "0.0" &&
-              as.getReading().trim() == "5.0" &&
-              b.getReading().trim() == "138.0" &&
-              c.getTitle().contains("-729.0 cents"),
-          "cents too wide for the tenth show whole, and screen readers keep "
-          "it (" +
-              c.getReading().toStdString() + ", " +
+    // On C, what an MTS-ESP master playing the same file shows.
+    check(c.getReading().trim() == "0.0" && a.getReading().trim() == "729.0" &&
+              as.getReading().trim() == "734.0" &&
+              b.getReading().trim() == "867.0",
+          "on C the first note is on middle C, as an MTS-ESP master puts it "
+          "(" +
+              a.getReading().toStdString() + ", " +
               b.getReading().toStdString() + ")");
+
+    tuningRoot->setValueNotifyingHost(tuningRoot->convertTo0to1(9.0f));
+    bar->refresh();
+
+    check(c.getReading().trim() == "-648" && a.getReading().trim() == "0.0" &&
+              as.getReading().trim() == "102.0" &&
+              c.getTitle().contains("-648.0 cents"),
+          "on A, cents too wide for the tenth show whole, and screen readers "
+          "keep it (" +
+              c.getReading().toStdString() + ", " +
+              as.getReading().toStdString() + ")");
+
+    tuningRoot->setValueNotifyingHost(tuningRoot->convertTo0to1(0.0f));
 
     check(editor->loadScaleFile(good).isEmpty(), "the first file loads again");
 

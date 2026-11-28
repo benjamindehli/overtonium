@@ -291,27 +291,30 @@ temperamentOffsets(Temperament t) noexcept {
 /// Frequency of a MIDI note.
 ///
 /// @param root         pitch class the temperament is built on, 0 == C.
-/// @param referenceHz  where A sits, in every temperament.
+/// @param referenceHz  where A sits, in every temperament but Scala, which
+///                     puts the scale's first note on the root's
+///                     equal-tempered pitch instead.
 /// @param scale        the tuning Scala stands for. Without one, Scala is
 ///                     equal temperament.
 inline double noteFrequency(int midiNote, Temperament t, int root,
                             double referenceHz,
                             const ScaleTable *scale = nullptr) noexcept {
   if (t == Temperament::Scala && scale != nullptr) {
-    // Cents above the root's key in the lowest octave. Measured from a root
-    // key and not a pitch class, since a period other than an octave does not
-    // repeat on the same keys. Which root key is taken does not matter, as
-    // only the difference to A is used.
-    const auto above = [scale, root](int key) {
-      const auto steps = key - ((root % 12) + 12) % 12;
-      const auto period = steps >= 0 ? steps / 12 : (steps - 11) / 12;
-      const auto degree = steps - 12 * period;
-
-      return (double)period * scale->periodCents + scale->cents[(size_t)degree];
-    };
+    // The scale's first note on the root's key in middle C's octave, at its
+    // equal-tempered pitch on the reference, as Scala and MTS-ESP masters
+    // place a scale with no keyboard mapping. Counted from that key and not a
+    // pitch class, since a period other than an octave does not repeat on the
+    // same keys.
+    const auto rootKey = 60 + ((root % 12) + 12) % 12;
+    const auto steps = midiNote - rootKey;
+    const auto period = steps >= 0 ? steps / 12 : (steps - 11) / 12;
+    const auto degree = steps - 12 * period;
+    const auto above =
+        (double)period * scale->periodCents + scale->cents[(size_t)degree];
 
     // A is MIDI 69.
-    return referenceHz * std::exp2((above(midiNote) - above(69)) / 1200.0);
+    return referenceHz *
+           std::exp2(((double)(rootKey - 69) + above / 100.0) / 12.0);
   }
 
   double cents = 0.0;
