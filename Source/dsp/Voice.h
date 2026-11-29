@@ -292,6 +292,14 @@ public:
     return blockPowers;
   }
 
+  /// The same for the noise above the split. The two differ only on Motor and
+  /// Coil, whose noise is weighted by each partial's own pitch, below and
+  /// above the split apart, and then carries the measured level itself.
+  const std::array<float, kMaxPowerBlocks> &
+  getBlockPowersHigh() const noexcept {
+    return blockPowersHigh;
+  }
+
   /// What the AFTERTOUCH row is putting into each partial, 0 to 1, from the
   /// row's amount against the pressure. Unsigned.
   const std::array<float, kNumHarmonics> &getPartialPressures() const noexcept {
@@ -531,6 +539,7 @@ private:
   std::array<Leak, kWheelLeaks.size()> leaks{};
 
   std::array<float, kMaxPowerBlocks> blockPowers{};
+  std::array<float, kMaxPowerBlocks> blockPowersHigh{};
 
   float noisePeak = 0.0f;
   float noiseMeterPeak = 0.0f;

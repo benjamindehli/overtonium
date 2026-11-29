@@ -313,6 +313,7 @@ void Voice::reset() noexcept {
   noise.damperSeconds = 0.0f;
   leaks.fill(Leak{});
   blockPowers.fill(0.0f);
+  blockPowersHigh.fill(0.0f);
   noisePeak = 0.0f;
   noiseMeterPeak = 0.0f;
   noiseEnvelope = 0.0f;
@@ -697,6 +698,11 @@ void Voice::render(float *left, float *right, int numSamples,
       kVcoWanderCents * std::sqrt(3.0 * (2.0 - wanderPole) / wanderPole);
 
   const bool hiss = hasSynthHiss(p.global.character);
+
+  // The motor's and the coil's noise grows with the pitch of what makes it,
+  // so each partial's power is weighted by the noise at its own pitch.
+  const bool onMotor = p.global.character == Character::Motor;
+  const bool pitchedHiss = onMotor || p.global.character == Character::Coil;
   const auto &sine = SineTable::instance();
 
   // One pole per control block rather than per sample, like every other
@@ -1001,6 +1007,7 @@ void Voice::render(float *left, float *right, int numSamples,
     // their squared amplitudes. The leaking wheels and the synthesizers' noise
     // are sized from it. The leaks are not in phase, so their powers add.
     double notePower = 0.0;
+    double notePowerHigh = 0.0;
 
     const auto finishPartial = [](Partial &pt, const PartialRun &run) {
       pt.phase = fromFixedPhase(run.ph);
@@ -1393,7 +1400,20 @@ void Voice::render(float *left, float *right, int numSamples,
 
       if (wheel || hiss) {
         const double amplitude = (double)(pt.env.getLevel() * gEnd);
-        notePower += amplitude * amplitude;
+
+        if (pitchedHiss) {
+          double low = 0.0, high = 0.0;
+
+          if (onMotor)
+            noiseAt(kMotorNoise, freq, low, high);
+          else
+            noiseAt(kCoilNoise, freq, low, high);
+
+          notePower += amplitude * amplitude * low;
+          notePowerHigh += amplitude * amplitude * high;
+        } else {
+          notePower += amplitude * amplitude;
+        }
       }
 
       // Metering costs one multiply and one compare per partial per block.
@@ -1697,8 +1717,11 @@ void Voice::render(float *left, float *right, int numSamples,
                                        12.0),
                   notePower, foldAliases);
 
-    if (hiss && block < kMaxPowerBlocks)
+    if (hiss && block < kMaxPowerBlocks) {
       blockPowers[(size_t)block] = (float)notePower;
+      blockPowersHigh[(size_t)block] =
+          (float)(pitchedHiss ? notePowerHigh : notePower);
+    }
 
     if (!noiseInOrder)
       renderNoise(left + start, right + start, len, p, pressure, shared, block,

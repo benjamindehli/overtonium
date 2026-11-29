@@ -294,6 +294,10 @@ juce::Colour characterColour(Character c) {
     return juce::Colour(0xff00b5e7);
   case Character::Combo:
     return juce::Colour(0xff65a6ff);
+  case Character::Motor:
+    return juce::Colour(0xff6ebb5d);
+  case Character::Coil:
+    return juce::Colour(0xff17bac8);
   case Character::Diode:
     return juce::Colour(0xffcb84e1);
   case Character::Rail:

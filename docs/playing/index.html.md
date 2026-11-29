@@ -1,6 +1,6 @@
 Page: Playing Overtonium: MPE, automation, macros and MIDI Learn
 URL: https://benjamindehli.github.io/overtonium/playing/
-Last changed: 2026-11-28
+Last changed: 2026-11-29
 
 # Playing Overtonium
 
@@ -145,7 +145,7 @@ All 885 as the host lists them, with a control that every partial or every macro
 | `MPE`                        | `mpe`             | Off or on                                                                                                                          | Off        |
 | `Stretch`                    | `stretch`         | -1200 ct to +1200 ct                                                                                                               | Harmonic   |
 | `Tracking`                   | `track`           | Off to 12.0 dB/oct                                                                                                                 | Off        |
-| `Character`                  | `character`       | Pure, Bulb, Rail, Diode, Valve, Op-amp, Wheel, FM, PD, 6581, VCO, Combo                                                            | Pure       |
+| `Character`                  | `character`       | Pure, Bulb, Rail, Diode, Valve, Op-amp, Wheel, FM, PD, 6581, VCO, Combo, Motor, Coil                                               | Pure       |
 | `Wobble`                     | `wobble`          | 0 % to 100 %                                                                                                                       | 0 %        |
 | `Temperament`                | `temperament`     | Equal, Just (major), Pythagorean, Quarter-comma meantone, Werckmeister III, Young, Adaptive, Kirnberger III, Vallotti, Scala file  | Equal      |
 | `Tuning Root`                | `tuningRoot`      | C, C#, D, D#, E, F, F#, G, G#, A, A#, B                                                                                            | C          |

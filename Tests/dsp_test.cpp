@@ -2056,6 +2056,31 @@ void testCharacter() {
         pitches.push_back(edge * 1.01);
     }
 
+    // And every recorded note of the motor pedal, at the top note of each
+    // shape, which is the one its fewest harmonics were chosen for.
+    const auto everyNote = [&pitches](const auto &tops) {
+      pitches.clear();
+
+      for (int top : tops)
+        pitches.push_back(440.0 * std::exp2(((double)top - 69.0) / 12.0));
+
+      // And past the last, where the top shape is held.
+      pitches.push_back(12000.0);
+    };
+
+    if ((Character)c == Character::Motor)
+      everyNote(kMotorBandTops);
+
+    if ((Character)c == Character::Coil)
+      everyNote(kCoilBandTops);
+
+    // The motor pedal's lowest notes are the one exception: its square and its
+    // motor's strong low harmonics peak at up to 1.6 there, measured, on a
+    // level only 2 dB over a sine's. They are kept as recorded.
+    const bool pedal =
+        (Character)c == Character::Motor || (Character)c == Character::Coil;
+    const double mostPeak = pedal ? 1.65 : 1.25;
+
     for (double pitch : pitches)
       for (int highest = 1; highest <= harmonicsFor((Character)c); ++highest) {
         const auto &w = tables.table((Character)c, pitch, highest);
@@ -2077,9 +2102,9 @@ void testCharacter() {
         // that choosing a character is not choosing a level. Everything here
         // peaks a little above a sine for that reason, and a triangle, which is
         // what a heavily slewed wave becomes, peaks at pi squared over eight.
-        check(peak < 1.25, "character " + std::to_string(c) + " band " +
-                               std::to_string(highest) + " peaks at " +
-                               std::to_string(peak));
+        check(peak < mostPeak, "character " + std::to_string(c) + " band " +
+                                   std::to_string(highest) + " peaks at " +
+                                   std::to_string(peak));
       }
   }
 
@@ -2540,6 +2565,56 @@ void testMeasuredCharacters() {
   check(comboStepping,
         "each of the combo organ's edges hands one band over to the next");
 
+  // The motor pedal's shapes hand over halfway between semitones, and the
+  // end ones hold beyond the recorded notes.
+  bool noteStepping = true;
+
+  for (size_t i = 0; i + 1 < kCoilBandTops.size(); ++i) {
+    const double edge =
+        440.0 * std::exp2(((double)kCoilBandTops[i] + 0.5 - 69.0) / 12.0);
+    noteStepping &= noteBandFor(kCoilBandTops, edge * 0.999) == (int)i;
+    noteStepping &= noteBandFor(kCoilBandTops, edge * 1.001) == (int)i + 1;
+  }
+
+  noteStepping &= noteBandFor(kMotorBandTops, 20.0) == 0;
+  noteStepping &=
+      noteBandFor(kMotorBandTops, 15000.0) == (int)kMotorBandTops.size() - 1;
+
+  check(noteStepping, "the motor pedal's shapes hand over halfway between "
+                      "semitones and hold past the recorded notes");
+
+  // A low shape is built only with the harmonics its own pitch can need. A
+  // partial whose phase is moved far above it, and so has room for fewer,
+  // reads the top shape at that count and carries nothing above it.
+  {
+    const auto &w = tables.table(Character::Motor, 110.0, 3);
+    const double fourth = harmonicDb(w, 4);
+
+    check(fourth < -90.0 && harmonicDb(w, 3) > -60.0,
+          "a low motor shape asked for three harmonics carries three and no "
+          "fourth (" +
+              std::to_string(fourth) + " dB)");
+  }
+
+  // Their noise follows the measured figures between the notes and holds
+  // beyond them.
+  {
+    double low = 0.0, high = 0.0, lowBelow = 0.0, highBelow = 0.0;
+
+    noiseAt(kCoilNoise, 440.0 * std::exp2((80.0 - 69.0) / 12.0), low, high);
+    noiseAt(kCoilNoise, 30.0, lowBelow, highBelow);
+
+    const double at80 = 10.0 * std::log10(low);
+    const double want = -62.9 + (80.0 - 78.0) / (84.0 - 78.0) * (-60.6 + 62.9);
+
+    check(std::abs(at80 - want) < 0.01 &&
+              std::abs(10.0 * std::log10(lowBelow) - kCoilNoise[0].lowDb) <
+                  0.01 &&
+              std::abs(10.0 * std::log10(highBelow) - kCoilNoise[0].highDb) <
+                  0.01,
+          "the coil's noise is interpolated between notes and held below them");
+  }
+
   // ---- what each table holds -----------------------------------------------
   //
   // Read from the table itself and not from the recipe, since a recipe built
@@ -2573,6 +2648,19 @@ void testMeasuredCharacters() {
   for (size_t band = 0; band < kComboRecipes.size(); ++band)
     probes.push_back({Character::Combo, comboPitches[band],
                       &kComboRecipes[band], 0.0, "the combo organ"});
+
+  // The motor pedal's, each at the top note of its shape.
+  const auto noteHz = [](int note) {
+    return 440.0 * std::exp2(((double)note - 69.0) / 12.0);
+  };
+
+  for (size_t band = 0; band < kMotorRecipes.size(); ++band)
+    probes.push_back({Character::Motor, noteHz(kMotorBandTops[band]),
+                      &kMotorRecipes[band], 0.0, "the motor"});
+
+  for (size_t band = 0; band < kCoilRecipes.size(); ++band)
+    probes.push_back({Character::Coil, noteHz(kCoilBandTops[band]),
+                      &kCoilRecipes[band], 0.0, "the coil"});
 
   for (const auto &probe : probes) {
     const auto &w = tables.table(probe.c, probe.freq, harmonicsFor(probe.c));
