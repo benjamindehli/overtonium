@@ -1,11 +1,38 @@
 #include "StripColumn.h"
 
+#include <cmath>
+
 #include "../PluginParameters.h"
 #include "LookAndFeel.h"
 #include "MuteSoloButton.h"
 #include "ShapeButton.h"
 
 namespace ovt::ui {
+
+bool StripColumn::applyMacroTint(juce::Slider &slider, juce::Colour tint,
+                                 float result) {
+  auto &props = slider.getProperties();
+
+  if (tint.isTransparent()) {
+    if (!props.contains("macroColour") && !props.contains("macroResult"))
+      return false;
+
+    props.remove("macroColour");
+    props.remove("macroResult");
+  } else {
+    const auto argb = (int)tint.getARGB();
+
+    if (props.contains("macroColour") && (int)props["macroColour"] == argb &&
+        std::abs((double)props["macroResult"] - (double)result) < 1.0e-4)
+      return false;
+
+    props.set("macroColour", argb);
+    props.set("macroResult", (double)result);
+  }
+
+  slider.repaint();
+  return true;
+}
 
 RowBounds StripColumn::currentRows() const {
   return layoutRows(getLocalBounds().reduced(kStripPadX, kStripPadY), collapsed,

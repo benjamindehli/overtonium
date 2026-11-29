@@ -229,8 +229,17 @@ void MacroPanel::chooseScope(int macro) {
   const auto at = chosen(params::macroScopeId(macro));
   const auto selected = (int)params::MacroScope::Selected;
 
-  for (int i = 0; i < selected; ++i)
+  // All channels is stored last, so saved sessions keep their scope, but read
+  // beside All partials, whose wider version it is.
+  const auto everything = (int)params::MacroScope::AllChannels;
+
+  for (int i = 0; i < selected; ++i) {
     menu.addItem(i + 1, params::macroScopeName(i), true, i == at);
+
+    if (i == (int)params::MacroScope::All)
+      menu.addItem(everything + 1, params::macroScopeName(everything), true,
+                   at == everything);
+  }
 
   // Selected needs channels, either picked now or kept from before.
   const auto picked = currentSelection != nullptr ? currentSelection() : 0u;
@@ -367,8 +376,9 @@ void MacroPanel::refresh() {
                       .replace(",", ", ") +
                   ". Pick other channels and choose Selected again to "
                   "change them."
-            : "Which channels it reaches: all, odd, even, one interval of "
-              "the series, or the channels picked by their numbers.");
+            : "Which channels it reaches: all the partials, all the partials "
+              "and the noise channel, odd, even, one interval of the series, "
+              "or the channels picked by their numbers.");
 
     strip.scope.setColour(juce::TextButton::buttonOnColourId, scopeTint);
     strip.scope.setToggleState(true, juce::dontSendNotification);

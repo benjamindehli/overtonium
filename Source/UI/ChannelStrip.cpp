@@ -640,16 +640,7 @@ void ChannelStrip::setMacroTint(Role role, juce::Colour tint, float result) {
   macroTint[at] = tint;
   macroResult[at] = result;
 
-  // Read by the look and feel for the ring. See drawRotarySlider.
-  if (tint.isTransparent()) {
-    slider->getProperties().remove("macroColour");
-    slider->getProperties().remove("macroResult");
-  } else {
-    slider->getProperties().set("macroColour", (int)tint.getARGB());
-    slider->getProperties().set("macroResult", (double)result);
-  }
-
-  slider->repaint();
+  applyMacroTint(*slider, tint, result);
 }
 
 void ChannelStrip::setLinkGlow(Role role, float amount, bool accent) {

@@ -56,6 +56,14 @@ public:
   void setActivity(float envelope, float tremolo, float velGain, float keyGain,
                    float pressure, juce::Array<juce::Rectangle<int>> &into);
 
+  /// As ChannelStrip::setMacroTint, for the rows the noise channel has. A
+  /// role it lacks is ignored.
+  void setMacroTint(Role, juce::Colour, float result);
+
+  /// The knob for a role, or nullptr for one the noise channel lacks. The
+  /// tuning row's knob is COLOUR, which no macro drives, so it has no role.
+  juce::Slider *sliderForRole(Role);
+
   /// For tests: the amplitude modulator's shape and its rate.
   ShapeButton &getAmShape() { return amShape; }
   const juce::Slider &getAmRate() const { return amRate; }
