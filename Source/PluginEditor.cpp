@@ -1650,6 +1650,34 @@ void OvertoniumEditor::followMacroTints() {
       strips[(size_t)i]->setMacroTint((Role)r, wearing, result);
     }
   }
+
+  // The noise channel, which only All channels reaches, and with the full
+  // amount, so its knobs show what the engine plays.
+  for (int r = 0; r < kNumRoles; ++r) {
+    if (noiseStrip.sliderForRole((Role)r) == nullptr)
+      continue;
+
+    auto *q =
+        plugin().apvts.getParameter(ovt::params::noiseMacroParamId(r + 1));
+
+    if (q == nullptr)
+      continue;
+
+    juce::Colour wearing;
+    auto result = q->getValue();
+
+    for (const auto &reach : macros) {
+      if (reach.row == 0 || reach.row - 1 != r ||
+          !ovt::params::macroReachesNoise(reach.scope))
+        continue;
+
+      wearing = reach.colour;
+      result = juce::jlimit(0.0f, 1.0f, q->getValue() + reach.amount);
+      break;
+    }
+
+    noiseStrip.setMacroTint((Role)r, wearing, result);
+  }
 }
 
 void OvertoniumEditor::followArmedControl() {

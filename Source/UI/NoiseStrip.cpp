@@ -452,4 +452,54 @@ void NoiseStrip::mouseWheelMove(const juce::MouseEvent &e,
     juce::Component::mouseWheelMove(e, wheel);
 }
 
+juce::Slider *NoiseStrip::sliderForRole(Role role) {
+  switch (role) {
+  case Role::Strike:
+    return &strike;
+  case Role::Delay:
+    return &delay;
+  case Role::Attack:
+    return &attack;
+  case Role::Decay:
+    return &decay;
+  case Role::Sustain:
+    return &sustain;
+  case Role::Swell:
+    return &swell;
+  case Role::OffLevel:
+    return &offLevel;
+  case Role::Release:
+    return &release;
+  case Role::AmRate:
+    return &amRate;
+  case Role::AmDepth:
+    return &amDepth;
+  case Role::Velocity:
+    return &velocity;
+  case Role::Aftertouch:
+    return &aftertouch;
+  case Role::Pan:
+    return &pan;
+  case Role::Volume:
+    return &volume;
+  case Role::Keyboard:
+    return &keyboard;
+
+  case Role::Tune:
+  case Role::Glide:
+  case Role::PmRate:
+  case Role::PmDepth:
+  case Role::Drift:
+  case Role::NumRoles:
+    break;
+  }
+
+  return nullptr;
+}
+
+void NoiseStrip::setMacroTint(Role role, juce::Colour tint, float result) {
+  if (auto *slider = sliderForRole(role))
+    applyMacroTint(*slider, tint, result);
+}
+
 } // namespace ovt::ui

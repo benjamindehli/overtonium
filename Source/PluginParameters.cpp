@@ -375,7 +375,9 @@ juce::String macroAnchorId(int macro) { return macroParamId(macro, "anchor"); }
 const char *macroScopeName(int scope) {
   switch ((MacroScope)scope) {
   case MacroScope::All:
-    return "All";
+    return "All partials";
+  case MacroScope::AllChannels:
+    return "All channels";
   case MacroScope::Odd:
     return "Odd";
   case MacroScope::Even:
@@ -387,8 +389,9 @@ const char *macroScopeName(int scope) {
     break;
   }
 
-  // Everything past the three is an interval, named from intervalName and
-  // capitalised. Built once, since this returns a pointer into it.
+  // Everything from Interval to Selected is an interval, named from
+  // intervalName and capitalised. Built once, since this returns a pointer
+  // into it.
   if (scope >= (int)MacroScope::Interval && scope < (int)MacroScope::Selected) {
     static const auto capitalised = [] {
       std::array<juce::String, 12> out;
@@ -405,7 +408,7 @@ const char *macroScopeName(int scope) {
     return capitalised[(size_t)(scope - (int)MacroScope::Interval)].toRawUTF8();
   }
 
-  return "All";
+  return "All partials";
 }
 
 juce::String channelListText(std::uint32_t mask) {
@@ -441,6 +444,7 @@ bool macroReaches(int scope, int index0, std::uint32_t selected) {
     return ((index0 + 1) % 2) == 0;
 
   case MacroScope::All:
+  case MacroScope::AllChannels:
     return true;
 
   case MacroScope::Selected:
@@ -456,6 +460,25 @@ bool macroReaches(int scope, int index0, std::uint32_t selected) {
   // that pitch class.
   return harmonicTable()[(size_t)index0].pitchClass ==
          scope - (int)MacroScope::Interval;
+}
+
+bool macroReachesNoise(int scope) {
+  return scope == (int)MacroScope::AllChannels;
+}
+
+juce::String noiseMacroParamId(int row) {
+  if (row < 1 || row > kNumMacroRows)
+    return {};
+
+  // The rows a partial's pitch has, which the noise channel has none of.
+  const juce::String suffix = kMacroRows[(size_t)(row - 1)];
+
+  for (const auto *pitched :
+       {tuneSuffix, glideSuffix, pmRateSuffix, pmDepthSuffix, driftSuffix})
+    if (suffix == pitched)
+      return {};
+
+  return noiseParamId(suffix.toRawUTF8());
 }
 
 /// This channel's share, from the fundamental outwards. A test holds Taper
@@ -1576,6 +1599,25 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
     if (auto *p = dynamic_cast<juce::RangedAudioParameter *>(
             apvts.getParameter(oscParamId(kMacroRows[(size_t)r], 0))))
       range = p->getNormalisableRange();
+
+    // The noise channel's own, where it has the row.
+    auto &field = noiseField[(size_t)r];
+    auto &noiseRange = noiseRowRange[(size_t)r];
+    field = nullptr;
+    noiseRange = juce::NormalisableRange<float>(0.0f, 1.0f);
+
+    const auto id = noiseMacroParamId(r + 1);
+
+    if (id.isEmpty())
+      continue;
+
+    for (const auto &row : kNoiseRows)
+      if (row.field != nullptr && noiseParamId(row.suffix) == id)
+        field = row.field;
+
+    if (auto *p =
+            dynamic_cast<juce::RangedAudioParameter *>(apvts.getParameter(id)))
+      noiseRange = p->getNormalisableRange();
   }
   mpe = apvts.getRawParameterValue(mpeId);
   lofiRate = apvts.getRawParameterValue(lofiRateId);
@@ -1926,11 +1968,28 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
     o.audible = muted ? false : (anySolo ? soloed : true);
   }
 
+  {
+    auto &n = out.noise;
+
+    for (const auto &row : kNoiseRows)
+      if (row.field != nullptr)
+        n.*row.field = (noise.*row.cached)->load();
+
+    const auto noiseAmIndex = (int)noise.amShape->load();
+    n.amShape = ampShapeAt(noiseAmIndex);
+    // A partial, never the noise channel itself, which its list leaves out.
+    n.amSource = std::min(ampSourcePartial(noiseAmIndex), kNumHarmonics - 1);
+
+    const bool muted = noise.mute->load() > 0.5f;
+    const bool soloed = noise.solo->load() > 0.5f;
+    n.audible = muted ? false : (anySolo ? soloed : true);
+  }
+
   // ---- the macros ---------------------------------------------------------
   //
   // Offsets laid over the patch rather than written into it, so one host lane
-  // moves 32 channels without changing the patch. The knobs do not move when
-  // a macro does.
+  // moves 32 channels, and the noise channel on All channels, without
+  // changing the patch. The knobs do not move when a macro does.
   for (int m = 0; m < kNumMacros; ++m) {
     const auto &cached = macro[(size_t)m];
     const auto amount = cached.amount->load();
@@ -1978,23 +2037,18 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
 
       *field = range.convertFrom0to1(juce::jlimit(0.0f, 1.0f, moved));
     }
-  }
 
-  {
-    auto &n = out.noise;
+    // The noise channel, on All channels and a row it has, takes the whole
+    // amount across its own range.
+    const auto noiseTarget = noiseField[(size_t)(row - 1)];
 
-    for (const auto &row : kNoiseRows)
-      if (row.field != nullptr)
-        n.*row.field = (noise.*row.cached)->load();
+    if (macroReachesNoise(scope) && noiseTarget != nullptr) {
+      const auto &noiseRange = noiseRowRange[(size_t)(row - 1)];
+      auto &value = out.noise.*noiseTarget;
 
-    const auto noiseAmIndex = (int)noise.amShape->load();
-    n.amShape = ampShapeAt(noiseAmIndex);
-    // A partial, never the noise channel itself, which its list leaves out.
-    n.amSource = std::min(ampSourcePartial(noiseAmIndex), kNumHarmonics - 1);
-
-    const bool muted = noise.mute->load() > 0.5f;
-    const bool soloed = noise.solo->load() > 0.5f;
-    n.audible = muted ? false : (anySolo ? soloed : true);
+      value = noiseRange.convertFrom0to1(
+          juce::jlimit(0.0f, 1.0f, noiseRange.convertTo0to1(value) + amount));
+    }
   }
 
   out.global.masterGain =

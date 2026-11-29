@@ -14,6 +14,13 @@ namespace ovt::ui {
 /// elsewhere turns off.
 class StripColumn : public juce::Component, public juce::SettableTooltipClient {
 public:
+  /// Colours a knob's ring for the macro driving it and marks where the macro
+  /// puts it, or clears both for a transparent @p tint. Read by the look and
+  /// feel. See drawRotarySlider.
+  /// @param result  where the macro puts the control, 0 to 1 of its travel.
+  /// @returns true when anything changed and the knob was repainted.
+  static bool applyMacroTint(juce::Slider &, juce::Colour tint, float result);
+
   /// Which groups of rows are folded away. Set by the editor on every column
   /// at once, since the rows are shared across the whole mixer.
   void setCollapsedSections(SectionMask);

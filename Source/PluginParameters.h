@@ -173,19 +173,23 @@ inline constexpr int kNumMacroRows =
 
 /// Which channels a macro reaches.
 ///
-/// All, Odd, Even, then one entry per pitch class from Interval onwards, so
-/// Interval + 7 is every channel a fifth above the fundamental. Selected is
-/// last, so saved sessions keep their scope, and reaches the channels the
-/// macro was given from LINK's selection when it was set. See MacroChannels.
+/// All (named All partials), Odd, Even, then one entry per pitch class from
+/// Interval onwards, so Interval + 7 is every channel a fifth above the
+/// fundamental. Selected reaches the channels the macro was given from LINK's
+/// selection when it was set. See MacroChannels. AllChannels is the partials
+/// and the noise channel, the only scope that reaches the noise channel. The
+/// list only grows at the end, so saved sessions keep their scope, and the
+/// panel's menu shows AllChannels under All instead.
 enum class MacroScope {
   All = 0,
   Odd,
   Even,
   Interval,
-  Selected = Interval + 12
+  Selected = Interval + 12,
+  AllChannels
 };
 
-inline constexpr int kNumMacroScopes = (int)MacroScope::Selected + 1;
+inline constexpr int kNumMacroScopes = (int)MacroScope::AllChannels + 1;
 
 /// The channels each macro on Selected reaches, a bit per channel from the
 /// fundamental. Not parameters, since a channel list is not something to
@@ -211,6 +215,16 @@ const char *macroScopeName(int scope);
 ///
 /// @param selected  the macro's own channels, which only Selected reads.
 bool macroReaches(int scope, int index0, std::uint32_t selected = 0);
+
+/// Whether a macro with this scope reaches the noise channel. On a row the
+/// noise channel has, it takes the macro's full amount, since it has no
+/// harmonic number for a taper to lean on.
+bool macroReachesNoise(int scope);
+
+/// Which of the noise channel's parameters a macro row drives, such as
+/// "noise_attack", or an empty string for a row it lacks: TUNE, glide, PITCH
+/// MOD rate and depth and drift.
+juce::String noiseMacroParamId(int row);
 
 /// This channel's share of a macro. Shared by the snapshot and the window so
 /// the knob ring shows what the engine plays.
@@ -458,6 +472,12 @@ struct Cache {
   /// The range of every row a macro can drive, read once. Every channel shares
   /// one range per row.
   std::array<juce::NormalisableRange<float>, (size_t)kNumMacroRows> rowRange{};
+
+  /// The noise channel's field for each row a macro can drive, or nullptr for
+  /// a row it lacks, and its range, which can differ from the partials'.
+  std::array<float NoiseParams::*, (size_t)kNumMacroRows> noiseField{};
+  std::array<juce::NormalisableRange<float>, (size_t)kNumMacroRows>
+      noiseRowRange{};
 
   std::atomic<float> *masterGain = nullptr;
   std::atomic<float> *polyphony = nullptr;

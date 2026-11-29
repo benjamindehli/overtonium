@@ -1463,10 +1463,10 @@
                                         <td><code>Macro 1 Scope to Macro 8 Scope</code></td>
                                         <td><code>macro1_scope to macro8_scope</code></td>
                                         <td>
-                                            All, Odd, Even, Prime/octave, Minor second, Major second, Minor third, Major third, Fourth, Tritone,
-                                            Fifth, Minor sixth, Major sixth, Minor seventh, Major seventh, Selected
+                                            All partials, Odd, Even, Prime/octave, Minor second, Major second, Minor third, Major third, Fourth,
+                                            Tritone, Fifth, Minor sixth, Major sixth, Minor seventh, Major seventh, Selected, All channels
                                         </td>
-                                        <td>All</td>
+                                        <td>All partials</td>
                                     </tr>
                                     <tr>
                                         <td><code>Macro 1 Curve to Macro 8 Curve</code></td>
@@ -1515,8 +1515,11 @@
                     </p>
 
                     <p>
-                        <strong>Scope</strong> is All, Odd, Even, any one interval, or Selected channels. Choosing fifths reaches harmonics 3, 6, 12
-                        and 24. Selected channels reaches the channels you picked by their numbers with Cmd-click, or Ctrl-click on Windows, before
+                        <strong>Scope</strong> is All partials, All channels, Odd, Even, any one interval, or Selected channels. All channels is the
+                        32 partials and the noise channel, and it is the only scope that reaches the noise channel. The noise channel takes a macro on
+                        the rows it has, from STRIKE to level, and always the full amount, even with a taper, since it has no harmonic number. On
+                        TUNE, glide, PITCH MOD and drift it is left alone, since it has none of those. Choosing fifths reaches harmonics 3, 6, 12 and
+                        24. Selected channels reaches the channels you picked by their numbers with Cmd-click, or Ctrl-click on Windows, before
                         opening the panel, and the menu lists them. The macro keeps its own copy, so picking other channels afterwards does not move
                         it. To change them, pick the new ones and choose Selected channels again. They are saved with the session and with a preset of
                         your own. <strong>Curve</strong> is Uniform or Taper. A taper has the most effect on a channel you pick, and less with

@@ -2472,10 +2472,162 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
         }
       }
 
+      // ---- the noise strip's knobs, on All channels only ----------------
+      //
+      // Still on decay at -0.4 with a taper. The noise channel takes the whole
+      // amount whatever the curve, and its ring says where that puts it.
+      {
+        auto *noiseDecay = ovt::ui::learn::controlFor(
+            *editor, ovt::params::noiseParamId(ovt::params::decaySuffix));
+        auto *noiseParam = p.apvts.getParameter(
+            ovt::params::noiseParamId(ovt::params::decaySuffix));
+
+        const auto tinted = [noiseDecay] {
+          return noiseDecay != nullptr &&
+                 noiseDecay->getProperties().contains("macroColour");
+        };
+
+        set(ovt::params::macroColourId(0), 1.0f);
+        set(ovt::params::macroScopeId(0),
+            (float)(int)ovt::params::MacroScope::All);
+        editor->followMacroTints();
+        const bool partialsOnly = !tinted();
+
+        set(ovt::params::macroScopeId(0),
+            (float)(int)ovt::params::MacroScope::AllChannels);
+        editor->followMacroTints();
+        const bool everything = tinted();
+
+        const auto ring =
+            noiseDecay != nullptr
+                ? (float)(double)noiseDecay->getProperties().getWithDefault(
+                      "macroResult", -1.0)
+                : -1.0f;
+        const auto expected =
+            noiseParam != nullptr
+                ? juce::jlimit(0.0f, 1.0f, noiseParam->getValue() - 0.4f)
+                : -2.0f;
+
+        check(noiseDecay != nullptr && partialsOnly && everything &&
+                  std::abs(ring - expected) < 1.0e-4f,
+              "the noise strip's knob wears the macro on All channels and not "
+              "on All partials, and its ring takes the full amount (" +
+                  std::to_string(ring) + ", expected " +
+                  std::to_string(expected) + ")");
+
+        set(ovt::params::macroScopeId(0),
+            (float)(int)ovt::params::MacroScope::All);
+        editor->followMacroTints();
+
+        check(!tinted(), "and lets go of it when the scope goes back");
+
+        set(ovt::params::macroColourId(0), 0.0f);
+      }
+
       set(ovt::params::macroAmountId(0), 0.0f);
       set(ovt::params::macroRowId(0), 0.0f);
       set(ovt::params::macroCurveId(0), 0.0f);
     }
+  }
+
+  // ---- All partials and All channels -------------------------------------
+  //
+  // All keeps its stored value under its new name, so a session saved with it
+  // opens the same. All channels is stored after Selected, so Selected keeps
+  // its value too, and it alone reaches the noise channel.
+  check(std::string(ovt::params::macroScopeName(
+            (int)ovt::params::MacroScope::All)) == "All partials" &&
+            std::string(ovt::params::macroScopeName(
+                (int)ovt::params::MacroScope::AllChannels)) == "All channels" &&
+            (int)ovt::params::MacroScope::All == 0 &&
+            (int)ovt::params::MacroScope::Selected == 15 &&
+            (int)ovt::params::MacroScope::AllChannels == 16,
+        "All is named All partials and keeps its stored value, Selected keeps "
+        "its, and All channels comes after them");
+
+  {
+    // Decay, built by logRange, so a macro that moved the noise channel by the
+    // partials' range or by its units would land somewhere else.
+    const int decayRow = 9;
+    const auto noiseRest = snapshot();
+
+    auto *noiseRange =
+        dynamic_cast<juce::RangedAudioParameter *>(p.apvts.getParameter(
+            ovt::params::noiseParamId(ovt::params::decaySuffix)));
+
+    set(ovt::params::macroRowId(0), (float)decayRow);
+    set(ovt::params::macroCurveId(0),
+        (float)(int)ovt::params::MacroCurve::Taper);
+    set(ovt::params::macroAnchorId(0), 16.0f);
+    set(ovt::params::macroAmountId(0), 0.3f);
+
+    set(ovt::params::macroScopeId(0), (float)(int)ovt::params::MacroScope::All);
+    const auto partials = snapshot();
+
+    set(ovt::params::macroScopeId(0),
+        (float)(int)ovt::params::MacroScope::AllChannels);
+    const auto channels = snapshot();
+
+    int partialsMoved = 0, channelsMoved = 0;
+    for (int i = 0; i < ovt::kNumHarmonics; ++i) {
+      const auto rest = noiseRest.osc[(size_t)i].decay;
+      partialsMoved +=
+          std::abs(partials.osc[(size_t)i].decay - rest) > 1.0e-6f ? 1 : 0;
+      channelsMoved +=
+          std::abs(channels.osc[(size_t)i].decay - rest) > 1.0e-6f ? 1 : 0;
+    }
+
+    check(partialsMoved == ovt::kNumHarmonics &&
+              channelsMoved == ovt::kNumHarmonics &&
+              std::abs(partials.noise.decay - noiseRest.noise.decay) < 1.0e-6f,
+          "All partials moves the 32 partials and leaves the noise channel "
+          "alone (" +
+              std::to_string(partialsMoved) + " partials, noise " +
+              std::to_string(noiseRest.noise.decay) + " to " +
+              std::to_string(partials.noise.decay) + ")");
+
+    const auto expected =
+        noiseRange != nullptr
+            ? noiseRange->convertFrom0to1(juce::jlimit(
+                  0.0f, 1.0f,
+                  noiseRange->convertTo0to1(noiseRest.noise.decay) + 0.3f))
+            : -1.0f;
+
+    check(std::abs(channels.noise.decay - expected) <
+              1.0e-4f * std::max(1.0f, expected),
+          "All channels moves the noise channel too, by the full amount across "
+          "its own range though the taper leans on channel 16 (" +
+              std::to_string(channels.noise.decay) + ", expected " +
+              std::to_string(expected) + ")");
+
+    // TUNE, which the noise channel has no row for.
+    set(ovt::params::macroRowId(0), (float)tuneRow);
+    set(ovt::params::macroAmountId(0), -0.25f);
+    const auto tuned = snapshot();
+
+    check(std::abs(tuned.noise.decay - noiseRest.noise.decay) < 1.0e-6f &&
+              std::abs(tuned.noise.attack - noiseRest.noise.attack) < 1.0e-6f &&
+              std::abs(tuned.noise.volume - noiseRest.noise.volume) < 1.0e-6f &&
+              std::abs(tuned.noise.colour - noiseRest.noise.colour) < 1.0e-6f &&
+              ovt::params::noiseMacroParamId(tuneRow).isEmpty(),
+          "a macro on a row the noise channel lacks leaves it alone on All "
+          "channels");
+
+    // The scope travels with the session, past the end of the old list.
+    juce::MemoryBlock state;
+    p.getStateInformation(state);
+    set(ovt::params::macroScopeId(0), (float)(int)ovt::params::MacroScope::Odd);
+    p.setStateInformation(state.getData(), (int)state.getSize());
+
+    auto *scope = dynamic_cast<juce::RangedAudioParameter *>(
+        p.apvts.getParameter(ovt::params::macroScopeId(0)));
+
+    check(scope != nullptr &&
+              (int)std::lround(scope->convertFrom0to1(scope->getValue())) ==
+                  (int)ovt::params::MacroScope::AllChannels,
+          "a session saved on All channels opens on All channels");
+
+    set(ovt::params::macroAnchorId(0), 1.0f);
   }
 
   set(ovt::params::macroRowId(0), 0.0f);
