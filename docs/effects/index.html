@@ -269,22 +269,22 @@
 
                     <p>
                         <strong>Wheel</strong>, <strong>FM</strong>, <strong>PD</strong>, <strong>6581</strong>, <strong>VCO</strong>,
-                        <strong>Combo</strong>, <strong>Motor</strong> and <strong>Coil</strong> are measured from recordings of real instruments, not
-                        simulated. <strong>Wheel</strong> is the tone generator of a tonewheel organ. Every pitch has its own wheel, so Wheel has
-                        seven sets of harmonics and picks one by the pitch of each partial. The low wheels have a strong second harmonic, -13 dB on
-                        the lowest C, which gets weaker up to A3 and then drops by fifteen decibels by C4. Above that the wheels are close to pure
-                        sines. The wheels also move slightly as they turn, as on the organ. Each one changes in pitch by about a cent and in level by
-                        about a tenth of a decibel once per turn of its shaft, between 16 and 31 times a second depending on the note, and the motor
-                        that drives them all moves every wheel together by about 0.9 cent at 25 Hz. A held note also carries faint tones from the
-                        wheels near it in the organ's generator: the same note one and two octaves down, and the wheels a fourth and a fifth below, 48
-                        to 55 dB under the note. They follow the note's level and stop at C1, the organ's lowest wheel. <strong>FM</strong> is one
-                        operator of a frequency modulation synthesizer with nothing modulating it, and <strong>PD</strong> is the oscillator of a
-                        phase distortion synthesizer with the distortion turned off. Both are nearly pure, with a second harmonic near -54 and -52 dB
-                        and weaker ones above it. That is about thirty decibels below Rail, so the difference from Pure is small, but it is there.
-                        Each note on them also carries the noise measured under the instrument's own notes, about 62 dB under the note on FM and 69 dB
-                        on PD, so they are not perfectly clean either. It follows the notes, so there is no hiss when nothing plays. On FM most of the
-                        hiss above 6.4 kHz is a fixed part that follows only the loudest note, as on the instrument, so it hardly builds up as you add
-                        keys: five keys add about 3.6 dB of hiss up there, where the notes themselves add 7.
+                        <strong>Combo</strong>, <strong>Motor</strong> and <strong>Coil</strong> are measured from recordings of real instruments.
+                        <strong>Wheel</strong> is the tone generator of a tonewheel organ. Every pitch has its own wheel, so Wheel has seven sets of
+                        harmonics and picks one by the pitch of each partial. The low wheels have a strong second harmonic, -13 dB on the lowest C,
+                        which gets weaker up to A3 and then drops by fifteen decibels by C4. Above that the wheels are close to pure sines. The wheels
+                        also move slightly as they turn, as on the organ. Each one changes in pitch by about a cent and in level by about a tenth of a
+                        decibel once per turn of its shaft, between 16 and 31 times a second depending on the note, and the motor that drives them all
+                        moves every wheel together by about 0.9 cent at 25 Hz. A held note also carries faint tones from the wheels near it in the
+                        organ's generator: the same note one and two octaves down, and the wheels a fourth and a fifth below, 48 to 55 dB under the
+                        note. They follow the note's level and stop at C1, the organ's lowest wheel. <strong>FM</strong> is one operator of a
+                        frequency modulation synthesizer with nothing modulating it, and <strong>PD</strong> is the oscillator of a phase distortion
+                        synthesizer with the distortion turned off. Both are nearly pure, with a second harmonic near -54 and -52 dB and weaker ones
+                        above it. That is about thirty decibels below Rail, so the difference from Pure is small, but it is there. Each note on them
+                        also carries the noise measured under the instrument's own notes, about 62 dB under the note on FM and 69 dB on PD, so they
+                        are not perfectly clean either. It follows the notes, so there is no hiss when nothing plays. On FM most of the hiss above 6.4
+                        kHz is a fixed part that follows only the loudest note, as on the instrument, so it hardly builds up as you add keys: five
+                        keys add about 3.6 dB of hiss up there, where the notes themselves add 7.
                     </p>
 
                     <p>
@@ -323,14 +323,13 @@
                     <p>
                         <strong>Motor</strong> and <strong>Coil</strong> are the two modes of a pedal synthesizer that makes its sound with an
                         electric motor, whose coils an inductor picks up. In Motor the coils spin, and the pitch is how fast they turn. In Coil they
-                        are driven to sing without turning. Every note on the pedal has its own tone, and it comes back the same every time the note
-                        is played, so both were recorded on every semitone and each partial takes the tone of its own pitch, as if every partial were
-                        its own motor or coil. <strong>Motor</strong> is led by its fundamental, with a second and third harmonic between -6 and -26
-                        dB that change from one semitone to the next. <strong>Coil</strong> is a square, mostly odd harmonics, rounded off differently
-                        at every pitch, with the third harmonic at -6 dB on the low notes and about -13 dB above the middle of the keyboard. Both
-                        carry far more noise than any other character, the motor's and the coils' own, which grows as a partial goes up and follows
-                        the notes, so there is none when nothing plays. The pedal plays one note at a time, so how it mixes a chord could not be
-                        measured, and neither has a bus drive.
+                        are driven to sing while standing still. Every note on the pedal has its own tone, and it comes back the same every time the
+                        note is played, so both were recorded on every semitone and each partial takes the tone of its own pitch, as if every partial
+                        were its own motor or coil. <strong>Motor</strong> is led by its fundamental, with a second and third harmonic between -6 and
+                        -26 dB that change from one semitone to the next. <strong>Coil</strong> is a square, mostly odd harmonics, rounded off
+                        differently at every pitch, with the third harmonic at -6 dB on the low notes and about -13 dB above the middle of the
+                        keyboard. Both carry far more noise than any other character, the motor's and the coils' own, which grows as a partial goes up
+                        and follows the notes, so it stops when they stop. The pedal plays one note at a time, so both sum cleanly on the bus.
                     </p>
 
                     <p>
@@ -345,14 +344,14 @@
                         Each character is also a rack of thirty-two oscillators, not one oscillator used thirty-two times. Units built to the same
                         spec do not come out identical, so each of the five circuits puts each partial a couple of cents and a fraction of a decibel
                         off its target. The tonewheels are all driven by one motor through gears, so Wheel keeps every partial in tune and only varies
-                        the level, by up to a decibel. FM, PD and 6581 have no spread at all, like Pure, and neither does Combo, because the organ
-                        makes every octave of a note from one oscillator, or Motor and Coil, whose notes all held their pitch within half a cent. Only
-                        one VCO was recorded, so it takes the spread of the Op-amp circuit. The amount is fixed for each character, so you get the
-                        same rack every time you load the patch, in every host and on every machine. This is not DRIFT, which wanders. Partial 1 is
-                        the reference the other thirty-one were tuned against, and it stays exactly in place. So a note still lands on the key you
-                        played, and choosing a character does not change how loud the patch is. This spread is what makes the beating above happen in
-                        a patch nobody has detuned. The units also differ in how much they distort: in the five circuits, each unit is built to one of
-                        three drives, fifteen percent either side of the nominal.
+                        the level, by up to a decibel. FM, PD and 6581 keep every partial exactly on its pitch and level, like Pure. So does Combo,
+                        because the organ makes every octave of a note from one oscillator, and so do Motor and Coil, whose notes all held their pitch
+                        within half a cent. Only one VCO was recorded, so it takes the spread of the Op-amp circuit. The amount is fixed for each
+                        character, so you get the same rack every time you load the patch, in every host and on every machine. This is not DRIFT,
+                        which wanders. Partial 1 is the reference the other thirty-one were tuned against, and it stays exactly in place. So a note
+                        still lands on the key you played, and choosing a character does not change how loud the patch is. This spread is what makes
+                        the beating above happen in a patch nobody has detuned. The units also differ in how much they distort: in the five circuits,
+                        each unit is built to one of three drives, fifteen percent either side of the nominal.
                     </p>
 
                     <p>

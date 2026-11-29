@@ -35,7 +35,7 @@ enum class Character {
   Vco,      ///< an analogue oscillator's sine, through a mixer that clips
   Combo,    ///< a transistor combo organ's filtered square, on its 8' lever
   Motor,    ///< a spinning motor's coils, picked up by an inductor
-  Coil,     ///< the same coils driven to sing without turning
+  Coil,     ///< the same coils driven to sing while standing still
   NumCharacters
 };
 
@@ -203,7 +203,7 @@ inline UnitTolerance unitToleranceFor(Character c) noexcept {
     return {2.0f, 0.3f};
 
   // One pedal, set by a clock: every note came out within half a cent, and
-  // its level changes with pitch rather than from unit to unit.
+  // its level follows the pitch alone.
   case Character::Motor:
   case Character::Coil:
     return {};
@@ -414,7 +414,7 @@ public:
 
     // A shape built only for the harmonics it can need at its own pitch, read
     // by a partial whose phase is moved far above it: the top shape has every
-    // count, so it stands in rather than letting harmonics fold.
+    // count, so it stands in and keeps every harmonic under Nyquist.
     if (count < lowest[which][(size_t)at])
       at = index(c, drive, shapeCount(c) - 1);
 
@@ -456,9 +456,10 @@ public:
   }
 
   /// The fewest harmonics a shape is built with. Motor and Coil have a shape
-  /// for every few semitones, and one read only at low pitches never runs out
-  /// of room under Nyquist, so it is built at full count alone. The figure
-  /// holds down to kLowestShapeRate. Every other shape is built at every count.
+  /// for every few semitones, and one read only at low pitches always has room
+  /// under Nyquist for all its harmonics, so it is built at full count alone.
+  /// The figure holds down to kLowestShapeRate. Every other shape is built at
+  /// every count.
   static int lowestCountFor(Character c, int shape) noexcept {
     const double top =
         c == Character::Motor  ? noteBandTopHz(kMotorBandTops, shape)
@@ -472,7 +473,7 @@ public:
   }
 
   /// The lowest sample rate the shapes above keep every harmonic under
-  /// Nyquist at. Below it a partial reads the top shape instead.
+  /// Nyquist at. Below it a partial reads the top shape.
   static constexpr double kLowestShapeRate = 22050.0;
 
 private:

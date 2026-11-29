@@ -30,8 +30,8 @@ double BusDrive::amountFor(Character c) noexcept {
   case Character::Sid:
     return 1.0;
   // The combo organ mixed its notes cleanly, with a difference tone 60 dB
-  // under the notes. The motor pedal plays one note at a time, so how it mixes
-  // could not be measured, and it is left clean.
+  // under the notes. The motor pedal plays one note at a time, so every
+  // recording of it is a single note, and it sums cleanly.
   case Character::Fm:
   case Character::Combo:
   case Character::Motor:

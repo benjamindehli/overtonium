@@ -2585,14 +2585,14 @@ void testMeasuredCharacters() {
 
   // A low shape is built only with the harmonics its own pitch can need. A
   // partial whose phase is moved far above it, and so has room for fewer,
-  // reads the top shape at that count and carries nothing above it.
+  // reads the top shape at that count, whose harmonics stop at the third.
   {
     const auto &w = tables.table(Character::Motor, 110.0, 3);
     const double fourth = harmonicDb(w, 4);
 
     check(fourth < -90.0 && harmonicDb(w, 3) > -60.0,
-          "a low motor shape asked for three harmonics carries three and no "
-          "fourth (" +
+          "a low motor shape asked for three harmonics carries exactly "
+          "three (fourth at " +
               std::to_string(fourth) + " dB)");
   }
 

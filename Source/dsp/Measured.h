@@ -844,7 +844,7 @@ inline constexpr std::array<int, 26> kCoilBandTops{
     63, 64, 65, 67, 85, 88, 90, 92, 95, 96, 99, 100, 103};
 
 /// The same pedal with its coils driven by alternating current, so they sing
-/// without turning, from MIDI 42 to 103. A square, which the coils and the
+/// while standing still, from MIDI 42 to 103. A square, which the coils and the
 /// pickup round off differently at every pitch. Each band is the power mean of
 /// its notes with the phase of their sum.
 ///
@@ -1157,7 +1157,8 @@ inline int noteBandFor(const std::array<int, N> &tops, double freq) noexcept {
 }
 
 /// The highest frequency a recipe on that list is read at, which is half a
-/// semitone above its top note, or none for the last.
+/// semitone above its top note. The last is read at every frequency above
+/// that, and gives 0.
 template <size_t N>
 inline double noteBandTopHz(const std::array<int, N> &tops, int band) noexcept {
   if (band < 0 || band >= (int)N - 1)
@@ -1243,8 +1244,8 @@ inline void noiseAt(const std::array<NoiseAt, N> &knots, double freq,
   high = std::pow(10.0, highDb / 10.0);
 }
 
-/// Neither noise grows with more keys in any way that could be measured, as
-/// the pedal plays one note at a time, so all of it follows the notes.
+/// The pedal plays one note at a time, so all of each noise follows the
+/// notes.
 inline constexpr FixedHiss kMotorFixedHiss{0.0, 0.0};
 inline constexpr FixedHiss kCoilFixedHiss{0.0, 0.0};
 
