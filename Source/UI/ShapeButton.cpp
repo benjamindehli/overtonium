@@ -206,6 +206,11 @@ juce::String ShapeButton::currentName() const {
 }
 
 void ShapeButton::paint(juce::Graphics &g) {
+  // Lit or dark with the rest of the channel, which only sets a property.
+  // Here rather than in paintShape, which a kept look skips, so the number
+  // follows the channel when it comes back to a look drawn before.
+  showSource();
+
   LookKey key;
   key.add(selectedIndex())
       .add(selectedPartial())
@@ -233,16 +238,19 @@ void ShapeButton::showSource() {
 
   // Seven bars have no B, so feedback shows as an F and an 8, which is how a
   // B looks on them.
-  sourceDigits.setLampColour(intervalColour(harmonic(partial).pitchClass));
+  // Only when it changes, since this runs on every paint and a new colour
+  // asks the display to paint again.
+  const auto colour = intervalColour(harmonic(partial).pitchClass);
+
+  if (sourceDigits.getLampColour() != colour)
+    sourceDigits.setLampColour(colour);
+
   sourceDigits.setReading(
       feedsBack() ? juce::String("F8") : juce::String(partial + 1),
       !(bool)getProperties().getWithDefault("unlit", false));
 }
 
 void ShapeButton::paintShape(juce::Graphics &g) {
-  // Lit or dark with the rest of the channel, which only sets a property.
-  showSource();
-
   // The source's number is a display of its own. See showSource.
   if (sourceDigits.isVisible())
     return;

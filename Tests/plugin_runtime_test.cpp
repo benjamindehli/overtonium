@@ -6759,16 +6759,23 @@ void testAmpFromAPartial(OvertoniumProcessor &p) {
                   ovt::ui::intervalColour(ovt::harmonic(4).pitchClass),
           "and its screen shows 5 on seven bars, lit in partial 5's colour");
 
+    // Painted lit first, as the window does, so the button has its lit look
+    // kept when the channel comes back and draws from that. After a solo let
+    // go of once, as the button's lit look then has its "unlit" set false.
     strip.setSilencedByOthers(true);
+    strip.setSilencedByOthers(false);
     button.setSize(36, 18);
     juce::Image canvas(juce::Image::ARGB, 36, 18, true);
     juce::Graphics g(canvas);
+    button.paintEntireComponent(g, false);
+    strip.setSilencedByOthers(true);
     button.paintEntireComponent(g, false);
     check(digits != nullptr && !digits->isActive(),
           "which goes dark on a silenced channel");
     strip.setSilencedByOthers(false);
     button.paintEntireComponent(g, false);
-    check(digits != nullptr && digits->isActive(), "and lights again after");
+    check(digits != nullptr && digits->isActive(),
+          "and lights again after, from the look it kept");
   }
   check(!ringLit(strip.getAmRate()),
         "and darkens the rate, which a partial has no use for");
