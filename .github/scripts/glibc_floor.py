@@ -2,11 +2,10 @@
 
 A Linux program asks for the versions of glibc and libstdc++ that the machine
 it was built on had, and a system with older ones refuses to load it. A host
-says no more than that the plugin failed to load. The release is built in an
-Ubuntu 22.04 container so that it asks for nothing newer than 22.04 has, and
-this reads what every ELF file in the build asks for and fails if any of it is
-newer, so a change to the build machine cannot raise the floor without anyone
-noticing.
+says only that the plugin failed to load. The release is built in an Ubuntu
+22.04 container so that everything it asks for is in 22.04, and this reads what
+every ELF file in the build asks for and fails if any of it is newer, so a
+change to the build machine that raises the floor fails the check.
 
 The versions a file asks for are in its version references, which objdump -p
 prints as lines like "0x09691a75 0x00 03 GLIBC_2.2.5" under the library that

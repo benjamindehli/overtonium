@@ -2,14 +2,14 @@
 
 Called twice, from two workflows, which is the point of it being a file. The
 release workflow runs it on a tag, where failing means a release that was going
-out with last release's notes attached or a site that never mentions it. The
+out with last release's notes attached or missing from the site. The
 build workflow runs it on every push against whatever CMakeLists currently
-says, so the same omission is found days earlier, while it is still a commit
-rather than a tag that has to be deleted and pushed again.
+says, so the same omission is found days earlier, while it is still a commit.
+A tag has to be deleted and pushed again.
 
-That second half exists because it happened. 1.7.0 was tagged without a section
-on the releases page, the release failed, and the tag had to be taken down and
-put back. Nothing before the tag had any reason to look.
+That second half exists because it happened. 1.7.0 was tagged before its section
+on the releases page was written, the release failed, and the tag had to be
+taken down and put back. Every check before the tag looked elsewhere.
 
     release_docs.py <version>
 """
@@ -25,8 +25,8 @@ PAGE = "docs/releases/index.html"
 def check(version: str) -> list[str]:
     problems = []
 
-    # One file per release, so a version's notes cannot be overwritten by the
-    # next one and a tag picks its own out by name.
+    # One file per release, so each version's notes stay as written when the
+    # next one comes and a tag picks its own out by name.
     notes = Path(NOTES.format(version))
 
     if not notes.is_file():
@@ -34,9 +34,9 @@ def check(version: str) -> list[str]:
         listing = sorted(p.name for p in Path("release-notes").glob("*.md"))
         problems.append("release-notes/ holds: " + ", ".join(listing))
     else:
-        # The first heading rather than the first one that happens to match, so
-        # a version named further down cannot stand in for the title itself
-        # being right. The filename alone is not enough: copying last release's
+        # The first heading, so the title itself is what gets checked, whatever
+        # versions are named further down. The filename alone falls short:
+        # copying last release's
         # notes to a new name is exactly the mistake this catches.
         first = re.search(r"^# .*$", notes.read_text(encoding="utf-8"), re.M)
         headed = first.group(0) if first else ""
@@ -47,7 +47,7 @@ def check(version: str) -> list[str]:
 
     # The site's own account of what changed. The notes file is written for
     # somebody standing on the release page and this is written for somebody
-    # reading the site, so one cannot be generated from the other, and a
+    # reading the site, so each is written separately, and a
     # heading is the one part of it a machine can insist on.
     page = Path(PAGE)
     heading = f"<h2>{version},"

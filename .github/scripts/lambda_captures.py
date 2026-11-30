@@ -1,37 +1,38 @@
-"""Finds lambdas that read a local constant without capturing it.
+"""Finds lambdas that read a local constant left out of their capture list.
 
-MSVC refuses these, and nothing else does. A `constexpr` local read inside a
-lambda is not an odr-use, so the standard asks for no capture and gcc and clang
-compile it happily. MSVC raises C3493 and will not, which means the fault
-reaches the Windows job and nowhere earlier: it is the one compiler in the
-matrix that sees it, it runs last, and it takes twenty minutes to say so.
+MSVC is the one compiler that refuses these. Reading a `constexpr` local inside
+a lambda falls outside odr-use, so the standard lets the lambda read it
+uncaptured and gcc and clang compile it happily. MSVC raises C3493 and
+refuses it, which means the fault first shows up in the Windows job: it is the one compiler
+in the matrix that sees it, it runs last, and it takes twenty minutes to say
+so.
 
 It has cost two round trips already. The first was 23 September 2026, the
 second five days later in eleven lambdas written since. This is here so the
-third is caught on push instead.
+third is caught on push.
 
-Reading that output is the other half of it. One lambda that will not compile
+Reading that output is the other half of it. One lambda that fails to compile
 makes every call to it an `<error type>`, so MSVC reports C2064, C2110, C2737
 and C3536 all over the file and stops at a hundred errors. The lines it names
 are mostly consequences. This names causes.
 
-Four things it deliberately does not flag, each of which it did on an early run
+Four things it deliberately passes, each of which it flagged on an early run
 over this repository:
 
   A static class member. `Character.h` keeps its constants that way precisely
-  so its lambdas can read them, since a static member has no storage to
-  capture.
+  so its lambdas can read them, since a lambda reads a static member
+  directly from the class.
 
-  A constant at namespace scope, which is most of them. Those need no capture
-  either, and telling one from a local means knowing whether the braces around
-  it belong to a function or to a namespace.
+  A constant at namespace scope, which is most of them. A lambda reads those
+  directly too, and telling one from a local means knowing whether the braces
+  around it belong to a function or to a namespace.
 
-  A constant somewhere the lambda cannot see, such as a local of a different
+  A constant outside the lambda's scope, such as a local of a different
   function further up the file. Only declarations inside a block that encloses
   the lambda, and written before it, are in scope.
 
-  A name that belongs to something else: `v.first` is not a local called
-  `first`, and a lambda declaring its own is reading its own.
+  A name that belongs to something else: `v.first` is a member of `v`, and a
+  lambda that declares its own copy of a name reads that copy.
 
     lambda_captures.py [paths...]
 
@@ -60,7 +61,8 @@ WORD = re.compile(r"\b[A-Za-z_]\w*\b")
 # used to be anything made of words, spaces and angle brackets before the
 # name, which read `s < kStrings)` as a declaration of kStrings, took the
 # lambda to be reading its own, and let a C3493 through to the Windows job on
-# 14 October 2026. A keyword that takes an expression is not a type.
+# 14 October 2026. A keyword that takes an expression is excluded from the
+# type position.
 DECLARED = (r"(?:\b(?!(?:return|case|sizeof|throw|else|new|delete|co_return|"
             r"co_yield|goto)\b)[A-Za-z_]\w*|\w<[^<>;(){{}}]*>)"
             r"(?:\s+|\s*[*&]+\s*)\b{}\s*[=;,)\[{{(]")
@@ -69,9 +71,9 @@ DECLARED = (r"(?:\b(?!(?:return|case|sizeof|throw|else|new|delete|co_return|"
 def stripped(text: str) -> str:
     """The same text with comments and literals blanked out.
 
-    Offsets and newlines are kept, so line numbers still work. Without this a
-    brace is judged by whatever happens to precede it, and `} // namespace` at
-    the end of one block makes the next function look like a namespace, which
+    Offsets and newlines are kept, so line numbers still work. Left as it is,
+    the text would have a brace judged by whatever happens to precede it, and
+    `} // namespace` at the end of one block makes the next function look like a namespace, which
     is how this check first came to pass everything it was given.
     """
     out = list(text)
@@ -139,8 +141,8 @@ def scan(path: Path) -> list[str]:
 
 
 def scan_text(source: str, label: str) -> list[str]:
-    # Analysed with comments and literals blanked, so a word in a comment
-    # cannot be mistaken for code. Offsets are unchanged, so lines still line
+    # Analysed with comments and literals blanked, so every word analysed is
+    # code. Offsets are unchanged, so lines still line
     # up with the file as written.
     text = stripped(source)
     blocks = pairs(text)
@@ -173,8 +175,8 @@ def scan_text(source: str, label: str) -> list[str]:
         capture = m.group(1)
 
         # A default capture is the first thing in the list and is a bare & or
-        # =, so `[&]` and `[=, x]` take whatever they need and `[&in]` does
-        # not. Reading it as "contains an &" instead let `[&in]` through, which
+        # =, so `[&]` and `[=, x]` take whatever they need and `[&in]` takes
+        # one name. Reading it as "contains an &" let `[&in]` through, which
         # is a capture of one name by reference and short of everything else,
         # and cost a round trip to find out.
         if capture.split(",")[0].strip() in ("&", "="):
@@ -196,14 +198,15 @@ def scan_text(source: str, label: str) -> list[str]:
             if where >= opens or name in captured:
                 continue
 
-            # The lambda can only see the constant if it is inside the block
-            # the constant was declared in. Any block around both is not
-            # enough: a namespace holding two functions holds the constants of
-            # one and the lambdas of the other.
+            # The lambda sees the constant only when it is inside the block
+            # the constant was declared in. A block around both falls short: a
+            # namespace holding two functions holds the constants of one and the
+            # lambdas of the other.
             if not scope[0] < opens < scope[1]:
                 continue
 
-            # Reached through nothing, or it is somebody's member.
+            # Skipped unless the body names it bare. A name after ., :: or ->
+            # is somebody's member.
             if not re.search(r"(?<![\w.:>])" + re.escape(name) + r"\b", body):
                 continue
 
@@ -223,8 +226,8 @@ def scan_text(source: str, label: str) -> list[str]:
 
 
 # Cases this has been wrong about, and the ones it has always been right
-# about, so that it cannot quietly start passing everything again. Each is a
-# whole translation unit: a truth about scope cannot be told from a fragment.
+# about, so that a change that starts passing everything again fails here.
+# Each is a whole translation unit, since scope only shows in a whole file.
 CASES = [
     ("a bare capture list misses a local", 1, """
 void f() {
