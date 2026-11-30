@@ -292,6 +292,14 @@ public:
     return blockPowers;
   }
 
+  /// The same for the noise above the split. The two differ only on Motor and
+  /// Coil, whose noise is weighted by each partial's own pitch, below and
+  /// above the split apart, and then carries the measured level itself.
+  const std::array<float, kMaxPowerBlocks> &
+  getBlockPowersHigh() const noexcept {
+    return blockPowersHigh;
+  }
+
   /// What the AFTERTOUCH row is putting into each partial, 0 to 1, from the
   /// row's amount against the pressure. Unsigned.
   const std::array<float, kNumHarmonics> &getPartialPressures() const noexcept {
@@ -413,6 +421,19 @@ private:
     /// when a note starts, and only read on Wheel. See wheelShaftHz.
     double shaftTurns = 0.0;
 
+    /// Where this partial's motor is in its turn, three cycles of its note,
+    /// which Motor's tables are read at. Stepped on every character, so it is
+    /// in step whenever Motor is chosen. See cyclesFor.
+    double motorTurn = 0.0;
+
+    /// Where each of its ring modulators is in its cycle, the two that make
+    /// sidebands and the slow one, on Motor and Coil. See PedalRing.
+    std::array<double, 3> ringTurns{};
+
+    /// Whether the table it read last block spans three cycles, so a block
+    /// that cross-fades reads the old table at its own phase.
+    bool lastWaveTurned = false;
+
     /// How far this partial's oscillator has wandered from its pitch, in
     /// cents, on VCO. Kept from note to note, since it is the oscillator that
     /// wanders and not the note. See kVcoWanderCents.
@@ -531,6 +552,13 @@ private:
   std::array<Leak, kWheelLeaks.size()> leaks{};
 
   std::array<float, kMaxPowerBlocks> blockPowers{};
+  std::array<float, kMaxPowerBlocks> blockPowersHigh{};
+
+  /// The motor pedal's noise at every MIDI note, below and above the split,
+  /// worked out once from kMotorNoise and kCoilNoise, so a partial looks its
+  /// note up rather than raising powers every block.
+  std::array<std::array<float, 2>, 128> motorNoise{};
+  std::array<std::array<float, 2>, 128> coilNoise{};
 
   float noisePeak = 0.0f;
   float noiseMeterPeak = 0.0f;
@@ -561,6 +589,10 @@ private:
   /// The VCO's wander, on a stream of its own for the same reason, and only
   /// drawn on VCO.
   Xorshift vcoRng;
+
+  /// Where each note's ring modulators start on Motor and Coil, on a stream
+  /// of its own for the same reason.
+  Xorshift ringRng;
 
   float noteBendSemitones = 0.0f;
   float polyPressure = 0.0f;

@@ -499,13 +499,15 @@ private:
   double motorTurns = 0.0;
 
   /// The synthesizers' noise: its own stream, the gain each band reached at
-  /// the end of the last block, and the low band's two filter stages.
+  /// the end of the last block, the low band's two filter stages, and the
+  /// pole that rounds off the motor pedal's top band.
   static constexpr std::uint32_t kHissSeed = 0x7f4a7c15u;
   Xorshift hissRandom{kHissSeed};
   float hissLowGain = 0.0f;
   float hissHighGain = 0.0f;
   float hissFirst = 0.0f;
   float hissLowState = 0.0f;
+  float hissTopState = 0.0f;
 
   /// Where the reduced rate has got to between host samples, carried across
   /// blocks so the hold pattern does not restart every buffer.

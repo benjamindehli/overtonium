@@ -80,7 +80,7 @@ void SynthEngine::reset() noexcept {
   for (auto &m : ampModulators)
     m.reset();
 
-  hissLowGain = hissHighGain = hissFirst = hissLowState = 0.0f;
+  hissLowGain = hissHighGain = hissFirst = hissLowState = hissTopState = 0.0f;
   pressedAt.fill(0);
   pressedWithOthers.fill(false);
   forgetLine();
@@ -1708,6 +1708,13 @@ void SynthEngine::renderHiss(
     lowDb = kComboNoiseLowDbPerHz + kComboByEar.noiseDb;
     highDb = kComboNoiseHighDbPerHz + kComboByEar.noiseDb;
     fixed = kComboFixedHiss;
+  } else if (p.global.character == Character::Motor ||
+             p.global.character == Character::Coil) {
+    // Each partial's power already carries the noise at its own pitch. See
+    // kMotorNoise and Voice::getBlockPowersHigh.
+    lowDb = highDb = 0.0;
+    fixed = p.global.character == Character::Motor ? kMotorFixedHiss
+                                                   : kCoilFixedHiss;
   }
 
   // The level per hertz was measured against the fundamental of a mono
@@ -1724,8 +1731,17 @@ void SynthEngine::renderHiss(
   // Two poles for the low band, and the rest of the noise is the high band,
   // so the two add back up to the noise itself when their gains are equal.
   // One pole would leave too much of the low band above the split.
+  const bool pedal = p.global.character == Character::Motor ||
+                     p.global.character == Character::Coil;
   const auto split =
-      (float)(1.0 - std::exp(-6.283185307179586 * kHissSplitHz / renderRate));
+      (float)(1.0 - std::exp(-6.283185307179586 *
+                             (pedal ? kPedalHissSplitHz : kHissSplitHz) /
+                             renderRate));
+
+  // The motor pedal's noise keeps falling above its split, so its top band
+  // goes through one more pole. See kPedalHissTopHz.
+  const auto top = (float)(1.0 - std::exp(-6.283185307179586 * kPedalHissTopHz /
+                                          renderRate));
 
   const int blocks =
       (numFrames + Voice::kControlBlock - 1) / Voice::kControlBlock;
@@ -1734,8 +1750,9 @@ void SynthEngine::renderHiss(
     const int start = b * Voice::kControlBlock;
     const int len = std::min(Voice::kControlBlock, numFrames - start);
 
-    // Every note's power this block, added up and at its loudest.
-    double sum = 0.0, loudest = 0.0;
+    // Every note's power this block, added up and at its loudest, below the
+    // split and above it.
+    double sum = 0.0, loudest = 0.0, highSum = 0.0, highLoudest = 0.0;
 
     for (size_t v = 0; v < voices.size(); ++v) {
       if (!rendered[v])
@@ -1744,12 +1761,17 @@ void SynthEngine::renderHiss(
       const auto power = (double)voices[v].getBlockPowers()[(size_t)b];
       sum += power;
       loudest = std::max(loudest, power);
+
+      const auto high = (double)voices[v].getBlockPowersHigh()[(size_t)b];
+      highSum += high;
+      highLoudest = std::max(highLoudest, high);
     }
 
     const auto lowTarget = (float)std::sqrt(
         lowPerPower * (fixed.low * loudest + (1.0 - fixed.low) * sum));
-    const auto highTarget = (float)std::sqrt(
-        highPerPower * (fixed.high * loudest + (1.0 - fixed.high) * sum));
+    const auto highTarget =
+        (float)std::sqrt(highPerPower * (fixed.high * highLoudest +
+                                         (1.0 - fixed.high) * highSum));
 
     if (hissLowGain <= 0.0f && hissHighGain <= 0.0f && lowTarget <= 0.0f &&
         highTarget <= 0.0f)
@@ -1768,7 +1790,14 @@ void SynthEngine::renderHiss(
 
       // One noise for both channels, since the synthesizers it stands for are
       // mono.
-      const float s = low * hissLowState + high * (white - hissLowState);
+      float above = white - hissLowState;
+
+      if (pedal) {
+        hissTopState += top * (above - hissTopState);
+        above = hissTopState;
+      }
+
+      const float s = low * hissLowState + high * above;
 
       left[n] += s;
       right[n] += s;

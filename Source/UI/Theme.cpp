@@ -285,19 +285,23 @@ juce::Colour characterColour(Character c) {
   case Character::Opamp:
     return juce::Colour(0xfff47a7c);
   case Character::Valve:
-    return juce::Colour(0xffed8642);
+    return juce::Colour(0xffec873e);
   case Character::Bulb:
-    return juce::Colour(0xffd29a00);
+    return juce::Colour(0xffcc9d0d);
   case Character::Wheel:
-    return juce::Colour(0xff00beac);
+    return juce::Colour(0xff0ac18d);
   case Character::Vco:
-    return juce::Colour(0xff00b5e7);
+    return juce::Colour(0xff0cb2f4);
   case Character::Combo:
-    return juce::Colour(0xff65a6ff);
+    return juce::Colour(0xff809ffe);
+  case Character::Motor:
+    return juce::Colour(0xff80b84d);
+  case Character::Coil:
+    return juce::Colour(0xff14bbc3);
   case Character::Diode:
-    return juce::Colour(0xffcb84e1);
+    return juce::Colour(0xffc985e3);
   case Character::Rail:
-    return juce::Colour(0xffe87ab3);
+    return juce::Colour(0xffe87ab4);
   case Character::Pure:
   case Character::NumCharacters:
     break;
