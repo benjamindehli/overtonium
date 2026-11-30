@@ -24,7 +24,8 @@ public:
   void prepare(double sampleRate);
   void reset() noexcept;
 
-  /// Processes in place. Runs even with no input, since a tail is still a tail.
+  /// Processes in place. Runs on silent input too, since the tail keeps
+  /// sounding.
   void process(float *outL, float *outR, int numSamples,
                const EchoParams &p) noexcept;
 
@@ -45,14 +46,15 @@ private:
     void resize(int length);
     void clear() noexcept;
 
-    /// Reads back a whole number of samples, without interpolation.
+    /// Reads back a whole number of samples, each one exactly as stored.
     float read(int delaySamples) const noexcept;
   };
 
   /// Fewer bits and fewer of them per second, which is what AGE asks for.
   ///
   /// @param hold   how many samples each one is stretched across
-  /// @param levels quantisation steps either side of nothing, or zero for none
+  /// @param levels quantisation steps either side of zero, or zero to skip
+  /// quantising
   static float roughen(Side &s, float x, int hold, float levels) noexcept;
 
   double sampleRate = 44100.0;
@@ -60,8 +62,7 @@ private:
 
   Side left, right;
 
-  /// Smoothed, so moving TIME winds to the new spacing rather than cutting to
-  /// it.
+  /// Smoothed, so moving TIME winds to the new spacing gradually.
   float smoothedDelay = -1.0f;
 
   bool wasEnabled = false;

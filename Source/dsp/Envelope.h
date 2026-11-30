@@ -62,7 +62,7 @@ public:
   ///
   /// The fade moves once a block, in advancePedal, and is applied by whoever
   /// ramps the channel's gain across the block, so tick, which runs for every
-  /// sample of every channel, costs what it did without it. After a key-off
+  /// sample of every channel, keeps its cost. After a key-off
   /// it stays where it got to, under the release.
   void setPedalFade(float rate) noexcept {
     rate = std::clamp(rate, 0.0f, 1.0f);
@@ -78,7 +78,7 @@ public:
   /// false ramps from wherever the envelope currently sits (legato).
   void noteOn(bool resetLevel) noexcept {
     // Struck again, the fade is over. The caller's gain ramp takes it back up
-    // across a block, so the level does not step.
+    // across a block, so the level glides.
     pedalLevel = 1.0f;
 
     if (resetLevel)
@@ -86,7 +86,7 @@ public:
 
     forcedRelease = false;
 
-    // Latched at note-on, so a knob change cannot retime a waiting note.
+    // Latched at note-on, so a waiting note keeps the timing it started with.
     delayRemaining = (int)(std::max(0.0f, delayTime) * sampleRate);
     stage = delayRemaining > 0 ? Stage::Delay : Stage::Attack;
   }
@@ -94,7 +94,7 @@ public:
   /// @param lift  scales the level the tail starts from, from the release
   /// velocity. One leaves the patch as written. See liftFromVelocity.
   ///
-  /// It scales the starting level rather than the key-off level, since a
+  /// It scales the starting level. The key-off level stays as set, since a
   /// key-off level of zero means "release from the current level". The result
   /// is clamped to one.
   void noteOff(float lift = 1.0f) noexcept {
@@ -108,17 +108,18 @@ public:
       return;
     }
 
-    // Latched, so a knob change cannot move a key-off already under way.
+    // Latched, so a key-off already under way keeps its timing through a knob
+    // change.
     swellTarget = std::clamp((offLevel <= kEpsilon ? level : offLevel) * lift,
                              0.0f, 1.0f);
 
     // Counted in samples, so the release starts exactly when the swell time
-    // says, not when the exponential arrives.
+    // says, wherever the exponential has got to.
     swellRemaining = (int)(std::max(0.0f, swellTime) * sampleRate);
     stage = Stage::Swell;
   }
 
-  /// Steals the voice with a short fade instead of a click.
+  /// Steals the voice with a short fade, so the cut is smooth.
   void forceRelease(float seconds) noexcept {
     if (stage == Stage::Idle)
       return;
@@ -144,7 +145,7 @@ public:
   float getLevel() const noexcept { return level * pedalLevel; }
 
   /// True when the envelope is holding at silence until a key-off, so the
-  /// caller can skip the oscillator without dropping the note.
+  /// caller can skip the oscillator and keep the note.
   bool isSilentlyHolding() const noexcept {
     return stage == Stage::Sustain && level * pedalLevel < kEpsilon;
   }
@@ -156,7 +157,8 @@ public:
       return 0.0f;
 
     case Stage::Delay:
-      // Holds the current level, so a legato retrigger does not drop out.
+      // Holds the current level, so a legato retrigger carries on at the same
+      // level.
       if (--delayRemaining <= 0)
         stage = Stage::Attack;
       break;

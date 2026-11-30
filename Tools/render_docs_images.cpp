@@ -1,13 +1,12 @@
 // Renders the pictures the project pages use. It builds the editor, plays a
 // chord into it, hands the strips the levels the engine measured and writes the
-// window out with createComponentSnapshot, so it runs on a machine with no
-// window server.
+// window out with createComponentSnapshot, so it runs on a headless machine.
 //
 //   render_docs_images <output-directory> [scale]
 //
-// The scale is a multiplier on the window and a real redraw rather than an
-// upscale, for artwork that needs the window larger than the page shows it. It
-// writes PNG, and CONTRIBUTING.md has the step that turns them into what the
+// The scale is a multiplier on the window and a real redraw at the
+// larger size, for artwork that needs the window larger than the page shows it.
+// It writes PNG, and CONTRIBUTING.md has the step that turns them into what the
 // pages load. Every voice is seeded the same way on each run, so the same
 // build draws the same pictures.
 
@@ -29,16 +28,16 @@
 
 namespace {
 
-/// The window height for the pictures, asked for rather than taken from
-/// whatever a session left behind. The width comes from fitAllChannels, the
-/// same call the Settings menu makes. The height is a choice: taller than the
-/// shortest window that shows every row, so the faders show at the length the
-/// pages have always shown them at.
+/// The window height for the pictures, set here so every run uses the same
+/// one, whatever size a session left behind. The width comes from
+/// fitAllChannels, the same call the Settings menu makes. The height is a
+/// choice: taller than the shortest window that shows every row, so the faders
+/// show at the length the pages have always shown them at.
 constexpr int kPictureHeight = 1010;
 
 /// What the pages show. Big Saw puts a 1/n spectrum on the faders and its own
-/// table on the tuning knobs, so the mixer shows a shape rather than a row of
-/// identical channels.
+/// table on the tuning knobs, so the mixer shows a shape across its
+/// channels.
 constexpr const char *kPreset = "Big Saw";
 
 /// Held while the picture is taken, so the meters have something to show.
@@ -133,7 +132,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // Before prepareToPlay, or the bar has no sample rate to report.
+  // Before prepareToPlay, so the bar has a sample rate to report.
   plugin.setRateAndBufferSizeDetails(kSampleRate, kBlockSize);
   plugin.prepareToPlay(kSampleRate, kBlockSize);
   plugin.applyFactoryPreset(preset);
@@ -146,9 +145,10 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // A machine that has never been asked about updates opens every window with
-  // the question up, which is right for a person and wrong for a picture of
-  // the instrument. Put away without answering it, so nothing is written.
+  // A machine where the update question is still open shows it in every
+  // window, which is right for a person and wrong for a picture of the
+  // instrument. Hidden and left unanswered, so the machine's settings stay as
+  // they are.
   editor->updateNotice().setVisible(false);
 
   // The width that shows all 32 channels, whatever that is today, and a
@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
   }
 
   // What the editor's timer would do, driven directly, since a timer needs a
-  // message loop and this build does not set JUCE_MODAL_LOOPS_PERMITTED.
+  // message loop and this build leaves JUCE_MODAL_LOOPS_PERMITTED unset.
   juce::Array<juce::Rectangle<int>> lamps;
 
   for (int i = 0; i < ovt::kNumHarmonics; ++i) {
@@ -207,8 +207,8 @@ int main(int argc, char **argv) {
                                 plugin.getOutputLevelRight());
   bars.front()->updatePanelReadouts(plugin.getSampleRate());
 
-  // Measured rather than assumed, so a taller bar or a wider strip moves these
-  // with it instead of slicing the next picture through the middle of a row.
+  // Measured from the editor, so a taller bar or a wider strip moves these
+  // with it and each picture's edge stays between rows.
   const int windowWidth = editor->getWidth();
   const int windowHeight = editor->getHeight();
 
@@ -216,7 +216,7 @@ int main(int argc, char **argv) {
   const int detailWidth =
       ovt::ui::kGutterWidth + kDetailChannels * ovt::ui::kStripWidth;
 
-  // Not called "near", which the Windows SDK defines as a macro.
+  // Called closeTo, since the Windows SDK defines "near" as a macro.
   const auto closeTo = [](float a, float b) {
     return std::abs(a - b) < 1.0e-6f;
   };

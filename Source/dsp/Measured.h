@@ -83,7 +83,7 @@ inline constexpr std::array<MeasuredRecipe, 7> kWheelRecipes{{
 
 /// One operator of a frequency modulation synthesizer, unmodulated, from the
 /// notes between C4 and C6. Ten harmonics because the upper ones stay near
-/// -70 dB rather than falling away.
+/// -70 dB all the way up.
 ///
 ///   2nd -57.1, 3rd -66.7, 4th -72.5, 5th -71.1 dB on the fundamental
 ///   6th -69.5, 7th -74.5, 8th -69.8, 9th -74.5, 10th -70.9
@@ -173,10 +173,10 @@ struct ByEar {
 inline constexpr ByEar kFmByEar{3.0, 0.0};
 inline constexpr ByEar kPdByEar{6.0, 3.0};
 
-/// PD's second harmonic, in dB, made by a quadratic on the bus rather than in
-/// each oscillator, since the recorded chords showed it comes from the mix.
-/// Sized so one partial at kBusReferenceAmplitude gets the measured level, and
-/// a chord then makes sum and difference tones. See BusDrive.
+/// PD's second harmonic, in dB, made by a quadratic on the bus, since the
+/// recorded chords showed it comes from the mix. Sized so one partial at
+/// kBusReferenceAmplitude gets the measured level, and a chord then makes sum
+/// and difference tones. See BusDrive.
 inline constexpr double kPdSummingH2Db = -58.0;
 
 /// What one partial at full fader and full velocity, panned to the centre,
@@ -190,12 +190,12 @@ inline constexpr double kBusReferenceAmplitude = 0.70710678118654752;
 inline constexpr double kFmNoiseDbPerHz = -105.5;
 inline constexpr double kPdNoiseDbPerHz = -114.5;
 
-/// How much of a character's noise is a fixed hiss that does not grow as keys
+/// How much of a character's noise is a fixed hiss that stays the same as keys
 /// are added, below and above kHissSplitHz, fitted from chords built up one
 /// key at a time. The rest follows the signal.
 ///
-/// The fixed part is sized by the loudest note sounding, so there is none when
-/// nothing plays. With one note the two parts add up to the measured level.
+/// The fixed part is sized by the loudest note sounding, so it stops when
+/// the notes stop. With one note the two parts add up to the measured level.
 struct FixedHiss {
   double low; ///< share of a single note's noise that is fixed, below the split
   double high; ///< and above it
@@ -220,7 +220,7 @@ inline constexpr std::array<double, 12> kSidBitWeights{
 
 /// The bow after the converter: y = x - a x^2, with x the converter's level on
 /// a swing from -1 to 1. Fitted from the even harmonics of the chip's
-/// triangle, which the converter alone cannot make, with the filter bypassed.
+/// triangle, which only the bow can make, with the filter bypassed.
 inline constexpr double kSidQuadratic = 0.146;
 
 /// How much of that bow comes after the chip's voices are mixed, on the same
@@ -229,8 +229,8 @@ inline constexpr double kSidQuadratic = 0.146;
 inline constexpr double kSidMixQuadratic = 0.058;
 
 /// The 6581's noise, in dB per hertz against a full-scale sine's fundamental,
-/// below and above kHissSplitHz, from the take with no note. It does not
-/// follow the note, so all of it is fixed.
+/// below and above kHissSplitHz, from the silent take. It stays the same
+/// whatever the note, so all of it is fixed.
 inline constexpr double kSidNoiseLowDbPerHz = -104.4;
 inline constexpr double kSidNoiseHighDbPerHz = -115.0;
 inline constexpr FixedHiss kSidFixedHiss{1.0, 1.0};
@@ -253,7 +253,7 @@ inline constexpr MeasuredRecipe kVcoRecipe{{{1.0f, 0.0f},
 
 /// The noise under the VCO's notes, in dB per hertz against the fundamental,
 /// measured as for the synthesizers. It follows the note. The skirt near each
-/// note is added as pitch wander instead. See kVcoWanderCents.
+/// note is added as pitch wander. See kVcoWanderCents.
 inline constexpr double kVcoNoiseDbPerHz = -122.0;
 inline constexpr FixedHiss kVcoFixedHiss{0.0, 0.0};
 
@@ -280,7 +280,7 @@ inline int wheelBandFor(double freq) noexcept {
 /// Where each of the combo organ's bands below starts, in Hz, halfway in
 /// pitch between the bands either side.
 ///
-/// The organ's filter belongs to the key rather than the lever, so a band is
+/// The organ's filter belongs to the key, so a band is
 /// chosen by the key played and a partial high in a low note's series keeps
 /// the low key's shape.
 inline constexpr std::array<double, 7> kComboBandEdges{
@@ -398,7 +398,7 @@ inline int comboBandFor(double freq) noexcept {
 
 /// The combo organ's hiss, in dB per hertz against a single note's
 /// fundamental, below and above kHissSplitHz, measured against C4. It is the
-/// same with no key down, so all of it is fixed. Played kComboByEar quieter.
+/// same with every key up, so all of it is fixed. Played kComboByEar quieter.
 inline constexpr double kComboNoiseLowDbPerHz = -87.9;
 inline constexpr double kComboNoiseHighDbPerHz = -92.4;
 inline constexpr FixedHiss kComboFixedHiss{1.0, 1.0};

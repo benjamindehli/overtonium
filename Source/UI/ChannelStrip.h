@@ -68,8 +68,8 @@ private:
   juce::Colour colour, backdrop;
   std::array<int, kParts> steps{};
 
-  /// The letters' outlines, centred on their parts, made when the size
-  /// changes rather than on every repaint.
+  /// The letters' outlines, centred on their parts, made when the size changes,
+  /// so a repaint reuses them.
   std::array<juce::Path, kParts> letters;
 };
 
@@ -106,9 +106,9 @@ public:
   int getColumn() const noexcept { return column; }
 
   /// What a screen reader reads as the needle's value, such as "+2
-  /// semitones", asked for only when it reads it. A needle without one has no
-  /// value to read. Set before the window is shown, since the handler that
-  /// reads it is made once.
+  /// semitones", asked for only when it reads it. Only a needle with one set
+  /// offers a value to read. Set before the window is shown, since the handler
+  /// that reads it is made once.
   void setValueText(std::function<juce::String()> text) {
     valueText = std::move(text);
   }
@@ -149,12 +149,12 @@ public:
   bool scrollParametersBy(const juce::MouseWheelDetails &);
 
   /// Passes on only a wheel that landed on the strip itself, so a wheel a
-  /// control has taken does not scroll the mixer as well.
+  /// control has taken stays with that control.
   void mouseWheelMove(const juce::MouseEvent &,
                       const juce::MouseWheelDetails &) override;
 
-  /// @returns the region of this strip that needs redrawing, empty if the
-  /// meter did not move. The editor merges these and invalidates once.
+  /// @returns the region of this strip that needs redrawing, empty while the
+  /// meter stays still. The editor merges these and invalidates once.
   juce::Rectangle<int> setMeterLevel(float level) {
     const auto band = meter.push(level);
     return band.isEmpty() ? band : band.translated(meter.getX(), meter.getY());
@@ -192,7 +192,7 @@ public:
 
   /// Arms the control LINK would move on this strip.
   ///
-  /// @param amount  0 for a strip the drag does not reach, otherwise how much
+  /// @param amount  0 for a strip outside the drag's reach, otherwise how much
   ///                of the drag it takes relative to the strip that takes most.
   void setLinkGlow(Role, float amount, bool accent = false);
 
@@ -233,8 +233,8 @@ private:
 
   LinkableSlider *sliderForRole(Role);
 
-  /// The colour each control wears when no macro has it, kept so that one
-  /// letting go puts the channel's own back rather than an approximation.
+  /// The colour each control wears when free of macros, kept so that a macro
+  /// letting go puts the channel's own colour back exactly.
   std::array<juce::Colour, (size_t)kNumRoles> baseColour{};
 
   /// Which macro colour each row is wearing now, so a repaint only happens
@@ -259,7 +259,8 @@ private:
   ShapeButton pmShape, amShape;
 
   MuteSoloButton muteButton, soloButton;
-  /// No unit on either, since the gutter caption beside them says it.
+  /// The bare number on both, since the gutter caption beside them gives the
+  /// unit.
   SegmentDisplay tuneReadout{{}}, levelReadout{{}};
   LevelMeter meter;
 
@@ -279,7 +280,7 @@ private:
   void repaintHeader() override { headerCap.repaint(); }
 
   /// When the last click on this strip happened, so the same click arriving a
-  /// second time cannot act twice. See mouseDown.
+  /// second time acts once. See mouseDown.
   juce::Time lastClick;
 
   void foldSectionUnder(const juce::MouseEvent &, bool echo);
@@ -287,14 +288,15 @@ private:
   float glowAmount = 0.0f;
 
   /// See setLinkReach. Quantised before it is acted on, so a curve sliding
-  /// under the pointer does not repaint thirty-two headers every frame.
+  /// under the pointer repaints the thirty-two headers only when a step
+  /// changes.
   float linkReach = 0.0f;
 
   /// See setSelected, and whether a selection drag began on this strip.
   bool selected = false;
   bool selecting = false;
 
-  /// Whether the glow is lit in the accent, for drawing, rather than in the
+  /// Whether the glow is lit in the accent, for drawing. Otherwise it takes the
   /// channel's own colour, for LINK.
   bool glowAccent = false;
 

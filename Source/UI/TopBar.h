@@ -41,26 +41,27 @@ public:
   std::function<void(PointerTool)> onToolChosen;
 
   /// Fired when PLAYING or TUNING is clicked. The editor answers through
-  /// setBarsOpen, so a lamp follows its bar rather than the click.
+  /// setBarsOpen, so a lamp follows its bar.
   std::function<void()> onPlayingClicked, onTuningClicked;
 
   /// Lights PLAYING and TUNING while their bars are open.
   void setBarsOpen(bool playing, bool tuning);
 
   /// Says how many macros are made. The lamp lights whenever any are, whether
-  /// or not the panel is up.
+  /// the panel is up or closed.
   void setMacroCount(int);
 
   void mouseDown(const juce::MouseEvent &) override;
 
   /// Heard from every control in the bar too, since the bar listens deeply.
-  /// Only a wheel that landed on the bar itself is passed up, so turning a
-  /// knob does not also scroll the mixer.
+  /// Only a wheel that landed on the bar itself is passed up, so turning a knob
+  /// leaves the mixer's scroll alone.
   void mouseWheelMove(const juce::MouseEvent &,
                       const juce::MouseWheelDetails &) override;
 
-  /// Says a newer release is out: SETTINGS lights, and the release is the
-  /// first item in its menu. An empty version says nothing.
+  /// Says a newer release is out: SETTINGS lights, and the release is the first
+  /// item in its menu. An empty version turns SETTINGS back off and takes the
+  /// release out of its menu.
   void setUpdateAvailable(const juce::String &version, const juce::String &url);
 
   /// The release SETTINGS is saying is out, or empty. Read back by the tests.
@@ -79,8 +80,8 @@ public:
   std::function<juce::String()> scaleName;
   std::function<void()> onLoadScale;
 
-  /// What MTS-ESP is doing, for the Tuning section. Set by the editor. Without
-  /// it the menu shows no library and no master.
+  /// What MTS-ESP is doing, for the Tuning section. Set by the editor. Until it
+  /// is set the menu shows the library and the master as absent.
   std::function<settings::MtsStatus()> mtsStatus;
 
   /// Sets the window back to the size that shows the whole mixer.
@@ -141,10 +142,10 @@ public:
   /// @param anchor       what to hang the menu off, or nullptr to put it
   ///                      under the pointer.
   /// @param parameterId   what a right-click landed on, empty when the menu
-  ///                      came from the LINK button instead.
+  ///                      came from the LINK button.
   /// @param map           where a learned binding goes
-  /// @param tool          the tool now chosen. No default, so callers cannot
-  ///                      leave it out.
+  /// @param tool          the tool now chosen. Required, so every caller
+  ///                      passes it.
   /// @param channel       copy and paste for the channel whose number was
   ///                      right-clicked, put at the top, or nullptr.
   void showLinkMenu(juce::Component *anchor, const juce::String &parameterId,
@@ -152,17 +153,17 @@ public:
                     const channelmenu::Offer *channel = nullptr);
 
   /// The bar's height at this width, since it reflows onto further rows when
-  /// the groups do not fit across one. Static because the editor needs it
-  /// before it sets the bar's bounds.
+  /// the groups are too wide for one. Static because the editor needs it before
+  /// it sets the bar's bounds.
   static int heightForWidth(int width);
 
-  /// Narrowest window the bar can lay out without hiding a group. The editor
+  /// Narrowest window the bar can lay out with every group showing. The editor
   /// takes this as a floor.
   static int minimumWidth();
 
-  /// Refreshes what the bar reads from the parameters rather than from a
-  /// slider, such as the converter readouts and the character. The host rate is
-  /// passed in for the setting that follows the host.
+  /// Refreshes what the bar reads straight from the parameters, such as the
+  /// converter readouts and the character. The host rate is passed in for the
+  /// setting that follows the host.
   void updatePanelReadouts(double hostSampleRate);
   void setOutputLevels(float l, float r) { meter.push(l, r); }
   void setZoomChoice(float zoom);
@@ -191,13 +192,13 @@ private:
   void showSettingsMenu();
 
 public:
-  /// The Settings menu as data, so tests can walk it without a window.
+  /// The Settings menu as data, so tests can walk it headless.
   juce::PopupMenu buildSettingsMenu();
 
   /// The zoom typed into the Custom zoom box, as a factor. Whole percentages
   /// from 50 to 200: a decimal is rounded, a value past either end is set to
-  /// that end, and a "%" after the number is allowed. Empty when the text is
-  /// not a number, so the zoom stays as it is.
+  /// that end, and a "%" after the number is allowed. Empty for any text other
+  /// than a number, so the zoom stays as it is.
   static std::optional<float> zoomFromText(const juce::String &text);
 
   /// The clipper's machines, and applying a choice from that menu.
@@ -215,8 +216,8 @@ public:
   juce::PopupMenu buildResonatorMenu();
 
   /// How wide the buttons that name a machine are, each sized for the longest
-  /// word it can show. A word that does not fit is silently cut, so a test
-  /// measures these. See testBarButtonsFitTheirWords.
+  /// word it can show. A word too long for its button is silently cut, so a
+  /// test measures these. See testBarButtonsFitTheirWords.
   static constexpr int kCharacterWidth = 62;
   static constexpr int kResonatorWidth = 62;
   static constexpr int kEchoWidth = 62;
@@ -271,7 +272,7 @@ private:
   void showPresetMenu();
 
 public:
-  /// The preset menu as data, so tests can walk it without a window.
+  /// The preset menu as data, so tests can walk it headless.
   ///
   /// A Factory submenu, a Saved submenu and then the actions. Folders inside
   /// the preset directory become nested groups under Saved.
@@ -283,8 +284,8 @@ private:
   void showChoiceMenu(const char *paramId, const juce::StringArray &choices,
                       juce::Component *anchor);
 
-  /// Asks for a name and hands it back. Its own window, since a menu cannot
-  /// take typing.
+  /// Asks for a name and hands it back. Its own window, since a menu takes
+  /// clicks only.
   void askForPresetName();
 
   /// Asks for a zoom in percent and hands it to onZoomChanged.
@@ -312,8 +313,8 @@ private:
   /// Packs the groups into as many rows as it takes.
   static RowPlan planRows(int width, int maxRows);
 
-  /// Clears every control's bounds before a fresh pass, so a control that is
-  /// not placed does not keep a stale position.
+  /// Clears every control's bounds before a fresh pass, so a control left
+  /// unplaced ends up with empty bounds.
   void parkControls();
 
   void layoutRow(juce::Rectangle<int> row, int firstGroup, int lastGroup);
@@ -338,16 +339,16 @@ private:
   SegmentDisplay rateDisplay{"kHz"},
       bitsDisplay{"bit", SegmentDisplay::Bars::Seven, 2};
 
-  /// The oscillator character. Lights in the character's colour, and not at
-  /// all on Pure.
+  /// The oscillator character. Lights in the character's colour, and stays dark
+  /// on Pure.
   GlowButton characterButton;
 
-  /// What the resonator is tuned to. Lit while it rings, and saying OFF when
-  /// it does not.
+  /// What the resonator is tuned to. Lit while it rings, and saying OFF while
+  /// it is silent.
   GlowButton resonatorButton;
 
-  /// The logo, rescaled once to the size it is drawn at rather than on every
-  /// repaint.
+  /// The logo, rescaled once to the size it is drawn at, so a repaint reuses
+  /// it.
   juce::Image logo, logoScaled;
 
   /// The preset name, in nine fourteen-segment cells so it can spell. Always
@@ -358,7 +359,7 @@ private:
   /// The name as it was given, since the display upper-cases it.
   juce::String presetName;
 
-  /// Icons rather than words, to save width. See kGroupMinWidth.
+  /// Icons, to save width. See kGroupMinWidth.
   GlowButton settingsButton, macroButton;
 
   /// Under those two, opening the Playing and Tuning bars.

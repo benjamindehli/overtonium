@@ -14,9 +14,9 @@ namespace ovt::channelcopy {
 using Settings = std::map<juce::String, float>;
 
 /// Whether a parameter belongs on a copy: one of a partial's own, "h01_" to
-/// "h32_", and not its mute or solo, which are about the mix and not the
-/// sound. Read off the id, so a parameter added to the strips later is copied
-/// without a change here.
+/// "h32_", other than its mute and solo, which belong to the mix and leave the
+/// sound as it is. Read off the id, so the copy takes in a parameter added to
+/// the strips later by its id alone.
 ///
 /// @param suffix  set to what follows the underscore when it does
 bool isCopied(const juce::String &parameterId, juce::String &suffix);
@@ -30,14 +30,15 @@ Settings read(const juce::AudioProcessorValueTreeState &, int channel);
 /// the settings.
 juce::String toText(const Settings &);
 
-/// The settings in a text from toText, or nothing when the text is not one,
-/// including one that is cut off. Attributes that are not a number are
-/// skipped. An empty copy counts as no copy.
+/// The settings in a text from toText, or an empty result for any other text,
+/// including a copy that is cut off. Non-numeric attributes are skipped. An
+/// empty copy gives the same empty result.
 std::optional<Settings> fromText(const juce::String &);
 
 /// The moves that set one partial to the settings. Only settings the channel
 /// has and that change are included, so pasting onto an identical channel
-/// makes no undo step. Values outside a range are set to its nearest end.
+/// leaves the undo history as it is. Values outside a range are set to its
+/// nearest end.
 std::vector<params::Move> movesFor(juce::AudioProcessorValueTreeState &,
                                    const Settings &, int channel);
 

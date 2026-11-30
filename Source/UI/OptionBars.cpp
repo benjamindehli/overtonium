@@ -150,9 +150,9 @@ OptionBar::placeGroups(juce::Rectangle<int> area, int *rows) const {
   std::vector<juce::Rectangle<int>> placed;
   placed.reserve(groups.size());
 
-  // Left to right, onto a new row when the next group does not fit. A group
-  // wider than the whole bar wraps its own controls onto lines inside its
-  // frame and stands alone.
+  // Left to right, onto a new row when the next group is too wide for what is
+  // left. A group wider than the whole bar wraps its own controls onto lines
+  // inside its frame and stands alone.
   int row = 0, x = area.getX(), used = 0;
 
   for (const auto &group : groups) {
@@ -228,7 +228,7 @@ void OptionBar::resized() {
     const auto &bounds = groupBounds[g];
 
     // The line the controls go along, one row tall, moving down a row when the
-    // next control does not fit.
+    // next control is too wide for what is left.
     auto line = bounds.withHeight(kRow - kBelowControls);
     auto inner = line.reduced(kGroupPad, 0);
     bool first = true;
@@ -391,7 +391,7 @@ PlayingBar::PlayingBar(juce::AudioProcessorValueTreeState &state,
   inUse.setTooltip("Voices sounding, release tails included. At the VOICES "
                    "limit, a new note takes one over.");
 
-  // Lit by the pedal, never by a click.
+  // Lit only by the pedal.
   sustain.setInterceptsMouseClicks(false, false);
   sustain.setWantsKeyboardFocus(false);
   sustain.setButtonText("SUSTAIN");
@@ -418,7 +418,7 @@ PlayingBar::PlayingBar(juce::AudioProcessorValueTreeState &state,
   addGroup({{&mpe, 44, {}},
             {&aftertouch, natural(aftertouch), "AFTERTOUCH"},
             {&slide, natural(slide), "SLIDE"}});
-  // The wheel and pressure rest at nought, so they have no centre mark.
+  // The wheel and pressure rest at nought, so their centre is unmarked.
   wheelNeedle.showCentre(false);
   pressureNeedle.showCentre(false);
 
@@ -473,7 +473,7 @@ juce::String PlayingBar::macroCaption(int row) {
 
   const juce::String name = params::macroRowName(row);
 
-  // The ones that would not fit, in the words the mixer and the tooltips
+  // The ones too long for the space, in the words the mixer and the tooltips
   // already use for them.
   static const std::pair<const char *, const char *> shorter[] = {
       {"Pitch mod rate", "PM RATE"}, {"Pitch mod depth", "PM DEPTH"},
@@ -540,7 +540,7 @@ juce::String PlayingBar::bendText(float bend, int range) {
   if (tenths == 0)
     return "0 semitones";
 
-  // Whole semitones without a decimal.
+  // Whole semitones as whole numbers.
   const auto size = std::abs(tenths);
   auto number = juce::String(size / 10);
 
@@ -618,7 +618,8 @@ void PlayingBar::refresh() {
         settings::choiceIndex(apvts, params::macroRowId(m).toRawUTF8());
     const bool made = row != 0;
 
-    // The first colour is none, which the panel draws in the accent too.
+    // The first colour is the uncoloured one, which the panel draws in the
+    // accent too.
     const auto tint = params::macroColour(
         settings::choiceIndex(apvts, params::macroColourId(m).toRawUTF8()));
     const auto fill = !made || tint.isTransparent() ? colours::accent : tint;
@@ -673,7 +674,7 @@ double centsBetween(double low, double high) {
 /// Cents as a display shows them: one decimal, a minus below zero, and a
 /// plain zero for anything that rounds to it.
 juce::String centsReading(double cents) {
-  // No plus, which seven bars cannot draw.
+  // A minus only, since a plus needs more than seven bars.
   if (std::abs(cents) < 0.05)
     return "0.0";
 
@@ -682,8 +683,8 @@ juce::String centsReading(double cents) {
 
 /// Pure sizes for the intervals a chord reaches for, in cents within an
 /// octave, by how many semitones the keys spell. A seventh is pure at 9:5,
-/// 16:9 or 7:4, all three of which Adaptive tunes. Seconds and the tritone
-/// have none.
+/// 16:9 or 7:4, all three of which Adaptive tunes. Seconds and the tritone get
+/// an empty list.
 std::vector<double> pureSizes(int semitones) {
   const auto c = [](double r) { return 1200.0 * std::log2(r); };
 
@@ -876,13 +877,13 @@ TuningBar::TuningBar(juce::AudioProcessorValueTreeState &state,
              apvts);
   };
 
-  // Opens nothing when nothing uses the root. See settings::rootInUse.
+  // Opens only when something uses the root. See settings::rootInUse.
   root.onClick = [this] {
     if (settings::rootInUse(apvts, mts.following))
       showList(root, settings::root(apvts), apvts);
   };
 
-  // Opens nothing while an MTS-ESP master decides where A is.
+  // Stays shut while an MTS-ESP master decides where A is.
   reference.onClick = [this] {
     if (!mts.following)
       showList(reference, settings::referencePitch(apvts), apvts);
@@ -905,7 +906,7 @@ TuningBar::TuningBar(juce::AudioProcessorValueTreeState &state,
   }
   drift.setTooltip("How far the held chord has drifted from just intonation on "
                    "the root, in commas. Never more than two either way.");
-  // Lit by the chord, never by a click.
+  // Lit only by the chord.
   pure.setInterceptsMouseClicks(false, false);
   pure.setWantsKeyboardFocus(false);
   pure.setButtonText("PURE");
@@ -1006,7 +1007,7 @@ void TuningBar::showChord(const AdaptiveSnapshot &snapshot) {
 
   const auto reading = AdaptiveReading::of(snapshot);
 
-  // Pure needs at least two keys to be anything, and nothing given up.
+  // Pure needs at least two keys and every interval kept.
   const auto allPure = snapshot.count > 1 && reading.givenUp.isEmpty();
   pure.setToggleState(allPure, juce::dontSendNotification);
   pure.setTitle(allPure ? "Pure: every interval is pure"
@@ -1015,7 +1016,7 @@ void TuningBar::showChord(const AdaptiveSnapshot &snapshot) {
                           " given up"
                     : juce::String("Pure: dark"));
 
-  // Dark rather than zero when nothing is held.
+  // Dark while the held chord is empty, where a zero would read as a value.
   const auto held = snapshot.count > 0;
   drift.setReading(held ? juce::String(reading.drift) : juce::String(), held);
   drift.setTitle(held
@@ -1108,9 +1109,9 @@ void TuningBar::showScale() {
 
   for (int pc = 0; pc < 12; ++pc) {
     // Middle C's octave stands for every octave, since a pitch class sits the
-    // same distance from equal temperament in all of them. A Scala file of
-    // another size than twelve, or an MTS-ESP master, does not repeat each
-    // octave, so for those it is that octave alone.
+    // same distance from equal temperament in all of them. A Scala file of a
+    // size other than twelve, or an MTS-ESP master, can differ from one octave
+    // to the next, so for those it is that octave alone.
     const auto key = 60 + pc;
     double hz = 0.0, equal = referenceHz * std::exp2((double)(key - 69) / 12.0);
     bool sounding = !adaptive;
@@ -1125,8 +1126,8 @@ void TuningBar::showScale() {
         }
       }
 
-      // Not held, so where it would land if it were struck into silence: the
-      // version its pitch class used last.
+      // For a pitch class outside the held chord, where it would land if it
+      // were struck into silence: the version its pitch class used last.
       if (!sounding) {
         const auto version =
             chord.remembered[(size_t)((pc - rootClass + 12) % 12)];

@@ -11,8 +11,8 @@
 namespace ovt {
 
 namespace {
-/// Range of drift rates, low enough to read as gentle chorusing rather than
-/// vibrato. Each partial of each note draws its own rate, log distributed.
+/// Range of drift rates, low enough to read as gentle chorusing. Each partial
+/// of each note draws its own rate, log distributed.
 constexpr double kDriftMinHz = 0.08;
 constexpr double kDriftMaxHz = 1.10;
 
@@ -24,7 +24,7 @@ constexpr double kNoiseTiltHz = 1000.0;
 /// stand beside a full organ.
 constexpr float kStringGain = 4.0f;
 
-/// Below this an envelope is silent, so restarting it costs nothing. The same
+/// Below this an envelope is silent, so restarting it is silent. The same
 /// figure the envelope itself calls the end of a release.
 constexpr float kSilent = 1.0e-5f;
 
@@ -32,10 +32,9 @@ constexpr float kSilent = 1.0e-5f;
 /// long enough to hear the level follow a bend.
 constexpr double kBulbSettleSeconds = 0.5;
 
-/// How far out of balance the lamp can get before it has nothing left to
-/// give, in semitones. Far less than a real Wien bridge, scaled to the
-/// cents that vibrato, drift and a finger move the pitch by, so the effect
-/// can be heard.
+/// The most the lamp can get out of balance, in semitones. Far less than a real
+/// Wien bridge, scaled to the cents that vibrato, drift and a finger move the
+/// pitch by, so the effect can be heard.
 constexpr float kBulbFullScale = 0.25f;
 
 /// How much of the level it gives up once it is that far behind, a little
@@ -44,7 +43,7 @@ constexpr float kBulbFullScale = 0.25f;
 constexpr float kBulbDepth = 0.25f;
 
 /// What the tremolo leaves of the fader. It only takes away: a shape of 1
-/// removes nothing and -1 removes the whole depth.
+/// keeps the whole fader and -1 removes the whole depth.
 ///
 /// Clamped because Random is a spline that overshoots its points by a few
 /// percent, which would otherwise lift a partial above its own fader.
@@ -72,10 +71,10 @@ inline std::uint64_t phaseOffset(float turns32) noexcept {
 constexpr double kFeedbackNoise = 2.0;
 
 /// The deepest index at which a partial moving its own phase, with `period`
-/// samples to a cycle, folds nothing back over 55 dB under its harmonics.
-/// Fitted just under that loop measured at twelve pitches from 4.5 to 873
-/// samples a cycle: about 0.06 an extra sample on short cycles, and 0.18 an
-/// octave of longer ones. 0.16 at a quarter of the sample rate, 1.1 at a
+/// samples to a cycle, keeps all it folds back at least 55 dB under its
+/// harmonics. Fitted just under that loop measured at twelve pitches from 4.5
+/// to 873 samples a cycle: about 0.06 an extra sample on short cycles, and 0.18
+/// an octave of longer ones. 0.16 at a quarter of the sample rate, 1.1 at a
 /// 27th, 2 at an 870th.
 inline double feedbackIndexFor(double period) noexcept {
   if (period <= 1.8)
@@ -85,8 +84,9 @@ inline double feedbackIndexFor(double period) noexcept {
                   0.97 + 0.18 * std::log2(period / 18.0));
 }
 
-/// The other way round: how many samples a cycle needs for `index` to fold
-/// nothing back, which is about how many harmonics fit under Nyquist at it.
+/// The other way round: how many samples a cycle needs for `index` to stay
+/// within that limit, which is about how many harmonics fit under Nyquist at
+/// it.
 inline double feedbackPeriodFor(double index) noexcept {
   return index <= 0.97 ? index / 0.06 + 1.8
                        : 18.0 * std::exp2((index - 0.97) / 0.18);
@@ -241,8 +241,8 @@ inline void tickPartial(PartialRun &run, std::size_t k, int n) noexcept {
   const float s = shaped * run.g * ring;
 
   // What is passed on has this partial's own modulation in it, and its
-  // expression, but not the fader or the mute, so a muted partial modulates
-  // as strongly as a loud one.
+  // expression, and leaves out the fader and the mute, so a muted partial
+  // modulates as strongly as a loud one.
   if (run.mine != nullptr || run.feedback) {
     const float out = shaped * passedRing * run.passed;
     run.passed += run.passedInc;
@@ -288,7 +288,7 @@ struct Voice::NoiseRun {
 };
 
 void Voice::setRenderRate(double newSampleRate) noexcept {
-  // Drift is the one thing not recomputed here. Its step is latched at
+  // Everything here is recomputed except drift. Its step is latched at
   // note-on, so a sounding note keeps the old drift speed until it is played
   // again.
   sampleRate = std::max(1.0, newSampleRate);
@@ -399,7 +399,7 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
 
   // The leaking wheels turn all the time, so a note finds each at some point
   // in its turn. Drawn on every note whatever the character, like the shafts,
-  // and kept where a leak is still sounding so it does not jump.
+  // and kept where a leak is still sounding so it carries on smoothly.
   for (auto &leak : leaks) {
     const auto start = (double)wheelRng.unipolar();
 
@@ -420,13 +420,13 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
 
   const float vel = std::clamp(velocity, 0.0f, 1.0f);
 
-  // A fresh note starts unbent and under no pressure of its own, so a reused
-  // channel does not carry the previous note's bend.
+  // A fresh note starts unbent and at zero pressure of its own, so a reused
+  // channel drops the previous note's bend.
   noteBendSemitones = 0.0f;
   polyPressure = 0.0f;
 
-  // The smoothing starts where channel pressure already is rather than at
-  // zero, so a note struck under held pressure does not fade in or thump.
+  // The smoothing starts where channel pressure already is, so a note struck
+  // under held pressure starts at that pressure straight away and smoothly.
   pressureSmoothed = std::clamp(p.global.aftertouch, 0.0f, 1.0f);
 
   // And the slide axis forgets where the last note started it, so the next one
@@ -447,8 +447,8 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
     pt.glideSemis = 0.0;
     pt.glideStep = 0.0;
 
-    // Each strip's own velocity sensitivity, latched so a velocity change
-    // cannot alter a note already sounding. See Velocity.h.
+    // Each strip's own velocity sensitivity, latched so a note already
+    // sounding keeps its own through a velocity change. See Velocity.h.
     pt.velGain = velocityGain(op.velAmount, vel, p.global.velocityCurve);
 
     // How soon the partial starts and how quickly it gets there, from the same
@@ -473,12 +473,13 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
     pt.env.noteOn(fresh && p.global.phaseReset);
 
     // The lamp reads the pitch of the note this partial now plays, so a reused
-    // voice does not open with the sag of a bend it never made. Only when the
-    // partial had stopped, since one still ringing is a continuous tone.
+    // voice opens in balance, free of the sag of an earlier note's bend. Only
+    // when the partial had stopped, since one still ringing is a continuous
+    // tone.
     if (fresh) {
       pt.semisPrimed = false;
 
-      // Nothing of the last note is left for a partial it modulates to read.
+      // The last note is cleared from what a partial it modulates reads.
       ringSource[(size_t)i].fill(0.0f);
       pt.lastRingDepth = 0.0f;
       pt.lastLoopBack = 0.0f;
@@ -488,15 +489,15 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
       pt.lastSourceGain = -1.0f;
     }
 
-    // Drawn on every note whatever the character, so the stream does not
-    // depend on which one is chosen.
+    // Drawn on every note whatever the character, so the stream is the same
+    // whichever one is chosen.
     const auto shaftStart = (double)wheelRng.unipolar();
 
     if (fresh)
       pt.shaftTurns = shaftStart;
 
     // The motor pedal's modulators start anywhere, so two partials on the
-    // same note do not move together.
+    // same note move independently.
     for (auto &turn : pt.ringTurns)
       turn = (double)ringRng.unipolar();
 
@@ -510,14 +511,14 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
       pt.phase = (double)onset.turns;
 
       // Fresh points per note per partial, so the random shapes wander
-      // independently rather than all 32 tracing one contour.
+      // independently.
       pt.pitchLfo.restart(rng);
       pt.ampLfo.restart(rng);
     }
 
     // The gain ramp restarts from what this partial's strip asks for now, but
     // only for a partial starting clean. One carrying on keeps the ramp, so a
-    // second strike at a different velocity does not step.
+    // second strike at a different velocity glides.
     if (fresh)
       pt.gainPrimed = false;
   }
@@ -534,7 +535,7 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
                         struckAttack(np.attack, noise.attackScale), np.decay,
                         np.sustain, np.swell, np.offLevel, np.release);
 
-    // The same rule as the partials. Noise has no phase worth resetting, but
+    // The same rule as the partials. The phase of noise is random anyway, but
     // its level steps just as audibly.
     const bool fresh = noise.env.getLevel() <= kSilent;
 
@@ -546,7 +547,7 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
     if (fresh) {
       noise.gainPrimed = false;
 
-      // Nothing of the last note is left for a partial it modulates to read.
+      // The last note is cleared from what a partial it modulates reads.
       ringSource[(size_t)kNoiseSource].fill(0.0f);
       noise.lastRingDepth = 0.0f;
       noise.lastLoopBack = 0.0f;
@@ -683,7 +684,7 @@ void Voice::takeOver(const Voice &from) noexcept {
 
     // Already sounding, so the gain ramp starts from where the other voice's
     // was, and the oscillator starts its cycle on a crossing so the level
-    // cannot step.
+    // stays smooth.
     pt.lastGain = src.lastGain;
     pt.gainPrimed = src.gainPrimed;
     pt.phase = 0.0;
@@ -763,7 +764,7 @@ void Voice::render(float *left, float *right, int numSamples,
   const bool pitchedHiss = onMotor || p.global.character == Character::Coil;
   const auto &sine = SineTable::instance();
 
-  // One pole per control block rather than per sample, like every other
+  // One pole per control block, like every other
   // slow value here.
   const float bulbCoef =
       sampleRate > 0.0
@@ -782,13 +783,13 @@ void Voice::render(float *left, float *right, int numSamples,
   }
 
   // How much of each partial the keyboard tracking leaves at this pitch.
-  // From the partial's nominal position, so vibrato and drift do not
-  // modulate the brightness, and worked out once per call.
+  // From the partial's nominal position, so the brightness stays steady
+  // under vibrato and drift, and worked out once per call.
   std::array<float, kNumHarmonics> track{};
 
   // MPE slide, where it is aimed at brightness. Pushing forward takes
-  // tracking away and pulling back adds more. Since tracking cannot go below
-  // zero, slide can only darken a patch with tracking off.
+  // tracking away and pulling back adds more. Tracking stops at
+  // zero, so on a patch with tracking off slide can only darken.
   const auto tracking =
       p.global.slideDest == SlideDestination::Brightness
           ? std::max(0.0f, p.global.trackDbPerOctave - slide * kSlideTrackDb)
@@ -852,17 +853,17 @@ void Voice::render(float *left, float *right, int numSamples,
   // Which partials, or the noise channel, another one takes its amplitude or
   // its phase from, and the order they play in: each after the one it
   // follows, so it reads this block's samples, and otherwise in their own
-  // order. With none, the order is 1 to 32 and the noise channel plays after
-  // them, as it always has.
+  // order. With zero links, the order is 1 to 32 and the noise channel plays
+  // after them.
   //
   // A source is named by its place, the partials 0 to 31 and the noise
   // channel at kNoiseSource.
   constexpr int kPlaces = kNumHarmonics + 1;
 
   //
-  // A link at no depth that was at none at the end of the last block does
-  // nothing, so it counts as no link at all. Otherwise it would still decide
-  // the order and close a loop, and a knob at nothing would change the sound.
+  // A link at zero depth that was also at zero at the end of the last block
+  // is dropped. Kept, it would still decide the order and close a loop, and a
+  // knob at zero would change the sound.
   const auto amFrom = [this, &p](int at) {
     const bool isNoise = at == kNoiseSource;
     const int from = isNoise ? p.noise.amSource : p.osc[(size_t)at].amSource;
@@ -904,8 +905,8 @@ void Voice::render(float *left, float *right, int numSamples,
         anySource = true;
       }
 
-  // A place nothing reads this block holds nothing, so one that becomes a
-  // source while a note sounds is not read from what it held long ago.
+  // A place unread this block holds zeros, so one that becomes a source while
+  // a note sounds reads fresh samples.
   for (int i = 0; i < kPlaces; ++i)
     if (!isSource[(size_t)i])
       ringSource[(size_t)i].fill(0.0f);
@@ -921,8 +922,8 @@ void Voice::render(float *left, float *right, int numSamples,
   // multiply itself by itself each time round and die away, so what it passes
   // on loses the ring by as much as the loop comes back round to it: the
   // depths of the other links in the loop, multiplied. With any of them at
-  // nothing it passes on its ring as in a chain, and with all of them at full
-  // its own wave alone, with no step anywhere between.
+  // zero it passes on its ring as in a chain, and with all of them at full
+  // its own wave alone, moving smoothly everywhere between.
   std::array<float, kPlaces> loopBack{};
 
   const auto ringDepthOf = [this](int at) {
@@ -946,8 +947,9 @@ void Voice::render(float *left, float *right, int numSamples,
 
   // The loops: places that follow each other round, however far, play
   // together a sample at a time, so each hears the others one sample late at
-  // most, as a DX7's feedback does, rather than a whole block. loopOf names a
-  // place's loop by its lowest place, and a place in no loop by itself.
+  // most, as a DX7's feedback does. loopOf names a
+  // place's loop by its lowest place, and a place outside every loop by
+  // itself.
   // follows holds, for each place, every place it follows along the links.
   std::array<int, kPlaces> loopOf{};
   std::array<std::uint64_t, kPlaces> follows{};
@@ -978,9 +980,10 @@ void Voice::render(float *left, float *right, int numSamples,
   // Each in turn as soon as what it follows has played, the lowest first. A
   // loop goes in as one, once everything its places follow outside it has
   // played, and inside it the same rule sets who has the first turn each
-  // sample. Round the loop nothing is ready, so the lowest left goes first
-  // and hears the others a sample late. loopSize is how many places from
-  // there on play together, at a loop's first place, and 1 everywhere else.
+  // sample. Round the loop every place waits on another, so the lowest left
+  // goes first and hears the others a sample late. loopSize is how many places
+  // from there on play together, at a loop's first place, and 1 everywhere
+  // else.
   std::array<int, kPlaces> order{};
   std::array<int, kPlaces> loopSize{};
   std::array<int, kPlaces> placeOf{};
@@ -1068,7 +1071,7 @@ void Voice::render(float *left, float *right, int numSamples,
 
     // How loud the note's partials are together this block, as the sum of
     // their squared amplitudes. The leaking wheels and the synthesizers' noise
-    // are sized from it. The leaks are not in phase, so their powers add.
+    // are sized from it. The leaks are unrelated in phase, so their powers add.
     double notePower = 0.0;
     double notePowerHigh = 0.0;
 
@@ -1115,7 +1118,7 @@ void Voice::render(float *left, float *right, int numSamples,
       const float pedal = pt.env.advancePedal(len);
 
       if (!pt.env.isActive()) {
-        // Silent, so a partial it modulates is multiplied by nothing.
+        // Silent, so a partial it modulates is multiplied by zero.
         if (source)
           for (int n = 0; n < len; ++n)
             ringSource[(size_t)i]
@@ -1141,14 +1144,14 @@ void Voice::render(float *left, float *right, int numSamples,
               ? shared.pitch[(size_t)(i * shared.stride + block)]
               : pt.pitchLfo.value(op.pmShape);
 
-      // A partial whose phase another one moves has no vibrato of its own,
-      // and neither does one that moves its own.
+      // A partial whose phase another one moves skips its own vibrato,
+      // and so does one that moves its own.
       const double pmCents = op.pmDepthCents > 0.0f && op.pmSource < 0
                                  ? (double)(pmShapeValue * op.pmDepthCents)
                                  : 0.0;
 
       // Advanced unconditionally so that turning the knob up mid-note joins the
-      // wander already in progress instead of jumping.
+      // wander already in progress.
       const double driftCents = (double)(pt.drift.advance(rng) * op.driftCents);
 
       // The unit's own tuning error goes in with the modulation, so everything
@@ -1161,9 +1164,10 @@ void Voice::render(float *left, float *right, int numSamples,
           retuneSemis;
       partialOctaves[(size_t)i] = baseOctave + semis / 12.0;
 
-      // Where the key itself is, bent and gliding but without this partial's
-      // place in the series or its own wander. The combo organ filters each
-      // key once, whichever lever plays it, so its shape goes by this.
+      // Where the key itself is, bent and gliding, before this partial's
+      // place in the series and its own wander are added. The combo organ
+      // filters each key once, whichever lever plays it, so its shape goes by
+      // this.
       const double keySemis =
           (double)(p.global.bendSemitones + noteBendSemitones) + pt.glideSemis +
           retuneSemis;
@@ -1175,9 +1179,9 @@ void Voice::render(float *left, float *right, int numSamples,
       const double glideCents = (pt.glideSemis + retuneSemis) * 100.0;
 
       // The key the KEYBOARD row reads, which a glide carries smoothly from
-      // the last note's key to this one. The key number rather than the
-      // pitch, so bend, TUNE, the temperament and drift leave the level alone.
-      // Read before this block's step, with the pitch.
+      // the last note's key to this one. The key number, so bend, TUNE, the
+      // temperament and drift leave the level alone. Read before this block's
+      // step, with the pitch.
       const float keyGain =
           pt.keyboard.at(op.keyAmount, (double)midiNote + pt.glideSemis);
 
@@ -1193,8 +1197,8 @@ void Voice::render(float *left, float *right, int numSamples,
       // Pitch and level move once a turn and a little at twice that, by what
       // this unit was drawn with, and the shared motor moves the pitch at its
       // own rate on top. The shaft rate comes from the pitch before any of
-      // this, so the wobble cannot change its own rate. Worked out once a
-      // block.
+      // this, so the wobble's rate stays independent of the wobble. Worked out
+      // once a block.
       double wobbleCents = 0.0;
       float wobbleGain = 1.0f;
 
@@ -1259,9 +1263,9 @@ void Voice::render(float *left, float *right, int numSamples,
       const auto sharedAmp = shared.amp != nullptr;
       const auto at = (size_t)(i * shared.stride + block);
 
-      // A partial modulated by another has no tremolo of its own. The other
+      // A partial modulated by another skips its own tremolo. The other
       // partial's wave does that, sample by sample, below. One that names
-      // itself has no modulation at all.
+      // itself skips amplitude modulation entirely.
       const bool noTremolo = op.amSource >= 0;
 
       const float amStart =
@@ -1305,10 +1309,10 @@ void Voice::render(float *left, float *right, int numSamples,
       // index plus one pairs. So the index is held to what keeps the highest
       // pair under the top of the band, unless folding is wanted.
       //
-      // A partial that moves its own phase makes its own harmonics instead,
+      // A partial that moves its own phase makes its own harmonics,
       // more of them the deeper it goes and the further they fold, so the
-      // index is held to what folds nothing back that could be heard. Past
-      // kFeedbackNoise it is noise, which folding does not put out of tune,
+      // index is held to what keeps everything it folds back inaudible. Past
+      // kFeedbackNoise it is noise, which stays in tune when it folds,
       // so it goes as deep as the knob asks.
       double phaseIndex = 0.0;
 
@@ -1346,9 +1350,9 @@ void Voice::render(float *left, float *right, int numSamples,
       // Moving its own phase a sample and a half late makes the wave lean to
       // one side, which puts in an offset that grows with the index and the
       // pitch, as on a DX7, whose output is AC-coupled. A one-pole follows it,
-      // an eighth of the partial's frequency up so the fundamental keeps all
-      // but 0.07 dB, and the wave loses it before anything hears it or it is
-      // fed back. Not at index nothing, which stays a plain sine.
+      // an eighth of the partial's frequency up so the fundamental loses only
+      // 0.07 dB, and the wave loses it before anything hears it or it is
+      // fed back. Skipped at index zero, which stays a plain sine.
       const bool centred = feedback && (phaseStart > 0.0f || phaseEnd > 0.0f);
       const float centreCoef =
           centred ? (float)(1.0 - std::exp(-6.283185307179586 * freq / 8.0 /
@@ -1362,7 +1366,7 @@ void Voice::render(float *left, float *right, int numSamples,
       //
       // The table is chosen by how much room this partial has under Nyquist at
       // its current pitch, so a high partial loses harmonics from the top down
-      // rather than aliasing. On the lo-fi rate the full table is used, since
+      // before they can alias. On the lo-fi rate the full table is used, since
       // folding is wanted.
       //
       // The frequency also goes in, since the rate-limited character bites
@@ -1446,7 +1450,7 @@ void Voice::render(float *left, float *right, int numSamples,
       pedalTick.turned = cyclesFor(p.global.character) == 3 && &wave != &sine;
       pedalTick.wasTurned = pt.lastWaveTurned;
 
-      // ---- what the lamp has not caught up with ----------------------------
+      // ---- what the lamp is still catching up with -------------------------
       //
       // A Wien bridge holds its level with a lamp that heats and cools slowly,
       // so when the pitch moves the level sags until the lamp settles. One pole
@@ -1456,13 +1460,13 @@ void Voice::render(float *left, float *right, int numSamples,
 
       if (p.global.character == Character::Bulb) {
         if (!pt.semisPrimed) {
-          pt.bulbSettled = semis; // a note starts in balance, not sagging
+          pt.bulbSettled = semis; // a note starts in balance
           pt.semisPrimed = true;
         }
 
         pt.bulbSettled += (semis - pt.bulbSettled) * bulbCoef;
 
-        // Clamped rather than curved, since a clamp is a compare where a soft
+        // Clamped, since a clamp is a compare where a soft
         // limit is a divide, and this runs for every partial.
         const float behind = std::clamp(
             (float)(semis - pt.bulbSettled) / kBulbFullScale, -1.0f, 1.0f);
@@ -1470,11 +1474,11 @@ void Voice::render(float *left, float *right, int numSamples,
         bulb = 1.0f - behind * kBulbDepth;
       }
 
-      // Aftertouch adds to the fader instead of scaling it, so a strip at zero
+      // Aftertouch adds to the fader, so a strip at zero
       // can be brought in by pressure alone, and a negative amount is floored
       // at silence by the clamp. Velocity only scales the fader's own part.
-      // The keyboard scales the lot, so pressure cannot bring a partial back
-      // on keys the row has faded it out of.
+      // The keyboard scales the lot, so a partial the row has faded out on
+      // some keys stays out under pressure.
       const float level =
           std::clamp(op.volume * pt.velGain +
                          std::clamp(op.atAmount, -1.0f, 1.0f) * pressure,
@@ -1494,7 +1498,7 @@ void Voice::render(float *left, float *right, int numSamples,
 
       // What this partial passes on as a modulator is scaled by: the level
       // above as if the fader were up, so velocity, aftertouch and the
-      // KEYBOARD row count and the fader and mute do not, then its own
+      // KEYBOARD row count and the fader and mute are left out, then its own
       // tremolo and the half-pedal. Its own envelope goes in per sample.
       float sourceStart = 0.0f, sourceEnd = 0.0f;
 
@@ -1583,7 +1587,7 @@ void Voice::render(float *left, float *right, int numSamples,
 
       if ((g <= 1.0e-7f && gHeard <= 1.0e-7f) || pt.env.isSilentlyHolding()) {
         // Inaudible right now: muted, faded out above Nyquist, fader at zero,
-        // or decayed to a sustain of nothing. Keep the envelope and phase
+        // or decayed to a sustain of zero. Keep the envelope and phase
         // moving so it picks up in the right place, but skip the oscillator,
         // unless another partial takes its amplitude from this one, which
         // still needs its wave.
@@ -1621,7 +1625,7 @@ void Voice::render(float *left, float *right, int numSamples,
           run.fedMean = pt.fedMean;
 
           // Whatever it would have been reading, so that coming back audible
-          // does not cross-fade from a table it has not been heard on.
+          // cross-fades only from a table it was heard on.
           pt.lastWave = &wave;
           pt.lastWaveTurned = pedalTick.turned;
           run.pedal = pedalTick;
@@ -1640,7 +1644,7 @@ void Voice::render(float *left, float *right, int numSamples,
           for (int n = 0; n < len; ++n)
             pt.env.tick();
 
-          // Unheard and moving nothing else, so its own phase starts again
+          // Unheard and unused as a source, so its own phase starts again
           // from still when it comes back.
           pt.fedBack = {};
           pt.fedMean = 0.0f;
@@ -1652,7 +1656,7 @@ void Voice::render(float *left, float *right, int numSamples,
         }
 
         // Whatever it would have been reading, so that coming back audible
-        // does not cross-fade from a table it has not been heard on.
+        // cross-fades only from a table it was heard on.
         pt.lastWave = &wave;
         pt.lastWaveTurned = pedalTick.turned;
         return false;
@@ -1733,9 +1737,9 @@ void Voice::render(float *left, float *right, int numSamples,
       } else if (pedalTick.turned || pedalTick.ring) {
         // The motor pedal: Motor's table read at its turn, ring modulated,
         // with the cross-fade when the table changes. Everything the loop
-        // steps is a local, so writing the output cannot make the compiler
-        // read it again, and the common case of no cross-fade has a loop of
-        // its own for each kind of table.
+        // steps is a local, so writing the output leaves the compiler
+        // free to keep it in a register, and the common case of a steady table
+        // has a loop of its own for each kind of table.
         const Wave &sineWave = *pedalTick.sine;
         const float depth1 = pedalTick.ring ? pedalTick.depth1 : 0.0f;
         const float tone1 = pedalTick.ring ? pedalTick.tone1 : 0.0f;
@@ -1917,7 +1921,7 @@ void Voice::render(float *left, float *right, int numSamples,
 
     // Where the key itself sits, which is what the leaking wheels are placed
     // against: the note, the bends, the retune and the first partial's glide,
-    // and none of the partials' own tuning.
+    // leaving out the partials' own tuning.
     if (wheel)
       renderLeaks(left + start, right + start, len,
                   baseFreq * std::exp2(((double)(p.global.bendSemitones +
@@ -1937,7 +1941,7 @@ void Voice::render(float *left, float *right, int numSamples,
                   false, -1, 0.0f, foldAliases, nullptr);
 
     // The adaptive retune moves the whole note, so it steps once a block
-    // rather than once a partial.
+    // for all partials together.
     if (!exactly(retuneSemis, 0.0)) {
       const double remaining = std::abs(retuneSemis) - retuneStep * (double)len;
       retuneSemis =
@@ -1965,8 +1969,7 @@ void Voice::renderLeaks(float *left, float *right, int len, double keyFreq,
   const auto &tables = CharacterTables::instance();
   const auto loudness = (float)std::sqrt(power);
 
-  // Centred, as the leaks come from the whole generator rather than from
-  // where any one partial is panned.
+  // Centred, as the leaks come from the whole generator.
   constexpr float kCentre = 0.70710678f;
 
   for (size_t k = 0; k < leaks.size(); ++k) {
@@ -1990,7 +1993,7 @@ void Voice::renderLeaks(float *left, float *right, int len, double keyFreq,
     }
 
     // A leaking wheel has the shape the wheels at its pitch have. A leak is
-    // quiet enough that changing table without a cross-fade is inaudible.
+    // quiet enough that a hard table change is inaudible.
     const auto &wave =
         tables.table(Character::Wheel, freq,
                      foldAliases ? kMostCharacterHarmonics
@@ -2054,7 +2057,7 @@ void Voice::tickNoise(NoiseRun &run, int n) noexcept {
   }
 
   // What is passed on has its expression and what the partial does to it,
-  // but not the fader or the mute.
+  // and leaves out the fader and the mute.
   if (run.mine != nullptr) {
     run.mine[k] = out * passedRing * run.passed;
     run.passed += run.passedInc;
@@ -2091,7 +2094,7 @@ bool Voice::renderNoise(float *left, float *right, int len,
       source ? ringSource[(size_t)kNoiseSource].data() : nullptr;
 
   // ringFrom is the partial whose wave multiplies it, or -1 for none or for
-  // a link at no depth. See NoiseParams::amSource and Voice::render.
+  // a link at zero depth. See NoiseParams::amSource and Voice::render.
 
   noise.env.configure(np.delay * noise.delayScale,
                       struckAttack(np.attack, noise.attackScale), np.decay,
@@ -2105,7 +2108,7 @@ bool Voice::renderNoise(float *left, float *right, int len,
 
   // The string can still be ringing after the noise has stopped.
   if (!noise.env.isActive() && !noise.stringAlive) {
-    // Silent, so a partial it modulates is multiplied by nothing.
+    // Silent, so a partial it modulates is multiplied by zero.
     if (mine != nullptr)
       for (int n = 0; n < len; ++n)
         mine[(size_t)((ringAt + n) & (kControlBlock - 1))] = 0.0f;
@@ -2140,7 +2143,7 @@ bool Voice::renderNoise(float *left, float *right, int len,
           : tremoloGain(shared.amp != nullptr ? shared.amp[at + 1] : ownEnd,
                         np.amDepth);
 
-  // The noise has no pitch of its own, so it takes its key from the first
+  // The noise is unpitched, so it takes its key from the first
   // partial's, glide and all, as the resonator does.
   const float keyGain = noise.keyboard.at(
       np.keyAmount, (double)midiNote + partials[0].glideSemis);
@@ -2177,7 +2180,7 @@ bool Voice::renderNoise(float *left, float *right, int len,
   }
 
   // The string's pitch, which is what a partial it modulates could fold out
-  // of tune. Noise alone has none. See Noise::lastFreq.
+  // of tune. Noise alone is unpitched. See Noise::lastFreq.
   const double stringPitch =
       baseFreq *
       std::exp2(((double)(p.global.bendSemitones + noteBendSemitones) +
@@ -2233,7 +2236,7 @@ bool Voice::renderNoise(float *left, float *right, int len,
     for (int n = 0; n < len; ++n)
       noise.env.tick();
 
-    // Nothing of the channel is heard, so neither is its string.
+    // The channel is silent, so its string is too.
     noise.stringAlive = false;
     return false;
   }
@@ -2252,7 +2255,7 @@ bool Voice::renderNoise(float *left, float *right, int len,
 
   // The string, struck by the noise after COLOUR and its envelope have shaped
   // it. Tuned to the pitch the fundamental is sounding at, with bends, glide
-  // and Adaptive's slide, but without the fundamental's own vibrato and
+  // and Adaptive's slide, leaving out the fundamental's own vibrato and
   // drift.
   if (stringOn) {
     // RELEASE is the damper. Once the key is up the string also dies away over

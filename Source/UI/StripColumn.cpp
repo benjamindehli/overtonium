@@ -46,7 +46,7 @@ void StripColumn::setCollapsedSections(SectionMask mask) {
   collapsed = mask;
 
   // A hover held on a row that just folded away would keep the gutter caption
-  // lit for a knob nobody can see.
+  // lit for a hidden knob.
   if (rowIsCollapsed(highlighted, collapsed))
     highlighted = kNoRow;
 
@@ -70,8 +70,8 @@ void StripColumn::drawFaderAt(int y) {
   if (track.getHeight() <= 1)
     return;
 
-  // Top of the track is full, bottom is nothing, and anything past either end
-  // is that end.
+  // Top of the track is full, bottom is empty, and anything past either end is
+  // that end.
   const auto fromTop = juce::jlimit(
       0.0, 1.0, (double)(y - track.getY()) / (double)track.getHeight());
 
@@ -97,8 +97,8 @@ void StripColumn::mouseMove(const juce::MouseEvent &e) {
   reportHover(e);
 
   // The same hand the gutter's headings show, for the column's own events
-  // only. Back to the parent's cursor rather than an arrow, so LINK and the
-  // drawing tool can still set one across the whole mixer.
+  // only. Back to the parent's cursor, so LINK and the drawing tool can still
+  // set one across the whole mixer.
   if (e.originalComponent == this)
     setMouseCursor(headingSectionAt(currentRows(), e.getPosition()) !=
                            Section::NumSections
@@ -153,7 +153,7 @@ void StripColumn::setHighlightedRow(Row row) {
 
   const auto rows = currentRows();
 
-  // Only the two bands that changed are repainted, not the whole column.
+  // Only the two bands that changed are repainted.
   repaintRowHighlight(*this, rows, highlighted);
   highlighted = row;
   repaintRowHighlight(*this, rows, highlighted);
@@ -168,18 +168,18 @@ void StripColumn::setSilencedByOthers(bool shouldDim, bool feedsHeard) {
   silenced = shouldDim;
   feeding = shouldFeed;
 
-  // Turns the controls' lights off rather than dimming the whole column, so
-  // the mute and solo stay readable.
+  // Turns the controls' lights off and leaves the rest of the column at full
+  // strength, so the mute and solo stay readable.
   std::function<void(juce::Component &)> drain = [&](juce::Component &c) {
     for (auto *child : c.getChildren()) {
-      // Not the mute and solo pair.
+      // The mute and solo pair are skipped.
       if (dynamic_cast<MuteSoloButton *>(child) != nullptr)
         continue;
 
       // Sliders and the waveform displays carry colour of their own. The meters
-      // and the lamps get nothing to show on a silenced channel. A channel
-      // feeding one that is heard keeps every light but its fader's, since
-      // only its own output is off.
+      // and the lamps go blank on a silenced channel. A channel feeding one
+      // that is heard keeps every light except its fader's, since only its own
+      // output is silenced.
       if (dynamic_cast<juce::Slider *>(child) != nullptr ||
           dynamic_cast<ShapeButton *>(child) != nullptr) {
         const bool dark = child == &fader() ? silenced : controlsDark();
@@ -240,7 +240,7 @@ void StripColumn::paintModulationMark(juce::Graphics &g,
     g.fillEllipse(lamp.expanded(diameter * 0.18f));
   }
 
-  // Blended into the column's background rather than drawn see-through, so
+  // Blended into the column's background, so
   // the face is opaque and covers the recess under it, as the rule lamps'
   // faces do.
   g.setColour(modulates ? colour

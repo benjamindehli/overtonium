@@ -78,8 +78,8 @@ void SplitLamp::resized() {
     outline.clear();
     glyphs.createPath(outline);
 
-    // Centred on the outline rather than the font's full height, and on whole
-    // pixels so the strokes stay sharp.
+    // Centred on the outline, which is shorter than the font's full height, and
+    // on whole pixels so the strokes stay sharp.
     const auto part = partBounds(i);
     const auto shape = outline.getBounds();
     outline.applyTransform(juce::AffineTransform::translation(
@@ -124,8 +124,8 @@ void ActivityNeedle::setBackdrop(juce::Colour behind) {
 }
 
 bool ActivityNeedle::push(float position) {
-  // Parked rather than centred when there is nothing to show, so an idle
-  // partial does not look in tune.
+  // Parked while the partial is silent, so it reads as idle. A centred needle
+  // would look in tune.
   if (position <= -2.0f) {
     if (column < 0)
       return false;
@@ -152,10 +152,9 @@ ActivityNeedle::createAccessibilityHandler() {
   if (valueText == nullptr)
     return juce::Component::createAccessibilityHandler();
 
-  // Read only, since the needle shows a controller and not a setting. The
-  // value is asked for when a screen reader reads it, and no event is sent
-  // when the needle moves, so a moving controller does not talk over
-  // everything else.
+  // Read only, since the needle shows a controller. The value is asked for when
+  // a screen reader reads it, and the needle moves silently, so a moving
+  // controller leaves the screen reader free for everything else.
   struct Value final : juce::AccessibilityTextValueInterface {
     explicit Value(const ActivityNeedle &needleIn) : needle(needleIn) {}
 
@@ -168,10 +167,9 @@ ActivityNeedle::createAccessibilityHandler() {
     const ActivityNeedle &needle;
   };
 
-  // Static text, which a screen reader reads as it is. JUCE has no level
-  // indicator role, and a progress bar is wrong: JUCE hands it the value as
-  // text with no range, and VoiceOver reads a progress indicator without a
-  // range as "busy".
+  // Static text, which a screen reader reads as it is. The nearest JUCE role, a
+  // progress bar, misreads: JUCE hands it the value as bare text, and VoiceOver
+  // reads a progress indicator with an unknown range as "busy".
   return std::make_unique<juce::AccessibilityHandler>(
       *this, juce::AccessibilityRole::staticText, juce::AccessibilityActions(),
       juce::AccessibilityHandler::Interfaces(std::make_unique<Value>(*this)));
@@ -244,12 +242,11 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
                  params::soloSuffix),
       meter(colour), pitchLamp(colour), envLamp(colour), keyOffLamp(colour),
       tremoloLamp(colour), outputLamp(colour) {
-  // The background fills the whole strip, so nothing behind it needs
-  // painting.
+  // The background fills the whole strip, so the strip is opaque.
   setOpaque(true);
 
   // Deep listener, so a pointer resting on a knob is reported by the strip that
-  // owns it rather than being swallowed by the control.
+  // owns it. The control would otherwise swallow it.
   addMouseListener(this, true);
 
   for (juce::Component *lamp :
@@ -278,8 +275,8 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   setUpKnob(glide, Role::Glide, colour);
   setUpKnob(strike, Role::Strike, colour);
 
-  // STRIKE's popup shows the two times it produces on this strip rather than
-  // a percentage. Read when the popup opens, so it follows ATTACK and DELAY.
+  // STRIKE's popup shows the two times it produces on this strip. Read when the
+  // popup opens, so it follows ATTACK and DELAY.
   strike.textFromValueFunction = [this](double amount) {
     return params::strikeRangeText((float)amount, (float)delay.getValue(),
                                    (float)attack.getValue());
@@ -322,7 +319,7 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   setUpKnob(pan, Role::Pan, colour);
 
   // These all run either side of zero, so their arcs read out from twelve
-  // o'clock rather than filling from the left.
+  // o'clock.
   strike.getProperties().set("bipolar", true);
   velocity.getProperties().set("bipolar", true);
   keyboard.getProperties().set("bipolar", true);
@@ -353,8 +350,8 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   learn::tag(muteButton, params::oscParamId(params::muteSuffix, index));
   learn::tag(soloButton, params::oscParamId(params::soloSuffix, index));
 
-  // Readouts rather than controls, so they take no clicks of their own and
-  // the strip underneath goes on reporting which row the pointer is over.
+  // Readouts, so clicks pass through to the strip underneath, which goes on
+  // reporting which row the pointer is over.
   for (auto *d : {&tuneReadout, &levelReadout}) {
     d->setInterceptsMouseClicks(false, false);
     addAndMakeVisible(*d);
@@ -370,7 +367,7 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   updateLevelReadout();
 
   // An octave is the same in equal temperament and just intonation, so on six
-  // channels TUNE does nothing to the sound, and the readout says so. The knob
+  // channels TUNE leaves the sound as it is, and the readout says so. The knob
   // stays live, since nought is still a value and LINK drags cross it.
   const auto cents = juce::String(info.jiCents, 1);
 
@@ -421,14 +418,13 @@ void ChannelStrip::wireUp(LinkableSlider &s, Role role) {
   const auto paramId = params::oscParamId(roleSuffix(role), index);
 
   // The attachment must exist before onValueChange fires, or the first callback
-  // reads a slider whose range has not been set up yet.
+  // reads a slider with its range still unset.
   sliderAttachments.push_back(
       std::make_unique<SliderAttachment>(apvts, paramId, s));
 
   learn::tag(s, paramId);
 
-  // Double-click restores the parameter's own default rather than the range
-  // minimum.
+  // Double-click restores the parameter's own default.
   if (auto *p = apvts.getParameter(paramId))
     s.setDoubleClickReturnValue(
         true, (double)p->convertFrom0to1(p->getDefaultValue()));
@@ -472,15 +468,15 @@ void ChannelStrip::updateTuneReadout() {
   } else if (blend <= 0.0005) {
     text = "Et";
   } else {
-    // Only the minus is shown, since seven bars cannot draw a readable plus. A
-    // sharp partial is the one with no sign.
+    // Only the minus is shown, since a readable plus needs more than seven
+    // bars. A sharp partial shows the bare number.
     text =
         std::abs(cents) < 0.05 ? juce::String("0.0") : juce::String(cents, 1);
   }
 
-  // A channel silenced by a mute or another's solo has nothing sounding to
-  // report, so its cells go dark. One that modulates a channel that is heard
-  // still sets that sound's pitch, so it keeps them.
+  // A channel silenced by a mute or another's solo is silent, so its cells go
+  // dark. One that modulates a channel that is heard still sets that sound's
+  // pitch, so it keeps them.
   tuneReadout.setReading(text, !controlsDark());
 }
 
@@ -494,10 +490,9 @@ void ChannelStrip::silenceChanged() {
 }
 
 void ChannelStrip::mouseDown(const juce::MouseEvent &e) {
-  // The strip listens to its children, so a click on its own background
-  // arrives twice, with everything the same but nothing to tell them apart
-  // except the event time. Both actions below are toggles, so the echo is
-  // dropped.
+  // The strip listens to its children, so a click on its own background arrives
+  // twice, identical in all but the event time. Both actions below are toggles,
+  // so the echo is dropped.
   const bool echoOfTheSameClick = e.eventTime == lastClick;
   lastClick = e.eventTime;
 
@@ -525,8 +520,8 @@ void ChannelStrip::mouseDown(const juce::MouseEvent &e) {
     return;
   }
 
-  // The menu about to open is modal and this strip is never told the pointer
-  // left, so the hover is let go now.
+  // The menu about to open is modal and this strip misses the pointer leaving,
+  // so the hover is let go now.
   clearHover();
 
   // A right-click on a mute or solo button opens that button's own menu
@@ -535,7 +530,7 @@ void ChannelStrip::mouseDown(const juce::MouseEvent &e) {
   if (dynamic_cast<const MuteSoloButton *>(e.originalComponent) != nullptr)
     return;
 
-  // One menu per click, not two stacked.
+  // One menu per click, even when the click arrives twice.
   if (echoOfTheSameClick)
     return;
 
@@ -566,7 +561,8 @@ void ChannelStrip::foldSectionUnder(const juce::MouseEvent &e, bool echo) {
     onSectionToggled(section);
 }
 
-// Only a pointer move ends a suppression, not an exit. See clearHover.
+// Only a pointer move ends a suppression. An exit leaves it in place. See
+// clearHover.
 void ChannelStrip::mouseExit(const juce::MouseEvent &e) { reportHover(e); }
 
 /// The row the pointer is on, counting the rules between sections as rows.
@@ -749,8 +745,8 @@ void ChannelStrip::setSelected(bool on) {
 }
 
 void ChannelStrip::setLinkReach(float amount) {
-  // Quantised to eight steps, so a sliding curve does not repaint every
-  // header every frame.
+  // Quantised to eight steps, so a sliding curve repaints the headers only when
+  // a step changes.
   const auto step = std::round(juce::jlimit(0.0f, 1.0f, amount) * 8.0f) / 8.0f;
 
   if (std::abs(step - linkReach) < 0.001f)
@@ -767,8 +763,8 @@ void ChannelStrip::resized() {
                                collapsed, scroll);
 
   const auto placeRow = [&](juce::Component &c, Row r, int shrink) {
-    // Hidden rather than left at zero height, since a knob with no height
-    // still takes the mouse. A row is empty when folded or scrolled out.
+    // Hidden, since a knob at zero height still takes the mouse. A row is empty
+    // when folded or scrolled out.
     if (rows[rowIndex(r)].isEmpty()) {
       c.setVisible(false);
       return;
@@ -866,11 +862,10 @@ void ChannelStrip::setActivity(float envelope, float tremolo, float pitch,
   refresh(envLamp, envLamp.push(afterKeyOff ? 0.0f : level));
   refresh(keyOffLamp, keyOffLamp.push(afterKeyOff ? level : 0.0f));
 
-  // The tremolo lamp is gated on the envelope, so it stops when the note does
-  // rather than going on pulsing over silence.
+  // The tremolo lamp is gated on the envelope, so it stops when the note does.
   refresh(tremoloLamp, tremoloLamp.push(level > 0.0f ? tremolo : 0.0f));
 
-  // Parked only when nothing is sounding. kParked is anything past the ends
+  // Parked only during silence. kParked is anything past the ends
   // of the travel.
   constexpr float kParked = -3.0f;
 

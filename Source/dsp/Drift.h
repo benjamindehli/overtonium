@@ -5,7 +5,7 @@
 namespace ovt {
 
 /// xorshift32. Deterministic, allocation free and safe on the audio thread.
-/// Meant for modulation, not as a general purpose generator.
+/// Meant for modulation only.
 class Xorshift {
 public:
   explicit Xorshift(uint32_t seed = 1u) noexcept { reseed(seed); }
@@ -68,8 +68,8 @@ public:
     increment = stepsPerSecond > 0.0 ? rateHz / stepsPerSecond : 0.0;
     phase = 0.0;
 
-    // Seeding all four points starts each voice part way into a wander, so
-    // voices never start in unison.
+    // Seeding all four points starts each voice part way into a wander of its
+    // own, so the voices start apart from each other.
     for (auto &p : points)
       p = rng.bipolar();
   }

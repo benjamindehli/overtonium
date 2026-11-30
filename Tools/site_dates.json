@@ -1,34 +1,34 @@
 {
     "": {
-        "words": "8298f017030e0f6e",
-        "modified": "2026-11-28"
+        "words": "55c03121e9757a95",
+        "modified": "2026-11-30"
     },
     "tuning/": {
-        "words": "64362c602c5d9a6a",
-        "modified": "2026-11-28"
+        "words": "a77a8c874a803074",
+        "modified": "2026-11-30"
     },
     "controls/": {
-        "words": "ac6dfb97d3fcf00c",
-        "modified": "2026-11-28"
+        "words": "c54cc0c32a60ba99",
+        "modified": "2026-11-30"
     },
     "presets/": {
-        "words": "6da312ed64efef3c",
-        "modified": "2026-11-17"
+        "words": "459a5ac52bde15b8",
+        "modified": "2026-11-30"
     },
     "install/": {
-        "words": "6a790f78266977ab",
-        "modified": "2026-11-28"
+        "words": "ac050fdd7f5c8b21",
+        "modified": "2026-11-30"
     },
     "releases/": {
         "words": "abc150e5c2e1f260",
         "modified": "2026-11-17"
     },
     "effects/": {
-        "words": "8298d1e173f53dcd",
+        "words": "7d6769375be28aab",
         "modified": "2026-11-30"
     },
     "playing/": {
-        "words": "3ba681f5d59fcfe9",
-        "modified": "2026-11-29"
+        "words": "a27fccbafbd74966",
+        "modified": "2026-11-30"
     }
 }

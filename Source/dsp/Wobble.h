@@ -16,8 +16,8 @@ namespace ovt {
 ///
 /// Both channels share the same modulation, so a centred source stays centred.
 ///
-/// The delay grows with the amount, so at zero there is no delay and turning
-/// the control up cannot step. At zero it is bypassed and the line cleared.
+/// The delay grows with the amount, so at zero the delay is zero and turning
+/// the control up glides smoothly. At zero it is bypassed and the line cleared.
 class Wobble {
 public:
   /// How far the read point can be pushed either side of centre.
@@ -26,7 +26,7 @@ public:
   void prepare(double sampleRate);
   void reset() noexcept;
 
-  /// Processes in place. Does not allocate.
+  /// Processes in place and is allocation free.
   ///
   /// @param amount  0 to 1. Zero passes the signal through untouched.
   void process(float *left, float *right, int numSamples,
@@ -42,8 +42,8 @@ private:
   std::vector<float> lineL, lineR;
   int write = 0;
 
-  /// Where the read point sits now, smoothed so a change of amount slides
-  /// rather than jumps.
+  /// Where the read point sits now, smoothed so a change of amount
+  /// slides.
   float smoothedOffset = 0.0f;
 
   Xorshift rng{0x2545f491u};
@@ -51,8 +51,8 @@ private:
   SmoothRandom wobble; ///< faster, shallower
 
   /// The slip. A target that is knocked to a random value and decays back,
-  /// chased by a value that cannot move instantly, so the pitch bends hard
-  /// without the read point ever jumping.
+  /// chased by a value that moves gradually, so the pitch bends hard while
+  /// the read point moves smoothly.
   float nudgeTarget = 0.0f;
   float nudge = 0.0f;
 

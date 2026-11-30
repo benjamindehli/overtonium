@@ -6,12 +6,12 @@
 
 /// MTS-ESP, where one master plugin in a project tunes every instrument that
 /// follows it. The client is ODDSound's, in ThirdParty/MTS-ESP, and talks to a
-/// library the user installs with a master. Without that library nothing
-/// connects, and Overtonium plays its own temperament.
+/// library the user installs with a master. Overtonium connects only when that
+/// library is installed, and otherwise plays its own temperament.
 namespace ovt::mts {
 
 /// What Overtonium asks of the master. Behind an interface so the tests can
-/// stand in for one, since none can be installed where they run.
+/// stand in for one, since the machines they run on lack a master.
 class Connection {
 public:
   virtual ~Connection() = default;

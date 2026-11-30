@@ -70,13 +70,13 @@ inline float classicAmountFor(float decibelsAmount) noexcept {
   return std::copysign(std::min(2.0f * (1.0f - gain), 1.0f), a);
 }
 
-/// The longest attack the ATTACK row can be set to, in seconds. STRIKE never
-/// stretches an attack past it. See struckAttack.
+/// The longest attack the ATTACK row can be set to, in seconds. STRIKE
+/// stretches an attack to this at most. See struckAttack.
 inline constexpr float kMaxAttackSeconds = 5.0f;
 
 /// The shortest attack the ATTACK row offers as a time, in seconds.
 ///
-/// Below it the row sets where in its cycle the partial starts instead, from a
+/// Below it the row sets where in its cycle the partial starts, from a
 /// rising zero crossing here to the partial's peak at the bottom of the knob.
 /// See onsetOctaves.
 inline constexpr float kShortestAttack = 0.0002f;
@@ -159,7 +159,7 @@ inline float strikeDelayScale(float amount, float velocity) noexcept {
 
 /// The two ends of a partial's onset across the velocity range, smallest
 /// first: delay plus attack in seconds, and the starting phase in turns for an
-/// end with no wait at all.
+/// end that starts at once.
 struct StrikeRange {
   float quickest;
   float slowest;

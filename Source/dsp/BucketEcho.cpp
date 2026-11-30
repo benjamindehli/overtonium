@@ -10,18 +10,18 @@ namespace ovt {
 namespace {
 constexpr double kTwoPi = 6.283185307179586;
 
-/// The two clocks: slow, close to each other, and sharing no common factor, so
-/// the pair never falls into step.
+/// The two clocks: slow, close to each other, and coprime, so
+/// the pair stays out of step.
 constexpr double kSweepL = 0.31, kSweepR = 0.43;
 
 /// And the one they share, slower than either, which is the clock itself
-/// drifting rather than the two sides disagreeing about where it is.
+/// drifting, the same for both sides.
 constexpr double kDriftRate = 0.19;
 
 /// The movement, in two parts. What the sides do differently gives the repeats
 /// width but combs when summed to mono, so it stays small. What both do
-/// together is a vibrato that costs nothing in mono, so most of the depth goes
-/// there.
+/// together is a vibrato that survives a mono sum intact, so most of the depth
+/// goes there.
 constexpr float kSweepDepthL = 0.0005f, kSweepDepthR = 0.0007f;
 constexpr float kDriftDepth = 0.0020f;
 
@@ -72,13 +72,13 @@ void BucketEcho::reset() noexcept {
   left.clear();
   right.clear();
 
-  // Seeded here rather than in prepare, so the hiss starts the same way after
+  // Seeded here, so the hiss starts the same way after
   // every reset.
   left.rng.reseed(0x1f123bb5u);
   right.rng.reseed(0x27d4eb2du);
 
-  // Not the same place, or the two clocks would start in step and the first
-  // second of a patch would be in mono.
+  // Two different places. Matching ones would start the two clocks in step,
+  // and the first second of a patch would be in mono.
   right.phase = 0.37;
 
   drift = 0.0;
@@ -129,8 +129,7 @@ void BucketEcho::process(float *outL, float *outR, int numSamples,
 
   // The compander. Fast enough to open before the repeat it belongs to and
   // slow enough to still be open under the tail of it, which is the
-  // mistracking that makes the hiss swell behind a chord rather than sit
-  // under it.
+  // mistracking that makes the hiss swell behind a chord.
   const auto envAttack = (float)std::exp(-1.0 / (0.005 * sampleRate));
   const auto envRelease = (float)std::exp(-1.0 / (0.45 * sampleRate));
 
@@ -141,7 +140,7 @@ void BucketEcho::process(float *outL, float *outR, int numSamples,
     smoothedDelay = targetDelay + (smoothedDelay - targetDelay) * glide;
 
     // Each clock wandering by its own slow amount around the same setting.
-    // This is the whole of the stereo: nothing crosses between the sides.
+    // This is the whole of the stereo: the sides stay separate.
     left.phase += left.rateHz / sampleRate;
     right.phase += right.rateHz / sampleRate;
 
@@ -203,8 +202,8 @@ void BucketEcho::process(float *outL, float *outR, int numSamples,
       right.write = 0;
 
     // The output is the aged signal, so the first repeat is coloured like every
-    // later one. The hiss is added here rather than in the loop, so feedback
-    // cannot pile it up.
+    // later one. The hiss is added here, outside the loop, so
+    // feedback leaves it at its own level.
     outL[n] = dryL + (agedL + noiseL - dryL) * mix;
     outR[n] = dryR + (agedR + noiseR - dryR) * mix;
   }

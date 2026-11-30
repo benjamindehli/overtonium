@@ -28,8 +28,8 @@ public:
   static constexpr int kHeight = 66;
 
   /// How tall the bar is at a width. Its groups wrap onto further rows when
-  /// they do not fit across, as the top bar's do, each row as tall as one of
-  /// the top bar's.
+  /// they are too wide for one row, as the top bar's do, each row as tall as
+  /// one of the top bar's.
   int heightForWidth(int width) const;
 
   /// Told when something shown or hidden may have changed how many rows the
@@ -46,12 +46,12 @@ public:
   void resized() override;
 
   /// Heard from every control in the bar as well as from the bar itself,
-  /// since a right-click on a knob goes to the knob and nowhere else.
+  /// since a right-click on a knob goes to the knob alone.
   void mouseDown(const juce::MouseEvent &) override;
 
   /// Heard from every control in the bar too, since the bar listens deeply.
-  /// Only a wheel that landed on the bar itself is passed up, so turning a
-  /// knob does not also scroll the mixer.
+  /// Only a wheel that landed on the bar itself is passed up, so turning a knob
+  /// leaves the mixer's scroll alone.
   void mouseWheelMove(const juce::MouseEvent &,
                       const juce::MouseWheelDetails &) override;
 
@@ -61,7 +61,8 @@ public:
   virtual void refresh() = 0;
 
   /// Opens a file chooser for a Scala file, for "Load Scala file..." in a
-  /// temperament list. Set by the editor. Without it the item is greyed out.
+  /// temperament list. Set by the editor. The item is greyed out until it is
+  /// set.
   std::function<void()> onLoadScale;
 
 private:
@@ -75,10 +76,10 @@ protected:
     juce::Component *control;
     int width;
     juce::String caption;
-    /// Fills its group's height rather than standing on the dial line, for
-    /// something with more to say than one row of segments.
+    /// Fills its group's height, for something with more to say than one row of
+    /// segments. Other controls stand on the dial line.
     bool fills = false;
-    /// Whether it is there at all. A group of nothing shown takes no room.
+    /// Whether it is shown. A group with every item hidden takes zero room.
     bool shown = true;
     /// The line of its group it stands on, where its caption goes. Set by
     /// resized.
@@ -97,7 +98,8 @@ protected:
   void setItemShown(juce::Component &control, bool shown);
 
   /// Paints whatever stands behind a group's controls and captions, over its
-  /// pocket. Nothing, unless a bar has something to put there.
+  /// pocket. Empty by default, for a bar to fill when it has something to put
+  /// there.
   virtual void paintGroupGround(juce::Graphics &, int /*group*/,
                                 juce::Rectangle<int> /*bounds*/) const {}
 
@@ -130,8 +132,8 @@ private:
   std::vector<Group> groups;
   std::vector<juce::Rectangle<int>> groupBounds;
 
-  /// How wide a group stands, counting only what is shown, or zero if
-  /// nothing in it is.
+  /// How wide a group stands, counting only what is shown, or zero when every
+  /// item is hidden.
   static int widthOf(const Group &);
 
   /// How many of a group's shown controls stand on each line within a width:
@@ -207,16 +209,16 @@ public:
   void mouseDown(const juce::MouseEvent &) override;
 
   /// What a right-click on a macro knob offers: for a made macro, MIDI Learn
-  /// for its amount and a way into MACROS to change it, and for one that is
-  /// not, only a way to make it.
-  /// Clear of the glide items' 9100s and MIDI Learn's 9000s.
+  /// for its amount and a way into MACROS to change it, and for an unmade one,
+  /// only a way to make it. Clear of the glide items' 9100s and MIDI Learn's
+  /// 9000s.
   enum MacroMenuIds { kAssignMacro = 9201, kEditMacro = 9202 };
   static juce::PopupMenu macroMenu(int macro, bool made, const MidiLearn &,
                                    juce::RangedAudioParameter *amount);
 
   /// What a macro knob is captioned when it is aimed at this row: the row's
-  /// name, shortened in the mixer's own words where it would not fit under
-  /// the knob. Empty for no row.
+  /// name, shortened in the mixer's own words where the full name is too wide
+  /// for the knob. Empty for row 0.
   static juce::String macroCaption(int row);
 
   /// How wide each macro knob stands, room for an eight letter caption.
@@ -258,11 +260,12 @@ private:
 /// What Adaptive did to the held chord, worked out from what the engine
 /// published and laid out as the Tuning bar shows it.
 struct AdaptiveReading {
-  /// The chord as harmonics of one note, such as 4:5:6:7, or empty when it is
-  /// not one.
+  /// The chord as harmonics of one note, such as 4:5:6:7, or empty for any
+  /// other chord.
   juce::String harmonics;
 
-  /// Nothing held, nothing beats, all pure, or the interval given up.
+  /// The verdict the bar shows: NO KEYS HELD, ONE KEY, NOTHING BEATS, all pure,
+  /// or the interval given up.
   juce::String verdict;
 
   /// The worst interval given up, such as G-D 21c WIDE, or empty.
@@ -311,14 +314,14 @@ public:
   static const char *temperamentWord(int index);
 
   /// The session's Scala file: its name, empty when none, and the tuning it
-  /// holds. Set by the editor. Without them the bar shows no file, and Scala
-  /// as equal temperament.
+  /// holds. Set by the editor. Until they are set the bar shows an empty file
+  /// name, and Scala as equal temperament.
   std::function<juce::String()> scaleName;
   std::function<ScaleTable()> scaleTable;
 
   /// What MTS-ESP is doing. Set by the editor, and read on every refresh, so
-  /// the bar follows a master arriving, leaving and retuning. Without it the
-  /// bar shows no master.
+  /// the bar follows a master arriving, leaving and retuning. Until it is set
+  /// the bar shows the master as absent.
   std::function<settings::MtsStatus()> mtsStatus;
 
 private:
@@ -361,8 +364,7 @@ private:
   /// Whether Adaptive puts a seventh on 7:4.
   GlowButton sevenths;
 
-  /// Whether Adaptive stays home rather than drifting, a cap captioned NO
-  /// DRIFT.
+  /// Whether Adaptive stays home, a cap captioned NO DRIFT.
   GlowButton home;
 
   /// How far the held chord sits from home, in whole commas.

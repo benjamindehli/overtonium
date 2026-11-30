@@ -3194,13 +3194,13 @@ inline constexpr std::array<CoilRecipe, 26> kCoilRecipes{{
 // clang-format on
 
 /// Two ring modulators and a slow one on each note of the pedal, fitted from
-/// the peaks in its recording that are neither harmonics nor, on Motor,
-/// thirds: their distance from the nearest harmonic, folded into the lower
-/// half of the gap, gives the modulator, and the two that explain the most
-/// power are kept. Each multiplies a partial by 1 + depth sin, which puts
-/// sidebands that far either side of every harmonic, and adds its own tone at
-/// tone against the fundamental. The slow one, from 3 to 15 Hz, moves the
-/// level and has no tone. A depth or tone of nothing was not found.
+/// the peaks in its recording left over once the harmonics and, on Motor, the
+/// thirds are accounted for: their distance from the nearest harmonic, folded
+/// into the lower half of the gap, gives the modulator, and the two that
+/// explain the most power are kept. Each multiplies a partial by 1 + depth sin,
+/// which puts sidebands that far either side of every harmonic, and adds its
+/// own tone at tone against the fundamental. The slow one, from 3 to 15 Hz,
+/// moves the level only. A depth or tone of zero means the fit found none.
 struct PedalRing {
   float hz1, depth1, tone1;
   float hz2, depth2, tone2;

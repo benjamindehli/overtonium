@@ -97,7 +97,7 @@ constexpr int kGroupGap = 6;
 /// Inside a framed group, between its frame and its controls.
 constexpr int kGroupPad = 6;
 
-/// Between the groups that have no frame: the four buttons, the wordmark
+/// Between the frameless groups: the four buttons, the wordmark
 /// with the preset screen, and the first frame after them.
 constexpr int kUnframedGap = 19;
 
@@ -115,17 +115,17 @@ constexpr int kWordmarkGap = 2;
 /// output group grows.
 ///
 /// The first holds the four buttons, two by two, which wear icons so they fit
-/// 73 px. Every pixel more would come off the converter readouts, which stop
-/// naming their units below 53 px. The first two groups have no frame, so
-/// their widths are their contents.
+/// 73 px. Every pixel more would come off the converter readouts, which name
+/// their units only from 53 px up. The first two groups are frameless, so their
+/// widths are their contents.
 constexpr int kGroupMinWidth[] = {73, 132, 218, 194, 232, 228, 172};
 constexpr int kPresetGroupIndex = 1;
 constexpr int kSeriesGroupIndex = 2;
 constexpr int kOutputGroupIndex = 6;
 constexpr int kGroupCount = 7;
 
-/// The room left before a group that follows another on its row, more round
-/// the two groups that have no frame.
+/// The room left before a group that follows another on its row, more round the
+/// two frameless groups.
 constexpr int gapBefore(int group) {
   if (group == kPresetGroupIndex || group == kSeriesGroupIndex)
     return kUnframedGap;
@@ -151,15 +151,15 @@ constexpr int kMaxComfortableRows = 3;
 /// The most extra room the meter takes.
 constexpr int kOutputMaxExtra = 120;
 
-/// How far the meter narrows when a row is slightly too tight, rather than
-/// wrap a group onto the next row.
+/// How far the meter narrows when a row is slightly too tight, to keep a group
+/// from wrapping onto the next row.
 constexpr int kOutputMaxSqueeze = 40;
 
-/// The SETTINGS tooltip when there is no new release to mention.
+/// The SETTINGS tooltip while the installed release is the latest.
 constexpr const char *kSettingsTooltip =
     "Polyphony, pitch bend range, expression, tuning, output and zoom";
 
-/// What the preset button says when nothing has been loaded yet.
+/// What the preset button says before anything is loaded.
 constexpr const char *kNoPreset = "Select...";
 
 int totalGroupWidth(int first, int last) {
@@ -184,7 +184,7 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
   masterFader.setPopupDisplayEnabled(true, true, &popupParent);
   masterFader.setTooltip("Output level");
 
-  // Named for a screen reader, since it has no caption.
+  // Named for a screen reader, since the fader's only label is its tooltip.
   masterFader.setTitle("Master level");
 
   // The meter owns the groove. See drawLinearSlider.
@@ -288,8 +288,7 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
       "is Piano that keeps the last chord's strings ringing after you let "
       "go.");
 
-  // The click opens a menu rather than toggling, and the light says what came
-  // back.
+  // The click opens a menu, and the light says what came back.
   resonatorButton.setClickingTogglesState(false);
 
   resonatorButton.onClick = [this] {
@@ -323,10 +322,10 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
   settingsButton.setButtonText("SETTINGS");
 
   // The cap takes its colour from the lamp, so this one names the accent to
-  // match MACROS even though it never lights for itself.
+  // match MACROS, although its own click leaves it unlit.
   settingsButton.setColour(juce::TextButton::textColourOnId, colours::accent);
 
-  // A gear rather than the word, to save width. See kGroupMinWidth.
+  // A gear, to save width. See kGroupMinWidth.
   settingsButton.onIcon = [](juce::Graphics &g, juce::Rectangle<float> area,
                              juce::Colour colour) {
     drawGearIcon(g, area, colour);
@@ -336,8 +335,7 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
   settingsButton.onClick = [this] { showSettingsMenu(); };
   addAndMakeVisible(settingsButton);
 
-  // Lit by the editor while their bars are open rather than by their own
-  // clicks. See setBarsOpen.
+  // Lit by the editor while their bars are open. See setBarsOpen.
   const struct {
     GlowButton &button;
     const char *word, *title, *tooltip;
@@ -510,8 +508,8 @@ void TopBar::setMacroCount(int made) {
 
   macrosMade = made;
 
-  // Lit when any are made. The count goes to the screen reader name rather
-  // than the button, which has no width for it. See kGroupMinWidth.
+  // Lit when any are made. The count goes to the screen reader name, since the
+  // button is too narrow for it. See kGroupMinWidth.
   macroButton.setToggleState(made > 0, juce::dontSendNotification);
   macroButton.setTitle(made > 0 ? "Macros, " + juce::String(made) + " made"
                                 : juce::String("Macros"));
@@ -559,11 +557,11 @@ void TopBar::showLinkMenu(juce::Component *anchor,
     options = options.withTargetScreenArea({p.x, p.y, 1, 1});
   }
 
-  // A SafePointer, since a menu with no target component outlives the window,
-  // and closing the window dismisses it with a call to this.
+  // A SafePointer, since a menu with a null target component outlives the
+  // window, and closing the window dismisses it with a call to this.
   juce::Component::SafePointer<TopBar> self(this);
 
-  // Copied, since the offer the caller made does not outlive this call.
+  // Copied, since the offer the caller made ends with this call.
   const auto offer = channel != nullptr ? *channel : channelmenu::Offer{};
 
   m.showMenuAsync(options, [self, settings, map, parameter, offer](int result) {
@@ -615,8 +613,8 @@ void TopBar::setPresetName(const juce::String &name) {
   // Lit either way, the placeholder included.
   presetDisplay.setReading(name.isEmpty() ? kNoPreset : name, true);
 
-  // The title names the reading for a screen reader, since the cells are
-  // drawn rather than written.
+  // The title names the reading for a screen reader, since the cells are drawn
+  // as shapes.
   presetDisplay.setTitle(name.isEmpty() ? "Preset: none loaded"
                                         : "Preset: " + name);
 }
@@ -627,7 +625,7 @@ void TopBar::showMachine(juce::Button &button, const juce::String &label,
                          bool running, const juce::String &name,
                          const juce::String &shortName, juce::Colour colour) {
   // The short name, since the menu has room to say "Modulated Plate" and a
-  // button on the bar has not.
+  // button on the bar is narrower.
   button.setButtonText(running ? shortName.toUpperCase() : juce::String("OFF"));
 
   // The title says which control it is, for a screen reader.
@@ -769,8 +767,8 @@ juce::PopupMenu TopBar::buildPresetMenu() {
 
   m.addSubMenu("Factory", factoryMenu);
 
-  // Read fresh every time it opens, so a preset saved a moment ago is there
-  // and one deleted in Finder is not.
+  // Read fresh every time it opens, so a preset saved a moment ago is there and
+  // one deleted in Finder is gone.
   userPresetFiles = presets::userPresets();
 
   // Only when there is something in it.
@@ -949,15 +947,14 @@ juce::PopupMenu TopBar::buildSettingsMenu() {
   juce::PopupMenu m;
   m.setLookAndFeel(&getLookAndFeel());
 
-  // A list the bars offer too, laid into this menu in place rather than a
-  // level down.
+  // A list the bars offer too, laid into this menu in place, at this level.
   const auto addInPlace = [&m](const juce::PopupMenu &list) {
     for (juce::PopupMenu::MenuItemIterator it(list); it.next();)
       m.addItem(it.getItem());
   };
 
   // At the very top: a new release if there is one, then the version as a
-  // header, since it is a fact rather than a choice. The bug report template
+  // header, since it is a fact to read. The bug report template
   // asks for this version.
   if (updateVersion.isNotEmpty()) {
     m.addItem(kUpdateAvailable,
@@ -1012,7 +1009,7 @@ juce::PopupMenu TopBar::buildSettingsMenu() {
                    apvts, scaleName != nullptr ? scaleName() : juce::String(),
                    onLoadScale != nullptr, mts));
 
-  // Greyed out when nothing uses the root.
+  // Active only when something uses the root.
   m.addSubMenu("Root", settings::root(apvts),
                settings::rootInUse(apvts, mts.following));
 
@@ -1026,7 +1023,7 @@ juce::PopupMenu TopBar::buildSettingsMenu() {
   m.addItem(settings::kHarmonicSevenths, "Harmonic sevenths", adaptive,
             settings::isOn(apvts, params::adaptiveSeventhId));
 
-  // Whether Adaptive stays home rather than letting the keyboard drift.
+  // Whether Adaptive holds the keyboard at home.
   m.addItem(settings::kAdaptiveHome, "No drift", adaptive,
             settings::isOn(apvts, params::adaptiveHomeId));
 
@@ -1041,7 +1038,7 @@ juce::PopupMenu TopBar::buildSettingsMenu() {
     zoomListed = zoomListed || isZoom;
   }
 
-  // Any other size, typed in. When the zoom is none of the sizes above, the
+  // Any other size, typed in. When the zoom differs from every size above, the
   // item shows it and is ticked.
   const auto customName =
       zoomListed
@@ -1063,7 +1060,7 @@ juce::PopupMenu TopBar::buildSettingsMenu() {
   m.addItem(settings::kLookahead, "Limiter lookahead (2 ms latency)", true,
             settings::isOn(apvts, params::lookaheadId));
 
-  // Last, and apart, since it is about the window rather than the instrument.
+  // Last, and apart, since it is about the window.
   m.addSeparator();
   m.addSubMenu("Zoom", zooms);
 
@@ -1169,7 +1166,7 @@ void TopBar::updatePanelReadouts(double hostSampleRate) {
   const auto rate = params::kLofiRateChoices[(size_t)chosen(
       params::lofiRateId, (int)params::kLofiRateChoices.size())];
 
-  // The readout shows the rate in effect, not one above the host's. Before
+  // The readout shows the rate in effect, which is at most the host's. Before
   // the first prepareToPlay the host rate is unknown, so a choice shows as is.
   const bool known = hostSampleRate > 0.0;
   const bool cutting = rate > 0 && (!known || (double)rate < hostSampleRate);
@@ -1178,11 +1175,11 @@ void TopBar::updatePanelReadouts(double hostSampleRate) {
   const auto rateReading =
       shown > 0.0 ? juce::String(shown / 1000.0, 1) : juce::String();
 
-  // Lit whether it is cutting or not.
+  // Lit whether it is cutting or idle.
   rateDisplay.setReading(rateReading, true);
 
-  // The title carries the reading too, since a screen reader cannot read the
-  // drawn digits.
+  // The title carries the reading too, since the digits are drawn and a screen
+  // reader reads text.
   rateDisplay.setTitle("Sample rate: " + (rateReading.isNotEmpty()
                                               ? rateReading + " kHz"
                                               : juce::String("unknown")));
@@ -1190,7 +1187,8 @@ void TopBar::updatePanelReadouts(double hostSampleRate) {
   const auto bits = params::kLofiBitChoices[(size_t)chosen(
       params::lofiBitsId, (int)params::kLofiBitChoices.size())];
 
-  // Nothing being quantised means the 32-bit float everything else runs in.
+  // With quantising off, the sound stays in the 32-bit float everything else
+  // runs in.
   bitsDisplay.setReading(juce::String(bits > 0 ? bits : 32), true);
   bitsDisplay.setTitle("Bit depth: " + juce::String(bits > 0 ? bits : 32) +
                        " bit");
@@ -1201,7 +1199,7 @@ void TopBar::updatePanelReadouts(double hostSampleRate) {
 
   // ---- which delay, and whether there is one -------------------------------
   //
-  // The machine's name when it is running and OFF when it is not.
+  // The machine's name when it is running and OFF when it is stopped.
   {
     const bool running = settings::isOn(apvts, params::echoOnId);
     const auto which =
@@ -1231,7 +1229,7 @@ void TopBar::updatePanelReadouts(double hostSampleRate) {
                               resonatorColour(which));
     resonatorButton.setToggleState(running, juce::dontSendNotification);
 
-    // Off has no colour of its own, and its rings are out anyway.
+    // Off keeps the last ring colour, since its rings are out anyway.
     if (running)
       setRingColour(resonatorControls, resonatorColour(which));
 
@@ -1270,7 +1268,7 @@ void TopBar::updatePanelReadouts(double hostSampleRate) {
   characterButton.setTitle("Character: " +
                            params::characterChoices()[character]);
 
-  // Lit in the character's colour, and not at all on Pure.
+  // Lit in the character's colour, and stays dark on Pure.
   const auto which = (Character)character;
 
   characterButton.setColour(juce::TextButton::textColourOnId,
@@ -1307,8 +1305,8 @@ TopBar::RowPlan TopBar::planRows(int fullWidth, int maxRows) {
       auto width =
           kGroupMinWidth[group] + (onThisRow > 0 ? gapBefore(group) : 0);
 
-      // The meter can give up a little rather than send its group to the next
-      // row, so a window a few pixels short does not wrap.
+      // The meter can give up a little to keep its group on this row, so a
+      // window a few pixels short keeps its layout.
       if (group == kOutputGroupIndex)
         width -= kOutputMaxSqueeze;
 
@@ -1380,7 +1378,7 @@ void TopBar::parkControls() {
 void TopBar::placeGroup(int group, juce::Rectangle<int> bounds) {
   groupBounds[(size_t)group] = bounds;
 
-  // The groups with no frame use their whole width.
+  // The frameless groups use their whole width.
   const bool framed = group != VoiceGroup && group != PresetGroup;
   auto r = framed
                ? bounds.reduced(kGroupPad, 0).withTrimmedBottom(kBelowControls)
@@ -1418,8 +1416,7 @@ void TopBar::placeGroup(int group, juce::Rectangle<int> bounds) {
     break;
 
   case VoiceGroup: {
-    // The four buttons, two by two, filling the row's height rather than
-    // lining up with the dials.
+    // The four buttons, two by two, filling the row's height.
     const auto half = (r.getWidth() - kButtonGap) / 2;
     const auto height = (r.getHeight() - kButtonGap) / 2;
 
@@ -1445,8 +1442,8 @@ void TopBar::placeGroup(int group, juce::Rectangle<int> bounds) {
     button(characterButton, r.removeFromLeft(kCharacterWidth));
     r.removeFromLeft(kFxToggleGap);
 
-    // Split evenly rather than at the usual knob width, so the caption
-    // STRETCH is not cut.
+    // Split evenly, so the caption STRETCH fits whole. The usual knob width
+    // would cut it.
     const auto each = r.getWidth() / 3;
 
     stretch.setBounds(r.removeFromLeft(each));
@@ -1467,7 +1464,7 @@ void TopBar::placeGroup(int group, juce::Rectangle<int> bounds) {
     // The meter takes the whole group, and the fader lies over it.
     alignedWithDials(meter, r);
 
-    // Over the lamps rather than the scale, standing a little past them at
+    // Over the lamps, standing a little past them at
     // both ends. See StereoOutputMeter::barBounds.
     masterFader.setBounds(
         meter.getBounds()
@@ -1499,7 +1496,7 @@ void TopBar::placeGroup(int group, juce::Rectangle<int> bounds) {
              .getHeight()) *
         0.5f);
 
-    // Upwards only, and no higher than the meter's bottom edge. The runtime
+    // Upwards only, and at most up to the meter's bottom edge. The runtime
     // tests check all three sit under the meter and inside the bar.
     auto lit = trio;
     lit.setTop(juce::jmax(trio.getY() - bezel, meter.getBottom()));
@@ -1537,8 +1534,8 @@ void TopBar::layoutRow(juce::Rectangle<int> row, int firstGroup,
     if (g == kOutputGroupIndex && hasOutput)
       width += outputAdjust;
 
-    // Never more than is left, so a very narrow window crops the last group
-    // rather than overlapping groups.
+    // At most what is left, so a very narrow window crops the last group and
+    // keeps the groups apart.
     width = juce::jmin(width, row.getWidth());
     if (width < 40)
       break;
@@ -1608,7 +1605,8 @@ void TopBar::paint(juce::Graphics &g) {
   }
 
   // A caption under the button at the head of each group, saying what it
-  // chooses, since the button shows a value. The output group gets none.
+  // chooses, since the button shows a value. The output group stays
+  // uncaptioned.
   {
     const struct {
       int group;
@@ -1657,7 +1655,7 @@ void TopBar::paint(juce::Graphics &g) {
     return;
   }
 
-  // Without the logo image, the name in text.
+  // When the logo image is missing, the name in text.
   g.setColour(colours::text);
   g.setFont(makeFont(18.0f, true));
   g.drawText("OVERTONIUM", above, juce::Justification::centred, false);

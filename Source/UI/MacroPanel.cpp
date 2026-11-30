@@ -8,7 +8,7 @@ namespace ovt::ui {
 
 namespace {
 
-/// The card's share of the window, and what it will not go past.
+/// The card's share of the window, and the limits it stays within.
 constexpr int kPadding = 18;
 constexpr int kRowHeight = 30;
 constexpr int kRowGap = 6;
@@ -30,8 +30,8 @@ constexpr int kRowWidth = 124;
 constexpr int kScopeWidth = 104;
 constexpr int kCurveWidth = 74;
 constexpr int kAnchorWidth = 40;
-/// Wide enough for a sign, three digits and a point without the cells
-/// touching. See SegmentDisplay::hasRoomForUnit.
+/// Wide enough for a sign, three digits and a point with a gap between the
+/// cells. See SegmentDisplay::hasRoomForUnit.
 constexpr int kReadingWidth = 92;
 /// Square, like the colour swatch at the other end of the row.
 constexpr int kRemoveWidth = 30;
@@ -41,8 +41,8 @@ constexpr int kGap = 6;
 
 MacroPanel::MacroPanel(juce::AudioProcessorValueTreeState &state)
     : apvts(state) {
-  // Takes clicks on the dim too, so clicking away dismisses rather than
-  // reaching the mixer.
+  // Takes clicks on the dim too, so clicking away dismisses the card and the
+  // click stops there.
   setInterceptsMouseClicks(true, true);
 
   for (int m = 0; m < params::kNumMacros; ++m)
@@ -84,7 +84,7 @@ void MacroPanel::buildStrip(int macro) {
   strip.anchor.setTitle(which + "taper anchor");
   strip.remove.setTitle("Remove macro " + juce::String(macro + 1));
 
-  // A swatch rather than a word.
+  // Shown as a swatch.
   strip.colour.setTooltip("The colour this macro gives the controls it "
                           "moves.");
   strip.colour.onClick = [this, macro] {
@@ -127,7 +127,7 @@ void MacroPanel::buildStrip(int macro) {
         &strips[(size_t)macro].anchor, 1);
   };
 
-  // A readout rather than a control, so it ignores the pointer.
+  // A readout, so it ignores the pointer.
   strip.reading.setInterceptsMouseClicks(false, false);
 
   strip.amount.onValueChange = [this, macro] { showReading(macro); };
@@ -262,8 +262,8 @@ void MacroPanel::chooseScope(int macro) {
           return;
 
         const auto change = [this, macro, picked, result] {
-          // The enum rather than a local constant, which MSVC needs captured
-          // and AppleClang warns about capturing.
+          // The enum. A local constant would need capturing for MSVC, and
+          // AppleClang warns about capturing it.
           if (result - 1 == (int)params::MacroScope::Selected && picked != 0 &&
               channels != nullptr)
             (*channels)[(size_t)macro].store(picked);
@@ -288,8 +288,9 @@ void MacroPanel::showReading(int macro) {
     return;
   }
 
-  // A share of the control's travel rather than its units, since a macro
-  // shifts each channel from wherever it sits. A minus and no plus.
+  // A share of the control's travel, since a macro shifts each channel from
+  // wherever it sits. A minus for negative amounts and the bare number for
+  // positive ones.
   const auto share = (float)strip.amount.getValue() * 100.0f;
 
   // Four cells and a point, each digit in a fixed cell. The first cell holds
@@ -368,7 +369,7 @@ void MacroPanel::refresh() {
                                ? intervalColour(interval)
                                : colours::accent;
 
-    // Which channels, since the word alone does not say.
+    // Which channels, since the word alone leaves that open.
     strip.scope.setTooltip(
         scope == (int)params::MacroScope::Selected && channels != nullptr
             ? "Reaches channels " +
@@ -428,8 +429,8 @@ void MacroPanel::resized() {
   auto body = card.reduced(kPadding, 0);
   body.removeFromTop(kHeaderHeight);
 
-  // Nothing made yet, so the space a first macro would take carries the line
-  // saying what one is.
+  // With every macro unmade, the space a first macro would take carries the
+  // line saying what one is.
   if (showing.empty())
     emptyMessage = body.removeFromTop(kColumnsHeight + kRowHeight + kRowGap);
 
@@ -465,8 +466,8 @@ void MacroPanel::resized() {
     strip.curve.setBounds(line.removeFromLeft(kCurveWidth));
     line.removeFromLeft(kGap);
 
-    // The anchor keeps its place whether or not it is showing, so the fader
-    // beside it does not change length when the curve does.
+    // The anchor keeps its place whether it is showing or hidden, so the fader
+    // beside it keeps its length when the curve changes.
     strip.anchor.setBounds(line.removeFromLeft(kAnchorWidth));
     line.removeFromLeft(kGap);
 
@@ -527,7 +528,7 @@ void MacroPanel::paint(juce::Graphics &g) {
 }
 
 void MacroPanel::mouseDown(const juce::MouseEvent &e) {
-  // Only a click on the dim, not on the card's own background.
+  // Only a click on the dim counts. The card's own background keeps its clicks.
   if (!card.contains(e.getPosition()) && onDismiss != nullptr)
     onDismiss();
 }

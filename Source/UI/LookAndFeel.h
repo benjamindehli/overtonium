@@ -15,8 +15,7 @@ juce::Image logoWordmark();
 /// in the shape of the curve.
 juce::MouseCursor linkCursor(LinkCurve);
 
-/// The pencil pointer shown while a drag across the faders would draw them
-/// rather than move one.
+/// The pencil pointer shown while a drag across the faders would draw them.
 juce::MouseCursor drawCursor();
 
 /// The artwork behind drawCursor, exposed so it can be looked at on its own.

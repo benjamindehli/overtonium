@@ -1,6 +1,6 @@
 // ODDSound's MTS-ESP client, compiled with its warnings turned off. The files
-// are copied unchanged from ODDSound's repository, so their warnings are not
-// ours to fix, and this project makes every warning fatal. See
+// are copied unchanged from ODDSound's repository, so their warnings belong to
+// ODDSound, and this project makes every warning fatal. See
 // ThirdParty/MTS-ESP/README.md.
 
 #if defined(_MSC_VER) && !defined(__clang__)

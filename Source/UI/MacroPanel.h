@@ -26,8 +26,8 @@ public:
   /// been made. Called when the panel opens and on the editor's timer.
   void refresh();
 
-  /// Makes this macro if nobody has, pointed at the first row as Add a macro
-  /// does, and shows it. For the Playing bar's knob of a macro not yet made.
+  /// Makes this macro if it is still unmade, pointed at the first row as Add a
+  /// macro does, and shows it. For the Playing bar's knob of an unmade macro.
   void make(int macro);
 
   /// Asked to close, either by the button or by a click on the dim.
@@ -43,15 +43,14 @@ public:
   std::function<std::uint32_t()> currentSelection;
 
   /// Runs a change as one step in the undo history. Taking new channels with
-  /// the scope already on Selected moves no parameter, so nothing else would
-  /// record it.
+  /// the scope already on Selected leaves every parameter in place, so this is
+  /// the only record of it.
   std::function<void(const juce::String &, const std::function<void()> &)>
       recordEdit;
 
 private:
-  /// A fader that hands its right-click on rather than dragging, since the
-  /// slider would open a drag gesture whose mouse-up goes to the menu. As
-  /// ui::LinkableSlider.
+  /// A fader that hands its right-click on. The slider would open a drag
+  /// gesture whose mouse-up goes to the menu. As ui::LinkableSlider.
   class AmountSlider final : public juce::Slider {
   public:
     AmountSlider()
@@ -82,13 +81,13 @@ private:
     }
   };
 
-  /// One macro's controls. The row button doubles as what says the macro
-  /// exists at all: a macro pointing at None is one nobody has made.
+  /// One macro's controls. The row button doubles as what says the macro exists
+  /// at all: a macro pointing at None is an unmade one.
   struct Strip {
     juce::TextButton colour, row, scope, curve, anchor, remove;
 
-    /// The amount in per cent, under a column headed PERCENT. A positive
-    /// amount shows no sign, since seven bars cannot draw a plus.
+    /// The amount in per cent, under a column headed PERCENT. A positive amount
+    /// shows the bare number, since a plus needs more than seven bars.
     SegmentDisplay reading{{}};
     AmountSlider amount;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>
@@ -114,7 +113,7 @@ private:
   int chosen(const juce::String &parameterId) const;
   void write(const juce::String &parameterId, int value);
 
-  /// The first macro nobody has made, or -1 when all eight are in use.
+  /// The first unmade macro, or -1 when all eight are in use.
   int firstFree() const;
 
   juce::AudioProcessorValueTreeState &apvts;
@@ -132,7 +131,7 @@ private:
   /// scope, curve, amount and percent.
   std::array<juce::Rectangle<int>, 5> columnLabel{};
 
-  /// Where the line explaining macros goes while none is made.
+  /// Where the line explaining macros goes while every macro is unmade.
   juce::Rectangle<int> emptyMessage;
 };
 

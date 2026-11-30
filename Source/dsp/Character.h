@@ -13,21 +13,21 @@
 
 namespace ovt {
 
-/// Which oscillator each partial is, as a circuit rather than as a waveform.
+/// Which oscillator each partial is, described as a circuit.
 ///
 /// Every one is a sine oscillator, and they differ in how each falls short of
 /// a perfect sine. Wheel and everything after it are measured from recordings.
 /// See Measured.h and "Character" in DESIGN.md.
 ///
-/// The index is saved, so a new one goes on the end. Declared here rather than
-/// beside its parameter because the DSP core may not include JUCE.
+/// The index is saved, so a new one goes on the end. Declared here, away from
+/// its parameter, because the DSP core is JUCE-free.
 enum class Character {
-  Pure = 0, ///< the table as sampled. No circuit misses this cleanly.
+  Pure = 0, ///< the table as sampled, cleaner than any circuit.
   Bulb,     ///< a Wien bridge held steady by a lamp, which lags
   Rail,     ///< a phase-shift oscillator grown into its own supply rail
-  Diode,    ///< a triangle bent into a sine by two diodes that do not match
+  Diode,    ///< a triangle bent into a sine by two mismatched diodes
   Valve,    ///< a triode leaning over on one side before the other
-  Opamp,    ///< an amplifier that cannot move as fast as the note asks
+  Opamp,    ///< an amplifier slower than the note asks
   Wheel,    ///< a tonewheel organ's generator, a wheel for every pitch
   Fm,       ///< a frequency modulation synthesizer's operator, alone
   Pd,       ///< a phase distortion synthesizer's oscillator, undistorted
@@ -39,8 +39,8 @@ enum class Character {
   NumCharacters
 };
 
-/// Whether a character comes from a recording instead of a circuit. A
-/// recording is built at one drive where the circuits are built at three.
+/// Whether a character comes from a recording. A recording is built at one
+/// drive where the circuits are built at three.
 inline bool isMeasured(Character c) noexcept {
   return c == Character::Wheel || c == Character::Fm || c == Character::Pd ||
          c == Character::Sid || c == Character::Vco || c == Character::Combo ||
@@ -78,8 +78,8 @@ inline const char *characterName(Character c) {
   case Character::Opamp:
     return "Op-amp";
 
-  // Listed rather than left to a default, so adding a character is a compiler
-  // error here until it has been given a name.
+  // Listed case by case, so adding a character is a compiler error here until
+  // it has been given a name.
   case Character::Pure:
   case Character::NumCharacters:
     break;
@@ -102,8 +102,8 @@ inline bool hasSynthHiss(Character c) noexcept {
   case Character::Coil:
     return true;
 
-  // Listed rather than left to a default, so adding a character is a compiler
-  // error here until it has been decided.
+  // Listed case by case, so adding a character is a compiler error here until
+  // it has been decided.
   case Character::Pure:
   case Character::Bulb:
   case Character::Rail:
@@ -120,12 +120,13 @@ inline bool hasSynthHiss(Character c) noexcept {
 
 /// How hard each unit's circuit is driven, as a multiple of the nominal.
 ///
-/// Three variants rather than one per channel, since the drive is baked into a
-/// table and one table shared by every oscillator is what keeps a character
-/// cheap. The middle one is the nominal drive.
+/// Three variants. A variant per channel would mean a table per channel,
+/// since the drive is baked into a table, and one table shared by every
+/// oscillator is what keeps a character cheap. The middle one is the nominal
+/// drive.
 inline constexpr std::array<double, 3> kDriveVariants{0.85, 1.0, 1.15};
 
-/// Which of those a unit with no opinion uses.
+/// Which of those a unit uses by default.
 inline constexpr int kNominalDrive = 1;
 
 /// How much of that spread each circuit takes. The rate limit takes a third,
@@ -150,8 +151,8 @@ inline int driveCountFor(Character c) noexcept {
 
 /// How far apart thirty-two units built to the same spec end up, after tuning.
 ///
-/// Not DRIFT, which wanders. This is the fixed spread of a rack, which makes
-/// the partials beat against each other and against the character's own
+/// This is the fixed spread of a rack, separate from DRIFT, which wanders. It
+/// makes the partials beat against each other and against the character's own
 /// harmonics. See "Character" in DESIGN.md for the figures.
 struct UnitTolerance {
   float cents = 0.0f;    ///< the most one unit is out by, after tuning
@@ -174,7 +175,7 @@ inline UnitTolerance unitToleranceFor(Character c) noexcept {
   case Character::Diode:
     return {2.0f, 0.4f};
 
-  // A heater in every unit and nothing regulating either end of it.
+  // A heater in every unit, unregulated at either end.
   case Character::Valve:
     return {3.0f, 0.35f};
 
@@ -182,8 +183,8 @@ inline UnitTolerance unitToleranceFor(Character c) noexcept {
   case Character::Opamp:
     return {2.0f, 0.3f};
 
-  // Every wheel is geared to one motor, so no pitch spread. About half the
-  // recorded level spread is used, since part of it is the keyboard wiring.
+  // Every wheel is geared to one motor, so the pitch spread is zero. About half
+  // the recorded level spread is used, since part of it is the keyboard wiring.
   case Character::Wheel:
     return {0.0f, 1.0f};
 
@@ -194,7 +195,7 @@ inline UnitTolerance unitToleranceFor(Character c) noexcept {
     return {};
 
   // A divider organ makes every octave of a note from one oscillator, and its
-  // levels follow a smooth curve, so there is nothing to spread.
+  // levels follow a smooth curve, so its spread is zero.
   case Character::Combo:
     return {};
 
@@ -208,7 +209,8 @@ inline UnitTolerance unitToleranceFor(Character c) noexcept {
   case Character::Coil:
     return {};
 
-  // Not a circuit, so no spread. Also keeps older patches as they were.
+  // A mathematical oscillator, so its spread is zero. That also keeps older
+  // patches as they were.
   case Character::Pure:
   case Character::NumCharacters:
     break;
@@ -227,8 +229,8 @@ public:
   struct Rack {
     std::array<float, kNumHarmonics> cents{}; ///< added to the partial's pitch
     std::array<float, kNumHarmonics> gain{};  ///< linear, 1 being on spec
-    /// Which of kDriveVariants this unit's circuit was built to, so no two
-    /// neighbours distort by quite the same amount.
+    /// Which of kDriveVariants this unit's circuit was built to, so
+    /// neighbours distort by slightly different amounts.
     std::array<int, kNumHarmonics> drive{};
 
     /// How much each tonewheel moves as its shaft turns (zero on every other
@@ -264,10 +266,11 @@ private:
       rack.drive.fill(kNominalDrive);
 
       // The first unit is left exactly on spec, so a note lands on its key and
-      // changing character does not change the level.
+      // changing character keeps the level.
       Xorshift rng((uint32_t)c + 1u);
 
-      // Separate streams, so a unit's drive cannot move its pitch and level.
+      // Separate streams, so the drive draws leave each unit's pitch and level
+      // as they were.
       Xorshift driveRng((uint32_t)c + 0x9e3779b9u);
 
       for (int i = 1; i < kNumHarmonics; ++i) {
@@ -276,14 +279,15 @@ private:
         rack.gain[(size_t)i] =
             std::pow(10.0f, rng.bipolar() * tolerance.decibels / 20.0f);
 
-        // Flat across the three rather than clustered on the nominal.
+        // Spread evenly across the three, the nominal as likely as either
+        // other.
         rack.drive[(size_t)i] =
             std::min((int)(driveRng.unipolar() * (float)kDriveVariants.size()),
                      (int)kDriveVariants.size() - 1);
       }
 
       // The wheels' wobble, on its own stream. Every unit gets it, the first
-      // included, since it is how a wheel turns rather than how it was tuned.
+      // included, since it comes from how a wheel turns.
       if ((Character)c == Character::Wheel) {
         Xorshift wobbleRng((uint32_t)c + 0x632be5abu);
 
@@ -352,7 +356,7 @@ inline int cyclesFor(Character c) noexcept {
 /// can, in Hz.
 ///
 /// Slewing depends on frequency, so Op-amp needs a table per band of it. Set
-/// to a kilohertz rather than a real part's figure so the effect falls where
+/// to a kilohertz, below a real part's figure, so the effect falls where
 /// its harmonics still fit under Nyquist and can be heard.
 inline constexpr double kSlewCornerHz = 1000.0;
 
@@ -362,8 +366,8 @@ inline constexpr double kSlewCornerHz = 1000.0;
 inline constexpr std::array<double, 3> kSlewRatios{1.25, 1.6, 2.2};
 
 /// One harmonic of a character's recipe. Characters are held as harmonics
-/// rather than as a shaping function so they can be kept under Nyquist and
-/// cost nothing on the audio thread.
+/// so they can be kept under Nyquist and are worked out ahead of the audio
+/// thread.
 struct Harmonic {
   float sine = 0.0f;   ///< amplitude of sin(2 pi n x)
   float cosine = 0.0f; ///< and of cos(2 pi n x), which carries the phase
@@ -373,7 +377,7 @@ struct Harmonic {
 inline int slewBandFor(double freq) noexcept {
   const double ratio = freq / kSlewCornerHz;
 
-  // Nothing is being limited yet, so it is a plain sine.
+  // Below the first band the amplifier keeps up, so it is a plain sine.
   if (ratio <= kSlewRatios.front())
     return -1;
 
@@ -511,7 +515,7 @@ public:
       2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64};
 
   /// Where a count of harmonics sits among the tables a character builds:
-  /// the largest built count that is not above it.
+  /// the largest built count at or below it.
   static int slotFor(Character c, int count) noexcept {
     if (c != Character::Motor && c != Character::Coil)
       return count - 2;
@@ -547,7 +551,8 @@ private:
 
       bool anything = false;
 
-      // Bulb and Pure make no harmonics at any drive and end up with no table.
+      // Bulb and Pure make a plain sine at every drive, so their table count
+      // stays at zero.
       for (int drive = 0; drive < driveCountFor((Character)c); ++drive)
         for (int shape = 0; shape < shapeCount((Character)c); ++shape) {
           const auto recipe =
@@ -558,7 +563,7 @@ private:
           recipes.push_back(recipe);
 
           // Below this a harmonic is quieter than the table's own
-          // interpolation error, so it is not worth a table.
+          // interpolation error, so it is left out.
           constexpr float kAudible = 1.0e-4f;
 
           bool worthIt = false;
@@ -580,7 +585,8 @@ private:
 
       shaped[(size_t)c] = anything;
 
-      // Nothing was kept, so nothing was spent.
+      // Every harmonic was dropped, so the space this character took is given
+      // back.
       if (!anything) {
         tables.resize(base);
         start[(size_t)c].clear();
@@ -624,7 +630,7 @@ private:
                                 : kPdRecipe;
 
     // The by-ear lift on the synthesizers' harmonics. The fundamental stays at
-    // one, so it changes the tone and not the level.
+    // one, so it changes the tone and keeps the level.
     const auto lift =
         c == Character::Wheel || c == Character::Vco || c == Character::Combo
             ? 1.0f
@@ -651,8 +657,8 @@ private:
   ///
   /// A full-scale sine is rounded to the chip's 12-bit codes, each code turned
   /// into the level its bit weights give, and the bow applied. Worked out over
-  /// many more points than a table holds so the converter's steps do not alias
-  /// into the kept harmonics. Fundamental normalised to one, no DC.
+  /// many more points than a table holds so the converter's steps stay out of
+  /// the kept harmonics. Fundamental normalised to one, DC removed.
   static std::array<Harmonic, kMostCharacterHarmonics> sid() {
     constexpr int kFine = 1 << 16;
 
@@ -780,7 +786,7 @@ private:
       return out;
     }
 
-    // Recorded characters are not simulated. See measured().
+    // Recorded characters come from measurements. See measured().
     case Character::Wheel:
     case Character::Fm:
     case Character::Pd:
@@ -797,8 +803,8 @@ private:
 
     (void)drive;
 
-    // Bulb is a clean sine here. Its lamp lag is behaviour rather than a
-    // waveform and lives in the voice. See Voice::render.
+    // Bulb is a clean sine here. Its lamp lag is behaviour over time and
+    // lives in the voice. See Voice::render.
     for (int i = 0; i < kPoints; ++i)
       out[(size_t)i] = sine(i);
 
@@ -808,7 +814,7 @@ private:
   /// Reads the harmonics off a cycle a circuit has been run over.
   ///
   /// The fundamental is normalised to a plain sine's amplitude, so a character
-  /// does not change the level. DC is dropped, since 512 oscillators each
+  /// keeps the level. DC is dropped, since 512 oscillators each
   /// carrying an offset would eat headroom.
   static std::array<Harmonic, kMostCharacterHarmonics>
   analyse(const std::vector<double> &cycle) noexcept {
@@ -901,8 +907,8 @@ private:
   /// One turn, at the resolution the tables themselves hold.
   static constexpr int kPoints = Wave::kSize;
 
-  /// A class member rather than a function-local constexpr, because MSVC will
-  /// not read a function-local constexpr inside a lambda without capturing it.
+  /// A class member, because MSVC reads a function-local constexpr inside a
+  /// lambda only once it is captured.
   static constexpr double kTwoPi = 6.283185307179586476;
 
   std::vector<Wave> tables;
@@ -922,12 +928,12 @@ private:
 
 /// The highest multiple of this frequency that still fits below Nyquist.
 /// Taken from the current pitch, so a partial bent upwards drops its top
-/// harmonic rather than folding it back.
+/// harmonic before it can fold back.
 inline int highestHarmonicUnder(double freq, double sampleRate) noexcept {
   if (freq <= 0.0 || sampleRate <= 0.0)
     return kMostCharacterHarmonics;
 
-  // 0.49 rather than 0.5, matching the fundamental's own fade, so a harmonic
+  // 0.49, matching the fundamental's own fade, so a harmonic
   // exactly on Nyquist is dropped.
   return (int)(0.49 * sampleRate / freq);
 }

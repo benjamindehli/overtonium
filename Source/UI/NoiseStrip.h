@@ -17,9 +17,9 @@ namespace ovt::ui {
 /// The noise channel.
 ///
 /// It shares the row layout of the partial strips so the gutter labels line up,
-/// but it has no pitch, so the tuning, pitch modulation and drift rows are left
-/// empty. Colour takes the tuning row: it tilts the noise from dark through
-/// flat to bright.
+/// and since noise is unpitched, the tuning, pitch modulation and drift rows
+/// are left empty. Colour takes the tuning row: it tilts the noise from dark
+/// through flat to bright.
 class NoiseStrip : public StripColumn {
 public:
   NoiseStrip(juce::AudioProcessorValueTreeState &state,
@@ -34,7 +34,7 @@ public:
 
   void mouseDown(const juce::MouseEvent &) override;
 
-  /// As TopBar::onLearnRequested, with no LINK items.
+  /// As TopBar::onLearnRequested, with the MIDI Learn items alone.
   std::function<void(const juce::String &)> onLearnRequested;
   void mouseExit(const juce::MouseEvent &) override;
 
@@ -51,7 +51,7 @@ public:
     return band.isEmpty() ? band : band.translated(meter.getX(), meter.getY());
   }
 
-  /// The lamps on the section rules, with none on the pitch rule. See
+  /// The lamps on the section rules, with the pitch rule unlit. See
   /// ChannelStrip::setActivity.
   void setActivity(float envelope, float tremolo, float velGain, float keyGain,
                    float pressure, juce::Array<juce::Rectangle<int>> &into);
@@ -61,7 +61,8 @@ public:
   void setMacroTint(Role, juce::Colour, float result);
 
   /// The knob for a role, or nullptr for one the noise channel lacks. The
-  /// tuning row's knob is COLOUR, which no macro drives, so it has no role.
+  /// tuning row's knob is COLOUR, which stays outside the macros' reach, so it
+  /// maps to nullptr too.
   juce::Slider *sliderForRole(Role);
 
   /// For tests: the amplitude modulator's shape and its rate.
@@ -77,7 +78,7 @@ private:
   void setUpKnob(juce::Slider &, const char *suffix, juce::Colour fill,
                  const juce::String &tooltip, const char *title = nullptr);
 
-  /// Outside the harmonic series, so no LINK preview.
+  /// Outside the harmonic series, so LINK previews skip it.
   int hoverIndex() const override { return -1; }
   juce::Slider &fader() override { return volume; }
   void silenceChanged() override;
@@ -120,7 +121,7 @@ private:
   void repaintHeader() override { headerCap.repaint(); }
 
   /// When the last click on this strip happened, so the same click arriving a
-  /// second time cannot act twice. See mouseDown.
+  /// second time acts once. See mouseDown.
   juce::Time lastClick;
 
   bool drawGlow = false;

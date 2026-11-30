@@ -8,11 +8,11 @@
 
 namespace ovt::scala {
 
-/// What reading a Scala file gave: the tuning, or why there is none.
+/// What reading a Scala file gave: the tuning, or the reason it failed.
 struct Reading {
   std::optional<ScaleTable> table;
 
-  /// Why the file cannot be used, in words for a message. Empty when it can.
+  /// Why the file is unusable, in words for a message. Empty for a usable file.
   juce::String error;
 };
 
@@ -30,19 +30,19 @@ Reading read(const juce::String &text);
 
 /// Where the session keeps the loaded file's text and the name it is shown by.
 /// On the parameter tree, so it is saved and restored with the session and a
-/// preset does not touch it.
+/// preset leaves it as it is.
 inline const juce::Identifier kTextProperty{"overtoniumScala"};
 inline const juce::Identifier kNameProperty{"overtoniumScalaName"};
 
 /// The name of the file the session holds, or empty when it holds none.
 juce::String nameIn(const juce::ValueTree &state);
 
-/// The tuning the session holds, or equal temperament when it holds none or
-/// its text cannot be read.
+/// The tuning the session holds, or equal temperament when the session holds no
+/// file or an unreadable one.
 ScaleTable tableIn(const juce::ValueTree &state);
 
-/// Files longer than this are refused before they are read, since no real
-/// Scala file of up to 128 notes comes near it.
+/// Files longer than this are refused before they are read, since a real Scala
+/// file of up to 128 notes stays far below it.
 inline constexpr juce::int64 kMaxFileBytes = 256 * 1024;
 
 } // namespace ovt::scala

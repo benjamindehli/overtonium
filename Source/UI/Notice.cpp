@@ -67,7 +67,7 @@ void Notice::answer(const std::function<void()> &action) {
   // shows another notice replaces it, which would destroy it while it runs.
   const auto run = action;
 
-  // Put away first, so an answer that opens something else is not covered.
+  // Put away first, so an answer that opens something else shows on top.
   setVisible(false);
 
   if (run != nullptr)

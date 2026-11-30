@@ -10,9 +10,9 @@ namespace ovt {
 namespace {
 constexpr double kTwoPi = 6.283185307179586;
 
-/// DAMP's travel, as the lowpass coefficient. Nought is no lowpass at all, a
-/// string with nothing but its decay taking the top away, and a half is the
-/// classic average of two neighbours, as dark as the loop gets.
+/// DAMP's travel, as the lowpass coefficient. Nought switches the lowpass off
+/// and leaves the decay alone to take the top away, and a half is the classic
+/// average of two neighbours, as dark as the loop gets.
 constexpr float kDampMax = 0.5f;
 
 /// POINT's travel, as a share of the string's length. Struck near the end
@@ -117,9 +117,10 @@ double KarplusString::fitStiffness(double hz, double stiffness,
     return 0.0;
 
   // How much more delay the loop needs at the first mode than at the matched
-  // one, which is all the allpasses' to give, since a plain loop has the same
-  // delay at both. The lowpass is left out, so the string keeps whatever it
-  // does to the series without stiffness and gains only what the law adds.
+  // one, which falls entirely to the allpasses, since a plain loop has the same
+  // delay at both. The lowpass is left out of this sum, so the string keeps
+  // what the lowpass does to the plain series and gains only what the law
+  // adds.
   const auto w1 = kTwoPi * modeHz(1) / sampleRate;
   const auto wk = kTwoPi * modeHz(top) / sampleRate;
   const auto want =
@@ -130,8 +131,8 @@ double KarplusString::fitStiffness(double hz, double stiffness,
   };
 
   // Negative coefficients delay the bottom more and stretch the series,
-  // positive ones the top and squeeze it. Bounded so the line is never asked
-  // to be shorter than the interpolation needs.
+  // positive ones the top and squeeze it. Bounded so the line always stays as
+  // long as the interpolation needs.
   double lo = -0.95, hi = 0.95;
   while (lo < 0.0 &&
          (double)kStiffSections * allpassDelay(w1, lo) > longest - 4.0)
@@ -198,7 +199,7 @@ void KarplusString::setBlock(double hz, double decaySeconds, float damp,
 
   // A stiff string's first mode moves up with the law, and the allpasses take
   // their own delay at it out of the line's. They are only in the loop while
-  // there is stiffness, or a ramp back to none to finish.
+  // there is stiffness, or while a ramp back to zero finishes.
   double target = plainTarget;
 
   if (stiffable) {
@@ -259,8 +260,8 @@ void KarplusString::setBlock(double hz, double decaySeconds, float damp,
                                      0.0, 1.0)
                  : 0.0f;
 
-  // The first block of a note starts where it is going rather than sliding
-  // there from wherever the last note left the string.
+  // The first block of a note starts at its own settings straight away,
+  // wherever the last note left the string.
   if (!primed) {
     delay = target;
     fade = targetFade;

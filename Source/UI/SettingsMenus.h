@@ -65,7 +65,7 @@ struct MtsStatus {
 /// holds one, and with "Load Scala file...", which apply leaves to the caller,
 /// since it opens a file chooser. Then, while a master is tuning the keys, an
 /// MTS-ESP item, ticked in place of the temperament, and last the Follow
-/// MTS-ESP switch, greyed out without the library.
+/// MTS-ESP switch, greyed out when the library is missing.
 ///
 /// @param scaleName  the session's Scala file, empty when it holds none
 /// @param canLoad    whether the caller can open a file chooser
@@ -100,7 +100,7 @@ int choiceIndex(const juce::AudioProcessorValueTreeState &, juce::StringRef id);
 bool rootInUse(juce::AudioProcessorValueTreeState &, bool followingMts = false);
 
 /// Carries out a choice from any of the lists above, or one of the switches.
-/// Returns false, and does nothing, for an id that is none of them.
+/// Returns false and leaves everything as it is for any other id.
 bool apply(juce::AudioProcessorValueTreeState &, int id);
 
 } // namespace ovt::ui::settings

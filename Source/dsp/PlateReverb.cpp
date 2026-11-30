@@ -11,7 +11,7 @@ constexpr double kTwoPi = 6.283185307179586;
 
 /// The lengths, in samples at the rate the shape was written for, scaled to the
 /// host rate. They are Dattorro's figures, chosen mutually prime so a hit
-/// spreads rather than rings on a pitch.
+/// spreads out evenly across the pitches.
 constexpr double kDesignRate = 29761.0;
 
 constexpr int kDiffuserLengths[] = {142, 107, 379, 277};
@@ -27,9 +27,9 @@ constexpr int kSecondDelay[] = {3720, 3163};
 /// Where each output is heard from: seven places across both branches, with
 /// the signs Dattorro gives them.
 ///
-/// Reading across the whole tank rather than from one line is what keeps a
-/// long tail a wash rather than echoes of one circulating signal, and the
-/// alternating signs stop the seven summing into a pulse.
+/// Reading across the whole tank keeps a long tail a wash. Reading one line
+/// would give echoes of one circulating signal. The alternating signs keep the
+/// seven from summing into a pulse.
 struct Tap {
   /// Which half of the figure of eight.
   int branch;
@@ -60,12 +60,12 @@ constexpr Tap kTapsR[] = {
 };
 
 /// Seven taps summed, brought back to the room's level, so switching machines
-/// under one MIX knob does not change the level.
+/// under one MIX knob keeps the level.
 constexpr float kTapScale = 0.53f;
 
 /// How far the modulated allpasses wander, and how fast.
 ///
-/// A length of time rather than a sample count, so it holds at any host rate.
+/// A length of time, so it holds at any host rate.
 /// A millisecond breaks up the repeating pattern of a long tail. The pitch
 /// deviation is 2*pi*rate*depth, about twelve cents here, and twice the depth
 /// would be heard as vibrato.
@@ -249,7 +249,7 @@ void PlateReverb::process(float *outL, float *outR, int numSamples,
       (float)std::pow(0.001, loop / (4.0 * (double)decay)), 0.0f, 0.97f);
 
   // The damping filter is met twice per circuit, so its open corner sits at
-  // 18 kHz, high enough not to dull a long tail and below Nyquist.
+  // 18 kHz, high enough to keep a long tail bright and below Nyquist.
   const auto damping = std::clamp(p.damping, 0.0f, 1.0f);
   const auto dampHz = 18000.0f - damping * 16500.0f;
   const auto dampCoef = dm::onePole(dampHz, sampleRate);
@@ -276,7 +276,7 @@ void PlateReverb::process(float *outL, float *outR, int numSamples,
       preWrite = 0;
 
     // Scattered before it reaches the tank, so what goes round is already a
-    // wash rather than a hit.
+    // wash.
     for (auto &d : diffusers)
       x = d.process(x);
 

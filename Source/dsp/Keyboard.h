@@ -17,7 +17,7 @@ namespace ovt {
 /// The amount runs from -2 to 2. Up to 1 either way it tilts around middle C
 /// with a slope that grows as the square of the amount, so the gentle slopes
 /// used for voicing get most of the travel. Past 1 the slope holds at its
-/// steepest and the centre moves instead, an octave for every 0.2, so the
+/// steepest and the centre moves, an octave for every 0.2, so the
 /// ends of the travel leave only the top or only the bottom of the keyboard.
 /// Positive turns down the keys below the centre, negative the keys above.
 
@@ -80,7 +80,7 @@ inline float keyboardDecibels(float amount, double key) noexcept {
 }
 
 /// What the KEYBOARD row leaves of a partial's level on this key, 0 to 1. It
-/// never raises a level, and zero amount leaves it as set.
+/// lowers a level or keeps it, and zero amount leaves it as set.
 inline float keyboardGain(float amount, double key) noexcept {
   const auto db = keyboardDecibels(amount, key);
 

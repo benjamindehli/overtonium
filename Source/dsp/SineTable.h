@@ -102,11 +102,11 @@ inline double wrapPhase(double p) noexcept {
 /// Converts a phase in turns, or a step in turns per sample, to the 64-bit
 /// fraction of a turn the oscillators run on, where adding wraps by itself.
 ///
-/// 64 bits rather than 32 because 32 rounds a step coarsely enough for a tone
+/// 64 bits, because 32 rounds a step coarsely enough for a tone
 /// to drift audibly off pitch.
 inline std::uint64_t toFixedPhase(double turns) noexcept {
-  // A phase just under one turn can round up to 2^64, which does not fit, so
-  // it is clamped to the largest double below that.
+  // A phase just under one turn can round up to 2^64, one past the largest
+  // value, so it is clamped to the largest double below that.
   return (std::uint64_t)std::min(wrapPhase(turns) * 18446744073709551616.0,
                                  18446744073709549568.0);
 }

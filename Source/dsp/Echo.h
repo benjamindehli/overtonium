@@ -23,7 +23,7 @@ struct Settings {
 
   /// How much of the old spacing each sample keeps. About 90 ms to reach a
   /// new one: fast enough to feel like a knob, slow enough that the pitch
-  /// slide is the point rather than a glitch.
+  /// slide is heard as a deliberate slide.
   float glide = 0.0f;
 };
 
@@ -39,8 +39,8 @@ inline Settings settingsFor(const EchoParams &p, double sampleRate) noexcept {
 }
 
 /// How long the repeats of the echo of type `mine` take to fall 60 dB, which
-/// is where a repeat stops being audible under anything else. Zero when that
-/// echo is not the one in use.
+/// is where a repeat stops being audible under anything else. Zero when the
+/// echo is off, mixed out or set to another type.
 inline float tailSeconds(const EchoParams &p, EchoType mine) noexcept {
   if (!p.enabled || p.type != mine || p.mix <= 0.0f)
     return 0.0f;

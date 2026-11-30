@@ -7,7 +7,7 @@ namespace ovt {
 /// or move saved presets.
 ///
 /// Written as two comparisons so the float-equality warning can stay on
-/// elsewhere. Same as == for anything that is not a NaN.
+/// elsewhere. Same as == for every value except NaN.
 template <typename T> constexpr bool exactly(T a, T b) noexcept {
   return !(a < b) && !(b < a);
 }

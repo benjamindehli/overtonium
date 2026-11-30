@@ -30,8 +30,9 @@ public:
   void prepare(double sampleRate, double lowestHz = kLowestHz);
 
   /// The rate it is actually being run at, which the converter can lower
-  /// below the host's but never raise above it, so the line is always long
-  /// enough. Called from the audio thread, and allocates nothing.
+  /// below the host's and at most matches it, so the line is always long
+  /// enough. Called from the audio thread, and works in the memory it already
+  /// has.
   void setRate(double rate) noexcept;
 
   /// Silences it, as a new note on the voice does.
@@ -53,12 +54,12 @@ public:
   void setBlock(double hz, double decaySeconds, float damp, float point,
                 int len, double stiffness = 0.0) noexcept;
 
-  /// Whether the string can be made stiff. Off, it is as it always was, which
+  /// Whether the string can be made stiff. Off, it is the plain string, which
   /// is what the noise channel's is. On, the allpasses are only in the loop
-  /// while it has stiffness, so a string without any costs what it did, and
-  /// they go in and out without a trace: with no coefficient they are a delay
-  /// of a sample each, and the line is moved back or on by as much, so the
-  /// loop is the same sample for sample. Set before prepare.
+  /// while it has stiffness, so a string at zero stiffness keeps the plain
+  /// string's cost, and they go in and out seamlessly: at a coefficient of zero
+  /// they are a delay of a sample each, and the line is moved back or on by as
+  /// much, so the loop is the same sample for sample. Set before prepare.
   void setStiffable(bool on) noexcept { stiffable = on; }
 
   /// How many first-order allpasses a stiff string has in its loop. Fitted so
@@ -66,13 +67,13 @@ public:
   /// them. Two keep the first sixteen within a third of a cent of the law at
   /// 24 cents of STRETCH, where the plain string misses them by up to six,
   /// and within about two and a half at 80. Past that the upper ones drift
-  /// further, and a low string cannot be squeezed much at all, since an
+  /// further, and a low string can be squeezed only a little, since an
   /// allpass can add at most a sample of delay to the top of the loop.
   static constexpr int kStiffSections = 2;
   static constexpr int kStiffFitMode = 16;
 
   /// The allpass coefficient that gives a string at `hz` its stiffness, for
-  /// the tests. Nought for none.
+  /// the tests. Nought for a plain string.
   double stiffCoefficient() const noexcept { return allpass; }
 
   /// The phase delay of a first-order allpass with coefficient a, in samples.
@@ -81,13 +82,13 @@ public:
   /// One sample: the noise striking it in, the string out.
   float tick(float excitation) noexcept;
 
-  /// How much of the string is heard rather than faded away at this pitch, 0
+  /// How much of the string stays audible at this pitch, 0
   /// to 1, ramped across the block as the pitch is. The noise takes the rest.
   float audibility() const noexcept { return fade; }
 
   /// How much of itself the loop keeps each pass. A steady sine at the
   /// string's own pitch builds up by 1 / (1 - this), which is what a string
-  /// driven rather than struck has to be scaled by.
+  /// that is driven, as opposed to struck, has to be scaled by.
   float loopGain() const noexcept { return feedback; }
 
   /// Where a loop this many samples long stops being heard. Public for the
@@ -134,8 +135,8 @@ private:
   bool primed = false;
 
   /// Whether anything has been through it since it was last cleared. Clearing
-  /// is a sweep of the whole line, so a string nobody has played is not swept
-  /// on every new note.
+  /// is a sweep of the whole line, so only a string that has been
+  /// played is swept on a new note.
   bool touched = false;
 
   float read(double samples) const noexcept;

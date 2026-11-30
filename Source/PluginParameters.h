@@ -38,9 +38,9 @@ inline constexpr const char *clipTypeId = "clipType";
 
 /// Whether the output stage is allowed its lookahead.
 ///
-/// A session parameter in kSessionParamIds, so no preset can change the
-/// latency. Off by default, since only the Limiter, Console, Cassette and
-/// Print use the lookahead.
+/// A session parameter in kSessionParamIds, so the latency belongs to the
+/// session and presets leave it alone. Off by default, since only the Limiter,
+/// Console, Cassette and Print use the lookahead.
 inline constexpr const char *lookaheadId = "lookahead";
 inline constexpr const char *mpeId = "mpe";
 inline constexpr const char *lofiRateId = "lofiRate";
@@ -91,9 +91,9 @@ inline constexpr const char *echoOnId = "echoOn";
 
 /// Which machine the repeats come from.
 ///
-/// Separate from echoOn rather than replacing it, so saved patches and
-/// automation lanes on echoOn keep working. The panel shows one four-position
-/// control that writes both. A patch without a type gets the tape echo.
+/// A parameter beside echoOn, so saved patches and automation lanes on echoOn
+/// keep working. The panel shows one four-position control that writes both. A
+/// patch that leaves the type unset gets the tape echo.
 inline constexpr const char *echoTypeId = "echoType";
 inline constexpr const char *echoMixId = "echoMix";
 inline constexpr const char *echoTimeId = "echoTime";
@@ -153,9 +153,9 @@ inline constexpr const char *panSuffix = "pan";
 
 /// How many macros there are, so a row can be automated as one.
 ///
-/// A fixed pool, since a plugin cannot add parameters later. The panel shows
-/// the ones in use and the host sees all of them. Raising this is safe, since
-/// parameters are appended. Lowering it would strand automation.
+/// A fixed pool, since a plugin's parameter list is fixed once the host has it.
+/// The panel shows the ones in use and the host sees all of them. Raising this
+/// is safe, since parameters are appended. Lowering it would strand automation.
 inline constexpr int kNumMacros = 8;
 
 /// The rows a macro can drive, in the order the panel reads them. The same
@@ -179,7 +179,7 @@ inline constexpr int kNumMacroRows =
 /// selection when it was set. See MacroChannels. AllChannels is the partials
 /// and the noise channel, the only scope that reaches the noise channel. The
 /// list only grows at the end, so saved sessions keep their scope, and the
-/// panel's menu shows AllChannels under All instead.
+/// panel's menu places AllChannels right under All.
 enum class MacroScope {
   All = 0,
   Odd,
@@ -192,8 +192,9 @@ enum class MacroScope {
 inline constexpr int kNumMacroScopes = (int)MacroScope::AllChannels + 1;
 
 /// The channels each macro on Selected reaches, a bit per channel from the
-/// fundamental. Not parameters, since a channel list is not something to
-/// automate. Saved in the session and in preset files separately.
+/// fundamental. Kept apart from the parameters, since a channel list is
+/// unsuited to automation. Saved in the session and in preset files
+/// separately.
 using MacroChannels = std::array<std::atomic<std::uint32_t>, kNumMacros>;
 
 /// A channel mask as the harmonic numbers it holds, "3,5,9,12", as the
@@ -205,7 +206,7 @@ std::uint32_t channelListMask(const juce::String &text);
 /// measured from the anchor channel.
 enum class MacroCurve { Uniform = 0, Taper, NumCurves };
 
-/// The colours a macro can wear. The first is no colour.
+/// The colours a macro can wear. The first leaves the macro uncoloured.
 inline constexpr int kNumMacroColours = 9;
 
 const char *macroScopeName(int scope);
@@ -217,8 +218,8 @@ const char *macroScopeName(int scope);
 bool macroReaches(int scope, int index0, std::uint32_t selected = 0);
 
 /// Whether a macro with this scope reaches the noise channel. On a row the
-/// noise channel has, it takes the macro's full amount, since it has no
-/// harmonic number for a taper to lean on.
+/// noise channel has, it takes the macro's full amount, since a taper leans on
+/// a harmonic number, which only the partials have.
 bool macroReachesNoise(int scope);
 
 /// Which of the noise channel's parameters a macro row drives, such as
@@ -244,8 +245,8 @@ const char *macroColourName(int colour);
 /// Defined in Theme.cpp.
 juce::Colour macroColour(int colour);
 
-/// A macro's parameter ids, "macro3_row" for macro 2 and "row". The amount
-/// is the one a host draws, and row 0 (None) means the macro is not in use.
+/// A macro's parameter ids, "macro3_row" for macro 2 and "row". The amount is
+/// the one a host draws, and row 0 (None) marks the macro as unused.
 juce::String macroParamId(int macro, const char *suffix);
 juce::String macroAmountId(int macro);
 juce::String macroRowId(int macro);
@@ -255,9 +256,9 @@ juce::String macroColourId(int macro);
 juce::String macroAnchorId(int macro);
 
 /// What each modulation destination offers, in the order its parameter stores.
-/// Amplitude has no unipolar square, since it only comes down from the fader.
-/// Entries are appended only, since the index is saved in presets and
-/// sessions.
+/// Amplitude's list skips the unipolar square, since amplitude only comes down
+/// from the fader. Entries are appended only, since the index is saved in
+/// presets and sessions.
 inline const std::array<LfoShape, 8> kPitchShapes{
     LfoShape::Sine,          LfoShape::Triangle,
     LfoShape::Sawtooth,      LfoShape::ReverseSawtooth,
@@ -279,8 +280,8 @@ juce::StringArray ampShapeNames();
 /// the noise channel, "Noise".
 juce::StringArray ampSourceNames();
 
-/// What the noise channel's amplitude modulator can follow: the shapes and
-/// the partials, the same list without "Noise".
+/// What the noise channel's amplitude modulator can follow: the shapes and the
+/// partials, which is the same list with "Noise" removed.
 juce::StringArray noiseAmpSourceNames();
 
 /// The source, 0 to 31 for a partial or kNoiseSource for the noise channel,
@@ -326,7 +327,7 @@ using Move = std::pair<juce::RangedAudioParameter *, float>;
 void moveAsOneStep(const std::vector<Move> &);
 
 /// Sets one parameter in a gesture of its own, so a host records it as one
-/// step. Does nothing for nullptr.
+/// step. Returns at once for nullptr.
 void setAsOneStep(juce::RangedAudioParameter *, float normalised);
 
 /// Turns it off wherever it is on, so a host sees a gesture only on the
@@ -368,23 +369,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 float defaultVolumeFor(int index0);
 
 /// What a strike amount comes to on this strip, as the popup under the knob
-/// shows it: "+81 %  2.0 ms to 512 ms". Not given to the host, since it
-/// depends on two other controls.
+/// shows it: "+81 %  2.0 ms to 512 ms". Kept to the panel, since it depends on
+/// two other controls.
 ///
 /// @param delay,attack  this strip's own two rows, in seconds. At an amount of
 ///                      zero only the percentage comes back.
 juce::String strikeRangeText(float amount, float delay, float attack);
 
 /// What a KEYBOARD amount comes to: the slope and the key it starts from, as
-/// "6.0 dB/oct below C4", or "0 dB/oct" for none. The host gets it too.
+/// "6.0 dB/oct below C4", or "0 dB/oct" for a flat keyboard. The host gets it
+/// too.
 juce::String keyboardText(float amount, int maximumLength = 0);
 
 /// The other way, for a host that lets you type a value. Reads the readout
 /// back, or a percentage of the knob's travel when given one.
 float keyboardValue(const juce::String &text);
 
-/// Cached atomic pointers, resolved once so the audio thread never does a
-/// string lookup.
+/// Cached atomic pointers, resolved once so every lookup by string happens
+/// before the audio thread runs.
 struct Cache {
   struct Osc {
     std::atomic<float> *tune = nullptr;
@@ -454,13 +456,13 @@ struct Cache {
 
   std::array<Macro, (size_t)kNumMacros> macro{};
 
-  /// What each macro on Selected reaches. Owned here rather than pointed at,
-  /// since nothing in the parameter tree holds it.
+  /// What each macro on Selected reaches. Owned here, since it lives outside
+  /// the parameter tree.
   MacroChannels macroChannels{};
 
-  /// The tuning Temperament::Scala plays, set on the message thread when a
-  /// file is loaded or a session restored, and read on the audio thread. One
-  /// atomic each, so neither waits. A block read halfway through a change
+  /// The tuning Temperament::Scala plays, set on the message thread when a file
+  /// is loaded or a session restored, and read on the audio thread. One atomic
+  /// each, so both threads run lock-free. A block read halfway through a change
   /// mixes two tunings for that block only, and only new notes take them.
   std::array<std::atomic<double>, ScaleTable::kMaxNotes> scaleCents{};
   std::atomic<double> scalePeriod{1200.0};
@@ -559,19 +561,21 @@ struct Cache {
   using ChannelFlags = std::array<bool, kNumHarmonics + 1>;
 
   /// Where each channel takes its modulation from, by amplitude and then by
-  /// pitch, as a partial or kNoiseSource, or -1 for none. A link at no depth
-  /// is none, as in the voice, and so is following itself, which is feedback.
+  /// pitch, as a partial or kNoiseSource, or -1 for an unlinked channel. A link
+  /// at zero depth counts as unlinked, as in the voice, and so does following
+  /// itself, which is feedback.
   using Sources = std::array<std::array<int, 2>, kNumHarmonics + 1>;
   Sources modulationSources() const;
 
-  /// The channels that are not heard themselves but modulate one that is,
-  /// directly or along a chain of others, given which channels are heard. A
-  /// link at no depth is no link, as in the voice.
+  /// The channels heard only through the ones they modulate, directly or along
+  /// a chain of others, given which channels are heard. A link at zero depth
+  /// counts as unlinked, as in the voice.
   static ChannelFlags feedingHeard(const Sources &, const ChannelFlags &heard);
 
-  /// The loop each channel is in, named by its lowest member, or -1 for one
-  /// in none. A loop is two or more channels that each reach the others along
-  /// the links, which the voice plays together a sample at a time.
+  /// The loop each channel is in, named by its lowest member, or -1 for a
+  /// channel outside every loop. A loop is two or more channels that each reach
+  /// the others along the links, which the voice plays together a sample at a
+  /// time.
   static std::array<int, kNumHarmonics + 1> loopsOf(const Sources &);
 };
 
@@ -579,9 +583,9 @@ struct Cache {
 /// first two are both one voice. See kLegatoIndex.
 inline const std::array<int, 8> kPolyphonyChoices{1, 1, 2, 4, 6, 8, 12, 16};
 
-/// The list's first entry, monophonic legato. Legato is now its own switch
-/// and the menu no longer offers this, but it stays so stored choices keep
-/// their position. A stored 0 plays as legato with one voice.
+/// The list's first entry, monophonic legato. Legato is its own switch, and the
+/// menu lists the entries after this one. The entry stays so stored choices
+/// keep their position. A stored 0 plays as legato with one voice.
 inline constexpr int kLegatoIndex = 0;
 
 /// "Legato", "1 voice", "2 voices" and so on.
@@ -600,12 +604,11 @@ inline const std::array<const char *, 16> kSessionParamIds{
 /// What a parameter reads as when a saved session or preset file comes from
 /// before the parameter existed.
 ///
-/// Without this a restored session puts a parameter it does not name at its
+/// Otherwise a restored session puts a parameter missing from it at its
 /// default, and a preset file leaves it at whatever the last patch set. The
 /// velocity curve reads as Classic, since every patch made before it existed
 /// was made on Classic and a new one starts on dB. The KEYBOARD rows read as
-/// zero, so an old preset file is level across the keys. Returns a plain
-/// value.
+/// zero, so an old preset file is level across the keys. Returns a plain value.
 std::optional<float> valueInOlderFiles(juce::StringRef id);
 
 /// Whether `id` is one of those.
@@ -671,7 +674,8 @@ inline const std::array<const char *, 3> kAftertouchSourceNames{
 inline const std::array<int, 8> kLofiRateChoices{0,     32000, 22050, 16000,
                                                  11025, 8000,  6000,  4000};
 
-/// Quantiser depths, in parameter order. Zero means none, the default.
+/// Quantiser depths, in parameter order. Zero turns quantising off, the
+/// default.
 inline const std::array<int, 9> kLofiBitChoices{0, 16, 12, 10, 8, 6, 4, 3, 2};
 
 /// What the menu calls each of them.

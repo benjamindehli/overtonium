@@ -10,16 +10,15 @@ namespace ovt {
 
 /// A plate reverb.
 ///
-/// A plate has no geometry to speak of, so a hit spreads across the sheet
-/// almost at once and the tail is dense from its first instant, with no early
-/// reflections. The room machine is the opposite: a feedback delay network
-/// whose lines arrive one after another.
+/// A plate is a thin, even sheet, so a hit spreads across it almost at once
+/// and the tail is one dense wash from its first instant. The room machine is
+/// the opposite: a feedback delay network whose lines arrive one after another.
 ///
 /// The shape is Dattorro's. Four allpasses scatter the input, then a tank of
 /// two crossed branches passes it round in a figure of eight, each branch an
 /// allpass that is slowly modulated, a delay, a damping filter, a second
 /// allpass and a second delay. Each output sums taps across both branches, so
-/// the two channels differ without one being a delayed copy of the other.
+/// each channel is its own mix of the tank.
 ///
 /// The tank allpasses wander about a millisecond, more than Dattorro's figure,
 /// which keeps a long tail from being heard as the same arrivals repeating.
@@ -33,7 +32,7 @@ public:
   void prepare(double sampleRate);
   void reset() noexcept;
 
-  /// Processes in place. Does not allocate.
+  /// Processes in place and is allocation free.
   void process(float *outL, float *outR, int numSamples,
                const ReverbParams &p) noexcept;
 
@@ -60,12 +59,12 @@ private:
     float at(int back) const noexcept;
 
     /// Fractionally, for the modulated stages, which have to move between
-    /// samples or they step rather than glide.
+    /// samples to glide smoothly.
     float atFraction(float back) const noexcept;
   };
 
   /// A Schroeder allpass: a delay with a feedforward and a feedback of the
-  /// same gain, which scatters without colouring.
+  /// same gain, which scatters and keeps a flat frequency response.
   struct Allpass {
     Line line;
     float gain = 0.5f;
@@ -114,7 +113,8 @@ private:
   std::array<Branch, 2> tank;
 
   /// The taps, resolved to this sample rate and clamped to the lines they
-  /// read, worked out once in prepare rather than seven times a sample.
+  /// read, worked out once in prepare, which saves doing it seven times a
+  /// sample.
   std::array<int, 7> tapAtL{}, tapAtR{};
 
   /// Which line a tap reads, given the branch it names.

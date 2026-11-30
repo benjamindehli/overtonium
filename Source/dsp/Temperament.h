@@ -52,10 +52,9 @@ struct ScaleTable {
   double periodCents = 1200.0;
 };
 
-/// Every key's frequency, given from outside rather than worked out from a
-/// temperament: an MTS-ESP master's tuning. When active it decides every key,
-/// whatever the temperament, and the temperament plays again the moment it is
-/// not.
+/// Every key's frequency, given from outside: an MTS-ESP master's tuning.
+/// When active it decides every key, whatever the temperament, and the
+/// temperament plays again the moment it goes inactive.
 struct KeyTable {
   bool active = false;
 
@@ -90,7 +89,7 @@ inline const char *temperamentName(Temperament t) {
   case Temperament::Scala:
     return "Scala file";
 
-  // Listed rather than left to a default, so adding a temperament is a
+  // Listed case by case, so adding a temperament is a
   // compiler error here until it has been given a name.
   case Temperament::Equal:
   case Temperament::NumTemperaments:
@@ -143,7 +142,7 @@ inline std::array<double, 12> fromFifths(const std::array<double, 12> &fifths,
   std::array<double, 12> offsets{};
 
   // Start where equal temperament puts the first note, so every offset is a
-  // small deviation and the fold below never splits the chain.
+  // small deviation and the fold below keeps the chain whole.
   double running = -700.0 * (double)below;
 
   for (int step = 0; step < 12; ++step) {
@@ -157,7 +156,7 @@ inline std::array<double, 12> fromFifths(const std::array<double, 12> &fifths,
 
     offsets[(size_t)pitchClass] = cents - 100.0 * (double)pitchClass;
 
-    // A deviation is the short way round, never the long way.
+    // A deviation always takes the short way round.
     if (offsets[(size_t)pitchClass] > 600.0)
       offsets[(size_t)pitchClass] -= 1200.0;
     if (offsets[(size_t)pitchClass] < -600.0)
@@ -196,7 +195,7 @@ inline const std::array<double, 12> &
 temperamentOffsets(Temperament t) noexcept {
   using namespace tuning;
 
-  // Built once. None of this depends on anything but the constants above.
+  // Built once. All of this depends only on the constants above.
   using Tables =
       std::array<std::array<double, 12>, (size_t)Temperament::NumTemperaments>;
 
@@ -206,8 +205,8 @@ temperamentOffsets(Temperament t) noexcept {
     // Equal: the thing everything else is measured against.
     out[0].fill(0.0);
 
-    // Just major, as exact ratios rather than as a circle of fifths, because
-    // it is not one: it is chosen interval by interval to be pure.
+    // Just major, as exact ratios. It is chosen interval by interval to be
+    // pure.
     const double ratios[12] = {1.0,       16.0 / 15.0, 9.0 / 8.0,   6.0 / 5.0,
                                5.0 / 4.0, 4.0 / 3.0,   45.0 / 32.0, 3.0 / 2.0,
                                8.0 / 5.0, 5.0 / 3.0,   9.0 / 5.0,   15.0 / 8.0};
@@ -224,8 +223,9 @@ temperamentOffsets(Temperament t) noexcept {
         fromFifths(withWolf(kPureFifth - kSyntonicComma / 4.0), kWolfBelow);
 
     // Werckmeister III: four fifths narrowed by a quarter of the Pythagorean
-    // comma, the rest pure, so the circle closes with no wolf. C-G, G-D, D-A
-    // and B-F# are the tempered ones, which are steps 0, 1, 2 and 5.
+    // comma, the rest pure, so the circle closes with every fifth playable.
+    // C-G, G-D, D-A and B-F# are the tempered ones, which are steps 0, 1, 2
+    // and 5.
     {
       std::array<double, 12> fifths{};
       fifths.fill(kPureFifth);
@@ -305,7 +305,7 @@ temperamentOffsets(Temperament t) noexcept {
 /// @param root         pitch class the temperament is built on, 0 == C.
 /// @param referenceHz  where A sits, in every temperament but Scala, which
 ///                     puts the scale's first note on the root's
-///                     equal-tempered pitch instead.
+///                     equal-tempered pitch.
 /// @param scale        the tuning Scala stands for. Without one, Scala is
 ///                     equal temperament.
 inline double noteFrequency(int midiNote, Temperament t, int root,
@@ -314,9 +314,9 @@ inline double noteFrequency(int midiNote, Temperament t, int root,
   if (t == Temperament::Scala && scale != nullptr) {
     // The scale's first note on the root's key in middle C's octave, at its
     // equal-tempered pitch on the reference, as Scala and MTS-ESP masters
-    // place a scale with no keyboard mapping. Counted from that key and not a
-    // pitch class, since a period other than an octave does not repeat on the
-    // same keys.
+    // place a scale with no keyboard mapping. Counted from that key, since a
+    // scale whose period differs from an octave falls on different keys each
+    // period.
     // Each key up is the next note, so a scale of n notes repeats every n
     // keys, as Scala lays out a file with no keyboard mapping.
     const auto size = scale->size < 1 ? 1

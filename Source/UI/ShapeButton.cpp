@@ -12,14 +12,15 @@ namespace ovt::ui {
 
 namespace {
 /// How many points one turn is drawn with. The square shapes are drawn from
-/// their corners rather than sampled.
+/// their corners.
 constexpr int kCurvePoints = 48;
 
 /// A fixed sequence drawn for the random shapes, so the glyph stays the same
 /// on every repaint.
 constexpr float kRandomPoints[] = {-0.6f, 0.35f, -0.15f, 0.8f, -0.45f};
 
-/// Menu ids well past any shape's index, so they cannot clash.
+/// Menu ids well past any shape's index, so every id stays distinct from the
+/// shapes'.
 constexpr int kEveryChannel = 1000;
 constexpr int kInPhase = 1001;
 
@@ -98,7 +99,7 @@ void ShapeButton::drawShape(juce::Graphics &g, juce::Rectangle<float> area,
   }
 
   case LfoShape::Random: {
-    // The same points the stepped one uses, joined rather than held.
+    // The same points the stepped one uses, joined by lines.
     const int steps = (int)std::size(kRandomPoints);
 
     path.startNewSubPath(at(0.0f, kRandomPoints[0]));
@@ -178,8 +179,8 @@ int ShapeButton::selectedPartial() const {
   if (partial < 0 || partial > kNoiseSource)
     partial = -1;
 
-  // Following itself is feedback where that is offered. Elsewhere it turns
-  // the modulation off, which the menu cannot ask for, so it reads as the
+  // Following itself is feedback where that is offered. Elsewhere it turns the
+  // modulation off, which is outside the menu's choices, so it reads as the
   // shape underneath.
   return partial == partialOf && !feedbackOffered ? -1 : partial;
 }
@@ -207,7 +208,7 @@ juce::String ShapeButton::currentName() const {
 
 void ShapeButton::paint(juce::Graphics &g) {
   // Lit or dark with the rest of the channel, which only sets a property.
-  // Here rather than in paintShape, which a kept look skips, so the number
+  // Set here, since paintShape is skipped for a kept look, so the number
   // follows the channel when it comes back to a look drawn before.
   showSource();
 
@@ -236,8 +237,7 @@ void ShapeButton::showSource() {
   if (!digits)
     return;
 
-  // Seven bars have no B, so feedback shows as an F and an 8, which is how a
-  // B looks on them.
+  // On seven bars a B is drawn as an 8, so feedback shows as an F and an 8.
   // Only when it changes, since this runs on every paint and a new colour
   // asks the display to paint again.
   const auto colour = intervalColour(harmonic(partial).pitchClass);
@@ -260,8 +260,7 @@ void ShapeButton::paintShape(juce::Graphics &g) {
   paintRecess(g, area, 2.0f);
   paintDisplayGround(g, area, 2.0f, hovered);
 
-  // On a channel nobody can hear the screen is dark, like the readouts beside
-  // it.
+  // On a silent channel the screen is dark, like the readouts beside it.
   if ((bool)getProperties().getWithDefault("unlit", false))
     return;
 
@@ -317,11 +316,11 @@ juce::PopupMenu ShapeButton::buildMenu() const {
     m.addSubMenu("Channel", channels, true, nullptr, partial >= 0);
   }
 
-  // LINK cannot reach this control, so the menu sets every channel instead,
-  // either to this channel's shape or to any shape without choosing it here
-  // first. Not to another partial, which no channel can follow as itself,
-  // but to feedback, which each channel takes from its own, and to the noise
-  // channel, which every partial can follow.
+  // This control is outside LINK's reach, so the menu sets every channel,
+  // either to this channel's shape or to any shape straight from the menu. The
+  // partial choices are feedback, which each channel takes from its own, and
+  // the noise channel, which every partial can follow. A single partial is left
+  // out, since the channel of that partial would then follow itself.
   m.addSeparator();
   m.addItem(kEveryChannel, "Set every channel to this",
             partial < 0 || feedback ||
@@ -349,7 +348,7 @@ juce::PopupMenu ShapeButton::buildMenu() const {
 }
 
 const char *ShapeButton::inPhaseId() const {
-  // Compared by content, not by address, so a copy of the string still works.
+  // Compared by content, so a copy of the string works too.
   const auto pitch = std::strcmp(sharedSuffix, params::pmShapeSuffix) == 0;
 
   return pitch ? params::pmInPhaseId : params::amInPhaseId;
@@ -382,7 +381,8 @@ void ShapeButton::applyToEveryChannel(int index) {
   for (int i = 0; i < kNumHarmonics; ++i)
     every.push_back(apvts.getParameter(params::oscParamId(sharedSuffix, i)));
 
-  // The noise channel has no pitch modulator, so it is left out there.
+  // Only the partials have a pitch modulator, so the noise channel is left out
+  // there.
   every.push_back(apvts.getParameter(params::noiseParamId(sharedSuffix)));
 
   std::vector<params::Move> moves;
@@ -397,7 +397,7 @@ void ShapeButton::applyToEveryChannel(int index) {
 void ShapeButton::applyNoiseToEveryChannel() {
   std::vector<params::Move> moves;
 
-  // The noise channel cannot follow itself, so it is left out.
+  // The noise channel follows only the partials, so it is left out.
   for (int i = 0; i < kNumHarmonics; ++i)
     if (auto *param = apvts.getParameter(params::oscParamId(sharedSuffix, i)))
       moves.emplace_back(
@@ -410,7 +410,8 @@ void ShapeButton::applyNoiseToEveryChannel() {
 void ShapeButton::applyFeedbackToEveryChannel() {
   std::vector<params::Move> moves;
 
-  // The noise channel has no partial of its own to follow, so it is left out.
+  // Only a partial has a partial of its own to follow, so the noise channel is
+  // left out.
   for (int i = 0; i < kNumHarmonics; ++i)
     if (auto *param = apvts.getParameter(params::oscParamId(sharedSuffix, i)))
       moves.emplace_back(
@@ -427,7 +428,7 @@ void ShapeButton::mouseDown(const juce::MouseEvent &e) {
   if (apvts.getParameter(id) == nullptr)
     return;
 
-  // The menu takes the pointer, and this screen is not told it left.
+  // The menu takes the pointer, and this screen misses the pointer leaving.
   hovered = false;
   repaint();
 

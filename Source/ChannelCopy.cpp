@@ -10,10 +10,10 @@ namespace {
 const juce::Identifier kTag{"OvertoniumChannel"};
 
 /// What a modulator shape is stored as when the channel follows itself, which
-/// is feedback. Stored as itself rather than as its own number, so feedback
-/// pasted onto another channel is that channel's feedback, where a number
-/// would make the other channel follow this one. No shape has a negative
-/// index, so it cannot be taken for one.
+/// is feedback. Stored as a marker for itself, so feedback pasted onto another
+/// channel is that channel's feedback, where a number would make the other
+/// channel follow this one. Every shape has an index of zero or more, so the
+/// negative marker stays apart from them.
 constexpr float kItself = -1.0f;
 
 /// The partial a modulator shape follows, or -1 for a plain shape. Only the

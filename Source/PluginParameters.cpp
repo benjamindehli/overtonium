@@ -39,8 +39,8 @@ juce::NormalisableRange<float> logRange(float lo, float hi) {
       [](float a, float b, float v) { return juce::jlimit(a, b, v); }};
 }
 
-/// A range that includes zero, growing exponentially from the low end so
-/// the slope at the bottom is small but never zero.
+/// A range that includes zero, growing exponentially from the low end so the
+/// slope at the bottom is small but above zero.
 ///
 /// @param centre  the value at half travel, which fixes the curvature. Must
 ///                sit below the midpoint of the range.
@@ -241,8 +241,8 @@ juce::String gainText(float v, int) {
 
 constexpr float kLevelShape = 2.0f;
 
-/// The fader reaches a little below the quietest level a readout can name,
-/// so that level can be set and not only read.
+/// The fader reaches a little below the quietest level a readout can name, so
+/// that level can be set as well as read.
 constexpr float kFaderFloorDb = kQuietestLevelDb - 2.1f;
 
 /// How a level fader's travel maps to gain: a square law in decibels, so the
@@ -424,7 +424,7 @@ juce::String channelListText(std::uint32_t mask) {
 std::uint32_t channelListMask(const juce::String &text) {
   std::uint32_t mask = 0;
 
-  // Anything that is not a channel number is skipped.
+  // Anything other than a channel number is skipped.
   for (const auto &number : juce::StringArray::fromTokens(text, ",", "")) {
     const auto i = number.trim().getIntValue() - 1;
 
@@ -470,7 +470,7 @@ juce::String noiseMacroParamId(int row) {
   if (row < 1 || row > kNumMacroRows)
     return {};
 
-  // The rows a partial's pitch has, which the noise channel has none of.
+  // The rows a partial's pitch has, which only the partials have.
   const juce::String suffix = kMacroRows[(size_t)(row - 1)];
 
   for (const auto *pitched :
@@ -487,8 +487,8 @@ float macroWeight(MacroCurve curve, int index0, int anchor) {
   if (curve != MacroCurve::Taper)
     return 1.0f;
 
-  // Measured against the full width of the mixer from the anchor channel,
-  // since a macro has no strip under the mouse.
+  // Measured against the full width of the mixer from the anchor channel, since
+  // a macro sits outside the strips.
   const auto distance =
       (float)std::abs(juce::jlimit(0, kNumHarmonics - 1, index0) -
                       juce::jlimit(0, kNumHarmonics - 1, anchor)) /
@@ -618,7 +618,8 @@ void setChannelSwitches(juce::AudioProcessorValueTreeState &apvts,
 
     const auto on = id == onlyId;
 
-    // Only what changes, so no gesture or empty undo step is made for the rest.
+    // Only what changes, so gestures and undo steps come only from real
+    // changes.
     if ((param->getValue() > 0.5f) != on)
       moving.emplace_back(param, on ? 1.0f : 0.0f);
   }
@@ -670,7 +671,7 @@ void switchVelocityCurve(juce::AudioProcessorValueTreeState &apvts) {
         toDecibels ? decibelsAmountFor(amount) : classicAmountFor(amount);
     const auto stored = param->convertTo0to1(converted);
 
-    // Only what changes, so a channel at zero gets no gesture.
+    // Only what changes. A channel at zero stays at zero and is skipped.
     if (std::abs(stored - param->getValue()) > 1.0e-7f)
       moving.emplace_back(param, stored);
   }
@@ -792,8 +793,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::ParameterID{polyphonyId, 1}, "Polyphony", polyChoices,
       5)); // 8 voices
 
-  // On by default, so a repeatedly tapped key with a long release does not
-  // stack every tap.
+  // On by default, so a repeatedly tapped key with a long release keeps one
+  // voice per key.
   layout.add(std::make_unique<BoolP>(juce::ParameterID{oneVoicePerKeyId, 1},
                                      "No Stack", true));
 
@@ -825,7 +826,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
             .withStringFromValueFunction(macroAmountText)
             .withValueFromStringFunction(macroAmountValue)));
 
-    // None first, so a fresh instrument has no macros made.
+    // None first, so a fresh instrument starts with every macro unmade.
     juce::StringArray rows;
     for (int r = 0; r <= kNumMacroRows; ++r)
       rows.add(macroRowName(r));
@@ -962,7 +963,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
           .withStringFromValueFunction(percentText)
           .withValueFromStringFunction(percentValue)));
 
-  // Never quite new: see TapeEcho::kMinAge, and ageText for how the knob
+  // Always a little aged: see TapeEcho::kMinAge, and ageText for how the knob
   // reads.
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{echoAgeId, 1}, "Echo Age",
@@ -1328,12 +1329,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<BoolP>(juce::ParameterID{adaptiveSeventhId, 1},
                                      "Adaptive Harmonic Sevenths", true));
 
-  // Whether Adaptive stays home rather than drifting, off by default.
+  // Whether Adaptive stays home, off by default.
   layout.add(std::make_unique<BoolP>(juce::ParameterID{adaptiveHomeId, 1},
                                      "Adaptive No Drift", false));
 
   // The string the noise channel strikes, on the end. STRING at zero is the
-  // channel without one. Part of the patch.
+  // bare channel. Part of the patch.
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(stringSuffix), 1}, "Noise String",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
@@ -1441,8 +1442,7 @@ std::optional<float> valueInOlderFiles(juce::StringRef id) {
 namespace {
 /// Every parameter on a channel strip: its id's suffix, where the cache keeps
 /// it, and the field of the snapshot it goes to as a plain number. The shapes,
-/// MUTE and SOLO have no such field, since snapshot turns them into something
-/// else, and are read by name.
+/// MUTE and SOLO are read by name, since snapshot turns them into other forms.
 struct OscRow {
   const char *suffix;
   std::atomic<float> *Cache::Osc::*cached;
@@ -1530,8 +1530,8 @@ void Cache::publishScale(const ScaleTable &table) {
 }
 
 void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
-  // Equal temperament until a file is loaded, rather than every note on the
-  // root.
+  // Equal temperament until a file is loaded, so each note plays its own pitch
+  // from the start.
   publishScale(ScaleTable{});
 
   masterGain = apvts.getRawParameterValue(masterGainId);
@@ -1576,7 +1576,7 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
   }
 
   // Every pointer comes from the layout, so a missing one is a typo in an id,
-  // and snapshot reads them without checking.
+  // and snapshot reads them unchecked.
   jassert(
       masterGain != nullptr && polyphony != nullptr &&
       oneVoicePerKey != nullptr && pmInPhase != nullptr &&
@@ -1589,13 +1589,13 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
       wobble != nullptr && temperament != nullptr && tuningRoot != nullptr &&
       referenceHz != nullptr && safetyClip != nullptr && lookahead != nullptr);
 
-  // Read once here rather than per block, since a row's range cannot change.
+  // Read once here, since a row's range is fixed.
   for (int r = 0; r < kNumMacroRows; ++r) {
     auto &range = rowRange[(size_t)r];
     range = juce::NormalisableRange<float>(0.0f, 1.0f);
 
-    // The whole range, not its two ends, since logRange keeps its curve in the
-    // conversion functions and a range rebuilt from its ends would be linear.
+    // The whole range, since logRange keeps its curve in the conversion
+    // functions. A range rebuilt from its two ends would be linear.
     if (auto *p = dynamic_cast<juce::RangedAudioParameter *>(
             apvts.getParameter(oscParamId(kMacroRows[(size_t)r], 0))))
       range = p->getNormalisableRange();
@@ -1676,8 +1676,8 @@ juce::String keyName(int key) {
 juce::String keyboardText(float amount, int) {
   const auto tilt = keyboardTilt(amount);
 
-  // Shown as zero by the slope's own rounding, so the knob does not claim a
-  // side while it does nothing.
+  // Shown as zero by the slope's own rounding, so the knob shows a side only
+  // while it has an effect.
   if (tilt.dbPerOctave < 0.05f)
     return "0 dB/oct";
 
@@ -1730,8 +1730,8 @@ float keyboardValue(const juce::String &text) {
   const auto sign = above ? -1.0f : 1.0f;
 
   // A centre away from middle C on the side the slope turns down is past full
-  // amount. On the other side there is no such setting, so only the slope is
-  // read.
+  // amount. On the other side every centre stays within full amount, so only
+  // the slope is read.
   const auto centre = keyFromName(
       t.fromLastOccurrenceOf(above ? "above" : "below", false, false));
   const auto away = (float)centre - kKeyboardCentreKey;
@@ -1754,8 +1754,7 @@ juce::String strikeRangeText(float amount, float delay, float attack) {
 
   const auto range = strikeRange(amount, delay, attack);
 
-  // An end with no wait shows where the partial starts instead, as the knob
-  // does.
+  // An end at zero wait shows where the partial starts, as the knob does.
   const auto end = [](float seconds, float turns) {
     return seconds <= 0.0f && turns > 0.0f ? attackText(-turns * 4.0f, 0)
                                            : timeText(seconds, 0);
@@ -1769,7 +1768,7 @@ juce::String lofiRateName(int hz) {
   if (hz <= 0)
     return "Host";
 
-  // Rates that are not a whole number of kHz keep their exact figure.
+  // Rates between whole kHz keep their exact figure.
   return hz % 1000 == 0 ? juce::String(hz / 1000) + " kHz"
                         : juce::String((double)hz / 1000.0, 3) + " kHz";
 }
@@ -1860,7 +1859,8 @@ Cache::Sources Cache::modulationSources() const {
         live(pitchSourcePartial((int)c.pmShape->load()), c.pmDepth, i)};
   }
 
-  // The noise channel's list holds the partials only, and it has no pitch.
+  // The noise channel's list holds the partials only. Noise is unpitched, so
+  // its pitch source is -1.
   from[kNoiseSource] = {
       live(std::min(ampSourcePartial((int)noise.amShape->load()),
                     kNumHarmonics - 1),
@@ -1911,7 +1911,7 @@ std::array<int, kNumHarmonics + 1> Cache::loopsOf(const Sources &from) {
 
 Cache::ChannelFlags Cache::feedingHeard(const Sources &from,
                                         const ChannelFlags &heard) {
-  // Back from every channel that is heard, until nothing more is reached.
+  // Back from every channel that is heard, until the set stops growing.
   ChannelFlags feeding{};
 
   for (bool reached = true; reached;) {
@@ -1977,7 +1977,7 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
 
     const auto noiseAmIndex = (int)noise.amShape->load();
     n.amShape = ampShapeAt(noiseAmIndex);
-    // A partial, never the noise channel itself, which its list leaves out.
+    // Always a partial, since the noise channel's list holds partials only.
     n.amSource = std::min(ampSourcePartial(noiseAmIndex), kNumHarmonics - 1);
 
     const bool muted = noise.mute->load() > 0.5f;
@@ -1987,14 +1987,14 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
 
   // ---- the macros ---------------------------------------------------------
   //
-  // Offsets laid over the patch rather than written into it, so one host lane
-  // moves 32 channels, and the noise channel on All channels, without
-  // changing the patch. The knobs do not move when a macro does.
+  // Offsets laid over the patch, so one host lane moves 32 channels, and the
+  // noise channel on All channels, while the patch keeps its values. The knobs
+  // stay where they are when a macro moves.
   for (int m = 0; m < kNumMacros; ++m) {
     const auto &cached = macro[(size_t)m];
     const auto amount = cached.amount->load();
 
-    // The common case, and it has to cost nothing.
+    // The common case, and it has to be as cheap as possible.
     if (std::abs(amount) < 1.0e-6f)
       continue;
 
@@ -2029,7 +2029,7 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
       if (field == nullptr)
         continue;
 
-      // Shifted across the control's own travel rather than its units, so a
+      // Shifted across the control's own travel, so a
       // macro does the same thing wherever the control is set, and clamped to
       // the ends. Two macros on one row add up.
       const auto moved =

@@ -27,8 +27,8 @@ struct Applier {
     pending[id] = plainValue;
   }
 
-  /// Sends only the values that actually differ, once each, so a host is not
-  /// told about changes that did not happen.
+  /// Sends only the values that actually differ, once each, so a host hears
+  /// only of real changes.
   void flush() const {
     for (const auto &wanted : pending) {
       auto *p = apvts.getParameter(wanted.first);
@@ -129,12 +129,13 @@ struct Applier {
     // Every factory preset is voiced on the dB velocity curve.
     set(params::velocityCurveId, (float)VelocityCurve::Decibels);
 
-    // Everything global that is part of the sound rather than the setup.
-    // Nothing here may write a session parameter, see kSessionParamIds.
+    // Everything global that belongs to the sound. Session parameters belong to
+    // the setup and stay out of this, see kSessionParamIds.
     set(params::stretchId, 0.0f);
     set(params::trackId, 0.0f);
 
-    // The oscillator character. A patch that says nothing gets the plain sine.
+    // The oscillator character. A patch that leaves it unset gets the plain
+    // sine.
     set(params::characterId, (float)(int)Character::Pure);
 
     // Each modulator runs per note unless a patch shares it.
@@ -170,8 +171,8 @@ struct Applier {
     // settings go back to the panel defaults either way.
     set(params::echoOnId, 0.0f);
 
-    // The echo machine, set even when the echo is off so nothing carries over
-    // from the session. Tape by default.
+    // The echo machine, set even when the echo is off so every setting comes
+    // from the preset and the session's are replaced. Tape by default.
     set(params::echoTypeId, (float)(int)EchoType::Tape);
     set(params::reverbTypeId, (float)(int)ReverbType::Room);
     set(params::echoMixId, 0.25f);
@@ -185,7 +186,7 @@ struct Applier {
     set(params::reverbDampId, 0.5f);
     set(params::reverbPreDelayId, 0.0f);
 
-    // No resonator unless a preset asks for it, settings back to defaults.
+    // The resonator off until a preset asks for it, settings back to defaults.
     set(params::resonatorModeId, (float)(int)ResonatorMode::Off);
     set(params::resonatorMixId, 0.5f);
     set(params::resonatorDecayId, params::kResonatorDecayDefault);
@@ -210,8 +211,8 @@ struct Applier {
     }
   }
 
-  /// Switches the reverb on. The machine is named rather than numbered so the
-  /// case says what it sounds like. Room by default.
+  /// Switches the reverb on. The machine is named, so the case says what it
+  /// sounds like. Room by default.
   void reverb(float mix, float decay, float damping,
               ReverbType type = ReverbType::Room) const {
     set(params::reverbOnId, 1.0f);
@@ -221,8 +222,8 @@ struct Applier {
     set(params::reverbDampId, damping);
   }
 
-  /// Which oscillator the partials are, by name rather than by number. The
-  /// generator writes the number, which a test checks is equivalent.
+  /// Which oscillator the partials are, by name. The generator writes the
+  /// number, which a test checks is equivalent.
   void character(Character c) const { set(params::characterId, (float)(int)c); }
 
   /// What the series is made of, before anything is done to it.
@@ -334,8 +335,9 @@ juce::File userDirectory() {
 }
 
 juce::Array<juce::File> userPresets() {
-  // Recursive, since a folder in the preset directory is a group in the
-  // menu. Symlinks are not followed, so a loop cannot recurse forever.
+  // Recursive, since a folder in the preset directory is a group in the menu.
+  // The search stays out of symlinked folders, so a symlink loop leaves it
+  // finite.
   auto found = userDirectory().findChildFiles(juce::File::findFiles, true,
                                               juce::String("*") + kExtension,
                                               juce::File::FollowSymlinks::no);
@@ -347,7 +349,7 @@ juce::Array<juce::File> userPresets() {
 }
 
 juce::String sanitiseName(const juce::String &raw) {
-  // Everything a filename cannot carry on some platform, plus leading and
+  // Every character some platform refuses in a filename, plus leading and
   // trailing whitespace.
   auto name = raw.removeCharacters("\\/:*?\"<>|").trim();
 
@@ -373,13 +375,13 @@ capture(APVTS &apvts, const juce::String &name,
     auto *entry = doc->createNewChildElement(kParamTag);
     entry->setAttribute("id", ranged->paramID);
 
-    // Plain rather than normalised, so widening a range later does not move
-    // saved presets.
+    // Plain values, so saved presets keep their sound when a range widens
+    // later.
     entry->setAttribute("value",
                         (double)ranged->convertFrom0to1(ranged->getValue()));
   }
 
-  // The one thing in a preset that is not a parameter. Numbered from one, as
+  // The one thing in a preset outside the parameters. Numbered from one, as
   // on the panel and in the parameter ids.
   if (channels != nullptr) {
     for (int m = 0; m < params::kNumMacros; ++m) {
@@ -441,7 +443,7 @@ int restore(APVTS &apvts, const juce::XmlElement &doc,
     }
   }
 
-  // A file saved before a parameter existed does not name it, and the
+  // A file saved before a parameter existed leaves it out, and the
   // parameter would otherwise keep whatever the last patch left. See
   // params::valueInOlderFiles.
   for (auto *p : apvts.processor.getParameters()) {
@@ -512,8 +514,8 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
   const auto number = [](float v) {
     auto text = juce::String(v, 4).trimCharactersAtEnd("0");
 
-    // A float literal needs a digit after the point: 5.0f compiles and 5f does
-    // not.
+    // A float literal needs a digit after the point: 5.0f compiles and 5f
+    // fails.
     if (text.endsWithChar('.'))
       text += "0";
 
@@ -524,9 +526,9 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
     return r->convertFrom0to1(r->getValue());
   };
 
-  // The baseline is what neutralBase leaves, not the parameter defaults,
-  // which differ for the per-partial levels. So the patch is put aside,
-  // neutralBase is run and read, and the patch is put back.
+  // The baseline is what neutralBase leaves. It differs from the parameter
+  // defaults in the per-partial levels. So the patch is put aside, neutralBase
+  // is run and read, and the patch is put back.
   const auto patch = capture(apvts, name);
 
   ap.neutralBase();
@@ -548,7 +550,7 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
     if (ranged == nullptr)
       continue;
 
-    // A preset may not touch the session parameters.
+    // A preset leaves the session parameters alone.
     if (params::isSessionParam(ranged->paramID))
       continue;
 
@@ -605,8 +607,8 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
       values.push_back(found->second);
     }
 
-    // Only when every strip moved, so a neutral value is never written as if
-    // chosen.
+    // Only when every strip moved, so every value written is one the preset
+    // chose.
     if ((int)values.size() != kNumHarmonics)
       continue;
 
@@ -621,7 +623,7 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
     const juce::String constant = juce::String("params::") + row.constant;
 
     if (uniform) {
-      // Without the f, since allOsc takes a double and narrows it once.
+      // A double literal, since allOsc takes a double and narrows it once.
       lines.add("    ap.allOsc(" + constant + ", [](int) { return " +
                 number(values.front()).dropLastCharacters(1) + "; });");
       continue;
@@ -652,7 +654,7 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
     lines.add(line);
   }
 
-  // Whatever the rows above did not cover, strips first and globals after.
+  // Whatever the rows above left, strips first and globals after.
   for (bool strips : {true, false})
     for (const auto &entry : changed)
       if (entry.first.startsWithChar('h') == strips)
@@ -668,7 +670,7 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
 namespace {
 /// Queues the factory preset of that name on `ap`.
 ///
-/// @return false when there is no preset of that name.
+/// @return false for an unknown name.
 bool build(const Applier &ap, const juce::String &name) {
   // clang-format off
   //
@@ -732,7 +734,7 @@ bool build(const Applier &ap, const juce::String &name) {
   if (name == "60s Organ") {
     ap.neutralBase();
 
-    // A combo organ that has not been serviced: detuned partials that beat, a
+    // A combo organ overdue for a service: detuned partials that beat, a
     // noise key click, Diode, and a driven bucket brigade echo into a spring.
 
     ap.oscTable(params::releaseSuffix,
@@ -1236,13 +1238,14 @@ bool build(const Applier &ap, const juce::String &name) {
     // A small pipe organ in a chapel, on the PD character. The fundamental
     // carries it, with a quiet principal chorus of octaves and fifths that
     // holds under it. The rest of the series falls back quickly to a low
-    // sustain and drifts, so it mostly colours the start of a note. Velocity
-    // does nothing, as on an organ, and aftertouch brings the chorus up.
-    // Every partial above the fundamental wavers on a slow random tremolo, as
-    // the wind into small pipes does, and is panned hard to one side, as
-    // pipes stand across a case. The noise channel gives each note a breath
-    // and a short chiff through its string. A short digital echo, the room
-    // and the resonator's open strings make the small stone room around it.
+    // sustain and drifts, so it mostly colours the start of a note. Every note
+    // plays at the same level whatever the velocity, as on an organ, and
+    // aftertouch brings the chorus up. Every partial above the fundamental
+    // wavers on a slow random tremolo, as the wind into small pipes does, and
+    // is panned hard to one side, as pipes stand across a case. The noise
+    // channel gives each note a breath and a short chiff through its string. A
+    // short digital echo, the room and the resonator's open strings make the
+    // small stone room around it.
 
     ap.allOsc(params::strikeSuffix, [](int) { return 0.0943; });
     ap.oscTable(params::attackSuffix,
@@ -3032,7 +3035,7 @@ bool build(const Applier &ap, const juce::String &name) {
   if (name == "Glockenspiel") {
     ap.neutralBase();
 
-    // A struck bar. Nothing sustains, the 4th and 11th partials carry the
+    // A struck bar. Every partial decays, the 4th and 11th partials carry the
     // tone, and STRETCH pulls the series in.
 
     ap.oscTable(params::driftSuffix,
@@ -3180,7 +3183,7 @@ bool build(const Applier &ap, const juce::String &name) {
   if (name == "Init") {
     ap.neutralBase();
 
-    // The neutral starting point: the first three partials and nothing else.
+    // The neutral starting point: the first three partials alone.
     ap.allOsc(params::attackSuffix, [](int) { return 0.0008; });
     ap.allOsc(params::releaseSuffix, [](int) { return 0.008; });
     ap.oscTable(params::volumeSuffix,
@@ -3576,8 +3579,8 @@ bool build(const Applier &ap, const juce::String &name) {
   if (name == "Nylon EP") {
     ap.neutralBase();
 
-    // A very round electric piano on PD, with almost nothing above the low
-    // partials.
+    // A very round electric piano on PD, with the low partials carrying almost
+    // all of it.
 
     ap.oscTable(params::pmRateSuffix,
                 {0.1924f, 0.6835f, 0.1908f, 2.0106f, 1.2654f, 0.2465f, 2.4615f,
@@ -3747,7 +3750,7 @@ bool build(const Applier &ap, const juce::String &name) {
                  0.0f, 0.0526f, 0.0f, 0.0476f, 0.0f, 0.0435f, 0.0f, 0.04f,
                  0.0f, 0.037f, 0.0f, 0.0345f, 0.0f, 0.0323f, 0.0f});
 
-    // Rail clips both halves alike, so it adds no even harmonics.
+    // Rail clips both halves alike, so it adds only odd harmonics.
     ap.character(Character::Rail);
     ap.set("masterGain", -10.0f);
     return true;
@@ -3948,7 +3951,7 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.allOsc(params::delaySuffix, [](int n) { return 0.04 * (n - 1); });
     ap.allOsc(params::attackSuffix, [](int) { return 1.5; });
     ap.allOsc(params::releaseSuffix, [](int) { return 4.0; });
-    // Every partial breathes at its own rate, so the spectrum never repeats.
+    // Every partial breathes at its own rate, so the spectrum keeps changing.
     ap.allOsc(params::amDepthSuffix, [](int) { return 0.5; });
     ap.allOsc(params::amRateSuffix, [](int n) { return 0.15 + 0.05 * n; });
     ap.allOsc(params::pmDepthSuffix, [](int) { return 4.0; });
@@ -4702,7 +4705,7 @@ bool build(const Applier &ap, const juce::String &name) {
   if (name == "Stepped") {
     ap.neutralBase();
 
-    // A slow pad that will not hold still: partials trill on squares set to
+    // A slow pad in constant motion: partials trill on squares set to
     // fifths and octaves, two slide down a fifth, the top three take their
     // level from sample and hold.
 

@@ -58,23 +58,23 @@ public:
   bool feedsBack() const;
 
   /// Called when the parameter moves, from wherever it is moved. The strip
-  /// uses it to grey the rate, which a partial has no use for, and to show
-  /// the pitch depth as an index.
+  /// uses it to grey the rate, which is idle while a partial is the source, and
+  /// to show the pitch depth as an index.
   std::function<void()> onChange;
 
-  /// Reported to a screen reader, since a glyph has no text of its own.
+  /// Reported to a screen reader, since a glyph carries only a picture.
   juce::String currentName() const;
 
   /// Whether this modulator is one circuit the whole keyboard hears. A global
   /// switch, shown in each channel's menu. See GlobalParams::ampModInPhase.
   bool inPhase() const;
 
-  /// The menu the glyph opens, as data, so tests can walk it without a window.
+  /// The menu the glyph opens, as data, so tests can walk it headless.
   juce::PopupMenu buildMenu() const;
 
   /// Does what the menu entry with this id says, as the menu does when one is
-  /// picked. Zero, for a menu put away, does nothing. Public so a test can
-  /// pick entries without opening the menu, which needs a window.
+  /// picked. Zero, for a menu put away, is ignored. Public so a test can pick
+  /// entries directly, since opening the menu needs a window.
   void chooseFromMenu(int result);
 
 private:

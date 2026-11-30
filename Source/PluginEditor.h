@@ -18,8 +18,8 @@
 #include "UI/TopBar.h"
 #include "dsp/Drift.h"
 
-/// Left-hand caption column. Lays out the same rows as a channel strip so
-/// every knob in the mixer has a name without repeating it 32 times.
+/// Left-hand caption column. Lays out the same rows as a channel strip so every
+/// knob in the mixer gets its name once, here, for all 32 channels.
 class RowGutter : public juce::Component, public juce::TooltipClient {
 public:
   RowGutter();
@@ -27,10 +27,10 @@ public:
   /// What the caption under the pointer does. See tooltipAt.
   juce::String getTooltip() override;
 
-  /// What the caption at this point does, from the manual's description of
-  /// its row, or empty where there is no caption. A folded row has none, and
-  /// the band under LEVEL's caption belongs to the fader. Public so a test can
-  /// ask without a pointer.
+  /// What the caption at this point does, from the manual's description of its
+  /// row, or empty away from a caption, such as on a folded row. The band under
+  /// LEVEL's caption belongs to the fader. Public so a test can ask for any
+  /// point directly.
   juce::String tooltipAt(juce::Point<int>) const;
 
   void paint(juce::Graphics &) override;
@@ -38,7 +38,7 @@ public:
   /// Brightens the caption for the row the pointer is on.
   void setHighlightedRow(ovt::ui::Row);
 
-  /// Which sections are folded, so folded rows are not drawn and the headings
+  /// Which sections are folded, so only open rows are drawn and the headings
   /// show which way they point.
   void setCollapsedSections(ovt::ui::SectionMask);
 
@@ -57,8 +57,8 @@ public:
   std::function<void()> onAmpInPhaseClicked;
 
   /// The two glide switches beside the GLIDE caption: whether a note glides
-  /// only legato, and whether every glide takes a fixed time rather than moving
-  /// at a fixed rate. Both are part of the patch.
+  /// only legato, and whether every glide takes a fixed time, where the other
+  /// setting moves at a fixed rate. Both are part of the patch.
   void setGlideSwitches(bool legato, bool fixedTime);
 
   /// Fired when one of those switches is clicked. The editor owns the
@@ -156,8 +156,8 @@ public:
   void syncLinkUi();
 
   /// Whether a drag across the faders would draw them, either because the
-  /// modifier is held or because the tool is latched on. Not whether one is
-  /// under way.
+  /// modifier is held or because the tool is latched on. Whether a drag is
+  /// under way is a separate question.
   bool drawArmed = false;
   bool shiftHeld = false;
   bool drawLatched = false;
@@ -222,21 +222,21 @@ public:
   /// Sets one channel, or every selected channel, to a copy, as one undo
   /// step. Public so a test can call it, since the clipboard needs a display.
   ///
-  /// @param toSelection  every selected channel rather than this one
+  /// @param toSelection  true for every selected channel, false for this one
   void pasteChannel(const ovt::channelcopy::Settings &, int channel,
                     bool toSelection);
 
   /// Reads a Scala file and loads it as the session's tuning. Public so a
   /// test can call it, since the file chooser needs a window.
   ///
-  /// @returns why it cannot be used, or empty when it was loaded
+  /// @returns why it is unusable, or empty when it was loaded
   juce::String loadScaleFile(const juce::File &);
 
   /// What MTS-ESP is doing, for both temperament lists and the Tuning bar.
   ovt::ui::settings::MtsStatus mtsStatus() const;
 
-  /// The MIDI Learn items alone, for controls LINK does not gang: the bars and
-  /// the noise channel.
+  /// The MIDI Learn items alone, for controls outside LINK's reach: the bars
+  /// and the noise channel.
   void showLearnMenu(const juce::String &parameterId);
 
   /// Keeps the waiting marker on whichever control MIDI Learn is armed for.
@@ -244,7 +244,7 @@ public:
   void followArmedControl();
 
   /// Gives every control a macro drives that macro's colour. Worked out here
-  /// since no strip can see all eight macros.
+  /// since only the editor sees all eight macros.
   void followMacroTints();
 
   /// The parameter that carries the marker now, so it can be taken off.
@@ -296,7 +296,7 @@ private:
   void showMacroMenu(int macro);
 
   /// Finds the standalone's window, if this is the standalone, and dresses it.
-  /// Never in a host, whose window is not ours.
+  /// Only in the standalone, since a host owns its own window.
   void dressStandaloneWindow();
 
   void parentHierarchyChanged() override;
@@ -341,13 +341,14 @@ private:
   void syncSharedModulators();
 
   /// Asks once, the first time an editor opens, whether to look for new
-  /// versions. Nothing leaves the machine before someone has said yes.
+  /// versions. The machine sends its first request only after someone has said
+  /// yes.
   void offerUpdateCheck();
 
   /// Starts a check if the setting allows one.
   void maybeCheckForUpdates();
 
-  /// Shows a message without blocking the message thread.
+  /// Shows a message asynchronously, leaving the message thread free.
   void complain(const juce::String &title, const juce::String &detail);
 
   /// Opens the file chooser for "Load Scala file...", and loads what is
@@ -381,7 +382,8 @@ private:
   /// Everything a LINK drag needs, latched when it begins.
   ///
   /// Offsets are measured from the start, so returning the knob restores
-  /// everything exactly, and a scope change mid-drag cannot mix two rules.
+  /// everything exactly, and a drag keeps one rule even when the scope changes
+  /// mid-drag.
   struct LinkGesture {
     bool active = false;
     ovt::ui::Role role = ovt::ui::Role::Tune;
@@ -389,7 +391,8 @@ private:
     int source = -1;
 
     std::array<float, ovt::kNumHarmonics> baseline{};
-    std::array<float, ovt::kNumHarmonics> weight{}; ///< zero means not selected
+    std::array<float, ovt::kNumHarmonics>
+        weight{}; ///< zero for an unselected channel
     std::array<float, ovt::kNumHarmonics> jitter{}; ///< fixed spread directions
 
     bool includes(int i) const { return weight[(size_t)i] > 0.0f; }
@@ -397,7 +400,7 @@ private:
 
   LinkGesture linkGesture;
 
-  /// Deliberately never reseeded, so each spread differs from the last.
+  /// Seeded once on purpose, so each spread differs from the last.
   ovt::Xorshift spreadRandom{0x9e3779b9u};
 
   /// A channel's parameter for a row, or nullptr for a row with none.
@@ -409,8 +412,8 @@ private:
              ovt::kNumHarmonics>
       oscParams{};
 
-  /// The processor the base class holds, cast to its real type rather than
-  /// kept in a second reference.
+  /// The processor the base class holds, cast to its real type, so the editor
+  /// holds one reference.
   OvertoniumProcessor &plugin() const {
     return static_cast<OvertoniumProcessor &>(processor);
   }
@@ -497,26 +500,27 @@ private:
                                bool resized) override;
 
   /// Centres the standalone's Options button in its title bar, since JUCE
-  /// places it low and offers no hook. Moved back after each layout.
+  /// places it low and keeps its placement internal. Moved back after each
+  /// layout.
   void centreWindowOptionsButton(juce::DocumentWindow &);
 
   int hoverStrip = -1;
   ovt::ui::Row hoverRow = ovt::ui::kNoRow;
 
-  /// A rotary drag hides the pointer, so the positions it reports mean
-  /// nothing. The highlight stays where it was grabbed until the drag ends.
+  /// A rotary drag hides the pointer, so the positions it reports are
+  /// arbitrary. The highlight stays where it was grabbed until the drag ends.
   bool hoverLocked = false;
 
-  /// How many rectangles the mixer may invalidate in one frame. Few enough
-  /// that a window manager keeps them rather than repainting their bounding
+  /// How many rectangles the mixer may invalidate in one frame. Few enough that
+  /// a window manager keeps them separate. Past that it repaints their bounding
   /// box.
   static constexpr int kMaxDirtyRegions = 6;
 
-  /// Reused every frame rather than reallocated, since this runs at 30 Hz.
+  /// Reused every frame, since this runs at 30 Hz.
   juce::Array<juce::Rectangle<int>> dirtyRegions;
 
-  /// The lamp bands for a whole frame, and the scratch one strip fills.
-  /// Members so a frame does no allocating.
+  /// The lamp bands for a whole frame, and the scratch one strip fills. Members
+  /// so a frame reuses their storage.
   juce::Array<juce::Rectangle<int>> lampRegions, stripLamps;
 
   bool propagatingLink = false;

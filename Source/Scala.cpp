@@ -5,8 +5,8 @@
 namespace ovt::scala {
 
 namespace {
-/// One note's line in cents, or nothing when it is not one. A number with a
-/// point is cents, anything else a ratio, as Scala reads them.
+/// One note's line in cents, or an empty result for any other line. A number
+/// with a point is cents, anything else a ratio, as Scala reads them.
 std::optional<double> centsOf(const juce::String &line) {
   // The number is the first word. Scala ignores the rest of the line.
   const auto word = line.trim()
@@ -59,8 +59,8 @@ Reading read(const juce::String &text) {
     if (!line.startsWithChar('!'))
       kept.add(line);
 
-  // A file that ends without a newline after its last note gives no blank
-  // line, but one ending with several gives some. Those are not notes.
+  // A file that ends with several newlines after its last note leaves blank
+  // lines at the end. They are removed so the last kept line is the last note.
   while (!kept.isEmpty() && kept[kept.size() - 1].trim().isEmpty())
     kept.remove(kept.size() - 1);
 
@@ -80,7 +80,7 @@ Reading read(const juce::String &text) {
   }
 
   // A count too long to be a number of notes is refused before it is read,
-  // since it would not fit an int.
+  // since it would overflow an int.
   const auto count = countWord.length() > 6 ? ScaleTable::kMaxNotes + 1
                                             : countWord.getIntValue();
 

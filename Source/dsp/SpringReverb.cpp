@@ -7,21 +7,20 @@
 namespace ovt {
 
 namespace {
-/// How long a wave takes to cross each spring, in seconds. The lengths share no
-/// small ratio so the three trains of repeats never land together.
+/// How long a wave takes to cross each spring, in seconds. The lengths are in
+/// irregular ratios so the three trains of repeats land at different times.
 constexpr double kTransits[] = {0.0291, 0.0330, 0.0371};
 
 /// Where each spring is heard from, per channel.
 ///
 /// One tray, driven at one end, heard at two points along it. The short spring
 /// is mostly on the left and the long one mostly on the right, with the middle
-/// one shared, so the two sides differ in which chirp arrives first rather than
-/// in being a delayed copy of one another.
+/// one shared, so the two sides differ in which chirp arrives first.
 constexpr float kWeightsL[] = {0.80f, 0.35f, 0.10f};
 constexpr float kWeightsR[] = {0.10f, 0.35f, 0.80f};
 
 /// Three springs summed, brought back to the level of the room and the plate,
-/// so switching machines under one MIX knob does not change the level.
+/// so switching machines under one MIX knob keeps the level.
 constexpr float kTapScale = 1.44f;
 
 /// How many allpasses each spring disperses through, at kSectionRate.
@@ -33,7 +32,7 @@ constexpr int kSections = 60;
 constexpr double kSectionRate = 48000.0;
 
 /// The dispersion coefficients, walked across the chain so the chirp is
-/// smeared rather than a single pure sweep.
+/// smeared.
 constexpr float kLowestCoefficient = -0.74f;
 constexpr float kHighestCoefficient = -0.82f;
 
@@ -132,10 +131,10 @@ void SpringReverb::process(float *outL, float *outR, int numSamples,
   const auto rumbleCoef = dm::onePole(kRumbleHz, sampleRate);
   const auto pickupCoef = dm::onePole(kPickupHz, sampleRate);
 
-  // Each spring loses the same proportion per second rather than per bounce,
-  // so the tail keeps its colour as it fades. The loop length counts the
-  // dispersion chain at its order in samples, which is the mean group delay of
-  // an allpass chain whatever its coefficients.
+  // Each spring loses the same proportion per second, whatever its bounce
+  // length, so the tail keeps its colour as it fades. The loop length counts
+  // the dispersion chain at its order in samples, which is the mean group delay
+  // of an allpass chain whatever its coefficients.
   std::array<float, 3> gains{};
 
   for (size_t i = 0; i < springs.size(); ++i) {

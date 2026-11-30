@@ -13,15 +13,15 @@ void SynthEngine::prepare(double newSampleRate) {
   outputStage.prepare(sampleRate);
   sympathetic.prepare(sampleRate);
 
-  // Builds the oscillator tables if nothing has yet, which takes about eight
-  // milliseconds. Done here so the first note does not pay for it on the audio
-  // thread.
+  // Builds the oscillator tables the first time through, which takes about
+  // eight milliseconds. Done here so the cost lands outside the audio thread,
+  // ahead of the first note.
   (void)CharacterTables::instance();
 
   // And the racks those circuits were built into, on the same first-read path.
   (void)UnitSpread::instance();
 
-  // Distinct seeds so two voices never draw the same drift contour.
+  // Distinct seeds so each voice draws a drift contour of its own.
   for (size_t i = 0; i < voices.size(); ++i)
     voices[i].prepare(sampleRate, (uint32_t)(i + 1) * 2654435761u);
 
@@ -87,8 +87,7 @@ void SynthEngine::reset() noexcept {
   legatoDepth = 0;
   smoothedMasterGain = -1.0f;
 
-  // Past 1 so the first host sample of the next block draws a fresh frame
-  // rather than a stale held one.
+  // Past 1 so the first host sample of the next block draws a fresh frame.
   resamplePhase = 1.0;
   heldL = heldR = 0.0f;
 
@@ -128,7 +127,7 @@ void SynthEngine::letGo(size_t index, float lift) noexcept {
 
   // Under the top line, a note whose phrase a key above carried on, and the
   // upper note of a trill whose lower key is still down, both go quickly, so
-  // a full release does not smear under the phrase.
+  // the phrase stays clear of a long release.
   bool quiet = false;
 
   if (topLine()) {
@@ -197,7 +196,7 @@ Voice *SynthEngine::findOldestSounding(int spare) noexcept {
         oldest = &v;
   }
 
-  // With nothing else to take, the spared one goes after all.
+  // When it is the only one left, the spared one goes after all.
   if (oldest == nullptr && spare >= 0 && voices[(size_t)spare].isActive())
     oldest = &voices[(size_t)spare];
 
@@ -258,13 +257,13 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
   glide = GlideSettings::of(p);
 
   // The tuning this note is under, which a note-off falling back to a held key
-  // needs and does not carry.
+  // needs and gets from here.
   legatoTemperament = p.global.temperament;
   legatoRoot = p.global.tuningRoot;
   legatoScale = p.global.scale;
   legatoKeys = p.global.keys;
   legatoReferenceHz = p.global.referenceHz;
-  // An MTS-ESP master decides every key, so Adaptive has nothing to settle.
+  // An MTS-ESP master decides every key, so Adaptive skips settling.
   adaptiveOn =
       p.global.temperament == Temperament::Adaptive && !p.global.keys.active;
   adaptiveRetune = p.global.adaptiveRetuneSeconds;
@@ -278,7 +277,7 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
   //
   // Always glides from the note played last, held or not, and from its bare
   // frequency once its voice has finished. Legato glides only from a key that
-  // is still down. A key held only by the pedal does not count.
+  // is still down. A key held only by the pedal counts as up.
   const Voice *latest = nullptr;
   const Voice *latestHeld = nullptr;
 
@@ -318,8 +317,8 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
 
   // ---- legato ---------------------------------------------------------------
   //
-  // One voice, and a key going down while another is still held moves the note
-  // rather than starting it again, so the envelopes carry on. The phrase ends
+  // One voice, and a key going down while another is still held moves the note,
+  // so the envelopes carry on. The phrase ends
   // when the last key comes up.
   if (legato && polyphony <= 1) {
     legatoRelease(note);
@@ -327,7 +326,7 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
     if (legatoDepth < (int)legatoHeld.size())
       legatoHeld[(size_t)legatoDepth++] = note;
 
-    // Whatever is still sounding and has not been let go carries the phrase.
+    // Whatever is still sounding and still held carries the phrase.
     for (auto &v : voices) {
       if (!v.isActive() || v.isReleasing())
         continue;
@@ -345,7 +344,7 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
       return;
     }
 
-    // Nothing to carry it, so this key starts the phrase. Any tail still
+    // With the phrase ended, this key starts a new one. Any tail still
     // fading from the last one is cut, so legato stays on one voice.
     for (auto &v : voices)
       if (v.isActive())
@@ -376,8 +375,8 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
 
   if (topLine()) {
     // The highest note a hand is holding, the highest beneath it, and the
-    // highest of the keys struck within the chord window. The pedal does not
-    // count.
+    // highest of the keys struck within the chord window. Keys the pedal holds
+    // are left out.
     int top = -1, beneath = -1, struckTop = -1;
 
     for (size_t i = 0; i < voices.size(); ++i) {
@@ -413,8 +412,8 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
         carries = true;
       } else if (note < head && note > beneath) {
         if (!withOthers && beneath >= 0) {
-          // Over a chord that is being held, with nothing else just struck:
-          // the melody stepping down, however far.
+          // Over a chord that is being held, with this key the only one just
+          // struck: the melody stepping down, however far.
           carries = true;
         } else {
           // Alone under a lone melody, or among keys struck together: the
@@ -430,11 +429,11 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
   }
 
   // One key, one voice. Striking a key again takes over whatever it was
-  // already doing rather than starting a second copy, so repeated taps on a
-  // long release do not pile up. Tails count.
+  // already doing, so repeated taps on a long release stay one voice. Tails
+  // count.
   //
   // Switchable, since building up is sometimes wanted. Off, every strike gets
-  // a voice of its own and the previous strike is left alone.
+  // a voice of its own and the previous strike carries on.
   if (p.global.oneVoicePerKey) {
     Voice *held = nullptr;
     size_t heldIndex = 0;
@@ -447,7 +446,7 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
 
       if (v.isReleasing()) {
         // Cut with the same short fade a stolen voice gets. Fast enough to
-        // read as instant, slow enough not to click.
+        // read as instant, slow enough to stay click-free.
         v.steal();
       } else {
         held = &v;
@@ -505,15 +504,15 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
   if (joins)
     addToChord(index, note);
 
-  // A fresh note, so not a line yet, and if it was the line's voice the line
-  // has gone with it.
+  // A fresh note starts outside the line, and if it was the line's voice the
+  // line has gone with it.
   pressedAt[index] = now;
   pressedWithOthers[index] = withOthers;
   handedOff[index] = false;
   takenFrom[index] = -1;
 
   // Anything that remembered taking its phrase from whatever played on this
-  // voice before has nothing to remember now.
+  // voice before forgets it now.
   for (auto &source : takenFrom)
     if (source == (int)index)
       source = -1;
@@ -563,8 +562,8 @@ double SynthEngine::settleAdaptive(int note, int root, double referenceHz,
   // out the same whether or not the fifth beneath it is held: 9:5 for a minor
   // seventh and 15:8 for a major. Seconds and the tritone come last, at the
   // just major sizes 16:15, 9:8 and 45:32. They only tie together notes
-  // nothing stronger does, so every held key is in one group and the chord
-  // comes out the same however it was played.
+  // left over by the stronger intervals, so every held key is in one group and
+  // the chord comes out the same however it was played.
   struct Pure {
     int steps;
     int weight;
@@ -592,8 +591,7 @@ double SynthEngine::settleAdaptive(int note, int root, double referenceHz,
                                           -6, 1, 8, -9, 10, -7};
 
   // The same intervals as cents off their equal-tempered size, for weighing
-  // what is still ringing, which has a frequency rather than a place on the
-  // chain.
+  // what is still ringing, which is known by its frequency alone.
   static constexpr double kFifthOff = tuning::kPureFifth - 700.0;
   static constexpr double kThirdOff = tuning::kPureMajorThird - 400.0;
   static constexpr double kMinorOff = kFifthOff - kThirdOff;
@@ -658,7 +656,7 @@ double SynthEngine::settleAdaptive(int note, int root, double referenceHz,
     nodes[(size_t)count++] = {nullptr, note, 0, true, false};
 
   if (count == 0) {
-    // Nothing held, which the screen needs to know as well.
+    // Every note has been let go, which the screen needs to know as well.
     AdaptiveSnapshot none;
     none.referenceHz = referenceHz;
     none.remembered = adaptiveVersion;
@@ -666,8 +664,8 @@ double SynthEngine::settleAdaptive(int note, int root, double referenceHz,
     return 0.0;
   }
 
-  // Lowest key first, so where a chord cannot all be pure the interval left
-  // out is the same whatever order the keys went down in.
+  // Lowest key first, so where a chord has more intervals than can all be
+  // pure, the one left out is the same whatever order the keys went down in.
   std::sort(nodes.begin(), nodes.begin() + count,
             [](const Node &a, const Node &b) { return a.key < b.key; });
 
@@ -691,8 +689,8 @@ double SynthEngine::settleAdaptive(int note, int root, double referenceHz,
     lowestOf[(size_t)pc] = std::min(lowestOf[(size_t)pc], nodes[(size_t)i].key);
   }
 
-  // None at all when the harmonic seventh is switched off, and every seventh
-  // then takes the size the chain gives it.
+  // The dominant stays at -1 when the harmonic seventh is switched off, and
+  // every seventh then takes the size the chain gives it.
   int dominant = -1;
   for (int pc = 0; pc < 12 && harmonicSevenths; ++pc)
     if (held[(size_t)pc] && held[(size_t)((pc + 10) % 12)] &&
@@ -767,11 +765,11 @@ double SynthEngine::settleAdaptive(int note, int root, double referenceHz,
 
   // ---- then as little out of tune as it can be ------------------------------
   //
-  // Strongest first can leave out more than it has to, as in C E G A D, where
+  // Strongest first can leave out more than the minimum, as in C E G A D, where
   // two fourths outvote three thirds and sixths. So each key is then tried a
   // comma either way, alone or with one other, and kept there if that leaves
-  // less out of tune, until no move helps. It looks only at the keys, so the
-  // same keys always come out the same.
+  // less out of tune, until the moves stop helping. It looks only at the keys,
+  // so the same keys always come out the same.
   std::array<int, kPoolSize + 1> top{}, settled{};
   for (int i = 0; i < count; ++i)
     std::tie(top[(size_t)i], settled[(size_t)i]) = find(i);
@@ -863,8 +861,8 @@ double SynthEngine::settleAdaptive(int note, int root, double referenceHz,
       from = to = (from + to) / 2;
 
     // With Home on, nearness to home comes before everything else, so a
-    // progression that would pump moves a held note a comma instead. Off, it
-    // counts for nothing.
+    // progression that would pump moves a held note a comma to stay home. Off,
+    // it carries zero weight.
     double bestScore[4] = {1.0e18, 1.0e18, 1.0e18, 1.0e18};
     int bestPlace = from;
 
@@ -973,7 +971,7 @@ double SynthEngine::settleAdaptive(int note, int root, double referenceHz,
       continue;
     }
 
-    // Compared as frequencies rather than versions, so a note leaving a
+    // Compared as frequencies, so a note leaving a
     // dominant seventh, which sat off the chain, is moved back onto it.
     const auto hz = hzOf(node.key, version);
     if (std::abs(1200.0 * std::log2(node.voice->getFrequency() / hz)) > 1.0e-3)
@@ -1068,8 +1066,7 @@ SynthEngine::planStrings(const SynthParams &p) const noexcept {
 
   const auto set = [&plan](int key, double hz, bool free) {
     const auto s = SympatheticStrings::stringOf(key);
-    // The class's constant rather than the local beside it, which MSVC would
-    // need captured.
+    // The class's constant. MSVC would need the local beside it captured.
     if (s >= 0 && s < SympatheticStrings::kStrings) {
       plan.hz[(size_t)s] = hz;
       plan.free[(size_t)s] = free;
@@ -1088,10 +1085,11 @@ SynthEngine::planStrings(const SynthParams &p) const noexcept {
     const bool pedal = p.pedalDown || open;
     const float depth = open ? 1.0f : std::clamp(p.pedalDepth, 0.0f, 1.0f);
 
-    // A held key's string is where that key is sounding, before any bend, as a
-    // piano's strings do not follow the wheel. The rest wait where a key struck
-    // into silence would sound. A note the sustain pedal holds has its key up,
-    // so its damper follows the pedal. One the sostenuto pedal holds is free.
+    // A held key's string is where that key is sounding, before any bend, since
+    // a piano's strings stay at their pitch whatever the wheel does. The rest
+    // wait where a key struck into silence would sound. A note the sustain
+    // pedal holds has its key up, so its damper follows the pedal. One the
+    // sostenuto pedal holds is free.
     std::array<double, kStrings> held{};
     std::array<float, kStrings> damperLift{};
     for (size_t i = 0; i < voices.size(); ++i) {
@@ -1150,7 +1148,7 @@ SynthEngine::planStrings(const SynthParams &p) const noexcept {
 
   case ResonatorMode::Fifths: {
     // The root from its second octave and the pure fifth above it, in four
-    // octaves, so the fifths and octaves of the drone never beat.
+    // octaves, so the fifths and octaves of the drone stay beat-free.
     const auto rootKey = 36 + ((p.global.tuningRoot % 12) + 12) % 12;
     const auto fundamental = restingFrequency(rootKey, p);
 
@@ -1174,8 +1172,8 @@ void SynthEngine::panStrings(SympatheticStrings::Plan &plan,
                              const SynthParams &p) const noexcept {
   constexpr int kStrings = SympatheticStrings::kStrings;
 
-  // Nothing panned, every string in the middle, which is where they are
-  // already, and nothing to work out.
+  // With every channel centred, every string stays in the middle, which is
+  // where they are already, so the work is skipped.
   bool panned = std::abs(p.noise.pan) > 0.0f;
   for (const auto &o : p.osc)
     panned |= std::abs(o.pan) > 0.0f;
@@ -1288,12 +1286,12 @@ void SynthEngine::noteOffPerNote(int channel, int note, float lift) noexcept {
 
 void SynthEngine::noteOffImpl(int channel, int note, float lift) noexcept {
   // Whatever the mode, so a key pressed in mono legato and let go after
-  // switching out of it does not come back as held when legato is on again.
+  // switching out of it is gone from the held keys when legato is on again.
   legatoRelease(note);
 
   if (legato && polyphony <= 1) {
-    // Another key is still down, so the phrase moves to it rather than
-    // stopping. Falling back to the most recent is what makes a trill work.
+    // Another key is still down, so the phrase moves to it. Falling back to the
+    // most recent is what makes a trill work.
     if (legatoDepth > 0) {
       for (auto &v : voices)
         if (v.isActive() && !v.isReleasing()) {
@@ -1317,8 +1315,8 @@ void SynthEngine::noteOffImpl(int channel, int note, float lift) noexcept {
     auto &v = voices[i];
 
     if (matches(v, channel, note) && !v.isReleasing()) {
-      // The sostenuto pedal first, so lifting the sustain pedal does not let
-      // go of a note it caught.
+      // The sostenuto pedal first, so a note it caught stays held when the
+      // sustain pedal lifts.
       if (sostenutoDown && caughtBySostenuto[i]) {
         heldBySostenuto[i] = true;
         heldLift[i] = lift;
@@ -1366,8 +1364,8 @@ void SynthEngine::setSostenutoPedal(bool down,
   sostenutoDown = down;
 
   if (down) {
-    // The keys that are down now. A note only the sustain pedal holds has no
-    // key down, so it is not caught, as on a piano.
+    // The keys that are down now. A note only the sustain pedal holds has its
+    // key up, so it stays with the sustain pedal, as on a piano.
     for (size_t i = 0; i < voices.size(); ++i) {
       const auto &v = voices[i];
       caughtBySostenuto[i] =
@@ -1412,7 +1410,7 @@ void SynthEngine::setZoneSustainDepth(uint32_t channels, float depth) noexcept {
 
 void SynthEngine::holdByPedal(int channel, int note, float lift) noexcept {
   for (size_t i = 0; i < voices.size(); ++i)
-    // A note the sostenuto pedal caught is its to hold, and does not fade.
+    // A note the sostenuto pedal caught is its to hold, and keeps its level.
     if (matches(voices[i], channel, note) && !voices[i].isReleasing() &&
         !(sostenutoDown && caughtBySostenuto[i])) {
       heldBySustain[i] = true;
@@ -1506,9 +1504,9 @@ void SynthEngine::allSoundOff() noexcept {
 namespace {
 /// Rounds to the nearest of 2^(bits-1) steps either side of zero.
 ///
-/// Does not clamp. Clipping belongs to the output stage after the fader, and
-/// a quantiser that clipped would add a distortion the panel does not
-/// mention.
+/// Leaves the range unclamped. Clipping belongs to the output stage after the
+/// fader, and a quantiser that clipped would add a distortion of its own,
+/// beyond what the panel describes.
 inline void quantise(float *left, float *right, int n, int bits) noexcept {
   const float levels = (float)(1 << (bits - 1));
   const float step = 1.0f / levels;
@@ -1524,7 +1522,7 @@ double SynthEngine::lofiRenderRate(const SynthParams &p) const noexcept {
   if (p.lofi.rateHz <= 0.0)
     return sampleRate;
 
-  // More than the host rate reads as off rather than as an upsample.
+  // More than the host rate reads as off.
   return std::clamp(p.lofi.rateHz, 1000.0, sampleRate);
 }
 
@@ -1544,7 +1542,7 @@ SynthEngine::advanceSharedModulators(int numFrames,
   SharedModulation out;
 
   // Turned whatever the character, so switching to Wheel joins a motor that
-  // was already running rather than starting one.
+  // is already running.
   out.motorTurns = motorTurns;
   out.motorStep = kWheelMotorHz / renderRate;
   motorTurns = wrapPhase(motorTurns + out.motorStep * (double)numFrames);
@@ -1582,8 +1580,7 @@ SynthEngine::advanceSharedModulators(int numFrames,
       fill(pitchModulators, sharedPitch, i, p.osc[(size_t)i].pmRateHz,
            p.osc[(size_t)i].pmShape, 0.0);
 
-    // The noise channel has no pitch of its own to modulate, so its slot is
-    // left where it is rather than stepped.
+    // The noise channel is unpitched, so its slot stays where it is.
     out.pitch = sharedPitch.data();
   }
 
@@ -1629,7 +1626,7 @@ void SynthEngine::sumChunk(float *left, float *right, int numFrames,
       continue;
 
     // A note the pedal holds fades as far as the pedal is up. One a key or the
-    // sostenuto pedal holds does not.
+    // sostenuto pedal holds keeps its level.
     v.setPedalFade(heldBySustain[index] && !heldBySostenuto[index]
                        ? pedalFadeRate(depthFor(v))
                        : 0.0f);
@@ -1778,7 +1775,7 @@ void SynthEngine::renderHiss(
       continue;
 
     // Both gains slide across the block, as a partial's does, so a note
-    // coming in or going out moves the noise without a step.
+    // coming in or going out moves the noise smoothly.
     float low = hissLowGain, high = hissHighGain;
     const float lowInc = (lowTarget - low) / (float)len;
     const float highInc = (highTarget - high) / (float)len;
@@ -1846,10 +1843,10 @@ void SynthEngine::renderVoices(float *left, float *right, int numSamples,
   } else {
     // The whole pool renders at the reduced rate and the result is held between
     // frames. Sampling at the low rate gives the same numbers as rendering at
-    // the host rate and holding, so this is a real CPU saving rather than a
-    // filter. The per-control-block work lands every 32 frames at the reduced
-    // rate, so modulation is coarser in proportion, but all timings stay
-    // correct since every coefficient follows the render rate.
+    // the host rate and holding, so this is a real CPU saving. The
+    // per-control-block work lands every 32 frames at the reduced rate, so
+    // modulation is coarser in proportion, but all timings stay correct since
+    // every coefficient follows the render rate.
     setRenderRate(target);
 
     const double ratio = target / sampleRate;
@@ -1857,9 +1854,8 @@ void SynthEngine::renderVoices(float *left, float *right, int numSamples,
     for (int done = 0; done < numSamples;) {
       const int len = std::min(kLofiChunk, numSamples - done);
 
-      // How many frames this chunk of output will draw from. Counted first
-      // rather than estimated, so the expansion below never runs off the end
-      // of what was rendered.
+      // How many frames this chunk of output will draw from. Counted exactly
+      // first, so the expansion below stays inside what was rendered.
       int frames = 0;
       {
         double ph = resamplePhase;
@@ -1919,7 +1915,7 @@ void SynthEngine::render(float *left, float *right, int numSamples,
   if (p.resonator.mode != ResonatorMode::Off || sympathetic.isBusy()) {
     auto plan = planStrings(p);
 
-    // The sides, worked out every kPanSeconds rather than every block, so
+    // The sides, worked out every kPanSeconds, so
     // they cost the same whatever block size the host uses. The strings glide
     // to a new side more slowly than that.
     panClock += numSamples;
@@ -1945,9 +1941,9 @@ void SynthEngine::render(float *left, float *right, int numSamples,
   // The channel meters are taken before this point and the output meter
   // after it, so the two differ once a tail is ringing.
   wobble.process(left, right, numSamples, p.global.wobbleAmount);
-  // Both are asked and each decides whether the type is its own, so the one
-  // not chosen empties its loop rather than keeping a tail that would come
-  // back on switching.
+  // Both are asked and each decides whether the type is its own, so the
+  // unchosen one empties its loop. A tail kept there would come back on
+  // switching.
   echo.process(left, right, numSamples, p.echo);
   bucket.process(left, right, numSamples, p.echo);
   digital.process(left, right, numSamples, p.echo);
@@ -1955,7 +1951,7 @@ void SynthEngine::render(float *left, float *right, int numSamples,
   plate.process(left, right, numSamples, p.reverb);
   spring.process(left, right, numSamples, p.reverb);
 
-  // ---- master gain, smoothed over ~10 ms so fader moves do not zipper -------
+  // ---- master gain, smoothed over ~10 ms so fader moves stay smooth ---------
   const float target = std::max(0.0f, p.global.masterGain);
 
   if (smoothedMasterGain < 0.0f)
@@ -1983,7 +1979,8 @@ void SynthEngine::render(float *left, float *right, int numSamples,
   }
 
   // Always, because the stage delays whether or not it shapes, so its latency
-  // does not depend on this switch. See dm::OutputStage::kLookaheadSeconds.
+  // stays fixed whatever this switch says. See
+  // dm::OutputStage::kLookaheadSeconds.
   outputStage.process(left, right, numSamples, p.global.clipType,
                       p.global.safetyClip, p.global.lookahead);
 

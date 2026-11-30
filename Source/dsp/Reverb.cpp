@@ -10,19 +10,19 @@
 namespace ovt {
 
 namespace {
-/// Nominal line lengths in milliseconds. Deliberately not in any simple ratio:
+/// Nominal line lengths in milliseconds. Deliberately in irregular ratios:
 /// lengths that share factors put their echoes on top of one another, which is
 /// what a flutter is.
 constexpr float kLineMs[Reverb::kLines] = {23.1f, 29.3f, 34.7f, 41.3f,
                                            47.9f, 53.3f, 61.7f, 67.1f};
 
-/// One modulation rate per line, all different, none of them a multiple of
-/// another, so the tail never breathes in step with itself.
+/// One modulation rate per line, all different and free of whole-number
+/// ratios to one another, so the tail breathes irregularly.
 constexpr double kModHz[Reverb::kLines] = {0.31, 0.43, 0.57, 0.69,
                                            0.83, 0.97, 1.13, 1.27};
 
-/// The input scatter. Short, and different on the two sides so the wash does
-/// not start out mono.
+/// The input scatter. Short, and different on the two sides so the wash is
+/// stereo from the start.
 constexpr float kDiffuseLeftMs[Reverb::kAllpasses] = {4.77f, 3.59f, 12.73f,
                                                       9.31f};
 constexpr float kDiffuseRightMs[Reverb::kAllpasses] = {5.13f, 3.91f, 13.61f,
@@ -31,7 +31,7 @@ constexpr float kDiffuseRightMs[Reverb::kAllpasses] = {5.13f, 3.91f, 13.61f,
 constexpr float kDiffuseCoefficient = 0.65f;
 
 /// Where the input is cut off before it reaches the network, so a fundamental
-/// at full level does not flood a long tail. Fixed, and low enough to leave the
+/// at full level leaves a long tail clear. Fixed, and low enough to leave the
 /// note itself alone.
 constexpr float kLowCutHz = 175.0f;
 
@@ -168,7 +168,7 @@ void Reverb::process(float *outL, float *outR, int numSamples,
 
   const auto rt60 = std::clamp(p.decaySeconds, 0.1f, 30.0f);
 
-  // The room is sized from the decay rather than set separately, on a log
+  // The room is sized from the decay, on a log
   // scale to match the decay control.
   const auto size = std::clamp((std::log(rt60) - std::log(0.2f)) /
                                    (std::log(20.0f) - std::log(0.2f)),
@@ -228,7 +228,7 @@ void Reverb::process(float *outL, float *outR, int numSamples,
     if (++preDelayWrite >= preDelayLength)
       preDelayWrite = 0;
 
-    // ---- low cut, so the fundamental does not flood the tail ---------------
+    // ---- low cut, so the tail stays clear of the fundamental ---------------
     lowCutL = inL + (lowCutL - inL) * lowCutCoef;
     lowCutR = inR + (lowCutR - inR) * lowCutCoef;
 
@@ -256,7 +256,7 @@ void Reverb::process(float *outL, float *outR, int numSamples,
       const auto raw = line.read(length);
 
       // The damping filter sits in the loop, so every pass round costs the
-      // tail a little more of its top end rather than all of it at once.
+      // tail a little more of its top end.
       line.damp = raw + (line.damp - raw) * dampCoef;
 
       tap[(size_t)i] = line.damp;
@@ -264,7 +264,7 @@ void Reverb::process(float *outL, float *outR, int numSamples,
     }
 
     // Householder: y = x - (2/N) sum(x). Orthogonal, so the matrix itself
-    // neither adds nor removes energy, and one multiply covers all eight.
+    // keeps the energy constant, and one multiply covers all eight.
     const auto fold = sum * (2.0f / (float)kLines);
 
     for (int i = 0; i < kLines; ++i) {

@@ -8,13 +8,12 @@ namespace ovt {
 
 namespace {
 /// Once round a 33 rpm record is about 1.8 seconds, so the warp sits near
-/// that. The wobble is fast enough not to read as a tune and slow enough not
-/// to read as vibrato.
+/// that. The wobble is faster than a tune moves and slower than vibrato.
 constexpr double kWarpRateHz = 0.55;
 constexpr double kWobbleRateHz = 2.7;
 
 /// How much of the travel each part gets. They are summed and then held
-/// inside the line, so these are shares rather than absolutes.
+/// inside the line, so these are shares of the whole.
 constexpr float kWarpShare = 0.62f;
 constexpr float kWobbleShare = 0.20f;
 constexpr float kNudgeShare = 0.45f;
@@ -28,7 +27,7 @@ constexpr double kNudgesPerSecond = 3.2;
 constexpr double kNudgeChaseSeconds = 0.020;
 constexpr double kNudgeDecaySeconds = 0.130;
 
-/// A change of amount slides in over this, so the read point never steps.
+/// A change of amount slides in over this, so the read point moves smoothly.
 constexpr double kOffsetGlideSeconds = 0.050;
 } // namespace
 
@@ -66,7 +65,7 @@ void Wobble::reset() noexcept {
 float Wobble::read(const std::vector<float> &line, int at,
                    float delaySamples) const noexcept {
   // Zero is allowed and reads back the sample just written, which is what lets
-  // the control leave zero from a cleared line without a gap.
+  // the control leave zero from a cleared line seamlessly.
   return readBack(line, at, delaySamples, 0.0f);
 }
 
@@ -78,7 +77,7 @@ void Wobble::process(float *left, float *right, int numSamples,
   const auto depth = std::clamp(amount, 0.0f, 1.0f);
 
   if (depth <= 0.0f) {
-    // Nothing to do, and nothing left behind: a line still holding the last
+    // Bypassed, and the line cleared: a line still holding the last
     // few milliseconds would replay them the moment the control came back up.
     if (wasRunning)
       reset();
@@ -90,7 +89,7 @@ void Wobble::process(float *left, float *right, int numSamples,
 
   // Centre the read point at the travel, so the modulation can pull it right
   // down to the write head and out to twice the travel. Both grow with the
-  // amount, which is what lets the control come up from zero without a step.
+  // amount, which is what lets the control come up from zero smoothly.
   const auto travel = depth * kMaxDepthSeconds * (float)sampleRate;
 
   const auto glide = (float)std::exp(-1.0 / (kOffsetGlideSeconds * sampleRate));
