@@ -1,70 +1,70 @@
 # Accessibility
 
-Overtonium is a synthesizer with six hundred and fifty-nine knobs on it. That is a lot of small targets in a dark window, and the instrument could easily end up usable only by people who see well and point accurately. This document says what the project does about that, what it does not do yet, and how to report a problem when you find one.
+Overtonium is a synthesizer with six hundred and fifty-nine knobs on it. That is a lot of small targets in a dark window, and the instrument could easily end up usable only by people who see well and point accurately. This document says what the project does about that, what is still missing, and how to report a problem when you find one.
 
 There are two separate things here, and they are in different situations. The **plugin** is a window a host draws, and the **site** is static HTML. Most writing about accessibility in open source is about the second kind. The harder problems are in the first.
 
 ## What is true today
 
-These are things that are checked, not just intended. Where a number appears, it comes from a measurement.
+These are things that are checked. Where a number appears, it comes from a measurement.
 
-**Every control has a name.** All 659 sliders have an accessible name, and no two share one. The test suite checks this on every commit. A screen reader hears "Harmonic 19 attack" or "Reverb mix", not "attack" six hundred times, and the noise channel has its own name instead of a number. JUCE skips an element entirely if it has neither a name nor a description. On a mixer this size, that check decides whether the instrument can be used without seeing it.
+**Every control has a name.** All 659 sliders have an accessible name, and every name is different. The test suite checks this on every commit. A screen reader hears "Harmonic 19 attack" or "Reverb mix", and the noise channel has a name of its own. JUCE reads out an element only when it has a name or a description. On a mixer this size, that check decides whether a screen reader can reach the instrument at all.
 
-**The readouts can be read without looking at them.** The tuning and level figures, the converter readouts and the displays in the Playing and Tuning bars are drawn as segment shapes, not written as text, so a screen reader finds nothing in them. Each one therefore has a separate spoken name and value. Replacing a plain label with a segment display has removed the name without any warning before, and the suite checks for that.
+**The readouts can also be heard.** The tuning and level figures, the converter readouts and the displays in the Playing and Tuning bars are drawn as segment shapes, which a screen reader sees as empty. Each one therefore has a separate spoken name and value. Replacing a plain label with a segment display has silently removed the name before, and the suite checks for that.
 
-**The Playing bar's meters give their value.** PITCH, WHEEL and PRESSURE show what a controller is doing, so there is no host parameter to read instead. Each one gives a screen reader its value when it reaches the meter: the pitch bend in semitones with a sign, such as "+1.5 semitones", and the wheel and pressure in percent. The value is read only, and nothing is announced while the needle moves, so a controller being played does not talk over everything else. The tests check the words for each meter.
+**The Playing bar's meters give their value.** PITCH, WHEEL and PRESSURE show what a controller is doing, so the meter itself is the one place to read it. Each one gives a screen reader its value when it reaches the meter: the pitch bend in semitones with a sign, such as "+1.5 semitones", and the wheel and pressure in percent. The value is read-only, and the meter stays quiet while the needle moves, so a controller being played leaves the rest of the speech clear. The tests check the words for each meter.
 
-**Every control is a host parameter**, 885 parameters in all. This matters more than it sounds. A host's own generic editor is a plain list of named parameters with text fields, and it works with a keyboard and a screen reader in a way the plugin's own window does not. If you cannot use the mixer, the host's generic view is a complete alternative, not a reduced one. Nothing is hidden from it.
+**Every control is a host parameter**, 885 parameters in all. This matters more than it sounds. A host's own generic editor is a plain list of named parameters with text fields, and it works with a keyboard and a screen reader in ways the plugin's own window has yet to match. If the mixer is out of reach for you, the host's generic view is a complete alternative. It holds every control.
 
-**Colour is never the only way something important is shown.** Each channel shows its harmonic's number at the top of the strip as well as its interval colour, and its tuning in cents as a figure. The one exception is listed below.
+**Everything important that colour shows is also shown another way.** Each channel shows its harmonic's number at the top of the strip as well as its interval colour, and its tuning in cents as a figure. The one exception is listed below.
 
-**Text on the lit caps keeps its contrast in both states.** The legend is a fixed near-black printed on the plastic, and it is not part of what lights up, so a word does not change colour under its own lamp. It measures 4.1 to 1 against the unlit cap and between 4.9 and 11.4 to 1 against the lit ones.
+**Text on the lit caps keeps its contrast in both states.** The legend is a fixed near-black printed on the plastic, and it sits outside what lights up, so a word keeps its colour under its own lamp. It measures 4.1 to 1 against the unlit cap and between 4.9 and 11.4 to 1 against the lit ones.
 
-**You can skip past the site's navigation.** Every page starts with a skip link. It is the first thing a keyboard reaches, and the only way past the six section links without tabbing through all of them. It moves focus to the content as well as scrolling to it. A link without `tabindex` only does the scrolling. Every section and subsection also has a name, so a link can point to the part of a page that answers a question instead of the top. Each page lists its own contents under its entry in the one site navigation, not in a second list somewhere else. On a window wide enough for the navigation to sit beside the page, it marks both the page you are on and the section you are reading. It does this with `aria-current`, not with colour alone. In that layout it also folds a section's subsections away until you are in that section. That needs script, so with script blocked the whole list is shown, instead of most of it being hidden with no way to open it. Either way it is an ordinary list of links. Only the marking needs script, and without script every link still goes where it says.
+**You can skip past the site's navigation.** Every page starts with a skip link. It is the first thing a keyboard reaches, and the one way past the six section links in a single step. It moves focus to the content as well as scrolling to it. Moving focus takes `tabindex`, and a plain link only scrolls. Every section and subsection also has a name, so a link can point straight to the part of a page that answers a question. Each page lists its own contents under its entry in the one site navigation. On a window wide enough for the navigation to sit beside the page, it marks both the page you are on and the section you are reading. It does this with `aria-current` as well as colour. In that layout it also folds a section's subsections away until you are in that section. That needs script, so with script blocked the whole list is shown open. Folding it there would hide most of the list behind a control that only script can open. Either way it is an ordinary list of links. Only the marking needs script, and every link goes where it says with script on or off.
 
-**Pictures on the site declare their size.** Every image has a width and a height, so the page does not jump while it loads, and a check compares the declared numbers with the files. Every picture that shows something has alternative text, and the purely decorative ones have an empty one, so a screen reader skips them.
+**Pictures on the site declare their size.** Every image has a width and a height, so the page holds still while it loads, and a check compares the declared numbers with the files. Every picture that shows something has alternative text, and the purely decorative ones have an empty one, so a screen reader skips them.
 
 ## Known limitations
 
-These are described as what you would run into, not as standards codes.
+These are described as what you would run into.
 
-**The plugin's own window cannot be used with a keyboard.** Tab does not move between controls and there is no focus indicator, because nothing in the editor takes keyboard focus. The only keys it handles are undo and redo. Every control can be reached from the host's generic parameter view instead, and from MIDI Learn, but that is a way around the problem, not a fix. This is the largest barrier in the project, and it is not close to being solved.
+**The plugin's own window needs a pointer.** Its controls are reached with a mouse or trackpad. Keyboard focus stays on the editor as a whole, and the only keys it handles are undo and redo. Moving between controls with Tab and a focus indicator are both still to be built. Every control can be reached from the host's generic parameter view, and from MIDI Learn, but that is a way around the problem. This is the largest barrier in the project, and solving it is still a long way off.
 
-**Which macro controls a knob is shown only by colour.** A knob under a macro lights its ring in that macro's colour, and there is no second cue. On a channel that is muted or silenced by a solo the ring goes dark, so even the colour is gone there. If you cannot tell the eight colours apart, the macro panel lists which rows and channels each macro reaches, and the macro knobs in the Playing bar name the row each one targets. A knob in the mixer will not tell you.
+**Which macro controls a knob is shown only by colour.** A knob under a macro lights its ring in that macro's colour, and that colour is the only cue. On a channel that is muted or silenced by a solo the ring goes dark, so the colour is gone there too. If the eight colours look alike to you, the macro panel lists which rows and channels each macro reaches, and the macro knobs in the Playing bar name the row each one targets. The knob itself shows only the colour.
 
-**The window does not scale with the operating system's text size.** It has its own zoom, in the Settings menu, which scales the whole window, not only the text.
+**The window keeps its own size when the operating system's text size changes.** It has its own zoom, in the Settings menu, which scales the whole window, text and controls together.
 
-**The video on the front page relies on YouTube's captions**, which are automatic, not written by hand. The forty-seven preset clips each have a written description next to them, which describes the sound and is not a transcript.
+**The video on the front page relies on YouTube's captions**, which are automatic. The forty-seven preset clips each have a written description next to them, which describes the sound.
 
-**Nobody who relies on assistive technology has evaluated any of this.** Everything above is what the code does and what the tests check. It is not a conformance claim, and no audit has been done. If you use a screen reader or a keyboard and try this, your report will be worth more than anything in this file.
+**All of this is still to be evaluated by someone who relies on assistive technology.** Everything above is what the code does and what the tests check. It describes the work so far. A conformance claim would need an audit, which is still to be done. If you use a screen reader or a keyboard and try this, your report will be worth more than anything in this file.
 
 ## What is being worked towards
 
-[WCAG 2.2 Level AA](https://www.w3.org/TR/WCAG22) is the target for the site. It guides the work, and it is not a claim that the site meets it.
+[WCAG 2.2 Level AA](https://www.w3.org/TR/WCAG22) is the target for the site. It guides the work, and meeting it is still the aim.
 
-For the plugin there is no matching standard, because WCAG is written for web content and a plugin window is not web content. The goals for the plugin are keyboard navigation of the mixer, a focus indicator that works on a panel this dense, and a second cue for the macro colours.
+The plugin needs goals of its own, because WCAG is written for web content and a plugin window is native desktop software. The goals for the plugin are keyboard navigation of the mixer, a focus indicator that works on a panel this dense, and a second cue for the macro colours.
 
 ## If you contribute
 
-**For the plugin.** A new control needs a name before anything else. JUCE reads it from `Component::setTitle`, and the suite fails if a slider has no title or shares one with another. If a control draws its value instead of writing it, as the segment displays do, it needs its own spoken name and value.
+**For the plugin.** A new control needs a name before anything else. JUCE reads it from `Component::setTitle`, and the suite requires every slider to have a title of its own. If a control draws its value as shapes, as the segment displays do, it needs its own spoken name and value.
 
-**For the site.** Keep the heading order unbroken, give links text that says where they go, put alternative text on images, and declare each image's width and height. Do not let colour be the only thing that carries a meaning. Give a new section an id, because something will want to link to it, and give a new page the same skip link the others have.
+**For the site.** Keep the heading order unbroken, give links text that says where they go, put alternative text on images, and declare each image's width and height. Pair every meaning that colour carries with a second cue. Give a new section an id, because something will want to link to it, and give a new page the same skip link the others have.
 
-**What runs on every commit.** The accessible-names check over the whole mixer, and the image-dimensions check over the site. Neither covers much. Passing them is the minimum, not the goal.
+**What runs on every commit.** The accessible-names check over the whole mixer, and the image-dimensions check over the site. Both cover a small part. Passing them is the minimum.
 
 ## Reporting a barrier
 
-Open an issue at [github.com/benjamindehli/overtonium/issues](https://github.com/benjamindehli/overtonium/issues). An accessibility report tells the project things about the instrument that no amount of testing here can find.
+Open an issue at [github.com/benjamindehli/overtonium/issues](https://github.com/benjamindehli/overtonium/issues). An accessibility report tells the project things about the instrument that only someone using it that way can find.
 
 What helps, as far as you are willing to share:
 
-- What you were trying to do and what happened instead.
+- What you were trying to do and what actually happened.
 - Where: the plugin window, a particular page of the site, or the host's own view of the parameters.
 - Your operating system, and your host if it is the plugin.
 - Your assistive technology and its version.
 - A recording, if you are comfortable making one.
 
-You do not need to say anything about yourself, and you do not need to work out how severe it is or which guideline it falls under. Sorting that out is the maintainer's job, not yours.
+Describing the problem is enough. Details about yourself are optional, and working out how severe it is or which guideline it falls under is the maintainer's job.
 
 ## What happens then
 
@@ -72,15 +72,15 @@ This is one person working on it in his own time, and that limits what can be pr
 
 - You will get a reply that describes the problem as it is understood, so you can say if that is wrong.
 - If there is a workaround in the meantime, you will be told what it is.
-- If it is not going to be fixed soon, you will be told so instead of being left waiting. A known, documented barrier is more useful than one that waits in a queue with no word.
-- Everything reported goes into the known limitations above, whether or not it is fixed, so the next person finds it before running into it.
+- If a fix is a long way off, you will be told so. A known, documented barrier is more useful than one that waits silently in a queue.
+- Everything reported goes into the known limitations above, fixed or still open, so the next person finds it before running into it.
 - You may be asked whether a fix actually helped before the issue is closed.
 
 ## Where it has been tried
 
-The plugin runs as VST3, AU, CLAP and LV2 on macOS, Windows and Linux, and as a standalone application. The site is static HTML and uses no framework.
+The plugin runs as VST3, AU, CLAP and LV2 on macOS, Windows and Linux, and as a standalone application. The site is plain static HTML.
 
-Neither has been tested with a screen reader by someone who uses one daily. The accessible names are checked by the tests, which proves they exist and are all different. It proves nothing about whether they are useful to listen to.
+Both are still to be tested with a screen reader by someone who uses one daily. The accessible names are checked by the tests, which proves they exist and are all different. Whether they are useful to listen to is still for listeners to judge.
 
 ## Suggestions
 
