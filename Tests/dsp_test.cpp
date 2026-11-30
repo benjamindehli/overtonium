@@ -2041,39 +2041,38 @@ void testCharacter() {
   for (int c = 0; c < (int)Character::NumCharacters; ++c) {
     // Every shape a character has, which for the rate-limited one means every
     // band of frequency it behaves differently in, asked for by a frequency
-    // inside each band as the voice asks.
-    std::vector<double> pitches{220.0};
+    // inside each band as the voice asks. Built by appending only, from an
+    // empty list.
+    std::vector<double> pitches;
 
-    if ((Character)c == Character::Opamp)
-      for (auto ratio : kSlewRatios)
-        pitches.push_back(kSlewCornerHz * ratio * 1.01);
-
-    // And every band of recorded wheels. The lowest band has the strongest
-    // harmonics of any character.
-    if ((Character)c == Character::Wheel) {
-      pitches = {65.4};
-
-      for (auto edge : kWheelBandEdges)
-        pitches.push_back(edge * 1.01);
-    }
-
-    // And every recorded note of the motor pedal, at the top note of each
-    // shape, which is the one its fewest harmonics were chosen for.
+    // Every recorded note of the motor pedal, at the top note of each shape,
+    // which is the one its fewest harmonics were chosen for, and one past the
+    // last, where the top shape is held.
     const auto everyNote = [&pitches](const auto &tops) {
-      pitches.clear();
-
       for (int top : tops)
         pitches.push_back(440.0 * std::exp2(((double)top - 69.0) / 12.0));
 
-      // And past the last, where the top shape is held.
       pitches.push_back(12000.0);
     };
 
-    if ((Character)c == Character::Motor)
-      everyNote(kMotorBandTops);
+    if ((Character)c == Character::Wheel) {
+      // Every band of recorded wheels. The lowest band has the strongest
+      // harmonics of any character.
+      pitches.push_back(65.4);
 
-    if ((Character)c == Character::Coil)
+      for (auto edge : kWheelBandEdges)
+        pitches.push_back(edge * 1.01);
+    } else if ((Character)c == Character::Motor) {
+      everyNote(kMotorBandTops);
+    } else if ((Character)c == Character::Coil) {
       everyNote(kCoilBandTops);
+    } else {
+      pitches.push_back(220.0);
+
+      if ((Character)c == Character::Opamp)
+        for (auto ratio : kSlewRatios)
+          pitches.push_back(kSlewCornerHz * ratio * 1.01);
+    }
 
     // The motor pedal's lowest notes are the one exception: its square, and
     // its motor's strong low harmonics and thirds, peak at up to 1.72 there,
