@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-11-29",
+                "dateModified": "2026-11-30",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/playing/#breadcrumb"
                 }
@@ -114,7 +114,7 @@
                         "about": {
                             "@id": "https://www.dehlimusikk.no/products/overtonium/#product"
                         },
-                        "description": "A legato melody over chords played below it, two notes to a bar, one with the chord and one in between. It is played softly on Synth Ensemble, where each new note takes about half a second to swell in. With Legato off, every note of the melody swells in again. With it on and eight voices, the melody carries on from note to note, with or without the chord, while the chords still swell in underneath."
+                        "description": "A legato melody over chords played below it, two notes to a bar, one with the chord and one in between. It is played softly on Synth Ensemble, where each new note takes about half a second to swell in. With Legato off, every note of the melody swells in again. With it on and eight voices, the melody carries on from note to note, on the chord and between chords alike, while the chords still swell in underneath."
                     },
                     {
                         "@type": "AudioObject",
@@ -135,7 +135,7 @@
                         "about": {
                             "@id": "https://www.dehlimusikk.no/products/overtonium/#product"
                         },
-                        "description": "A legato melody over chords played below it, two notes to a bar, one with the chord and one in between. It is played softly on Synth Ensemble, where each new note takes about half a second to swell in. With Legato off, every note of the melody swells in again. With it on and eight voices, the melody carries on from note to note, with or without the chord, while the chords still swell in underneath."
+                        "description": "A legato melody over chords played below it, two notes to a bar, one with the chord and one in between. It is played softly on Synth Ensemble, where each new note takes about half a second to swell in. With Legato off, every note of the melody swells in again. With it on and eight voices, the melody carries on from note to note, on the chord and between chords alike, while the chords still swell in underneath."
                     },
                     {
                         "@type": "AudioObject",
@@ -156,7 +156,7 @@
                         "about": {
                             "@id": "https://www.dehlimusikk.no/products/overtonium/#product"
                         },
-                        "description": "The same phrase twice on the Glide preset: up a fifth, up a fourth and down the octave. With every glide at zero, each note arrives straight away. With the preset's settings, from nothing on the fundamental to two and a half seconds on the thirty-second partial, the pitch arrives at once and you can hear the upper partials still moving."
+                        "description": "The same phrase twice on the Glide preset: up a fifth, up a fourth and down the octave. With every glide at zero, each note arrives straight away. With the preset's settings, from zero on the fundamental to two and a half seconds on the thirty-second partial, the pitch arrives at once and you can hear the upper partials still moving."
                     },
                     {
                         "@type": "AudioObject",
@@ -177,7 +177,7 @@
                         "about": {
                             "@id": "https://www.dehlimusikk.no/products/overtonium/#product"
                         },
-                        "description": "The same phrase twice on the Glide preset: up a fifth, up a fourth and down the octave. With every glide at zero, each note arrives straight away. With the preset's settings, from nothing on the fundamental to two and a half seconds on the thirty-second partial, the pitch arrives at once and you can hear the upper partials still moving."
+                        "description": "The same phrase twice on the Glide preset: up a fifth, up a fourth and down the octave. With every glide at zero, each note arrives straight away. With the preset's settings, from zero on the fundamental to two and a half seconds on the thirty-second partial, the pitch arrives at once and you can hear the upper partials still moving."
                     }
                 ]
             }
@@ -253,17 +253,18 @@
                     <p>
                         Slide, the forward and back movement of a finger on the key, has its own destination setting in Settings and in the Playing
                         bar. By default it changes that note's brightness, thinning or opening up the top of the series, which is what players expect
-                        from that axis. It can control the tuning instead, so that pushing one finger forward moves that note alone
+                        from that axis. It can control the tuning, so that pushing one finger forward moves that note alone
                         <a href="../tuning/">between equal temperament and just intonation</a>
-                        while the rest of the chord stays where it is. A keyboard without a slide axis sends nothing, so nothing changes.
+                        while the rest of the chord stays where it is. Only a keyboard with a slide axis sends it, so on any other keyboard the sound
+                        stays as the patch sets it.
                     </p>
 
                     <p>
-                        Slide is read as movement, not as a position. The first value a note receives becomes that note's zero, and what affects the
-                        sound is how far the axis has moved from it since. This is because controllers handle the axis differently. A Seaboard reports
-                        where the finger is and rests at the centre. An Expressive E Osmose uses the first part of the key travel for pressure and
-                        only then starts sending slide, from the bottom of its range upward. Read as a position, the Osmose would jump the moment the
-                        axis starts sending. Read as movement, both start the note as the patch sets it and follow the finger from there.
+                        Slide is read as movement. The first value a note receives becomes that note's zero, and what affects the sound is how far the
+                        axis has moved from it since. This is because controllers handle the axis differently. A Seaboard reports where the finger is
+                        and rests at the centre. An Expressive E Osmose uses the first part of the key travel for pressure and only then starts
+                        sending slide, from the bottom of its range upward. Read as a position, the Osmose would jump the moment the axis starts
+                        sending. Read as movement, both start the note as the patch sets it and follow the finger from there.
                     </p>
 
                     <p>
@@ -274,10 +275,10 @@
                     </p>
 
                     <p>
-                        MPE is a setting, not always on, because it changes what a channel number means. With it off, the channel is ignored: a key-up
-                        on channel 7 releases a note that started on channel 1, which is what a single-channel keyboard needs. With it on, the channel
-                        is part of the note's identity, so the same key can be held on two channels at once and bent in two directions, as two voices
-                        instead of one retriggering the other.
+                        MPE is a setting you switch on, because it changes what a channel number means. With it off, every channel counts as one: a
+                        key-up on channel 7 releases a note that started on channel 1, which is what a single-channel keyboard needs. With it on, the
+                        channel is part of the note's identity, so the same key can be held on two channels at once and bent in two directions, as two
+                        separate voices.
                     </p>
                 </section>
 
@@ -286,26 +287,25 @@
 
                     <p>
                         A switch in Settings and in the Playing bar, beside the voice count. What it does depends on that count.
-                        <strong>With one voice</strong> the instrument is monophonic. Pressing a key while another is still held moves the note
-                        instead of starting it again, so the envelopes continue and a run keeps the shape the first key gave it, without restarting
-                        the attack. Releasing a key while others are still held goes back to the most recent of them, which makes trills work. Only
-                        releasing the last key releases the note.
+                        <strong>With one voice</strong> the instrument is monophonic. Pressing a key while another is still held moves the note, so
+                        the envelopes continue and a run keeps the shape and the attack the first key gave it. Releasing a key while others are still
+                        held goes back to the most recent of them, which makes trills work. Only releasing the last key releases the note.
                     </p>
 
                     <p>
                         <strong>With more than one voice it plays a top line.</strong> A key pressed above every held note except the highest one
                         continues that highest note's phrase. It starts its own voice, which takes over the highest note's envelopes at their current
-                        point and glides from its pitch, so the sound does not start again. Every other key plays as normal. This means you can play a
-                        legato melody over a staccato chord. The chord retriggers each time its keys are released and pressed again, and the melody
-                        carries on from note to note above it, up or down, as long as it stays above the chord.
+                        point and glides from its pitch, so the sound carries on. Every other key plays as normal. This means you can play a legato
+                        melody over a staccato chord. The chord retriggers each time its keys are released and pressed again, and the melody carries
+                        on from note to note above it, up or down, as long as it stays above the chord.
                     </p>
 
                     <figure class="listen">
                         <figcaption>
                             A legato melody over chords played below it, two notes to a bar, one with the chord and one in between. It is played
                             softly on Synth Ensemble, where each new note takes about half a second to swell in. With Legato off, every note of the
-                            melody swells in again. With it on and eight voices, the melody carries on from note to note, with or without the chord,
-                            while the chords still swell in underneath.
+                            melody swells in again. With it on and eight voices, the melody carries on from note to note, on the chord and between
+                            chords alike, while the chords still swell in underneath.
                         </figcaption>
 
                         <div class="players">
@@ -332,27 +332,27 @@
                     </figure>
 
                     <p>
-                        The note a melody carries on from is never cut off, so a key that turns out to be part of the chord always sounds. It keeps
-                        sounding while its key is down and fades quickly when the key is released, instead of playing its full release under the
+                        The note a melody carries on from keeps sounding, so a key that turns out to be part of the chord always sounds. It keeps
+                        sounding while its key is down and fades quickly when the key is released, so its full release stays out from under the
                         melody. The same goes for the upper note of a trill when you return to the lower key.
                     </p>
 
                     <p>
                         A key pressed below the highest note could be the melody stepping down, or a chord played under a held melody. Only what the
                         previous melody key does next would tell them apart, so the instrument goes by what is most likely. Above the highest note, a
-                        key always carries on. Below it, with a chord held and no other key just struck, it carries on if it is above that chord,
+                        key always carries on. Below it, with a chord held and this the only key just struck, it carries on if it is above that chord,
                         however far down it goes. Alone under a single melody note, or among keys struck together, it carries on only if it is within
                         a major third and is the highest of the keys struck with it. A melody usually moves by seconds and thirds, and the top of a
-                        chord usually sits further down. A wrong guess costs no more than a new attack. No key is ever delayed.
+                        chord usually sits further down. A wrong guess costs a new attack at most. Every key sounds the moment it is struck.
                     </p>
 
                     <p>
-                        When the instrument runs out of voices, the melody is the last voice taken. The sustain pedal holds the sound but not the
-                        melody, so a note held only by the pedal does not carry anything on. With MPE on it works the same way, and a note carried
-                        onto a key on its own channel takes on that key's bend, pressure and slide.
+                        When the instrument runs out of voices, the melody is the last voice taken. The sustain pedal holds the sound and leaves the
+                        melody to the keys, so a melody carries on only from a note whose key is down. With MPE on it works the same way, and a note
+                        carried onto a key on its own channel takes on that key's bend, pressure and slide.
                     </p>
 
-                    <p>Legato moves the note in a single step. With a <a href="#glide">glide</a> time on the channels, it slides there instead.</p>
+                    <p>Legato moves the note in a single step. With a <a href="#glide">glide</a> time on the channels, it slides there.</p>
                 </section>
 
                 <section id="glide">
@@ -361,18 +361,17 @@
                     <p>
                         <strong>Every channel has its own glide</strong>, the last knob under PITCH MOD. It sets how long that partial takes to move
                         from the previous note to the new one, from Off, the default on every channel, to five seconds. Because each partial has its
-                        own time, the partials do not have to arrive together. Short times on the upper partials and a long one on the fundamental
-                        bring the brightness in first, with the pitch following. The other way round, the pitch arrives first and the tone follows.
-                        With settings in between, the partials stop agreeing on a fundamental while they move and settle on one as they arrive. A
-                        single portamento cannot do this.
+                        own time, the partials can arrive one at a time. Short times on the upper partials and a long one on the fundamental bring the
+                        brightness in first, with the pitch following. The other way round, the pitch arrives first and the tone follows. With
+                        settings in between, the partials stop agreeing on a fundamental while they move and settle on one as they arrive. This takes
+                        a glide on every partial, where a single portamento moves them all as one.
                     </p>
 
                     <figure class="listen">
                         <figcaption>
                             The same phrase twice on the <a href="../presets/">Glide</a> preset: up a fifth, up a fourth and down the octave. With
-                            every glide at zero, each note arrives straight away. With the preset's settings, from nothing on the fundamental to two
-                            and a half seconds on the thirty-second partial, the pitch arrives at once and you can hear the upper partials still
-                            moving.
+                            every glide at zero, each note arrives straight away. With the preset's settings, from zero on the fundamental to two and
+                            a half seconds on the thirty-second partial, the pitch arrives at once and you can hear the upper partials still moving.
                         </figcaption>
 
                         <div class="players">
@@ -429,7 +428,8 @@
                                     <td>
                                         Always glides from the last note played, even if its key was released long ago. Legato glides only when the
                                         new key is pressed while another key is still held, so a phrase played detached jumps to each note and the
-                                        same phrase played legato slides between them. A note held only by the sustain pedal does not count as held
+                                        same phrase played legato slides between them. A note counts as held while its key is down, and a note held by
+                                        the sustain pedal alone counts as released
                                     </td>
                                 </tr>
                                 <tr>
@@ -448,8 +448,7 @@
                     <p>
                         Played polyphonically, each new note glides from the last note played. In <a href="#legato">Legato</a>, the voice carrying the
                         phrase glides from wherever it is: the single voice when one voice is set, and the top line when more are set. A key pressed
-                        halfway through a slide reverses it from the current point instead of jumping to either end. A trill that returns to a key
-                        still held also glides back to it.
+                        halfway through a slide reverses it from the current point. A trill that returns to a key still held also glides back to it.
                     </p>
 
                     <p>
@@ -483,25 +482,26 @@
                         <a href="../tuning/#adaptive">what Adaptive is doing</a> to the chord you hold. Last are twelve displays, one for each note,
                         showing how far it is from equal temperament in cents, with the white keys on a lighter background as on a keyboard. Each
                         setting's display opens the same list as its entry in Settings, and each switch lights while it is on, so a bar is another way
-                        to reach the same settings, not a separate copy of them. If the window is too narrow for a whole bar, the bar wraps onto more
+                        to reach the same settings, the same ones the menu holds. If the window is too narrow for a whole bar, the bar wraps onto more
                         rows like the top bar does, and takes the extra height from the mixer.
                     </p>
 
                     <p>
                         The <strong>sostenuto pedal</strong>, controller 66 and the middle pedal on a grand piano, holds only the keys that are down
                         when it goes down. Hold a chord, press the pedal and let go, and the chord keeps sounding while the notes you play over it
-                        stop as your fingers lift. Keys pressed after the pedal went down are not held, and a note held only by the sustain pedal is
-                        not caught. With both pedals down, lifting the sustain pedal leaves the caught notes sounding. With the resonator in Piano,
-                        the caught keys' strings stay free too. With MPE on it is read on the zone's master channel, like the sustain pedal.
+                        stop as your fingers lift. It catches only keys held down by a finger when it goes down, so a note the sustain pedal alone is
+                        holding stays with the sustain pedal, and keys pressed after the pedal went down play as normal. With both pedals down,
+                        lifting the sustain pedal leaves the caught notes sounding. With the resonator in Piano, the caught keys' strings stay free
+                        too. With MPE on it is read on the zone's master channel, like the sustain pedal.
                     </p>
 
                     <p>
                         The <strong>sustain pedal</strong> can be half-pedalled. A continuous pedal sends how far down it is, and the instrument uses
                         all of it. All the way down it holds notes as it always has. Part way down, a note it holds fades once its key comes up,
                         faster the less the pedal is down, and at the top of its travel the note fades as quickly as its own release. Moving the pedal
-                        changes the fade from that moment, so you can keep a line connected without blurring it. An on/off pedal, which sends only up
-                        and down, works as it always did. With the resonator in Piano, the dampers rest on the strings as far as the pedal is up, so
-                        the strings ring for less time too.
+                        changes the fade from that moment, so you can keep a line connected and clear. An on/off pedal, which sends only up and down,
+                        works as it always did. With the resonator in Piano, the dampers rest on the strings as far as the pedal is up, so the strings
+                        ring for less time too.
                     </p>
 
                     <figure>
@@ -555,10 +555,7 @@
                                 <tr>
                                     <td>Which version this is</td>
                                     <td></td>
-                                    <td>
-                                        A heading near the top of the menu, not an entry, because it describes the build and is not a choice. A bug
-                                        report asks for this number
-                                    </td>
+                                    <td>A heading near the top of the menu, because it describes the build. A bug report asks for this number</td>
                                 </tr>
                                 <tr>
                                     <td>Check for new versions</td>
@@ -582,24 +579,23 @@
                                     <td>No stack</td>
                                     <td>on by default</td>
                                     <td>
-                                        Playing a key again takes over the note it is already sounding instead of adding a second copy, as a string or
-                                        a bar does. When off, every strike gets its own voice and the tails add up, so a bell struck repeatedly builds
-                                        up
+                                        Playing a key again takes over the note it is already sounding, as a string or a bar does. When off, every
+                                        strike gets its own voice and the tails add up, so a bell struck repeatedly builds up
                                     </td>
                                 </tr>
                                 <tr>
                                     <td>Legato</td>
                                     <td>off by default</td>
                                     <td>
-                                        With one voice, a key pressed while another is held moves the note without starting it again. With more
-                                        voices, the highest held note does this for a key above the rest, and everything below it plays as normal. See
+                                        With one voice, a key pressed while another is held moves the note and keeps it sounding. With more voices,
+                                        the highest held note does this for a key above the rest, and everything below it plays as normal. See
                                         <a href="#legato">Legato</a>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td>Pitch bend range</td>
                                     <td>0, 1, 2, 3, 4, 5, 7, 12 or 24 semitones. 2 by default</td>
-                                    <td>How far the wheel bends. Only the commonly used ranges are offered, not all twenty-five</td>
+                                    <td>How far the wheel bends. The list holds the commonly used ranges out of the twenty-five possible</td>
                                 </tr>
                                 <tr>
                                     <td>MPE</td>
@@ -610,8 +606,8 @@
                                     <td>Aftertouch from</td>
                                     <td>Channel pressure, Mod wheel, Either. Either by default</td>
                                     <td>
-                                        What drives the AT row on every strip. Polyphonic aftertouch is not on the list because it is always routed,
-                                        whatever this is set to
+                                        What drives the AT row on every strip. Polyphonic aftertouch is always routed, whatever this is set to, so the
+                                        list leaves it out
                                     </td>
                                 </tr>
                                 <tr>
@@ -624,7 +620,7 @@
                                     <td>Nine temperaments, a Scala file or an MTS-ESP master, twelve roots, 415 to 466 Hz</td>
                                     <td>
                                         What the keyboard is tuned to, as explained in <a href="../tuning/">the tuning system</a>. Root is greyed out
-                                        for equal temperament, which has no centre
+                                        for equal temperament, which is the same in every key
                                     </td>
                                 </tr>
                                 <tr>
@@ -640,8 +636,8 @@
                                     <td>Harmonic sevenths</td>
                                     <td>on by default</td>
                                     <td>
-                                        Whether Adaptive tunes a minor seventh 7:4 above its root, the harmonic seventh, when nothing else in the
-                                        chord would beat against it. When off, every seventh has the size the chain of fifths gives it. Also the 7:4
+                                        Whether Adaptive tunes a minor seventh 7:4 above its root, the harmonic seventh, when every other note in the
+                                        chord sits in tune with it. When off, every seventh has the size the chain of fifths gives it. Also the 7:4
                                         switch in the Tuning bar. Greyed out for every other temperament
                                     </td>
                                 </tr>
@@ -650,9 +646,9 @@
                                     <td>off by default</td>
                                     <td>
                                         Whether Adaptive keeps the chord you hold as close to home as it can. When on, a progression that would shift
-                                        the keyboard by a comma moves a held note by a comma instead, and a key played after silence goes home. When
-                                        off, the keyboard follows the music, up to two commas either way. Also the NO DRIFT switch in the Tuning bar.
-                                        Greyed out for every other temperament
+                                        the keyboard by a comma moves a held note by a comma and keeps the keyboard in place, and a key played after
+                                        silence goes home. When off, the keyboard follows the music, up to two commas either way. Also the NO DRIFT
+                                        switch in the Tuning bar. Greyed out for every other temperament
                                     </td>
                                 </tr>
                                 <tr>
@@ -660,7 +656,7 @@
                                     <td>on by default</td>
                                     <td>
                                         Whether an <a href="../tuning/#mts-esp">MTS-ESP</a> master in the project tunes the keys in place of the
-                                        temperament. At the end of the Temperament list. Greyed out when the MTS-ESP library is not installed
+                                        temperament. At the end of the Temperament list. Greyed out until the MTS-ESP library is installed
                                     </td>
                                 </tr>
                                 <tr>
@@ -685,21 +681,21 @@
                                     <td>off by default</td>
                                     <td>
                                         Whether the Limiter can look ahead at the incoming signal. On makes it smoother but adds two milliseconds of
-                                        latency on every shape. Only the Limiter, Console, Cassette and Print use the lookahead, but the latency must
-                                        not change with the patch. The plugin always reports its latency to your host, so the host can line it up with
-                                        your other tracks: 12 samples for the bus stage, a quarter of a millisecond at 48 kHz, and two milliseconds
-                                        more with this on. Some hosts leave an instrument's latency uncompensated below a threshold: Bitwig Studio
-                                        does so under 64 samples, so it lines Overtonium up only with this on. The only setting here that changes what
-                                        it reports
+                                        latency on every shape. Only the Limiter, Console, Cassette and Print use the lookahead, but the latency has
+                                        to stay the same for every patch. The plugin always reports its latency to your host, so the host can line it
+                                        up with your other tracks: 12 samples for the bus stage, a quarter of a millisecond at 48 kHz, and two
+                                        milliseconds more with this on. Some hosts leave an instrument's latency uncompensated below a threshold:
+                                        Bitwig Studio does so under 64 samples, so it lines Overtonium up only with this on. The only setting here
+                                        that changes what it reports
                                     </td>
                                 </tr>
                                 <tr>
                                     <td>Zoom</td>
                                     <td>75, 100, 125, 150, 175 or 200%, or Custom from 50 to 200%</td>
                                     <td>
-                                        How big the window is on your screen. Custom asks for any whole percentage, for a screen where none of the
-                                        listed sizes fit. It sits at the bottom with the entry below it, because everything above these two is about
-                                        the instrument and these are not
+                                        How big the window is on your screen. Custom asks for any whole percentage, for a screen that sits between the
+                                        listed sizes. It sits at the bottom with the entry below it, because everything above these two is about the
+                                        instrument and these two are about the window
                                     </td>
                                 </tr>
                                 <tr>
@@ -716,14 +712,15 @@
                     </div>
 
                     <p>
-                        Almost none of these settings are saved in a <a href="../presets/">preset</a>. This is a rule, not a list that might get out
-                        of date: how you play the instrument and what it is tuned to belong to the session, not to any one sound in it. For the same
-                        reason, presets do not save the zoom, the window size or which groups of rows you have folded away.
+                        Nearly all of these settings belong to the session, and a <a href="../presets/">preset</a> leaves them as they are. This is a
+                        rule, which keeps the list current by itself: how you play the instrument and what it is tuned to belong to the session,
+                        across every sound in it. For the same reason, the zoom, the window size and which groups of rows you have folded away stay
+                        with the session too.
                     </p>
                     <p>
                         The safety clip is the exception in this table, and the master fader is the exception outside it. The output stage has five
                         shapes to choose from, and the master fader sets how hard the signal drives into it, so how hard a patch drives that stage is
-                        part of the patch, not of your setup. As a result,
+                        part of the patch. As a result,
                         <strong>loading a preset changes your output level</strong>.
                     </p>
                 </section>
@@ -740,7 +737,7 @@
                     <p>
                         Every per-channel name includes its channel, so you can search a parameter list either way. Type
                         <code>H7</code> to find that partial, or type <code>Tune</code> to find that row across the whole mixer. A screen reader reads
-                        the same names, which is why they are words, not numbers.
+                        the same names, which is why they are words.
                     </p>
 
                     <div class="scroll">
@@ -777,23 +774,23 @@
                     </div>
 
                     <p>
-                        The noise channel has twenty-three instead of twenty-four because it has no tuning, pitch modulation, drift or glide, and has
-                        COLOUR and the four knobs of its string instead.
+                        The noise channel has twenty-three, one fewer than a partial. It is unpitched, so in place of tuning, pitch modulation, drift
+                        and glide it has COLOUR and the four knobs of its string.
                     </p>
 
                     <p>
-                        Everything in Settings is in the list too, even though no preset changes it. The temperament, the polyphony and the bend range
-                        can all be automated, so a host can change the temperament partway through a piece.
+                        Everything in Settings is in the list too, even though presets leave it alone. The temperament, the polyphony and the bend
+                        range can all be automated, so a host can change the temperament partway through a piece.
                     </p>
 
                     <p>
-                        <strong>Each parameter is identified by its own id, not by its position</strong>, in the Audio Unit and in the VST3. This lets
-                        a release add controls without breaking automation you have already written. 1.6.0 added 65 new parameters among the existing
-                        ones, not after them, and every automation lane written before it still points at the same control.
+                        <strong>Each parameter is identified by its own id</strong>, in the Audio Unit and in the VST3. This lets a release add
+                        controls while automation you have already written keeps working. 1.6.0 added 65 new parameters among the existing ones, and
+                        every automation lane written before it still points at the same control.
                     </p>
 
                     <p>
-                        LINK is not a parameter, because it is a mouse tool, not part of the sound. A LINK drag starts a gesture on every channel it
+                        LINK is a mouse tool, outside the sound, and it lives in the panel alone. A LINK drag starts a gesture on every channel it
                         reaches, writes each one, and ends them all together, so the host records what actually moved: thirty-two lanes if the drag
                         moved thirty-two channels.
                     </p>
@@ -803,7 +800,7 @@
                         <p>
                             All 885 as the host lists them, with a control that every partial or every macro carries given one row for all of them.
                             The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is
-                            <a href="../parameters.json">parameters.json</a>, written by the plugin rather than by hand.
+                            <a href="../parameters.json">parameters.json</a>, written by the plugin itself.
                         </p>
                         <p><strong>Global</strong>, forty-six of them.</p>
                         <div class="scroll">
@@ -1497,8 +1494,8 @@
 
                     <p>
                         <strong>A macro is one parameter that moves a whole row.</strong> Macros exist for automation. A Link drag across the tuning
-                        knobs moves 32 parameters, and a host records only the last one you touched, so a change across the row that you can make by
-                        hand cannot be recorded. A macro gives that change a single control that a host can automate.
+                        knobs moves 32 parameters, and a host records only the last one you touched, so a change across the row that you make by hand
+                        is lost to the recording. A macro gives that change a single control that a host can automate.
                     </p>
 
                     <p>
@@ -1508,36 +1505,38 @@
                     </p>
 
                     <p>
-                        <strong>The eight macros are a pool, not a limit you are meant to notice.</strong> A plugin declares its parameters once when
-                        it is created, and neither VST3 nor AU can add one later. So making a macro uses one of eight that already exist, and removing
-                        it frees it again. The panel shows the ones you have made, and your host's parameter list shows all eight whether you use them
-                        or not.
+                        <strong>The eight macros are a pool.</strong> A plugin declares its parameters once when it is created, and VST3 and AU both
+                        keep that list fixed from then on. So making a macro uses one of eight that already exist, and removing it frees it again. The
+                        panel shows the ones you have made, and your host's parameter list shows all eight, used and unused.
                     </p>
 
                     <p>
                         <strong>Scope</strong> is All partials, All channels, Odd, Even, any one interval, or Selected channels. All channels is the
                         32 partials and the noise channel, and it is the only scope that reaches the noise channel. The noise channel takes a macro on
-                        the rows it has, from STRIKE to level, and always the full amount, even with a taper, since it has no harmonic number. On
-                        TUNE, glide, PITCH MOD and drift it is left alone, since it has none of those. Choosing fifths reaches harmonics 3, 6, 12 and
-                        24. Selected channels reaches the channels you picked by their numbers with Cmd-click, or Ctrl-click on Windows, before
-                        opening the panel, and the menu lists them. The macro keeps its own copy, so picking other channels afterwards does not move
-                        it. To change them, pick the new ones and choose Selected channels again. They are saved with the session and with a preset of
-                        your own. <strong>Curve</strong> is Uniform or Taper. A taper has the most effect on a channel you pick, and less with
-                        distance on either side of it. Link's third curve, Spread, is not available and cannot be. It moves each strip in a direction
-                        based on your drag relative to the strip under the mouse, and a macro has no drag direction and no strip under the mouse.
+                        the rows it has, from STRIKE to level, and always the full amount, even with a taper, since it sits outside the harmonic
+                        numbers. TUNE, glide, PITCH MOD and drift are rows it lacks, so a macro on them leaves it alone. Choosing fifths reaches
+                        harmonics 3, 6, 12 and 24. Selected channels reaches the channels you picked by their numbers with Cmd-click, or Ctrl-click on
+                        Windows, before opening the panel, and the menu lists them. The macro keeps its own copy, so it keeps them when you pick other
+                        channels afterwards. To change them, pick the new ones and choose Selected channels again. They are saved with the session and
+                        with a preset of your own. <strong>Curve</strong> is Uniform or Taper. A taper has the most effect on a channel you pick, and
+                        less with distance on either side of it. Link's third curve, Spread, belongs to Link alone. It moves each strip in a direction
+                        based on your drag relative to the strip under the mouse, and both of those exist only during a drag.
                     </p>
 
                     <p>
-                        <strong>A macro offsets the patch's values instead of writing them.</strong> Nothing in your sound is overwritten, the host
-                        has one lane to draw instead of thirty-two to record, and the knobs do not move when a macro does. That last part is normal
-                        for controls that work this way, but it can be surprising at first, so the controls show both values at once. The ring around
-                        a knob lights up to the value the macro has set, in the macro's colour, while the pointer on the cap stays at the patch's
-                        value, in the channel's colour. The gap between them is the macro. A fader has no ring, so it shows this in the gutters on
-                        either side of its track. Two narrow columns of segments appear there, in the same style as the meter behind the fader, and
-                        light from the bottom of the track up to the level the macro has set. The glass of the cap is tinted in the same colour.
+                        <strong>A macro offsets the patch's values.</strong> Your sound stays as you set it, the host has one lane to draw where it
+                        would have thirty-two to record, and the knobs stay where they are when a macro moves. That last part is normal for controls
+                        that work this way, but it can be surprising at first, so the controls show both values at once. The ring around a knob lights
+                        up to the value the macro has set, in the macro's colour, while the pointer on the cap stays at the patch's value, in the
+                        channel's colour. The gap between them is the macro. A fader shows this in the gutters on either side of its track. Two narrow
+                        columns of segments appear there, in the same style as the meter behind the fader, and light from the bottom of the track up
+                        to the level the macro has set. The glass of the cap is tinted in the same colour.
                     </p>
 
-                    <p>With a macro at rest the two are in the same place, so a macro you have assigned but not moved looks the same as no macro.</p>
+                    <p>
+                        With a macro at rest the two are in the same place, so a macro you have assigned and left at rest looks the same as an
+                        unassigned one.
+                    </p>
 
                     <p>
                         On a <a href="../controls/#silenced">silenced channel</a> the macro's ring and columns go dark with the rest of the strip, and
@@ -1546,23 +1545,23 @@
 
                     <p>
                         The amount runs from -1 to +1 whatever it controls, so a macro can always push a control either way from the patch's value. It
-                        moves each control by a proportion of its own range, not by a number of units. This matters most on a row like decay, which
-                        runs from a thousandth of a second to twenty seconds. Adding the same number of seconds would be a twentyfold change at one
-                        end and almost no change at the other.
+                        moves each control by a proportion of its own range. This matters most on a row like decay, which runs from a thousandth of a
+                        second to twenty seconds. Adding the same number of seconds would be a twentyfold change at one end and a barely audible
+                        change at the other.
                     </p>
 
                     <p>
-                        A full sweep reaches the ends of the range, so if the patch value is already near one end, part of the macro's travel does
-                        nothing in that direction. This is on purpose. One macro reaches up to 32 controls that may be set anywhere, so no smaller
-                        part of the range would suit all of them.
+                        A full sweep reaches the ends of the range, so if the patch value is already near one end, part of the macro's travel sits
+                        past that end. This is on purpose. One macro reaches up to 32 controls that may be set anywhere, and the full range is the one
+                        span that suits all of them.
                     </p>
 
                     <p>
                         <strong>Right-click a macro's amount to bind a controller to it</strong>, using the same MIDI Learn as the mixer's controls.
-                        Only the amount can be bound, because the row, the scope and the curve define the macro rather than move it. Its knob in the
-                        Playing bar has the same option, with Edit macro beside it to open MACROS. For a macro not yet made, the knob offers Assign
-                        macro instead, which creates the macro and opens MACROS. The macros icon lights whenever any macros exist, because otherwise
-                        you cannot see a macro's effect without looking at a ring.
+                        Only the amount can be bound, because the row, the scope and the curve define the macro, and the amount moves it. Its knob in
+                        the Playing bar has the same option, with Edit macro beside it to open MACROS. For a macro not yet made, the knob offers
+                        Assign macro, which creates the macro and opens MACROS. The macros icon lights whenever any macros exist, so you can tell a
+                        macro is acting without looking at a ring.
                     </p>
                 </section>
 
@@ -1571,44 +1570,45 @@
 
                     <p>
                         <strong>Right-click any control and choose MIDI Learn</strong>, then move something on your controller. A violet ring marks
-                        the control while it waits, so you can see which control is listening without opening the menu again. Only one control can
-                        wait at a time. Right-click the same control afterwards and the menu shows which controller moves it, with options to remove
-                        the binding or bind a different one. In the mixer these items are below the LINK settings in the right-click menu. On the top
-                        bar, the Playing and Tuning bars and the noise channel, they have a menu of their own, because none of these is part of the
-                        series LINK gangs.
+                        the control while it waits, so you can see which control is listening at a glance. Only one control can wait at a time.
+                        Right-click the same control afterwards and the menu shows which controller moves it, with options to remove the binding or
+                        bind a different one. In the mixer these items are below the LINK settings in the right-click menu. On the top bar, the
+                        Playing and Tuning bars and the noise channel, they have a menu of their own, because all of these sit outside the series LINK
+                        gangs.
                     </p>
 
                     <p>
                         Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the
-                        knob itself, instead of finding <code>H17 AM Rate</code> in a list of 885 parameters, and it works the same way in every host.
+                        knob itself, where a host has you find <code>H17 AM Rate</code> in a list of 885 parameters, and it works the same way in
+                        every host.
                     </p>
 
                     <p>
-                        <strong>Eighteen controllers cannot be bound</strong>, because the instrument already uses them and losing them would affect
-                        your playing. Controller 1 is the mod wheel, which can drive aftertouch. 64 and 66 are the sustain and sostenuto pedals. 74 is
-                        the slide axis, the easiest to bind by accident because it moves whenever a finger moves on an MPE keyboard. Controllers 6,
-                        38, 98, 99, 100 and 101 are how a keyboard tells the instrument what kind of keyboard it is. 120 to 127 are the channel mode
-                        messages, which stop notes, reset controllers and switch modes. Some hosts send 121 when the transport stops. If you arm a
-                        knob and then touch the slide to steady a note, the note is steadied and the knob keeps waiting.
+                        <strong>Eighteen controllers are reserved</strong>, because the instrument already uses them and your playing depends on them.
+                        Controller 1 is the mod wheel, which can drive aftertouch. 64 and 66 are the sustain and sostenuto pedals. 74 is the slide
+                        axis, the easiest to bind by accident because it moves whenever a finger moves on an MPE keyboard. Controllers 6, 38, 98, 99,
+                        100 and 101 are how a keyboard tells the instrument what kind of keyboard it is. 120 to 127 are the channel mode messages,
+                        which stop notes, reset controllers and switch modes. Some hosts send 121 when the transport stops. If you arm a knob and then
+                        touch the slide to steady a note, the note is steadied and the knob keeps waiting.
                     </p>
 
                     <p>
                         <strong>It works the same with MPE on</strong>, which takes extra handling. With MPE on, nearly every message goes to the part
-                        of the instrument that reads your keyboard's layout, so bindings are checked before that, not after. Otherwise MIDI Learn
-                        would not work on the controllers the instrument is most often played from.
+                        of the instrument that reads your keyboard's layout, so bindings are checked first. That way MIDI Learn works on the
+                        controllers the instrument is most often played from.
                     </p>
 
                     <p>
                         The mapping is saved with your project, along with the window size and the folded sections, and
-                        <strong>a preset never changes it</strong>. Which controller moves which knob depends on your hardware setup, not on the
-                        sound, so a patch should not change it. A binding stores the parameter by name, so a later version that adds controls cannot
-                        quietly point it at something else.
+                        <strong>it stays the same when you load a preset</strong>. Which controller moves which knob depends on your hardware setup,
+                        so it belongs with the project. A binding stores the parameter by name, so it keeps pointing at the same control in a later
+                        version that adds controls.
                     </p>
 
                     <p>
-                        Two things to expect. A control jumps to the controller's current position instead of waiting for the controller to reach it,
-                        so a hardware knob turned to the top takes the parameter there the moment you touch it. And undo does not reverse changes made
-                        from a controller, for the same reason it does not reverse automation.
+                        Two things to expect. A control jumps to the controller's current position, so a hardware knob turned to the top takes the
+                        parameter there the moment you touch it. And undo covers changes made on the panel, and leaves changes from a controller in
+                        place, for the same reason it leaves automation in place.
                     </p>
                 </section>
 

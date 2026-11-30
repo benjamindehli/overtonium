@@ -65,7 +65,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-11-28",
+                "dateModified": "2026-11-30",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/controls/#breadcrumb"
                 }
@@ -153,8 +153,8 @@
 
                 <p class="lead">
                     Thirty-two channel strips, a noise channel, and a bar of global controls across the top. Every strip has the same twenty-four
-                    controls. That is seven hundred and sixty-eight of them before the bar is counted, so much of the design is about not having to
-                    move them one at a time.
+                    controls. That is seven hundred and sixty-eight of them before the bar is counted, so much of the design is about moving many of
+                    them at once.
                 </p>
 
                 <p>
@@ -173,7 +173,7 @@
                             width="306"
                             height="944"
                         />
-                        <figcaption>Six channels and the caption gutter. Each row is named once on the left instead of on every strip.</figcaption>
+                        <figcaption>Six channels and the caption gutter. Each row is named once, on the left.</figcaption>
                     </figure>
 
                     <p>Hold the pointer over a row's name in the gutter to see what the row does. The table below says the same at more length.</p>
@@ -193,7 +193,7 @@
                                     <td>equal to just</td>
                                     <td>
                                         Where this partial sits between the tempered position and the exact ratio. The readout shows the resulting
-                                        cent offset. On the six octave channels both tunings agree, so the knob has nothing to move and the readout
+                                        cent offset. On the six octave channels both tunings agree, so the knob leaves them in place and the readout
                                         stays at 0.0
                                     </td>
                                 </tr>
@@ -309,7 +309,7 @@
                                 <tr>
                                     <td>Square</td>
                                     <td>
-                                        Two values and nothing in between. On pitch it is a trill. It comes in a bipolar form, which goes the same
+                                        Two values and a jump between them. On pitch it is a trill. It comes in a bipolar form, which goes the same
                                         distance above and below the note, and a unipolar form, which only goes up
                                     </td>
                                 </tr>
@@ -323,8 +323,8 @@
                                 <tr>
                                     <td>Random</td>
                                     <td>
-                                        The same random values, moving smoothly between them instead of in steps. It is the contour DRIFT follows, at
-                                        a rate you set
+                                        The same random values, moving smoothly from one to the next. It is the contour DRIFT follows, at a rate you
+                                        set
                                     </td>
                                 </tr>
                             </tbody>
@@ -332,33 +332,34 @@
                     </div>
 
                     <p>
-                        <strong>Amplitude has only one square.</strong> A tremolo only ever lowers the level set by the fader, so a unipolar shape has
-                        no second direction to go in. The one square switches across the whole depth. For the same reason, every amplitude shape
-                        starts a quarter of a cycle ahead. A note begins at full level and then dips, instead of starting half attenuated.
+                        <strong>Amplitude has only one square.</strong> A tremolo only ever lowers the level set by the fader, so it already moves in
+                        one direction, as a unipolar shape does. The one square switches across the whole depth. For the same reason, every amplitude
+                        shape starts a quarter of a cycle ahead. A note begins at full level and then dips. Starting from the middle of the cycle
+                        would leave it half attenuated.
                     </p>
 
                     <p>
-                        <strong>Another partial as the source.</strong> The Channel submenu under the amplitude shapes lets a channel follow another
-                        partial instead of a tremolo. It lists every partial, its own place unavailable, then the noise channel. That partial's wave
-                        multiplies this one sample by sample, which makes the sum and the difference of their two frequencies. On A3, partial 2
-                        following partial 1 is 440 Hz times 220 Hz, which gives 220 Hz and 660 Hz. Every partial is a whole multiple of the note, so
-                        the two new frequencies are too, and the result stays in tune. DEPTH goes from none of it at 0% to the product alone at 100%,
-                        which is ring modulation, with the partial's own tone gone. In between, the tone is still there with the two new ones beside
-                        it. RATE goes dark, as on a muted channel, since the source sets the rate. The screen shows the source's number on a two-digit
-                        display, lit in the source's colour.
+                        <strong>Another partial as the source.</strong> The Channel submenu under the amplitude shapes lets a channel take its
+                        amplitude modulation from another partial. It lists every partial, its own place unavailable, then the noise channel. That
+                        partial's wave multiplies this one sample by sample, which makes the sum and the difference of their two frequencies. On A3,
+                        partial 2 following partial 1 is 440 Hz times 220 Hz, which gives 220 Hz and 660 Hz. Every partial is a whole multiple of the
+                        note, so the two new frequencies are too, and the result stays in tune. DEPTH goes from the partial's own tone alone at 0% to
+                        the product alone at 100%, which is ring modulation. In between, the tone is still there with the two new ones beside it. RATE
+                        goes dark, as on a muted channel, since the source sets the rate. The screen shows the source's number on a two-digit display,
+                        lit in the source's colour.
                     </p>
 
                     <p>
-                        The source passes on everything that sets its level except its fader and its mute: its envelope, its velocity, aftertouch and
-                        KEYBOARD row, and its own AMP MOD. A partial can be muted or pulled all the way down and still modulate, and a source with a
-                        tremolo puts that tremolo into what it rings. Along a chain, where the source follows a partial in turn, the products multiply
-                        all the way along. When the sum of the two frequencies comes near the top of the audio band, the depth fades out, so the sum
-                        cannot fold back down as a tone out of tune. Two partials can follow each other, by AMP MOD, by PITCH MOD or both, and so can
-                        a partial and the noise channel. The ones in a loop like that play together a sample at a time, as a DX7 plays its operators,
-                        so the first of them hears the others one sample late, the least a loop can be. Round a loop, each passes on less of its own
-                        ring the deeper the other links in the loop are. With them at full depth it passes on its own wave alone, since a product fed
-                        back into itself dies away, and with any of them at nothing it passes on all of it, as along a chain. A link at no depth
-                        counts as no link at all, so turning DEPTH down to nothing sounds the same as choosing a shape instead.
+                        The source passes on its envelope, its velocity, aftertouch and KEYBOARD row, and its own AMP MOD. Its fader and its mute stay
+                        with it. A partial can be muted or pulled all the way down and still modulate, and a source with a tremolo puts that tremolo
+                        into what it rings. Along a chain, where the source follows a partial in turn, the products multiply all the way along. When
+                        the sum of the two frequencies comes near the top of the audio band, the depth fades out, so the sum stays under the top of
+                        the band and in tune. Two partials can follow each other, by AMP MOD, by PITCH MOD or both, and so can a partial and the noise
+                        channel. The ones in a loop like that play together a sample at a time, as a DX7 plays its operators, so the first of them
+                        hears the others one sample late, the least a loop can be. Round a loop, each passes on less of its own ring the deeper the
+                        other links in the loop are. With them at full depth it passes on its own wave alone, since a product fed back into itself
+                        dies away, and with any of them at zero it passes on all of it, as along a chain. A link at zero depth breaks the loop, so
+                        turning DEPTH down to zero sounds the same as choosing a shape.
                     </p>
 
                     <p>
@@ -373,16 +374,16 @@
                         wave moves this one's phase sample by sample, which is how FM synthesizers make their tones. It spreads the partial into pairs
                         of tones either side of it, one source frequency apart. On A3, partial 2 moved by partial 1 keeps 440 Hz and gains 660 Hz and
                         880 Hz above it, and 220 Hz below. Every one of them is a whole multiple of the note, so the result stays in tune however deep
-                        it goes. DEPTH is then the modulation index, from 0 to 12, rather than cents, and the popup says so. Around 1 the tone gains a
-                        few warm pairs, and higher it turns bright and metallic, the way an index does on an FM synthesizer. RATE goes dark, and the
+                        it goes. DEPTH is then the modulation index, from 0 to 12, and the popup shows it as an index. Around 1 the tone gains a few
+                        warm pairs, and higher it turns bright and metallic, the way an index does on an FM synthesizer. RATE goes dark, and the
                         source passes on the same things it passes on for amplitude.
                     </p>
 
                     <p>
                         The pairs reach about the index plus one source frequencies above the partial. When that would pass the top of the audio band,
-                        the index is held back, so nothing folds down out of tune, and a partial already near the top barely moves. A partial whose
-                        phase is moved passes its new tones on to any partial that follows it, so partials can be stacked as an FM synthesizer stacks
-                        its operators. Host automation still shows the depth in cents, a hundred to each step of the index.
+                        the index is held back, so every tone stays under the top and in tune, and a partial already near the top barely moves. A
+                        partial whose phase is moved passes its new tones on to any partial that follows it, so partials can be stacked as an FM
+                        synthesizer stacks its operators. Host automation still shows the depth in cents, a hundred to each step of the index.
                     </p>
 
                     <p>
@@ -393,22 +394,22 @@
                         about 2 it turns to noise, which grows denser up to 12. The deeper the index and the higher the partial, the further its
                         harmonics reach, so below 2 the index is held where they would fold back from the top of the audio band. A low partial gets to
                         about 2, a partial at 1.8 kHz to about 1.1, and one at 10 kHz stays close to a sine. Past 2 the knob goes straight through to
-                        noise at every pitch. On the lo-fi rate nothing is held back. Feeding back makes the wave lean to one side, which would put in
-                        an offset, so that is taken out, as the DX7's output does. Feedback passes on the same things as a partial as the source, and
-                        a partial set to feedback can be the source for others, muted or not. The screen shows FB in the channel's own colour, the B
-                        drawn as seven bars draw it.
+                        noise at every pitch. On the lo-fi rate the knob's full index applies. Feeding back makes the wave lean to one side, which
+                        would put in an offset, so that is taken out, as the DX7's output does. Feedback passes on the same things as a partial as the
+                        source, and a partial set to feedback can be the source for others, muted or playing. The screen shows FB in the channel's own
+                        colour, the B drawn as seven bars draw it.
                     </p>
 
                     <p>
                         <strong>The noise channel as the source.</strong> Both Channel submenus end with <strong>Noise</strong>, the noise channel as
                         it comes out of COLOUR and STRING. For amplitude, noise multiplying a partial spreads it into a band of noise around its own
                         pitch, so a little DEPTH gives a tone some breath and full depth leaves a whistle at the partial's pitch. For pitch, noise
-                        moving the phase makes the partial rough and unsteady, and deep enough it turns to noise. Noise has no peak, so the index is
-                        read against its level, and dark noise, which is quieter, moves it less than bright. With STRING up, the source is the string,
-                        which rings at the fundamental, so the new tones are whole multiples of the note and stay in tune, and they die away as the
-                        string does. The noise channel passes on what a partial passes on: its envelope, velocity, aftertouch, KEYBOARD row and its
-                        own AMP MOD, but not its fader or mute, so it can be pulled all the way down and still be the source. The screen shows the
-                        noise trace, the mark at the head of the noise channel, in its colour.
+                        moving the phase makes the partial rough and unsteady, and deep enough it turns to noise. Noise peaks at random, so the index
+                        is read against its level, and dark noise, which is quieter, moves it less than bright. With STRING up, the source is the
+                        string, which rings at the fundamental, so the new tones are whole multiples of the note and stay in tune, and they die away
+                        as the string does. The noise channel passes on what a partial passes on: its envelope, velocity, aftertouch, KEYBOARD row and
+                        its own AMP MOD. Its fader and mute stay with it, so it can be pulled all the way down and still be the source. The screen
+                        shows the noise trace, the mark at the head of the noise channel, in its colour.
                     </p>
 
                     <p>
@@ -419,34 +420,34 @@
                     </p>
 
                     <p>
-                        The square and stepped shapes do not click. A partial's gain changes smoothly across each control block instead of jumping, so
-                        each edge takes about two thirds of a millisecond. That is short enough to sound like an edge and long enough not to be heard
-                        as a click.
+                        The square and stepped shapes play click-free. A partial's gain changes smoothly across each control block, so each edge takes
+                        about two thirds of a millisecond. That is short enough to sound like an edge and long enough to stay clear of a click.
                     </p>
 
                     <p>
-                        LINK does not change the shapes. It moves a value across the series along a weighted curve, and a list of named shapes cannot
-                        be weighted. Instead, the shape menu can set every channel at once. <strong>Set every channel to this</strong> copies the
-                        channel's own shape to all the others, and <strong>Set every channel to</strong> lists every shape, so all the channels can
-                        change to a new shape in one step without changing one of them first. Either one is a single step to undo. Neither offers
-                        another partial, since a channel cannot follow itself. Noise is offered in both, which sets every partial to follow the noise
-                        channel, and Feedback in the pitch menu, where every channel takes it from its own partial.
+                        LINK works on values. It moves a value across the series along a weighted curve, and a weighted curve needs numbers, where the
+                        shapes are a list of names. For shapes, the shape menu sets every channel at once.
+                        <strong>Set every channel to this</strong> copies the channel's own shape to all the others, and
+                        <strong>Set every channel to</strong> lists every shape, so all the channels can change to a new shape in one step, from any
+                        channel. Either one is a single step to undo. Their lists hold the shapes, Noise, and in the pitch menu Feedback. A single
+                        partial chosen for every channel would leave that partial following itself. Noise sets every partial to follow the noise
+                        channel, and Feedback makes every channel take it from its own partial.
                     </p>
 
                     <p>
                         <strong>Shared by all notes</strong> is the other entry in that menu, one for each of the two modulators. It is also the
                         switch beside each SHAPE caption on the left of the mixer, marked with three strokes joining into one. By default each note
                         has its own modulator. Play a chord one note at a time and you get three tremolos, each starting when its own key went down,
-                        so they move out of step. With the entry ticked, the modulator belongs to the channel instead. A note that arrives late joins
-                        the modulation already running, so the chord moves as one however it was played. An instrument with a single tremolo circuit
+                        so they move out of step. With the entry ticked, the modulator belongs to the channel. A note that arrives late joins the
+                        modulation already running, so the chord moves as one however it was played. An instrument with a single tremolo circuit
                         behaves like this, which is why <a href="../presets/">Wurli</a>, Tape Pluck and Soft Trio ship with their tremolo shared, and
                         StyloPoly and Combo Organ with their vibrato.
                     </p>
 
                     <p>
-                        Each channel keeps its own rate and shape either way. Sharing gives one modulator per channel, not one for the whole
-                        instrument, so a patch built on thirty-two rates that never line up still sounds the same with the switch on. The switch is
-                        part of the patch, so a preset saves it. Both switches are off unless a patch turns them on.
+                        Each channel keeps its own rate and shape either way. Sharing gives one modulator per channel, so a patch built on thirty-two
+                        unrelated rates still sounds the same with the switch on. The switch is part of the patch, so a preset saves it. Both switches
+                        stay off until a patch turns them on.
                     </p>
 
                     <p>
@@ -459,7 +460,7 @@
                     <h2>Velocity and pressure, per partial</h2>
 
                     <p>
-                        Because velocity is set per partial, a soft note can have a different timbre, not just a lower level. Set the fundamental to
+                        Because velocity is set per partial, a soft note can have a different timbre as well as a lower level. Set the fundamental to
                         0% and the upper partials to 100%, and the tone gets brighter as you play harder. A struck string or bar behaves roughly like
                         this.
                     </p>
@@ -468,7 +469,7 @@
                         Both controls go either side of zero. A positive amount makes harder or heavier playing louder. A negative amount inverts
                         that, so the partial is loudest when you play softly. The two halves mirror each other exactly, so -50% at a given velocity
                         matches +50% at the opposite velocity. The negative half is useful for crossfading. Give one set of partials a positive amount
-                        and another set a negative one, and the two timbres swap places across the velocity range instead of one just fading in.
+                        and another set a negative one, and the two timbres swap places across the velocity range.
                     </p>
 
                     <p>
@@ -487,17 +488,17 @@
                     </p>
 
                     <p>
-                        Aftertouch works the same way but <strong>adds</strong> to the fader instead of scaling it, and it ignores velocity. A strip
-                        with its fader all the way down is silent until you press into the key, and then it fades in. A negative amount fades an open
-                        strip out instead. Both channel pressure and polyphonic aftertouch are accepted, and the higher of the two is used. Pressure
-                        is smoothed over about 15 ms, so the steps of seven-bit MIDI are not heard in the gain.
+                        Aftertouch works the same way but <strong>adds</strong> to the fader, where velocity scales it. The two work independently. A
+                        strip with its fader all the way down is silent until you press into the key, and then it fades in. A negative amount fades an
+                        open strip out. Both channel pressure and polyphonic aftertouch are accepted, and the higher of the two is used. Pressure is
+                        smoothed over about 15 ms, so the gain moves smoothly through the steps of seven-bit MIDI.
                     </p>
 
                     <p>
-                        By default the mod wheel also works as aftertouch, because most keyboards have no aftertouch and the wheel is close to hand. A
-                        wheel left at rest reads zero, so nothing changes on a controller that does send pressure. To use only one or the other,
-                        choose it in the "Aftertouch from" entry in Settings. With Mod wheel, pressure of every kind is left out, polyphonic and MPE
-                        pressure included.
+                        By default the mod wheel also works as aftertouch, because most keyboards lack aftertouch and the wheel is close to hand. A
+                        wheel left at rest reads zero, so on a controller that does send pressure, the pressure alone sets the amount. To use only one
+                        or the other, choose it in the "Aftertouch from" entry in Settings. With Mod wheel, pressure of every kind is left out,
+                        polyphonic and MPE pressure included.
                     </p>
                 </section>
 
@@ -507,13 +508,14 @@
                     <p>
                         KEYBOARD turns a partial down depending on which key is played, so a patch can be voiced across the keyboard the way an organ
                         builder voices a stop: a fundamental that is weaker in the bass, bell partials only on the top keys, or the noise only in one
-                        range. It only ever turns a key down, so a partial is never louder than its fader. At zero, the default, it does nothing.
+                        range. It only ever turns a key down, so a partial stays at or under its fader. At zero, the default, every key plays at the
+                        fader's level.
                     </p>
 
                     <p>
-                        Up to 100% either way it tilts around middle C, which it never changes. A positive amount turns down the keys below middle C
-                        and a negative one the keys above it. At 100% the slope is 24 dB per octave. The knob is shaped so the gentle slopes get most
-                        of its travel: 50% is 6 dB per octave and 25% is 1.5.
+                        Up to 100% either way it tilts around middle C, which always stays at the fader's level. A positive amount turns down the keys
+                        below middle C and a negative one the keys above it. At 100% the slope is 24 dB per octave. The knob is shaped so the gentle
+                        slopes get most of its travel: 50% is 6 dB per octave and 25% is 1.5.
                     </p>
 
                     <p>
@@ -530,10 +532,10 @@
                     </p>
 
                     <p>
-                        It reads the key number, not the pitch, so pitch bend, TUNE, the temperament and drift leave the level alone. When a glide
-                        carries a note to a new key, the level follows the note as it slides. It also scales what AFTERTOUCH adds, so pressure cannot
-                        bring a partial back on keys the row has faded it out of. TRACK in the bar does a different job: it dulls the top of every
-                        partial alike, by frequency. KEYBOARD is set per channel and can go either way.
+                        It reads the key number, so pitch bend, TUNE, the temperament and drift leave the level alone. When a glide carries a note to
+                        a new key, the level follows the note as it slides. It also scales what AFTERTOUCH adds, so on keys the row has faded a
+                        partial out of, pressure keeps it out too. TRACK in the bar does a different job: it dulls the top of every partial alike, by
+                        frequency. KEYBOARD is set per channel and can go either way.
                     </p>
                 </section>
 
@@ -541,9 +543,9 @@
                     <h2>The two-part envelope</h2>
 
                     <p>
-                        Delay, attack, decay and sustain while the key is down. Releasing the key runs a small envelope of its own instead of just
-                        fading out. The KEY OFF rows set the level the sound moves to when the key is released, and how long it takes to get there.
-                        Only then does the release run from that level down to silence.
+                        Delay, attack, decay and sustain while the key is down. Releasing the key runs a small envelope of its own before the fade.
+                        The KEY OFF rows set the level the sound moves to when the key is released, and how long it takes to get there. Only then does
+                        the release run from that level down to silence.
                     </p>
 
                     <p>
@@ -556,47 +558,48 @@
                     <p>
                         <strong>How fast you release the key scales that tail</strong>, on a keyboard that can sense release velocity. The fastest
                         release doubles the level, the slowest halves it, and 64 leaves it unchanged. It scales the level the tail starts from. On a
-                        patch with its own key-off level it changes that level, and on a patch without one it changes the sustain. It has no knob and
-                        no parameter, because like velocity it belongs to how you play, not to the patch. A fast release cannot raise a partial that
-                        is already at full level, since the envelope stops at full scale.
+                        patch with its own key-off level it changes that level, and on a patch whose key-off level is zero it changes the sustain. It
+                        works by itself, outside the patch's knobs and parameters, because like velocity it belongs to how you play. A partial already
+                        at full level stays there on a fast release, since the envelope stops at full scale.
                     </p>
 
                     <p>
-                        Most keyboards cannot sense release velocity, and on those nothing changes. They send either a note-off with a velocity of
-                        zero or a note-on with a velocity of zero in its place. Both are read as no information, not as the slowest possible release.
+                        Most keyboards lack release velocity, and on those every tail starts at its usual level. They send either a note-off with a
+                        velocity of zero or a note-on with a velocity of zero in its place. Both are read as an unknown speed, which leaves the level
+                        as set.
                     </p>
 
                     <p>
                         The delay stage keeps a partial silent before its attack begins. Setting different delays across the series makes the spectrum
-                        build up gradually instead of arriving all at once. This is how <em>Slow Pad</em> and <em>Shimmer</em> open up. The delay is
-                        fixed in samples at note-on, so moving the knob does not change the timing of a note already waiting.
+                        build up gradually. This is how <em>Slow Pad</em> and <em>Shimmer</em> open up. The delay is fixed in samples at note-on, so a
+                        note already waiting keeps its timing when you move the knob.
                     </p>
 
                     <p>
-                        <strong>ATTACK goes below its shortest time.</strong> Turned below 0.2 ms, it sets where in its cycle the partial starts
-                        instead of a time. This runs from 0&deg;, a rising zero crossing, to 90&deg; at the bottom of the knob, which starts the
-                        partial at its peak with no attack at all. A zero crossing is the softest possible start. A partial cannot reach its peak
-                        until a quarter of its period has passed, and below about 500 Hz that is longer than the shortest attack. So on most of the
-                        keyboard, where the cycle starts shapes the start of a note more than the envelope does. One millisecond into an A1, a partial
-                        starting from the zero crossing is a third of the way up, one starting from 45&deg; is nine tenths of the way up, and one
-                        starting from the peak is all the way up. This part of the knob's ring is marked with dots instead of ticks, so you can see at
-                        a glance whether a knob is set in degrees or in milliseconds.
+                        <strong>ATTACK goes below its shortest time.</strong> Turned below 0.2 ms, it sets where in its cycle the partial starts. This
+                        runs from 0&deg;, a rising zero crossing, to 90&deg; at the bottom of the knob, which starts the partial at its peak,
+                        instantly. A zero crossing is the softest possible start. From a zero crossing, a partial takes a quarter of its period to
+                        reach its peak, and below about 500 Hz that is longer than the shortest attack. So on most of the keyboard, where the cycle
+                        starts shapes the start of a note more than the envelope does. One millisecond into an A1, a partial starting from the zero
+                        crossing is a third of the way up, one starting from 45&deg; is nine tenths of the way up, and one starting from the peak is
+                        all the way up. This part of the knob's ring is marked with dots, and the time part with ticks, so you can see at a glance
+                        whether a knob is set in degrees or in milliseconds.
                     </p>
 
                     <p>
-                        Like every row, it is set per channel, so some partials can start sharply and others not. LINK can spread it across the series
-                        in one drag. If every partial starts at its peak at the same time, the result is a spike: for 32 partials on a falling series,
-                        the first sample is about four times the steady peak, and the output stage has to handle it. Spreading the start points across
-                        the channels keeps the sharp start without the spike. With phase reset off in Settings, a partial carries on from wherever its
-                        cycle was, and this part of the knob acts as the shortest attack. The noise channel has no cycle to start, so its ATTACK stops
-                        at 0.2 ms.
+                        Like every row, it is set per channel, so some partials can start sharply and others softly. LINK can spread it across the
+                        series in one drag. If every partial starts at its peak at the same time, the result is a spike: for 32 partials on a falling
+                        series, the first sample is about four times the steady peak, and the output stage has to handle it. Spreading the start
+                        points across the channels keeps the sharp start and removes the spike. With phase reset off in Settings, a partial carries on
+                        from wherever its cycle was, and this part of the knob acts as the shortest attack. The noise channel is unpitched, so its
+                        ATTACK stops at 0.2 ms.
                     </p>
 
                     <p>
-                        <strong>STRIKE</strong> is at the top of the section because it is about how hard the key is struck, not about the shape of
-                        the envelope. It applies velocity to the two rows below it, the way the velocity row applies it to the fader. At zero it has
-                        no effect. A positive amount makes a hard note start sooner and rise faster, and makes a soft note wait and then rise slowly.
-                        A negative amount inverts this.
+                        <strong>STRIKE</strong> is at the top of the section because it is about how hard the key is struck. The rows under it shape
+                        the envelope. It applies velocity to the two rows below it, the way the velocity row applies it to the fader. At zero it
+                        leaves both rows as set. A positive amount makes a hard note start sooner and rise faster, and makes a soft note wait and then
+                        rise slowly. A negative amount inverts this.
                     </p>
 
                     <p>
@@ -618,8 +621,8 @@
                     </p>
 
                     <p>
-                        One useful shape is the one a music box or a thumb piano has. Set no sustain at all, so the partial decays to silence while
-                        the key is still down, and then set a key-off level that brings it back. Decaying to zero does not end the note.
+                        One useful shape is the one a music box or a thumb piano has. Set the sustain to zero, so the partial decays to silence while
+                        the key is still down, and then set a key-off level that brings it back. The note stays alive after it decays to zero.
                     </p>
                 </section>
 
@@ -627,16 +630,16 @@
                     <h2>Ganging the channels</h2>
 
                     <p>
-                        <strong>One button at the top of the caption column on the left</strong> sets what a drag in the mixer does. Instead of a
-                        word, it shows the pointer you will get: a plain arrow, an arrow with two chain links, or an arrow with a drawn contour. Click
-                        it to see the three by name. A right-click anywhere in the mixer opens the same menu.
+                        <strong>One button at the top of the caption column on the left</strong> sets what a drag in the mixer does. It shows the
+                        pointer you will get: a plain arrow, an arrow with two chain links, or an arrow with a drawn contour. Click it to see the
+                        three by name. A right-click anywhere in the mixer opens the same menu.
                     </p>
 
                     <p>
                         <strong>Link</strong> gangs the strips: dragging any knob moves the same knob on the other strips. It works relatively. It
-                        adds an offset to each strip's current value instead of setting them all to one value, so a spectrum you have shaped by hand
-                        keeps its shape. The offset is always measured from the values at the start of the drag, so moving the knob back to where you
-                        started restores the strips exactly, even if some of them hit the end of their range along the way.
+                        adds an offset to each strip's current value, so a spectrum you have shaped by hand keeps its shape. The offset is always
+                        measured from the values at the start of the drag, so moving the knob back to where you started restores the strips exactly,
+                        even if some of them hit the end of their range along the way.
                     </p>
 
                     <p>
@@ -647,15 +650,15 @@
 
                     <p>
                         <strong>Draw</strong> is the third tool. Dragging across the faders sets each channel you pass over to the pointer's height,
-                        so you can draw a spectrum in one stroke instead of one fader at a time. Holding shift does the same whatever tool is chosen,
-                        and the button shows the contour while the key is down. Either way, the button shows what a drag would do.
+                        so you can draw a spectrum in one stroke. Holding shift does the same whatever tool is chosen, and the button shows the
+                        contour while the key is down. Either way, the button shows what a drag would do.
                     </p>
 
                     <p>
-                        Drawing is different from Link. Link shares one relative move across the channels by a rule, and drawing sets absolute values
-                        freehand, so neither can do the other's job. Channels the pointer skips over between one moment and the next are filled in, so
-                        a fast drag leaves no gaps, and the whole stroke is a single undo step. Drawing works on the faders only, because a fader's
-                        value is its height and a pointer's height means nothing for a knob.
+                        Drawing and Link do two different jobs. Link shares one relative move across the channels by a rule, and drawing sets absolute
+                        values freehand. Channels the pointer skips over between one moment and the next are filled in, so a fast drag fills every
+                        channel it crosses, and the whole stroke is a single undo step. Drawing works on the faders only, because a fader's value is
+                        its height, and a knob's value is an angle.
                     </p>
 
                     <p>
@@ -701,11 +704,11 @@
                     </div>
 
                     <p>
-                        To move a set of channels no rule describes, pick them. Cmd-click a channel's number on a Mac, or Ctrl-click on Windows and
-                        Linux, to pick it or put it back, and drag across the numbers to do the same to every channel you cross. A drag that starts on
-                        a picked channel takes channels away instead. Picked channels show a short bar under their number, and picking one switches to
-                        Link with the Selected scope, so the next drag moves only those channels. The selection is kept with your session, and Clear
-                        selection in the Link menu empties it.
+                        To move any set of channels you choose, pick them. Cmd-click a channel's number on a Mac, or Ctrl-click on Windows and Linux,
+                        to pick it or put it back, and drag across the numbers to do the same to every channel you cross. A drag that starts on a
+                        picked channel takes channels away. Picked channels show a short bar under their number, and picking one switches to Link with
+                        the Selected scope, so the next drag moves only those channels. The selection is kept with your session, and Clear selection
+                        in the Link menu empties it.
                     </p>
 
                     <div class="scroll">
@@ -738,35 +741,34 @@
 
                     <p>
                         Taper is centred on the strip you grabbed, which always moves by the full amount of the drag, because the knob under the mouse
-                        has to follow the mouse. From there, each strip's share falls off in a straight line with distance, reaching nothing
-                        thirty-one channels away.
+                        has to follow the mouse. From there, each strip's share falls off in a straight line with distance, reaching zero thirty-one
+                        channels away.
                     </p>
 
                     <p>
                         So the channel you grab sets the shape. Grab channel 1 and the movement tilts down across the full width of the mixer, from
-                        the full amount to nothing. Grab channel 32 and it tilts up instead. Grab channel 10 and the curve peaks at that channel and
-                        falls away on both sides, to 0.71 at channel 1 and 0.29 at channel 32. Distance is measured against the full width, not
-                        against the nearer end, so the reach is the same wherever you grab. Scaling it to the nearer end would make a grab on channel
-                        2 drop channel 1 to nothing in a single step.
+                        the full amount to zero. Grab channel 32 and it tilts up. Grab channel 10 and the curve peaks at that channel and falls away
+                        on both sides, to 0.71 at channel 1 and 0.29 at channel 32. Distance is measured against the full width, so the reach is the
+                        same wherever you grab. Scaling it to the nearer end would make a grab on channel 2 drop channel 1 to zero in a single step.
                     </p>
 
-                    <p>LINK gangs the 32 partials only. The noise channel has no tuning, pitch modulation or drift to gang.</p>
+                    <p>LINK gangs the 32 partials only, the channels with tuning, pitch modulation and drift.</p>
                 </section>
 
                 <section id="panel">
                     <h2>Working the panel</h2>
 
                     <p>
-                        <strong>Double-clicking a knob resets it to its default</strong>, which is that control's own default, not the bottom of its
-                        range. On a fader that is 0 dB, not silence.
+                        <strong>Double-clicking a knob resets it to its default</strong>, which is that control's own default. On a fader that is 0
+                        dB.
                     </p>
 
                     <p>
                         <strong>Undo and redo</strong> matter more here than on a smaller instrument, because one LINK drag moves the same knob on all
-                        32 channels. Without undo, the only way back would be to reload the preset. Each step is a whole gesture, not a single value
-                        change, so that drag is undone in one step, not thirty-two. Cmd-Z and Cmd-Shift-Z, or Ctrl with the same keys on other
-                        systems, work when the host passes them on. Many hosts do not, because a DAW usually keeps those keys for its own undo. Both
-                        are also near the top of the Settings menu, and that always works. Loading a session starts with an empty undo history.
+                        32 channels. Undo takes it back. The other way back is to reload the preset. Each step is a whole gesture, so that drag is
+                        undone in one step. Cmd-Z and Cmd-Shift-Z, or Ctrl with the same keys on other systems, work when the host passes them on.
+                        Many hosts keep those keys for their own undo. Both are also near the top of the Settings menu, and that always works. Loading
+                        a session starts with an empty undo history.
                     </p>
 
                     <p>
@@ -778,7 +780,7 @@
 
                     <p>
                         <strong>Right-clicking anywhere in the mixer</strong> opens the LINK menu. On the mute and solo buttons, a right-click offers
-                        to mute or solo only that channel, or to clear every mute or every solo at once, instead.
+                        to mute or solo only that channel, or to clear every mute or every solo at once.
                     </p>
 
                     <p>
@@ -786,7 +788,7 @@
                         every setting on the strip except mute and solo, and Paste sets another channel to it in one step to undo. With channels
                         picked, Paste to selected channels sets all of them at once. A channel that modulates itself is copied as feedback, so it
                         pastes as feedback on the new channel. The copy goes on the clipboard as text, so it pastes into another Overtonium too. The
-                        noise channel has different controls and cannot be copied or pasted to.
+                        noise channel has its own set of controls, so Copy and Paste cover the 32 partials.
                     </p>
 
                     <p>
@@ -802,8 +804,8 @@
                     <h3 id="readouts">The two readouts</h3>
                     <p>
                         Each channel shows two figures: the cents set by its tuning knob and the level of its fader. Both are drawn as seven-segment
-                        displays instead of text, so a number the instrument reports looks different from a number you typed. Two of the readings are
-                        not numbers. A partial left in equal temperament reads
+                        displays, so a number the instrument reports looks different from a number you typed. Two of the readings are letters. A
+                        partial left in equal temperament reads
                         <strong>Et</strong>, and a fader all the way down reads <strong>-inF</strong>. The fundamental and the octaves read
                         <strong>0.0</strong>, because their just interval is the note itself. As on a real display, each has a fixed row of cells
                         whose segments are either lit or unlit, so the figures are always the same size.
@@ -858,60 +860,59 @@
                     </div>
 
                     <p>
-                        The lamps read the voice pool, not the knobs, so they show what a note is doing, not a setting, and nothing pulses when
-                        nothing is sounding. They follow the loudest voice on that partial, the same one the meter follows. The output rule has one
-                        long lamp in three parts, one for each row below it and in the same order, lettered V, K and A. Each letter glows in the
-                        channel's colour as far as its part is lit. VELOCITY can only reduce the level, so its lamp shows what the row leaves: full
-                        when velocity has taken nothing from the partial, dark when it has taken all of it, and full at every velocity when the knob
-                        is at the centre. KEYBOARD reads the same way, for the key being played, and follows a glide across. AFTERTOUCH adds level
-                        instead, so its lamp is dark at rest and lights up as you press into the key, whichever direction that row is set to push. The
-                        needle's scale is fixed and the same on every strip, so you can compare two channels by eye. Full deflection is 225 cents.
-                        That covers a vibrato and a drift at full depth, but not the widest the depth knob reaches. A square set to jump an octave
-                        pushes the needle to the end of its track, and so does a wide glide until it is within a couple of semitones of its note. With
-                        a scale wide enough for an octave, an ordinary vibrato would not move the needle at all.
+                        The lamps read the voice pool, so they show what a note is doing, and they go still when the notes stop. They follow the
+                        loudest voice on that partial, the same one the meter follows. The output rule has one long lamp in three parts, one for each
+                        row below it and in the same order, lettered V, K and A. Each letter glows in the channel's colour as far as its part is lit.
+                        VELOCITY can only reduce the level, so its lamp shows what the row leaves: full when velocity has left the partial at full
+                        level, dark when it has taken all of it, and full at every velocity when the knob is at the centre. KEYBOARD reads the same
+                        way, for the key being played, and follows a glide across. AFTERTOUCH adds level, so its lamp is dark at rest and lights up as
+                        you press into the key, whichever direction that row is set to push. The needle's scale is fixed and the same on every strip,
+                        so you can compare two channels by eye. Full deflection is 225 cents. That covers a vibrato and a drift at full depth. The
+                        depth knob reaches further. A square set to jump an octave pushes the needle to the end of its track, and so does a wide glide
+                        until it is within a couple of semitones of its note. With a scale wide enough for an octave, an ordinary vibrato would leave
+                        the needle standing still.
                     </p>
 
                     <h3 id="meters">Meters</h3>
                     <p>
                         Each channel meters the actual output of its partial, on a decibel scale down to -48 dB. The envelope, tremolo, velocity,
                         aftertouch and mute or solo all show in it, and you can watch the spectrum change as a note decays. The meter fills the
-                        fader's own track instead of sitting beside it, and the fader cap is drawn as translucent glass so the meter shows through it.
-                        It shows the loudest instance of the partial across the sounding voices, not the sum, so it shows the shape of the patch
-                        instead of hitting the top as soon as you play a chord. On the noise channel with STRING up, it also shows the string ringing
-                        after the noise that struck it has died away.
+                        fader's own track, and the fader cap is drawn as translucent glass so the meter shows through it. It shows the loudest
+                        instance of the partial across the sounding voices, so it shows the shape of the patch. A sum would hit the top as soon as you
+                        play a chord. On the noise channel with STRING up, it also shows the string ringing after the noise that struck it has died
+                        away.
                     </p>
 
                     <h3 id="colour-and-hover">Colour and hover</h3>
                     <p>
                         Channels are coloured by interval class, in chromatic order along a narrow range from blue at the octave, through magenta and
                         red, to yellow at the major seventh, so you can pick out octaves, fifths and thirds while you scroll. The range is narrow on
-                        purpose, so 32 channels look like one family instead of a rainbow, and none of the colours overlap the green and cyan of the
-                        global controls. Pointing at a knob highlights its row across the whole mixer and marks its channel, so the control where the
-                        two meet is the one a drag would move.
+                        purpose, so 32 channels look like one family, and the colours stay clear of the green and cyan of the global controls.
+                        Pointing at a knob highlights its row across the whole mixer and marks its channel, so the control where the two meet is the
+                        one a drag would move.
                     </p>
 
                     <h3 id="silenced">Silenced channels</h3>
                     <p>
-                        A channel you cannot hear, because it is muted or because another channel is soloed, turns its lights off. Its knob rings,
-                        both readouts and the macro columns beside its fader go dark, and its waveform screens switch off. The pointer on each knob
-                        and the fader cap still show where they are set, and M and S stay lit, since one of them is usually what silenced it.
+                        A channel silenced by its mute or by another channel's solo turns its lights off. Its knob rings, both readouts and the macro
+                        columns beside its fader go dark, and its waveform screens switch off. The pointer on each knob and the fader cap still show
+                        where they are set, and M and S stay lit, since one of them is usually what silenced it.
                     </p>
 
                     <p>
                         A silenced channel that still modulates one you can hear, directly or along a chain, keeps its knobs, its tuning readout and
                         its waveform screens lit, since its settings still change the sound. Only its fader and its level readout go dark, since only
-                        its own output is off. A link at no depth does not count.
+                        its own output is off. Only a link with some depth counts.
                     </p>
 
                     <h3 id="folding">Folding the mixer down</h3>
                     <p>
                         Clicking a section heading in the caption gutter folds that group of rows away on every channel at once. Clicking that
-                        section's rule on any strip does the same, so you do not have to move to the gutter and then find the partial you were working
-                        on again. Pointing at a rule shows the same hand pointer as a heading and lights that section's caption and its disclosure
-                        mark, so you can see what the click would fold before you click. The window shrinks by exactly the height of those rows. Pitch
-                        modulation, envelope, key off, amp mod and output can each be folded. The tuning at the top and the faders at the bottom
-                        always stay. A folded heading keeps its activity lamp, so a hidden group still shows whether it is doing anything. The fold
-                        state is saved with the session, not with the patch.
+                        section's rule on any strip does the same, so you can fold from where you are working and keep your place. Pointing at a rule
+                        shows the same hand pointer as a heading and lights that section's caption and its disclosure mark, so you can see what the
+                        click would fold before you click. The window shrinks by exactly the height of those rows. Pitch modulation, envelope, key
+                        off, amp mod and output can each be folded. The tuning at the top and the faders at the bottom always stay. A folded heading
+                        keeps its activity lamp, so a hidden group still shows whether it is doing anything. The fold state is saved with the session.
                     </p>
                 </section>
 
@@ -921,15 +922,14 @@
                     <p>
                         A noise channel, marked with a noise trace where the others have a number, sits on the right, after the series. It has the
                         same envelope, tremolo, velocity, keyboard, aftertouch, pan, mute, solo, level and meter as a partial, and takes part in solo
-                        alongside them. It is not part of the harmonic series, so it has no tuning, pitch modulation or drift of its own. COLOUR takes
-                        the place of the tuning row, and a string takes the rest. It can be the source of a partial's amplitude or pitch modulation,
-                        and a partial can be the source of its amplitude modulation. See <a href="#modulators">the modulators</a>.
+                        alongside them. It stands outside the harmonic series, so COLOUR takes the place of the tuning row, and a string takes the
+                        place of pitch modulation and drift. It can be the source of a partial's amplitude or pitch modulation, and a partial can be
+                        the source of its amplitude modulation. See <a href="#modulators">the modulators</a>.
                     </p>
 
                     <p>
                         COLOUR tilts the noise from a dark rumble at one end, through flat in the middle, to a bright hiss at the other. The middle is
-                        fully flat, not just less filtered. Each voice runs its own noise stream, so playing a chord does not layer eight copies of
-                        the identical signal.
+                        fully flat. Each voice runs its own noise stream, so a chord layers eight different streams.
                     </p>
 
                     <p>
@@ -946,8 +946,8 @@
                         The envelope sets how the string is played. A noise envelope a few milliseconds long plucks the string and lets it ring, like
                         the start of a harpsichord note, or of a guitar note under the organ. A noise held on a short, dark string blows into it,
                         which gives a pitched breath. When the key is released, the channel's RELEASE damps the string. At the top of the keyboard,
-                        where the string is too short to tune, it fades back to plain noise instead of playing out of tune. COLOUR and the string's
-                        four knobs belong only to the noise channel, so pointing at them does not light a row across the mixer. The
+                        where the string is too short to tune, it fades back to plain noise. COLOUR and the string's four knobs belong only to the
+                        noise channel, so the row highlight stays off when you point at them. The
                         <a href="../presets/#what-ships">Space Cowboy</a> preset plucks it for its tremolo guitar, and KarplusStrong strikes it beside
                         a lone fundamental.
                     </p>

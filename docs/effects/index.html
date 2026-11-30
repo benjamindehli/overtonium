@@ -142,9 +142,9 @@
                 <h1>Overtonium effects</h1>
 
                 <p class="lead">
-                    Everything on the bar along the top of the window affects the whole instrument, not a single channel: the oscillator character
-                    every partial is built from, the wobble under the series, the resonator, the drive on the bus where the channels are summed, the
-                    echo, the reverb, the converter, and the output stage with its meter.
+                    Everything on the bar along the top of the window affects the whole instrument at once: the oscillator character every partial is
+                    built from, the wobble under the series, the resonator, the drive on the bus where the channels are summed, the echo, the reverb,
+                    the converter, and the output stage with its meter.
                 </p>
 
                 <section id="global">
@@ -249,22 +249,22 @@
                     <p>
                         Chooses the oscillator that every partial uses, and is the first control in the group that sets up the series. All fourteen
                         are sine oscillators. They differ in how each one fails to make a perfect sine.
-                        <strong>Pure</strong> is an ideal sine that no real circuit produces. <strong>Bulb</strong> is a Wien bridge oscillator kept
-                        steady by a lamp. It adds no harmonics at all, but its level lags half a second behind every change of pitch, so it reacts to
-                        gestures. A vibrato is heard in the level as well as in the pitch, and a bend dips and then recovers as the lamp catches up. A
-                        held note with nothing moving sounds exactly like Pure, because the circuit's job is to hold the level steady.
-                        <strong>Rail</strong> is a phase-shift oscillator driven into its own supply rail. This hardens the tone with a third harmonic
-                        and no even harmonics. <strong>Diode</strong> is a triangle shaped into a sine by two mismatched diodes. This puts a kink in
-                        one half of the wave and adds a second, third and fourth harmonic. <strong>Valve</strong>
+                        <strong>Pure</strong> is an ideal sine, purer than any real circuit produces. <strong>Bulb</strong> is a Wien bridge
+                        oscillator kept steady by a lamp. It stays a pure sine, but its level lags half a second behind every change of pitch, so it
+                        reacts to gestures. A vibrato is heard in the level as well as in the pitch, and a bend dips and then recovers as the lamp
+                        catches up. A steady held note sounds exactly like Pure, because the circuit's job is to hold the level steady.
+                        <strong>Rail</strong> is a phase-shift oscillator driven into its own supply rail. This hardens the tone with a third
+                        harmonic, and every harmonic it adds is odd. <strong>Diode</strong> is a triangle shaped into a sine by two mismatched diodes.
+                        This puts a kink in one half of the wave and adds a second, third and fourth harmonic. <strong>Valve</strong>
                         is a triode biased so that one half of the wave bends over before the other. It is the only one here whose loudest added
-                        harmonic is an octave above the partial rather than a twelfth, and that is what people mean by valve warmth.
+                        harmonic is an octave above the partial, where the others lead with a twelfth, and that is what people mean by valve warmth.
                     </p>
 
                     <p>
-                        <strong>Op-amp</strong> is an amplifier that cannot keep up with a fast note. It is the one that changes as you play. Below a
-                        kilohertz nothing is limited and the partials are untouched. Above it they lose first their corners and then everything but
-                        their slopes, which leaves a triangle. So the top of the series gets harder as it climbs while the bottom stays the same, and
-                        a chord played high sounds like a different instrument from the same chord played low.
+                        <strong>Op-amp</strong> is an amplifier too slow to keep up with a fast note. It is the one that changes as you play. Below a
+                        kilohertz the partials pass through as they are. Above it they lose first their corners and then everything but their slopes,
+                        which leaves a triangle. So the top of the series gets harder as it climbs while the bottom stays the same, and a chord played
+                        high sounds like a different instrument from the same chord played low.
                     </p>
 
                     <p>
@@ -278,26 +278,26 @@
                         moves every wheel together by about 0.9 cent at 25 Hz. A held note also carries faint tones from the wheels near it in the
                         organ's generator: the same note one and two octaves down, and the wheels a fourth and a fifth below, 48 to 55 dB under the
                         note. They follow the note's level and stop at C1, the organ's lowest wheel. <strong>FM</strong> is one operator of a
-                        frequency modulation synthesizer with nothing modulating it, and <strong>PD</strong> is the oscillator of a phase distortion
+                        frequency modulation synthesizer playing unmodulated, and <strong>PD</strong> is the oscillator of a phase distortion
                         synthesizer with the distortion turned off. Both are nearly pure, with a second harmonic near -54 and -52 dB and weaker ones
                         above it. That is about thirty decibels below Rail, so the difference from Pure is small, but it is there. Each note on them
-                        also carries the noise measured under the instrument's own notes, about 62 dB under the note on FM and 69 dB on PD, so they
-                        are not perfectly clean either. It follows the notes, so there is no hiss when nothing plays. On FM most of the hiss above 6.4
-                        kHz is a fixed part that follows only the loudest note, as on the instrument, so it hardly builds up as you add keys: five
+                        also carries the noise measured under the instrument's own notes, about 62 dB under the note on FM and 69 dB on PD, a second
+                        small step away from a perfect sine. It follows the notes, so the hiss stops when the notes stop. On FM most of the hiss above
+                        6.4 kHz is a fixed part that follows only the loudest note, as on the instrument, so it hardly builds up as you add keys: five
                         keys add about 3.6 dB of hiss up there, where the notes themselves add 7.
                     </p>
 
                     <p>
-                        <strong>6581</strong> is measured from a 6581 sound chip, which has no sine at all. It makes every waveform as a 12-bit number
-                        and turns it into a voltage with a ladder of resistors whose bits are not weighted exactly. Each bit is worth about 1.95 times
-                        the one below instead of twice, so where many bits change at once the output falls back instead of stepping up. That uneven
-                        staircase, and a slight bow after it, were measured from the chip's slow sawtooth and triangle, and the sine it would make is
-                        worked out from them. It has a second harmonic at -23 dB and a long tail of odd harmonics between -55 and -63 dB, which is the
-                        chip's grit, carried to the 32nd. Part of the bow comes after the chip's voices are mixed, so a chord on 6581 also gets faint
-                        sum and difference tones between its notes, as the chip does. It also has the chip's hiss, which stays the same however many
-                        keys you hold. The chip was recorded through <a href="https://benjamindehli.github.io/sidstation-asid/">SidStation ASID</a>, a
-                        plugin by the same maker that writes the chip's registers directly, so every setting reached the chip exactly as set and each
-                        voice could be recorded on its own.
+                        <strong>6581</strong> is measured from a 6581 sound chip, whose own waveforms are triangle, sawtooth, pulse and noise. It
+                        makes every waveform as a 12-bit number and turns it into a voltage with a ladder of resistors whose bits are slightly off
+                        their ideal weights. Each bit is worth about 1.95 times the one below, where an exact ladder doubles, so where many bits
+                        change at once the output steps down as the count goes up. That uneven staircase, and a slight bow after it, were measured
+                        from the chip's slow sawtooth and triangle, and the sine it would make is worked out from them. It has a second harmonic at
+                        -23 dB and a long tail of odd harmonics between -55 and -63 dB, which is the chip's grit, carried to the 32nd. Part of the bow
+                        comes after the chip's voices are mixed, so a chord on 6581 also gets faint sum and difference tones between its notes, as the
+                        chip does. It also has the chip's hiss, which stays the same however many keys you hold. The chip was recorded through
+                        <a href="https://benjamindehli.github.io/sidstation-asid/">SidStation ASID</a>, a plugin by the same maker that writes the
+                        chip's registers directly, so every setting reached the chip exactly as set and each voice could be recorded on its own.
                     </p>
 
                     <p>
@@ -307,7 +307,7 @@
                         and then stops, and its negative side reaches its rail about two and a half times sooner than its positive side. On the bus
                         that is what VCO does when you play hard: a chord runs into the negative rail first, which adds an octave as well as a
                         twelfth. Each note also carries the oscillator's own faint hiss, about 122 dB per hertz under the note, and each partial's
-                        pitch wanders by about a fifth of a cent, as the recorded oscillator's did, so a held chord is never perfectly still.
+                        pitch wanders by about a fifth of a cent, as the recorded oscillator's did, so a held chord always moves slightly.
                     </p>
 
                     <p>
@@ -316,8 +316,8 @@
                         the filter stays put while the notes move, so the low notes keep more of the square: the third harmonic is -16 dB on the
                         lowest C and -35 dB above C7. It has eight sets of harmonics and picks one by the key you play, because the organ filters each
                         key once for all its levers, so the higher partials of a note have the tone of the organ's higher levers on that key. Its
-                        notes mix cleanly, so it has no bus drive, and it carries the organ's faint hiss, about 98 dB per hertz under the loudest
-                        note, which does not build up as you add keys.
+                        notes mix cleanly, so its bus drive is off, and it carries the organ's faint hiss, about 98 dB per hertz under the loudest
+                        note, which stays at one level as you add keys.
                     </p>
 
                     <p>
@@ -339,37 +339,37 @@
                     <p>
                         Because this is an additive instrument, these harmonics land among the partials you are already mixing, at exact multiples of
                         the partial that made them. The rack's own spread, described below, moves the real partials off those exact ratios, and TUNE
-                        and STRETCH move them further. So the two beat against each other instead of adding up, and that is what makes a character
-                        sound like a circuit and not like a tone control. The harmonics are removed as a partial climbs, so nothing folds back down. A
-                        partial near the top of the range plays a plain sine whatever character is chosen.
+                        and STRETCH move them further. So the two beat against each other, and that beating is what makes a character sound like a
+                        circuit. At exact ratios they would simply add up, as a tone control's changes do. The harmonics are removed as a partial
+                        climbs, so every harmonic stays under Nyquist. A partial near the top of the range plays a plain sine whatever character is
+                        chosen.
                     </p>
 
                     <p>
-                        Each character is also a rack of thirty-two oscillators, not one oscillator used thirty-two times. Units built to the same
-                        spec do not come out identical, so each of the five circuits puts each partial a couple of cents and a fraction of a decibel
-                        off its target. The tonewheels are all driven by one motor through gears, so Wheel keeps every partial in tune and only varies
-                        the level, by up to a decibel. FM, PD and 6581 keep every partial exactly on its pitch and level, like Pure. So does Combo,
-                        because the organ makes every octave of a note from one oscillator, and so do Motor and Coil, whose notes all held their pitch
-                        within half a cent. Only one VCO was recorded, so it takes the spread of the Op-amp circuit. The amount is fixed for each
-                        character, so you get the same rack every time you load the patch, in every host and on every machine. This is not DRIFT,
-                        which wanders. Partial 1 is the reference the other thirty-one were tuned against, and it stays exactly in place. So a note
-                        still lands on the key you played, and choosing a character does not change how loud the patch is. This spread is what makes
-                        the beating above happen in a patch nobody has detuned. The units also differ in how much they distort: in the five circuits,
-                        each unit is built to one of three drives, fifteen percent either side of the nominal.
+                        Each character is also a rack of thirty-two oscillators, one per partial. Units built to the same spec come out slightly
+                        different, so each of the five circuits puts each partial a couple of cents and a fraction of a decibel off its target. The
+                        tonewheels are all driven by one motor through gears, so Wheel keeps every partial in tune and only varies the level, by up to
+                        a decibel. FM, PD and 6581 keep every partial exactly on its pitch and level, like Pure. So does Combo, because the organ
+                        makes every octave of a note from one oscillator, and so do Motor and Coil, whose notes all held their pitch within half a
+                        cent. Only one VCO was recorded, so it takes the spread of the Op-amp circuit. The amount is fixed for each character, so you
+                        get the same rack every time you load the patch, in every host and on every machine. This is separate from DRIFT, which
+                        wanders. Partial 1 is the reference the other thirty-one were tuned against, and it stays exactly in place. So a note still
+                        lands on the key you played, and choosing a character keeps the patch at the same loudness. This spread is what makes the
+                        beating above happen even in a patch left at its exact tuning. The units also differ in how much they distort: in the five
+                        circuits, each unit is built to one of three drives, fifteen percent either side of the nominal.
                     </p>
 
                     <p>
                         The button lights in the character's own colour, so you can tell which one is chosen at a glance. FM, PD and 6581 light in a
                         colour of the instrument they were measured from: FM in the green of the synthesizer's membrane buttons, PD in the colour of
                         the model name printed on the synthesizer, and 6581 in the blue of the startup screen of the computer the chip was made for.
-                        The others are placed as far apart from each other and from those three as they can be. Pure stays unlit, because it adds
-                        nothing.
+                        The others are placed as far apart from each other and from those three as they can be. Pure stays unlit, because it is the
+                        plain sine.
                     </p>
 
                     <p>
-                        Character is part of the patch, not part of the setup, so a preset can change it and saving a preset stores it. Forty-two of
-                        the forty-seven <a href="../presets/">factory presets</a> use one, so most of what you load already uses a circuit or a
-                        recording, not the plain sine.
+                        Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-two of the forty-seven
+                        <a href="../presets/">factory presets</a> use one, so most of what you load already uses a circuit or a recording.
                     </p>
                 </section>
 
@@ -380,7 +380,7 @@
                         length keeps changing, as happens when a platter runs off-centre or a capstan slips. There is a slow warp at about once per
                         turn of a 33 rpm disc, a faster wander on top, and now and then a sharp slip that bends hard and settles back. The slips grow
                         in both rate and size with the square of the control, so a low setting sounds like a tired turntable and a high one like a
-                        badly failing tape transport. It comes before the echo, so the repeats carry its wobble instead of wobbling on their own.
+                        badly failing tape transport. It comes before the echo, so the repeats carry the wobble they were recorded with.
                     </p>
                 </section>
 
@@ -390,10 +390,10 @@
                         The resonator is eighty-eight sympathetic strings, one for each key of a piano from A0 to C8, that resonate with what you
                         play. Each is a Karplus-Strong string, the same kind the noise channel strikes. They are fed the sum of the thirty-three
                         channels, and what they ring back is mixed in before the bus drive. So the drive and everything after it treat them as part of
-                        the instrument, not as a room around it. It has its own frame on the top bar, after the character's. The RESONATOR button
-                        shows the mode and opens a menu of the five, and it is lit whenever the mode is not Off, in a colour for each mode. The ECHO,
-                        REVERB and CLIP buttons do the same, each machine in its own colour, so the bar shows what is chosen without reading it. The
-                        knobs beside each button light in the same colour.
+                        the instrument itself. It has its own frame on the top bar, after the character's. The RESONATOR button shows the mode and
+                        opens a menu of its six modes and Off, and it is lit for every mode other than Off, in a colour for each mode. The ECHO,
+                        REVERB and CLIP buttons do the same, each machine in its own colour, so the bar shows what is chosen at a glance. The knobs
+                        beside each button light in the same colour.
                     </p>
 
                     <p>
@@ -401,9 +401,9 @@
                         pedal lifts every damper. The sostenuto pedal keeps the dampers up for the keys that were down when it went down. With the
                         sustain pedal part way down, the dampers rest lightly on the strings, so they ring for a time between a damped string's and
                         DECAY. A held key's string is tuned to the pitch the key is sounding. The other strings wait at the pitch a key struck now
-                        would sound, which under Adaptive is the tuning their pitch class had last. None of them bends, because a piano's strings do
-                        not follow the wheel. <strong>Open</strong> is Piano with the sustain pedal always down: every string rings, and held keys
-                        ring the loudest. <strong>Octave</strong> is twelve strings from C3, always free, so every note finds something to ring with.
+                        would sound, which under Adaptive is the tuning their pitch class had last. They all keep their pitch through a bend, as a
+                        piano's strings do. <strong>Open</strong> is Piano with the sustain pedal always down: every string rings, and held keys ring
+                        the loudest. <strong>Octave</strong> is twelve strings from C3, always free, so every note finds something to ring with.
                         <strong>Series</strong> is the tuning root's first eight harmonics from its second octave, tuned pure and always free. It
                         works as a drone that responds to any note that falls on the root's own harmonic series. The root is set on the
                         <a href="../tuning/#root">Tuning</a> bar or in Settings, and it stays available for Series under equal temperament too.
@@ -424,7 +424,7 @@
                         <strong>DAMP</strong> sets how quickly the high end dies away. A damper stops its string over 0.8 s at the bottom of the
                         keyboard and 0.25 s at the top, or sooner if DECAY is shorter, so a released bass key leaves the short hum of a felt damper on
                         a heavy string. A string freed only by the pedal gets much less of the signal than a held key's string, so the pedal adds a
-                        bloom under a chord instead of making it louder.
+                        bloom under a chord and keeps its level.
                     </p>
 
                     <p>
@@ -437,13 +437,12 @@
                 <section id="bus-drive">
                     <h2>Bus drive</h2>
                     <p>
-                        The thirty-three channels are not just added together. They are summed onto a bus with drive, by an amount and in a style set
-                        by the oscillator character. So a patch gets louder into the same kind of saturation a mixing desk would give it. It responds
-                        to level, not to a setting: play quietly and it is barely there, play hard and you hear it. Pure and FM sum cleanly and add
-                        nothing. PD's bus has the slight bow measured in the phase distortion synthesizer's own mix, which gives each note its second
-                        harmonic and gives a chord faint sum and difference tones between its notes, as the instrument does. The 6581's bus has the
-                        part of its chip's bow that was measured on the mix of its voices. There is no knob, because the amount is part of the
-                        character you choose.
+                        The thirty-three channels are summed onto a bus with drive, by an amount and in a style set by the oscillator character. So a
+                        patch gets louder into the same kind of saturation a mixing desk would give it. It responds to level: play quietly and it is
+                        barely there, play hard and you hear it. Pure and FM sum cleanly. PD's bus has the slight bow measured in the phase distortion
+                        synthesizer's own mix, which gives each note its second harmonic and gives a chord faint sum and difference tones between its
+                        notes, as the instrument does. The 6581's bus has the part of its chip's bow that was measured on the mix of its voices. The
+                        character alone sets it, because the amount is part of the character you choose.
                     </p>
                 </section>
 
@@ -451,11 +450,11 @@
                     <h2>Echo</h2>
                     <p>
                         Three machines behind one button, and the button shows which one is running. <strong>Tape</strong> is a loop with two motors.
-                        Moving the time knob makes the tape speed up or slow down to the new setting instead of jumping to it, so the repeats slide in
-                        pitch on the way. The two paths run at slightly different speeds, so a repeat comes back doubled rather than bounced.
-                        <strong>BBD</strong> is a bucket brigade delay. It loses its high end because a bucket brigade is a sampler with almost no
-                        filtering, and it sweeps as the clock wanders. <strong>Digital</strong> is a clean delay: what goes in comes back out, later
-                        and quieter, crossing to the other side on every repeat. It is the only ping-pong of the three.
+                        Moving the time knob makes the tape speed up or slow down to the new setting, so the repeats slide in pitch on the way. The
+                        two paths run at slightly different speeds, so a repeat comes back doubled. <strong>BBD</strong> is a bucket brigade delay. It
+                        loses its high end because a bucket brigade is a sampler with very little filtering, and it sweeps as the clock wanders.
+                        <strong>Digital</strong> is a clean delay: what goes in comes back out, later and quieter, crossing to the other side on every
+                        repeat. It is the only ping-pong of the three.
                     </p>
                     <p>
                         When the echo is off, its knobs keep their settings, but their rings go dark and only the pointer on each knob shows where it
@@ -464,9 +463,9 @@
                     <p>
                         AGE means something different on each machine. On the tape it is wear: the high end lost on every pass, how far the motor
                         wanders, and how hard the tape saturates. On the BBD it is the clock slowing down and how much the companding breathes. On the
-                        digital it is bits and sample rate, so a tail starts as the clean signal and ends as a degraded copy of it. The tape never
-                        reaches zero wear, because a transport that held speed exactly would put the repeat back in mono, and no real transport holds
-                        speed exactly.
+                        digital it is bits and sample rate, so a tail starts as the clean signal and ends as a degraded copy of it. The tape keeps a
+                        trace of wear at its lowest setting, because a transport that held speed exactly would put the repeat back in mono, and every
+                        real transport wanders a little.
                     </p>
                 </section>
 
@@ -474,26 +473,26 @@
                     <h2>Reverb</h2>
                     <p>
                         Three machines again, on the same kind of button. <strong>Room</strong> is a feedback delay network whose room size follows
-                        its decay time, because a long tail in a small room sounds like a spring, not a space. <strong>Modulated plate</strong> is a
-                        sheet of steel with no shape you can hear, so a hit spreads across all of it at once and the tail is dense from the start
-                        instead of building up in stages. Its allpass filters move further than a real plate's would, which is why the menu calls it
-                        modulated. Without that movement, a long decay repeats its own pattern instead of washing out. <strong>Spring</strong> is a
-                        tray of coiled springs. A coil carries high frequencies faster than low ones, so a hit comes back as a chirp that starts high
-                        and falls. Every bounce adds another chirp, so a spring sounds less like what you played as it decays, not just quieter.
+                        its decay time, because a long tail in a small room sounds like a spring. <strong>Modulated plate</strong> is a plain sheet of
+                        steel, so a hit spreads across all of it at once and the tail is dense from the start, where a room builds up in stages. Its
+                        allpass filters move further than a real plate's would, which is why the menu calls it modulated. That movement lets a long
+                        decay wash out. A still plate would repeat its own pattern. <strong>Spring</strong> is a tray of coiled springs. A coil
+                        carries high frequencies faster than low ones, so a hit comes back as a chirp that starts high and falls. Every bounce adds
+                        another chirp, so as a spring decays it grows quieter and also less like what you played.
                     </p>
                     <p>
-                        DECAY, DAMP and PRE mean the same on all three and are matched, so switching machines changes the character of a tail but not
-                        its length or loudness. On the plate, DAMP is the sheet losing its high end to the air. On the spring, it is the spring's own
-                        loss each time the signal crosses the tray.
+                        DECAY, DAMP and PRE mean the same on all three and are matched, so switching machines changes the character of a tail and
+                        keeps its length and loudness. On the plate, DAMP is the sheet losing its high end to the air. On the spring, it is the
+                        spring's own loss each time the signal crosses the tray.
                     </p>
                 </section>
 
                 <section id="converter">
                     <h2>The converter</h2>
                     <p>
-                        Shown as two seven-segment readouts under the output meter. Turning the sample rate down really lowers the rate, it is not a
-                        filter on top. The whole voice pool renders at the lower rate, which costs a fifth as much at 8 kHz, and partials above the
-                        new ceiling fold back down instead of disappearing.
+                        Shown as two seven-segment readouts under the output meter. Turning the sample rate down lowers the rate the engine runs at.
+                        The whole voice pool renders at the lower rate, which costs a fifth as much at 8 kHz, and partials above the new ceiling fold
+                        back down below it, as aliases.
                     </p>
                 </section>
 
@@ -503,31 +502,31 @@
                         Eight machines behind one button, on the finished output after the master fader, so the master fader sets how hard they are
                         driven. The fader and the choice are both saved with the preset, so how hard a patch drives this stage is part of the patch.
                         <strong>Soft</strong> is linear up to seven tenths and then rounds off, gradually and symmetrically. It is the default, and
-                        about half the factory presets use it. <strong>Hard</strong> is a wall at full scale: nothing happens until the signal reaches
-                        it. It sounds like a converter with no headroom left. <strong>Asymmetric</strong> lets one half of the wave bend over before
+                        about half the factory presets use it. <strong>Hard</strong> is a wall at full scale: the signal passes unchanged until it
+                        reaches it. It sounds like a converter out of headroom. <strong>Asymmetric</strong> lets one half of the wave bend over before
                         the other, as a single-ended stage does. Soft and Hard treat both halves the same and add odd harmonics. Asymmetric adds even
-                        ones, so it sounds different, not just louder. <strong>Limiter</strong> does not change the shape of the wave. It turns the
-                        level down as the signal approaches the ceiling and lets it back up afterwards. <strong>Fold</strong> folds the wave back on
-                        itself instead of flattening it. This makes far more harmonics than the others, and they move with the level, so it sounds
-                        tonal where the others crunch.
+                        ones, so it changes the sound as well as the level. <strong>Limiter</strong> keeps the shape of the wave. It turns the level
+                        down as the signal approaches the ceiling and lets it back up afterwards. <strong>Fold</strong> folds the wave back on itself,
+                        where the others flatten it. This makes far more harmonics than the others, and they move with the level, so it sounds tonal
+                        where the others crunch.
                     </p>
                     <p>
                         <strong>Console</strong> is a console's mix bus, measured from a real chain at the settings it is used at: a transformer, a
                         bus compressor and a tape stage, into the Limiter with its ceiling at -0.1 dBFS. The transformer thickens the lows as you
                         drive it, because its core saturates on low frequencies long before high ones. The compressor is 4:1 and linked, with its
-                        sidechain filtered at 120 Hz so the bass does not pump it, and an automatic release that lets go fast after a short hit and
-                        slowly after a long one. The tape stage adds a steady third harmonic once it is driven, the lows first. It changes over time
-                        as well as by level, because a compressor does, and it is held at the same level as the others for a quiet signal, so choosing
-                        it does not make a patch louder.
+                        sidechain filtered at 120 Hz so the bass leaves its gain steady, and an automatic release that lets go fast after a short hit
+                        and slowly after a long one. The tape stage adds a steady third harmonic once it is driven, the lows first. It changes over
+                        time as well as by level, because a compressor does, and it is held at the same level as the others for a quiet signal, so
+                        choosing it keeps a patch at the same loudness.
                     </p>
                     <p>
                         <strong>Cassette</strong> is a four-track cassette recorder at 9.5 cm/s with Dolby B on a normal tape, measured by recording a
                         test signal onto it and playing it back, into the Limiter with its ceiling at -0.1 dBFS. The lows saturate first, so a bass
                         line thickens before anything else does, and the top rolls off gently, -3.6 dB at 12 kHz. Dolby lowers the tape's hiss by
-                        about 10 dB, and on this machine it does not quite cancel itself, so quiet highs come back a few decibels duller while loud
-                        ones pass almost untouched. The speed wanders by about a tenth of a percent, with flutter at 68 Hz and a slow wow, so a held
-                        chord moves very slightly in pitch. The hiss is there while something plays, rising a little under loud highs as it does on
-                        tape, and gone when nothing does. It is held at the same level as the others for a quiet signal.
+                        about 10 dB, and on this machine its two halves are slightly mismatched, so quiet highs come back a few decibels duller while
+                        loud ones pass almost untouched. The speed wanders by about a tenth of a percent, with flutter at 68 Hz and a slow wow, so a
+                        held chord moves very slightly in pitch. The hiss plays while the notes play, rising a little under loud highs as it does on
+                        tape, and stops when they stop. It is held at the same level as the others for a quiet signal.
                     </p>
                     <p>
                         <strong>Print</strong> is Console printed to Cassette, as the outboard chain and the deck were patched: the transformer, the
@@ -539,28 +538,28 @@
                     </p>
                     <p>
                         Off lets the output go past full scale and reach the host unchanged. Use it when something later in the chain catches the
-                        peaks. None of the eight lets the output past full scale. That limit is the purpose of the stage, not a side effect of the
-                        shapes, and each shape stays within it however hard it is driven. The button shortens Asymmetric to ASYM, Limiter to LIMIT,
-                        Console to CNSL, Cassette to CASS and Print to PRNT to fit, while the menu and your host's automation lane show the full
-                        names. It sits under the meter with the converter readouts, because together they are everything that happens to the signal on
-                        its way out. The switch is also in the Settings menu.
+                        peaks. All eight keep the output within full scale. That limit is the purpose of the stage itself, and each shape stays within
+                        it however hard it is driven. The button shortens Asymmetric to ASYM, Limiter to LIMIT, Console to CNSL, Cassette to CASS and
+                        Print to PRNT to fit, while the menu and your host's automation lane show the full names. It sits under the meter with the
+                        converter readouts, because together they are everything that happens to the signal on its way out. The switch is also in the
+                        Settings menu.
                     </p>
                     <p>
                         With <strong>Limiter lookahead</strong> switched on in the Settings menu, the Limiter looks two milliseconds ahead. The gain
-                        reduction is already in place when the peak arrives, instead of following it, and that is what makes it a true limiter and not
-                        a clipper. This adds latency. A plugin whose latency changed with the preset would make the host rebuild its processing graph
-                        every time, so the latency applies to all eight machines and to the stage when it is off. Overtonium reports 108 samples at 48
-                        kHz, a little over two milliseconds, which your host compensates for on playback.
+                        reduction is already in place when the peak arrives, and that is what separates a true limiter from a clipper. This adds
+                        latency. A plugin whose latency changed with the preset would make the host rebuild its processing graph every time, so the
+                        latency applies to all eight machines and to the stage when it is off. Overtonium reports 108 samples at 48 kHz, a little over
+                        two milliseconds, which your host compensates for on playback.
                     </p>
                     <p>
                         <strong>It is off by default</strong>, and the plugin then reports only the bus stage's 12 samples. Only the Limiter, Console,
-                        Cassette and Print use the lookahead and most factory presets use none of them, so with it on most patches would pay two
-                        milliseconds for nothing. The limiter still works with it off. The detector sees a single sample instead of a window, so the
-                        gain is exact and immediate and the ceiling still holds. But the smoothing is lost, and a gain that jumps in steps is a
-                        distortion in itself, about fifteen times as much. It is in Settings and not on the bar because nothing a preset can change is
-                        allowed to change what the plugin reports to your host. If you rely on the Limiter, Console, Cassette or Print and want them
-                        smooth, switch it on. Most hosts pick up the new figure while running, and some only when playback stops or on reload, so
-                        choose before a take, not during one.
+                        Cassette and Print use the lookahead and most factory presets use another machine or Off, so with it on most patches would pay
+                        two milliseconds of latency that only those four use. The limiter works with it off too. The detector then sees a single
+                        sample, so the gain is exact and immediate and the ceiling still holds. But the gain loses its smoothing, and a gain that
+                        jumps in steps is a distortion in itself, about fifteen times as much. It is in Settings because the latency the plugin
+                        reports to your host stays fixed across presets, and the bar holds what a preset changes. If you rely on the Limiter, Console,
+                        Cassette or Print and want them smooth, switch it on. Most hosts pick up the new figure while running, and some only when
+                        playback stops or on reload, so choose before a take.
                     </p>
                 </section>
 
@@ -569,8 +568,8 @@
                     <p>
                         Horizontal, and split into left and right. The two channels are identical until something is panned off centre, and a single
                         summed meter would hide exactly that. It reads the finished output after master gain and the clipper. The lamps run from teal
-                        through amber to orange as they approach full scale. Each colour is fixed to its decibel position instead of stretching with
-                        the level. A scale below is marked at -48, -36, -24, -12, -6 and 0 dB. Each bar holds its peak for a couple of seconds.
+                        through amber to orange as they approach full scale. Each colour is fixed to its decibel position. A scale below is marked at
+                        -48, -36, -24, -12, -6 and 0 dB. Each bar holds its peak for a couple of seconds.
                     </p>
                 </section>
 

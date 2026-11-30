@@ -1,16 +1,16 @@
 Page: Overtonium presets: the forty-seven that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-11-17
+Last changed: 2026-11-30
 
 # Overtonium presets
 
-Forty-seven presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played, not an approximation written afterwards.
+Forty-seven presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
 
 ## Hear them played
 
-Two videos of them played live, not rendered. The clips further down are one chord each, the same chord every time. That makes them easy to compare, but it does not show what a preset does when someone plays it. The videos show that.
+Two videos of them played live. The clips further down are one chord each, the same chord every time. That makes them easy to compare. The videos show what a preset does when someone plays it.
 
-Both are played on an Expressive E Osmose, with nothing on the output but the plugin's own effects. The newer one plays eight of them and shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials.
+Both are played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. The newer one plays eight of them and shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials.
 
 [Video: Karplus-Strong, Adaptive tuning, FM and AM in Overtonium](https://www.youtube.com/watch?v=6scfdVeF3D8)
 
@@ -47,9 +47,9 @@ Straight to one of them:
 
 ## What ships
 
-Forty-seven presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** are identical except for [TUNE](https://benjamindehli.github.io/overtonium/tuning/), and they sound nothing alike.
+Forty-seven presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
 
-Each clip plays the same thing: a spread C major chord, played a note at a time and released all at once. This makes it easy to listen through them in order. The clips are rendered by the plugin, not recorded, so they always match what it does. The levels are the ones each preset sets, not matched to each other. Nothing downloads until you press play.
+Each clip plays the same thing: a spread C major chord, played a note at a time and released all at once. This makes it easy to listen through them in order. The clips are rendered by the plugin, so they always match what it does. The levels are the ones each preset sets, each at its own level. A clip downloads when you press play.
 
 Forty-two of them use one of the twelve [oscillator characters](https://benjamindehli.github.io/overtonium/effects/#character). The character is part of the patch like everything else here, so what you hear is the preset as it ships. Keep two of the twelve in mind while listening. Bulb is only audible when the pitch moves, and Op-amp only affects partials above a kilohertz. Both do more when you play them on a keyboard than in a clip of a held chord.
 
@@ -59,7 +59,7 @@ An organ at 8 kHz and 2 bits, where the aliasing and the quantisation noise prov
 
 **60s Organ**
 
-A worn combo organ, with a few milliseconds of key click on every note. It goes into a bucket brigade delay driven so hard that the repeats grow instead of fading, then into a spring reverb long enough to still ring when the next chord starts
+A worn combo organ, with a few milliseconds of key click on every note. It goes into a bucket brigade delay driven so hard that the repeats grow louder each time, then into a spring reverb long enough to still ring when the next chord starts
 
 **6581 Pulse**
 
@@ -79,7 +79,7 @@ A breathy choir on the 6581 character, at 16 kHz and 8 bits. It swells in and ou
 
 **Big Saw**
 
-A sawtooth with a little randomness in it, so it drifts and beats instead of staying still
+A sawtooth with a little randomness in it, so it drifts and beats
 
 **Cathedral**
 
@@ -87,7 +87,7 @@ A principal chorus: octaves and fifths only, a registration an organ builder wou
 
 **Chapel**
 
-A small pipe organ in a chapel, on the PD character. The fundamental carries it over a quiet chorus of octaves and fifths, every pipe wavers a little on its wind, and each note starts with a breath. Velocity does nothing, as on an organ, and aftertouch brings the chorus up. It goes into a short digital echo, the room and the resonator's open strings
+A small pipe organ in a chapel, on the PD character. The fundamental carries it over a quiet chorus of octaves and fifths, every pipe wavers a little on its wind, and each note starts with a breath. Every note plays at one level however hard you strike it, as on an organ, and aftertouch brings the chorus up. It goes into a short digital echo, the room and the resonator's open strings
 
 **Combo Organ**
 
@@ -95,7 +95,7 @@ A transistor combo organ on the Combo character, with one vibrato for the whole 
 
 **DigiLog**
 
-A digital instrument played through worn analogue gear, at 16 kHz and 8 bits. The envelope delay gets longer for higher partials, so the series comes in from the bottom up. It opens in steps like a filter, not in a smooth sweep
+A digital instrument played through worn analogue gear, at 16 kHz and 8 bits. The envelope delay gets longer for higher partials, so the series comes in from the bottom up. It opens in steps like a filter
 
 **Dire Dire EP**
 
@@ -107,11 +107,11 @@ Nine drawbars on Wheel, with the key-off stage used as a release click. The uppe
 
 **Dream Phase**
 
-A strike that turns into a pad, without using separate layers. The short partials make the transient and the long ones come in behind them as it opens. Two partials step on square waves underneath, and the echo is nearly all feedback
+A strike that turns into a pad, all in one layer. The short partials make the transient and the long ones come in behind them as it opens. Two partials step on square waves underneath, and the echo is nearly all feedback
 
 **EP Chimes**
 
-A round electric piano with bright chimes above it, at 16 kHz and 8 bits, so the artefacts are part of the sound and not added on top. It goes out through the cassette recorder
+A round electric piano with bright chimes above it, at 16 kHz and 8 bits, so the artefacts are part of the sound itself. It goes out through the cassette recorder
 
 **Equal Saw**
 
@@ -127,7 +127,7 @@ A struck FM piano that follows velocity closely. Played softly it is close to a 
 
 **FM Piano**
 
-The electric piano sound of an FM synthesizer such as the DX7, not the instrument it imitates, on FM
+The electric piano sound of an FM synthesizer such as the DX7, as the synthesizer plays it, on FM
 
 **FM String Machine**
 
@@ -143,11 +143,11 @@ A pad that comes in from the bottom up. The fundamental starts at once and every
 
 **Glockenspiel**
 
-A struck bar. Nothing sustains, so every partial fades from the moment it is hit, each over its own length of time. The tone comes from the fourth and eleventh partials more than from the fundamental
+A struck bar. Every partial fades from the moment it is hit, each over its own length of time. The tone comes from the fourth and eleventh partials more than from the fundamental
 
 **Init**
 
-The neutral starting point: the first three partials and nothing else. It clears the patch and does not change the session settings
+The neutral starting point: the first three partials alone. It clears the patch and keeps the session settings
 
 **Just Saw**
 
@@ -171,7 +171,7 @@ Plucked steel teeth, with irregular vibrato on each partial and one partial bent
 
 **Nylon EP**
 
-A very round electric piano on PD, as if the tines were nylon instead of steel
+A very round electric piano on PD, as if the tines were nylon
 
 **Odd Harmonics**
 
@@ -187,15 +187,15 @@ Every partial has its own tremolo and pitch movement, faster the higher it sits,
 
 **Shimmer**
 
-Every partial rises and falls in level at its own rate, so the spectrum never repeats
+Every partial rises and falls in level at its own rate, so the spectrum keeps changing
 
 **Slow Pad**
 
-Staggered envelope delays, so the spectrum builds up gradually instead of starting at once, with mirrored pans across the series
+Staggered envelope delays, so the spectrum builds up gradually, with mirrored pans across the series
 
 **Soft Trio**
 
-A Karplus-Strong string from the noise channel, plucked like a clavichord or a guitar, over the first two partials on the Wheel character. Pressure or the mod wheel brings in a vibraphone, with faint partials behind it that swell slowly and wander in pitch. The clip is played without it. Everything sits hard right, and a short digital echo answers on the left at the same level, which doubles it into stereo
+A Karplus-Strong string from the noise channel, plucked like a clavichord or a guitar, over the first two partials on the Wheel character. Pressure or the mod wheel brings in a vibraphone, with faint partials behind it that swell slowly and wander in pitch. The clip leaves it out. Everything sits hard right, and a short digital echo answers on the left at the same level, which doubles it into stereo
 
 **Space Cowboy**
 
@@ -223,11 +223,11 @@ Voice 3 of a Dubreq Stylophone S-1 with the vibrato on. Unlike the Stylophone it
 
 **Synth Ensemble**
 
-Strings and brass in one patch. Nothing in it starts at the same moment, and how hard you play sets how far apart things start. A hard chord starts at once. A quiet one swells in over a couple of seconds, with the series drifting apart on the way
+Strings and brass in one patch. Every part of it starts at its own moment, and how hard you play sets how far apart things start. A hard chord starts at once. A quiet one swells in over a couple of seconds, with the series drifting apart on the way
 
 **Tape Choir**
 
-Like a vowel: a formant peak in the low partials instead of a straight roll-off, and an old echo machine with dark, unsteady repeats
+Like a vowel: a formant peak in the low partials over the roll-off, and an old echo machine with dark, unsteady repeats
 
 **Tape Pluck**
 
@@ -239,33 +239,33 @@ A fast strike where the fundamental rings for seconds and everything above it is
 
 **Wurli**
 
-A Wurlitzer 200A electric piano, with one tremolo circuit for the whole keyboard instead of one per tine, so a whole chord pulses together. It goes out through the console
+A Wurlitzer 200A electric piano, with one tremolo circuit for the whole keyboard, so a whole chord pulses together. It goes out through the console
 
 ## What a preset carries
 
-The patch and nothing else. Everything in the Settings menu stays as you set it. This is a general rule, not a list that could get out of date: you set up the instrument in the menu and make the sound on the panel. So loading a preset never changes your polyphony, your temperament, your reference pitch, your pitch bend range, your MPE or aftertouch routing, or Adaptive's Retune, harmonic sevenths and No drift. It also leaves your window size and your [LINK](https://benjamindehli.github.io/overtonium/controls/#link) settings alone. These belong to the session you are working in, not to any one sound in it, and a patch that reset you to equal temperament in the middle of a piece would get in the way. The master fader and the output stage are different. They are on the panel and part of the sound, so a preset loads at the level it was made at, through the clipper it was made with.
+The patch alone. Everything in the Settings menu stays as you set it. This is a general rule, so it stays true as settings are added: you set up the instrument in the menu and make the sound on the panel. So loading a preset keeps your polyphony, your temperament, your reference pitch, your pitch bend range, your MPE or aftertouch routing, or Adaptive's Retune, harmonic sevenths and No drift. It also leaves your window size and your [LINK](https://benjamindehli.github.io/overtonium/controls/#link) settings alone. These belong to the session you are working in, across every sound in it, and a patch that reset you to equal temperament in the middle of a piece would get in the way. The master fader and the output stage are different. They are on the panel and part of the sound, so a preset loads at the level it was made at, through the clipper it was made with.
 
-Presets you save follow the same rule as the ones that ship, and store exactly the same set of controls. If a preset file contains any of these settings, it still loads, and those settings are ignored.
+Presets you save follow the same rule as the ones that ship, and store exactly the same set of controls. If a preset file contains any of these settings, it still loads, and those settings are skipped.
 
 This includes Init. It is a preset too, so it clears the patch and leaves the session settings as you set them.
 
-Values are stored as plain values, not normalised, so a preset still works if a parameter's range is widened later. Anything a file does not mention keeps its default value.
+Values are stored as plain values, in each parameter's own units, so a preset still works if a parameter's range is widened later. A control missing from a file takes its default value.
 
 ## Switching them over MIDI
 
-A MIDI program change loads a factory preset, so a keyboard, a foot controller or a clip in your host can change the sound without anyone using the menu. The number selects the entry by its position in the Factory list, counting from zero. The list is alphabetical. Hosts and hardware that number program changes from one are one higher, so their 1 is the first entry. A number past the last preset is ignored. It does not wrap round to the start.
+A MIDI program change loads a factory preset, so a keyboard, a foot controller or a clip in your host can change the sound while the menu stays closed. The number selects the entry by its position in the Factory list, counting from zero. The list is alphabetical. Hosts and hardware that number program changes from one are one higher, so their 1 is the first entry. A number past the last preset leaves the current preset playing, and the count stops at the last preset.
 
 The preset is loaded even if it is the one already showing, as a program change does on a hardware instrument with a panel. So a clip that starts with a program change sounds the same every time it plays, and anything you changed by hand is replaced. If you want to keep those edits, save them as your own preset first.
 
-Only the factory presets have numbers. Your own presets live in a folder you can add to and rename at any time, so their positions would not stay fixed long enough for a clip to rely on them. The same applies across versions. A release that adds a factory preset moves every preset that comes after it alphabetically, so a clip made with an older version can select a different sound in a newer one. Sessions are not affected, because a saved session stores the preset's name as well as its number, and the name is what is used.
+Only the factory presets have numbers. Your own presets live in a folder you can add to and rename at any time, so their positions can change at any time, too often for a clip to rely on them. The same applies across versions. A release that adds a factory preset moves every preset that comes after it alphabetically, so a clip made with an older version can select a different sound in a newer one. Sessions keep their sound, because a saved session stores the preset's name as well as its number, and the name is what is used.
 
 Program changes work on any channel, MPE included, and load the same things as loading a preset by hand. Your polyphony, temperament and the rest of the Settings menu stay as you set them.
 
 ## Saving your own
 
-Saving writes one small file per preset. The menu reads that folder every time it opens, so a preset added from outside the plugin shows up without a restart. The folder is created when it is first needed.
+Saving writes one small file per preset. The menu reads that folder every time it opens, so a preset added from outside the plugin shows up straight away. The folder is created when it is first needed.
 
-**The bar shows the loaded preset's name on a display of nine cells.** A longer name is shortened in steps, not just cut off. The spaces go first, then the vowels from the right, and only then is the rest trimmed. So _Tape Choir_ keeps every letter as TAPECHOIR and _Glass Armonica_ becomes GLASSRMNC. The menu, the file on disk and your host all get the full name. Saving does not change the name.
+**The bar shows the loaded preset's name on a display of nine cells.** A longer name is shortened in steps. The spaces go first, then the vowels from the right, and only then is the rest trimmed. So _Tape Choir_ keeps every letter as TAPECHOIR and _Glass Armonica_ becomes GLASSRMNC. The menu, the file on disk and your host all get the full name. Saving keeps the name as you typed it.
 
 | Platform | Where they live                                                 |
 | -------- | --------------------------------------------------------------- |
@@ -273,6 +273,6 @@ Saving writes one small file per preset. The menu reads that folder every time i
 | Windows  | `%APPDATA%\Dehli Musikk\Overtonium\Presets`                     |
 | Linux    | `~/.config/Dehli Musikk/Overtonium/Presets`                     |
 
-They are small XML files of parameter values, plus the channels of any macro set to Selected, so you can read them, edit them, keep them under version control and share them by copying the file. The menu sorts them by name, not in the order the filesystem returns them.
+They are small XML files of parameter values, plus the channels of any macro set to Selected, so you can read them, edit them, keep them under version control and share them by copying the file. The menu sorts them by name.
 
-**Folders become groups.** Make a folder in the preset folder and it appears in the menu as a submenu with everything inside it, nested as deeply as you nest the folders. There is nothing to set up and nothing else to manage. The folders are the groups, so to move a preset between groups you move the file. Groups are listed before the presets that are not in a group, and the loaded preset has a tick wherever it is.
+**Folders become groups.** Make a folder in the preset folder and it appears in the menu as a submenu with everything inside it, nested as deeply as you nest the folders. The folders are the whole setup. The folders are the groups, so to move a preset between groups you move the file. Groups are listed before the loose presets, and the loaded preset has a tick wherever it is.

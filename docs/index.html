@@ -88,7 +88,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-11-28",
+                "dateModified": "2026-11-30",
                 "mainEntity": {
                     "@id": "https://www.dehlimusikk.no/products/overtonium/#product"
                 }
@@ -185,7 +185,7 @@
                         "name": "Is Overtonium free?",
                         "acceptedAnswer": {
                             "@type": "Answer",
-                            "text": "Yes. It is also free software, not only free of charge. It is released under the AGPLv3 because it uses JUCE, and all of the source is on GitHub."
+                            "text": "Yes. It is free of charge, and it is free software as well. It is released under the AGPLv3 because it uses JUCE, and all of the source is on GitHub."
                         }
                     },
                     {
@@ -193,7 +193,7 @@
                         "name": "What is additive synthesis?",
                         "acceptedAnswer": {
                             "@type": "Answer",
-                            "text": "It builds a sound by adding sine waves together, instead of filtering a rich waveform. Every timbre is a stack of partials at different frequencies and levels, and additive synthesis lets you control those partials directly. Overtonium gives you 32 of them, one per mixer channel."
+                            "text": "It builds a sound by adding sine waves together, where subtractive synthesis starts from a rich waveform and filters it. Every timbre is a stack of partials at different frequencies and levels, and additive synthesis lets you control those partials directly. Overtonium gives you 32 of them, one per mixer channel."
                         }
                     },
                     {
@@ -217,7 +217,7 @@
                         "name": "Can I play Overtonium from a MIDI controller?",
                         "acceptedAnswer": {
                             "@type": "Answer",
-                            "text": "Yes. Right-click any control, choose MIDI Learn and move a knob or fader on the controller. The mapping is saved with your project, not with the preset. A macro is one parameter that moves a whole row, so one controller or one automation lane can move up to 32 controls at once."
+                            "text": "Yes. Right-click any control, choose MIDI Learn and move a knob or fader on the controller. The mapping is saved with your project and stays the same when you change preset. A macro is one parameter that moves a whole row, so one controller or one automation lane can move up to 32 controls at once."
                         }
                     },
                     {
@@ -294,7 +294,7 @@
                 "@type": "VideoObject",
                 "@id": "https://benjamindehli.github.io/overtonium/#video-6scfdVeF3D8",
                 "name": "Karplus-Strong, Adaptive Tuning, FM and AM in Overtonium",
-                "description": "Eight of the forty-seven factory presets in Overtonium, played on an Expressive E Osmose, showing the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials, with no effects on the output except the plugin's own.",
+                "description": "Eight of the forty-seven factory presets in Overtonium, played on an Expressive E Osmose, showing the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials, with the plugin's own effects as the only processing on the output.",
                 "thumbnailUrl": "https://benjamindehli.github.io/overtonium/overtonium-video-2.webp",
                 "uploadDate": "2026-11-17T12:00:00+01:00",
                 "duration": "PT9M10S",
@@ -517,10 +517,10 @@
                     <h2>What it sounds like</h2>
 
                     <p>
-                        Eight of the forty-seven <a href="presets/">factory presets</a>, played on an Expressive E Osmose, with nothing on the output
-                        except the plugin's own effects. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the
-                        partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate, but it
-                        cannot show how the plugin responds to playing.
+                        Eight of the forty-seven <a href="presets/">factory presets</a>, played on an Expressive E Osmose, with the plugin's own
+                        effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation
+                        between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips
+                        accurate. The video shows how the plugin responds to playing.
                     </p>
 
                     <figure class="video" data-title="Karplus-Strong, Adaptive tuning, FM and AM in Overtonium">
@@ -543,7 +543,7 @@
                                 </span>
                             </a>
                         </div>
-                        <figcaption>The video plays here when you press it, and nothing on this page contacts YouTube before that.</figcaption>
+                        <figcaption>The video plays here when you press it, and that press is the page's first contact with YouTube.</figcaption>
                     </figure>
 
                     <p>
@@ -562,8 +562,8 @@
                     </p>
 
                     <p>
-                        Two of the <a href="presets/">factory presets</a>, <strong>Just Saw</strong> and <strong>Equal Saw</strong>, are identical
-                        except for that one control. They sound completely different.
+                        Two of the <a href="presets/">factory presets</a>, <strong>Just Saw</strong> and <strong>Equal Saw</strong>, differ in that
+                        one control alone. They sound completely different.
                     </p>
 
                     <figure class="listen">
@@ -591,10 +591,9 @@
                     </figure>
 
                     <p>
-                        Nothing about the tuning is hard-coded. For harmonic <code>n</code> the just interval is <code>1200 * log2(n)</code> cents,
-                        the equal position is that rounded to the nearest semitone, and TUNE dials in the remainder.
-                        <a href="tuning/">The tuning system</a> explains it in detail, along with stretch, the nine keyboard temperaments and keyboard
-                        tracking.
+                        The tuning is computed. For harmonic <code>n</code> the just interval is <code>1200 * log2(n)</code> cents, the equal position
+                        is that rounded to the nearest semitone, and TUNE dials in the remainder. <a href="tuning/">The tuning system</a> explains it
+                        in detail, along with stretch, the nine keyboard temperaments and keyboard tracking.
                     </p>
                 </section>
 
@@ -630,7 +629,7 @@
                             <a href="install/"
                                 ><strong>Install</strong
                                 ><span
-                                    >Installers for macOS and Windows, a zip for Linux, what to do when a host does not see it, and building from
+                                    >Installers for macOS and Windows, a zip for Linux, what to do when it is missing from a host, and building from
                                     source.</span
                                 ></a
                             >
@@ -654,14 +653,14 @@
                         </dd>
                         <dt>Is Overtonium free?</dt>
                         <dd>
-                            Yes. It is also free software, not only free of charge. It is released under the AGPLv3 because it uses JUCE, and all of
-                            the source is on GitHub.
+                            Yes. It is free of charge, and it is free software as well. It is released under the AGPLv3 because it uses JUCE, and all
+                            of the source is on GitHub.
                         </dd>
                         <dt>What is additive synthesis?</dt>
                         <dd>
-                            It builds a sound by adding sine waves together, instead of filtering a rich waveform. Every timbre is a stack of partials
-                            at different frequencies and levels, and additive synthesis lets you control those partials directly. Overtonium gives you
-                            32 of them, one per mixer channel.
+                            It builds a sound by adding sine waves together, where subtractive synthesis starts from a rich waveform and filters it.
+                            Every timbre is a stack of partials at different frequencies and levels, and additive synthesis lets you control those
+                            partials directly. Overtonium gives you 32 of them, one per mixer channel.
                         </dd>
                         <dt>Can Overtonium do microtonal tunings and just intonation?</dt>
                         <dd>
@@ -680,8 +679,9 @@
                         <dt>Can I play Overtonium from a MIDI controller?</dt>
                         <dd>
                             Yes. Right-click any control, choose <a href="playing/#midi-learn">MIDI Learn</a> and move a knob or fader on the
-                            controller. The mapping is saved with your project, not with the preset. A <a href="playing/#macros">macro</a> is one
-                            parameter that moves a whole row, so one controller or one automation lane can move up to 32 controls at once.
+                            controller. The mapping is saved with your project and stays the same when you change preset. A
+                            <a href="playing/#macros">macro</a> is one parameter that moves a whole row, so one controller or one automation lane can
+                            move up to 32 controls at once.
                         </dd>
                         <dt>Does Overtonium have portamento or glide?</dt>
                         <dd>
@@ -704,29 +704,29 @@
                     <h2>Where it came from</h2>
 
                     <p>
-                        Overtonium is the fourth instrument in a series, and the first that computes its sound instead of playing back recordings. The
-                        two ideas it is built on both came from sitting at a drawbar organ, and neither is really about organs.
+                        Overtonium is the fourth instrument in a series, and the first that computes its sound. The three before it play back
+                        recordings. The two ideas it is built on both came from sitting at a drawbar organ, and both reach beyond organs.
                     </p>
 
                     <p>
                         The first was the
                         <a href="https://github.com/benjamindehli/VoltageControlledCassetteOrgan">Voltage Controlled Cassette Organ</a>, in 2023. It
                         is a Korg CX-3 sampled through cassette tape, with every note of every drawbar recorded as its own file. The tape was the main
-                        idea: wow, flutter and random warbles gave the organ a movement like a chorus or a rotary speaker, but without the fixed rate
-                        of a modulation effect. It was recorded to tape twice, which doubled it, and because no tape deck plays back exactly the same
-                        way twice, the two passes never quite matched.
+                        idea: wow, flutter and random warbles gave the organ a movement like a chorus or a rotary speaker, freer than the fixed rate
+                        of a modulation effect. It was recorded to tape twice, which doubled it, and because every tape deck plays back a little
+                        differently each time, the two passes always differed slightly.
                     </p>
 
                     <p>
                         <a href="https://github.com/benjamindehli/Strykebrett">Strykebrett</a> followed in October of the same year, a sampled Logan
-                        String Melody II. It has six faders instead of nine drawbars, each setting the level of one octave or one of the voices across
-                        a bass and a treble section, and four of them have their own envelope and their own LFO. It is not an organ, and that is what
-                        makes it useful here: the workflow still worked on a different instrument.
+                        String Melody II. It has six faders where an organ has nine drawbars, each setting the level of one octave or one of the
+                        voices across a bass and a treble section, and four of them have their own envelope and their own LFO. It is a string machine,
+                        and that is what makes it useful here: the workflow still worked on a different instrument.
                     </p>
 
                     <p>
                         <a href="https://github.com/benjamindehli/EDB-Orgel">EDB-Orgel</a> followed in 2024. It keeps the drawbar workflow but puts
-                        four digital synthesis types under it instead of an organ.
+                        four digital synthesis types under it as the sound source.
                     </p>
 
                     <p>
@@ -738,8 +738,8 @@
                     <p>
                         The second idea is about how the drawbars are tuned. A drawbar is a harmonic, but an organ only has the twelve notes of the
                         keyboard to build it from, so each drawbar is tuned to the nearest one. The second, fifth and eighth are all fifths an octave
-                        apart, so holding a C puts three G's into the sound. A harmonic series does not work like that. Its real intervals are
-                        whole-number ratios, 2:1, 3:2, 4:3, and apart from the octaves none of them lands on a key.
+                        apart, so holding a C puts three G's into the sound. A harmonic series works differently. Its real intervals are whole-number
+                        ratios, 2:1, 3:2, 4:3, and only the octaves land on a key.
                         <a href="tuning/">TUNE</a> turns that difference into a control, and computing the partials is what makes it possible. A
                         sampled partial is stuck at the pitch it was recorded at. A computed one can sit where the organ would put it, at its exact
                         ratio, or anywhere between.
@@ -748,13 +748,13 @@
                     <p>
                         You can hear the ancestry in the details. DRIFT is the cassette's random warble, per partial. WOBBLE is the same thing applied
                         to the whole instrument. The tape echo's two paths, each with its own motor speed and its own random stream, are the double
-                        tracking. Its AGE control never quite reaches zero for the same reason the two tape passes never matched: a transport that
-                        held speed exactly would put the repeat back in mono, and no real transport holds speed exactly.
+                        tracking. Its AGE control keeps a trace of wear at its lowest setting, for the same reason the two tape passes differed: a
+                        transport that held speed exactly would put the repeat back in mono, and every real transport wanders a little.
                     </p>
 
                     <p>
                         All three earlier instruments are sample libraries with a plugin wrapper, sold at
-                        <a href="https://store.dehlimusikk.no/">Dehli Musikk</a>. This one is free software, and none of their code is in it.
+                        <a href="https://store.dehlimusikk.no/">Dehli Musikk</a>. This one is free software, and its code is separate from theirs.
                     </p>
                 </section>
 
