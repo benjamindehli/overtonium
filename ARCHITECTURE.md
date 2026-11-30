@@ -45,6 +45,7 @@ Source/
     SineTable.h     interpolated wavetable lookup, and the plain sine
     Character.h     the oscillator characters, as band-limited tables
     Measured.h      what the eight recorded characters were measured to be
+    MeasuredPedal.h the motor pedal's tables and ring modulators, by note
     Drift.h         seeded PRNG and the smooth random contour
     Lfo.h           the LFO shapes
     Envelope.h      per-partial delay, ADSR and the two-stage key-off

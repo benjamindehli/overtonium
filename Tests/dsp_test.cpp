@@ -1953,8 +1953,9 @@ void testCharacter() {
 
   // The fundamental is what the fader means, so every character has to deliver
   // the same one. Otherwise choosing a character would be choosing a level.
+  // On a table spanning three cycles it is the third component.
   for (int c = 0; c < (int)Character::NumCharacters; ++c)
-    check(std::abs(level((Character)c, 1) - 1.0) < 1.0e-4,
+    check(std::abs(level((Character)c, cyclesFor((Character)c)) - 1.0) < 1.0e-4,
           "character " + std::to_string(c) + " keeps the fundamental at unity");
 
   // What each circuit is. A symmetrical limit can only make odd harmonics, and
@@ -2074,12 +2075,13 @@ void testCharacter() {
     if ((Character)c == Character::Coil)
       everyNote(kCoilBandTops);
 
-    // The motor pedal's lowest notes are the one exception: its square and its
-    // motor's strong low harmonics peak at up to 1.6 there, measured, on a
-    // level only 2 dB over a sine's. They are kept as recorded.
+    // The motor pedal's lowest notes are the one exception: its square, and
+    // its motor's strong low harmonics and thirds, peak at up to 1.72 there,
+    // measured, on a level only 2 dB over a sine's. They are kept as
+    // recorded.
     const bool pedal =
         (Character)c == Character::Motor || (Character)c == Character::Coil;
-    const double mostPeak = pedal ? 1.65 : 1.25;
+    const double mostPeak = pedal ? 1.75 : 1.25;
 
     for (double pitch : pitches)
       for (int highest = 1; highest <= harmonicsFor((Character)c); ++highest) {
@@ -2522,7 +2524,7 @@ void testMeasuredCharacters() {
                                                    (double)kPoints));
   };
 
-  const auto recipeDb = [](const MeasuredRecipe &r, int n) {
+  const auto recipeDb = [](const auto &r, int n) {
     const auto &h = r[(size_t)(n - 1)];
 
     return 20.0 * std::log10(std::max(1.0e-12,
@@ -2586,14 +2588,16 @@ void testMeasuredCharacters() {
   // A low shape is built only with the harmonics its own pitch can need. A
   // partial whose phase is moved far above it, and so has room for fewer,
   // reads the top shape at that count, whose harmonics stop at the third.
+  // Motor's tables span three cycles, so its third harmonic is their ninth
+  // component.
   {
     const auto &w = tables.table(Character::Motor, 110.0, 3);
-    const double fourth = harmonicDb(w, 4);
+    const double next = harmonicDb(w, 10);
 
-    check(fourth < -90.0 && harmonicDb(w, 3) > -60.0,
+    check(next < -90.0 && harmonicDb(w, 9) > -60.0,
           "a low motor shape asked for three harmonics carries exactly "
-          "three (fourth at " +
-              std::to_string(fourth) + " dB)");
+          "three (the next component at " +
+              std::to_string(next) + " dB)");
   }
 
   // Their noise follows the measured figures between the notes and holds
@@ -2604,8 +2608,17 @@ void testMeasuredCharacters() {
     noiseAt(kCoilNoise, 440.0 * std::exp2((80.0 - 69.0) / 12.0), low, high);
     noiseAt(kCoilNoise, 30.0, lowBelow, highBelow);
 
+    // MIDI 80 falls between two of the coil's notes.
+    size_t i = 0;
+
+    while (kCoilNoise[i + 1].note < 80.0)
+      ++i;
+
+    const auto &a = kCoilNoise[i];
+    const auto &b = kCoilNoise[i + 1];
     const double at80 = 10.0 * std::log10(low);
-    const double want = -62.9 + (80.0 - 78.0) / (84.0 - 78.0) * (-60.6 + 62.9);
+    const double want =
+        a.lowDb + (80.0 - a.note) / (b.note - a.note) * (b.lowDb - a.lowDb);
 
     check(std::abs(at80 - want) < 0.01 &&
               std::abs(10.0 * std::log10(lowBelow) - kCoilNoise[0].lowDb) <
@@ -2649,19 +2662,6 @@ void testMeasuredCharacters() {
     probes.push_back({Character::Combo, comboPitches[band],
                       &kComboRecipes[band], 0.0, "the combo organ"});
 
-  // The motor pedal's, each at the top note of its shape.
-  const auto noteHz = [](int note) {
-    return 440.0 * std::exp2(((double)note - 69.0) / 12.0);
-  };
-
-  for (size_t band = 0; band < kMotorRecipes.size(); ++band)
-    probes.push_back({Character::Motor, noteHz(kMotorBandTops[band]),
-                      &kMotorRecipes[band], 0.0, "the motor"});
-
-  for (size_t band = 0; band < kCoilRecipes.size(); ++band)
-    probes.push_back({Character::Coil, noteHz(kCoilBandTops[band]),
-                      &kCoilRecipes[band], 0.0, "the coil"});
-
   for (const auto &probe : probes) {
     const auto &w = tables.table(probe.c, probe.freq, harmonicsFor(probe.c));
 
@@ -2694,6 +2694,34 @@ void testMeasuredCharacters() {
                             " Hz holds the harmonics it was recorded with (" +
                             std::to_string(worst) + " dB out at the worst)");
   }
+
+  // The motor pedal's, each at the top note of its shape, with all 32
+  // harmonics.
+  const auto pedalHolds = [&](Character c, const auto &tops,
+                              const auto &recipes, const char *what) {
+    double worst = 0.0;
+
+    for (size_t band = 0; band < recipes.size(); ++band) {
+      const double freq = 440.0 * std::exp2(((double)tops[band] - 69.0) / 12.0);
+      const auto &w = tables.table(c, freq, harmonicsFor(c));
+
+      for (int n = 1; n <= cyclesFor(c) * harmonicsFor(c); ++n) {
+        const double want = recipeDb(recipes[band], n);
+        const double got = harmonicDb(w, n);
+
+        worst = std::max(worst, want > -80.0 ? std::abs(got - want)
+                                             : std::max(0.0, got + 75.0));
+      }
+    }
+
+    check(worst < 0.05, std::string(what) +
+                            " holds the harmonics it was recorded with at "
+                            "every shape (" +
+                            std::to_string(worst) + " dB out at the worst)");
+  };
+
+  pedalHolds(Character::Motor, kMotorBandTops, kMotorRecipes, "the motor");
+  pedalHolds(Character::Coil, kCoilBandTops, kCoilRecipes, "the coil");
 
   // The claims Measured.h makes about the recordings.
   const auto &valve = tables.harmonics(Character::Valve);

@@ -316,22 +316,36 @@ private:
 /// at the partial's pitch. Past the fifth the circuits are below -50 dB.
 inline constexpr int kMaxCharacterHarmonic = 5;
 
-/// The most any character carries, and the size every recipe is held at. The
-/// 6581 needs all of it for its odd-harmonic tail.
-inline constexpr int kMostCharacterHarmonics = 32;
+/// The most components any recipe holds, and the size every recipe is held
+/// at: Motor's 64 harmonics with the two thirds between each pair.
+inline constexpr int kMostCharacterHarmonics = kMotorComponents;
+
+/// The 6581 carries 32, for its odd-harmonic tail.
+inline constexpr int kSidHarmonics = 32;
 
 /// How many harmonics this character carries: five for the circuits and
 /// Wheel, kMeasuredHarmonics for the other recordings, whose upper harmonics
-/// fall away slowly, and all of them for the 6581.
+/// fall away slowly, kSidHarmonics for the 6581 and all of them for the
+/// motor pedal.
 inline int harmonicsFor(Character c) noexcept {
   if (c == Character::Sid)
-    return kMostCharacterHarmonics;
+    return kSidHarmonics;
+
+  if (c == Character::Motor || c == Character::Coil)
+    return kPedalHarmonics;
 
   return c == Character::Fm || c == Character::Pd || c == Character::Vco ||
-                 c == Character::Combo || c == Character::Motor ||
-                 c == Character::Coil
+                 c == Character::Combo
              ? kMeasuredHarmonics
              : kMaxCharacterHarmonic;
+}
+
+/// How many cycles of the note one of a character's tables spans: three for
+/// Motor, whose motor turns once for every three cycles and adds a tone at
+/// every third of the pitch, and one for every other character. A partial
+/// reads a table at its own pitch divided by this.
+inline int cyclesFor(Character c) noexcept {
+  return c == Character::Motor ? 3 : 1;
 }
 
 /// Where a full-scale sine first asks the amplifier to move faster than it
@@ -372,7 +386,7 @@ inline int slewBandFor(double freq) noexcept {
 
 /// Every table an oscillator can read, built once and then only read.
 ///
-/// About 3.8 MB in all, in place of a waveshaper with oversampling in the
+/// About 9 MB in all, in place of a waveshaper with oversampling in the
 /// inner loop. A patch only reads its own character's tables.
 class CharacterTables {
 public:
@@ -409,16 +423,29 @@ public:
     if (shape < 0)
       return SineTable::instance();
 
-    const auto count = std::min(highestHarmonic, harmonicsFor(c));
+    return tableForShape(c, shape, highestHarmonic, drive);
+  }
+
+  /// The table to read for one of a character's shapes, for a caller that
+  /// has already chosen it. See shapeCount.
+  const Wave &tableForShape(Character c, int shape, int highestHarmonic,
+                            int drive = kNominalDrive) const noexcept {
+    const auto which = (size_t)c;
+
+    if (which >= (size_t)Character::NumCharacters || highestHarmonic < 2 ||
+        !shaped[which])
+      return SineTable::instance();
+
+    const auto slot = slotFor(c, std::min(highestHarmonic, harmonicsFor(c)));
     auto at = index(c, drive, shape);
 
     // A shape built only for the harmonics it can need at its own pitch, read
     // by a partial whose phase is moved far above it: the top shape has every
     // count, so it stands in and keeps every harmonic under Nyquist.
-    if (count < lowest[which][(size_t)at])
+    if (slot < lowest[which][(size_t)at])
       at = index(c, drive, shapeCount(c) - 1);
 
-    return tables[(size_t)(start[which][(size_t)at] + count -
+    return tables[(size_t)(start[which][(size_t)at] + slot -
                            lowest[which][(size_t)at])];
   }
 
@@ -476,6 +503,35 @@ public:
   /// Nyquist at. Below it a partial reads the top shape.
   static constexpr double kLowestShapeRate = 22050.0;
 
+  /// The counts of harmonics the motor pedal's tables are built at. A table
+  /// for every count up to 64 would take about 30 MB, so a partial reads the
+  /// largest of these that fits under Nyquist. Every other character has a
+  /// table for every count.
+  static constexpr std::array<int, 15> kPedalCounts{
+      2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64};
+
+  /// Where a count of harmonics sits among the tables a character builds:
+  /// the largest built count that is not above it.
+  static int slotFor(Character c, int count) noexcept {
+    if (c != Character::Motor && c != Character::Coil)
+      return count - 2;
+
+    int slot = 0;
+
+    while (slot + 1 < (int)kPedalCounts.size() &&
+           kPedalCounts[(size_t)slot + 1] <= count)
+      ++slot;
+
+    return slot;
+  }
+
+  /// And the count a slot holds.
+  static int countAt(Character c, int slot) noexcept {
+    return c == Character::Motor || c == Character::Coil
+               ? kPedalCounts[(size_t)slot]
+               : slot + 2;
+  }
+
 private:
   /// Which of a character's shapes this is, counting drives outermost.
   static int index(Character c, int drive, int shape) noexcept {
@@ -515,10 +571,11 @@ private:
 
           // Built for every shape once any is worth it, so every shape can
           // be found.
-          const int fewest = lowestCountFor((Character)c, shape);
+          const int fewest =
+              slotFor((Character)c, lowestCountFor((Character)c, shape));
           start[(size_t)c].push_back((int)tables.size());
           lowest[(size_t)c].push_back(fewest);
-          build(recipe, harmonicsFor((Character)c), fewest);
+          build(recipe, (Character)c, fewest);
         }
 
       shaped[(size_t)c] = anything;
@@ -538,15 +595,30 @@ private:
     if (c == Character::Sid)
       return sid();
 
+    // The motor pedal's recipes hold all their components, as measured.
+    if (c == Character::Motor || c == Character::Coil) {
+      std::array<Harmonic, kMostCharacterHarmonics> out{};
+
+      const auto copy = [&out](const auto &from) {
+        for (size_t n = 0; n < from.size(); ++n)
+          out[n] = {from[n][0], from[n][1]};
+      };
+
+      if (c == Character::Motor)
+        copy(kMotorRecipes[(size_t)std::clamp(shape, 0,
+                                              (int)kMotorRecipes.size() - 1)]);
+      else
+        copy(kCoilRecipes[(size_t)std::clamp(shape, 0,
+                                             (int)kCoilRecipes.size() - 1)]);
+
+      return out;
+    }
+
     const auto &from =
         c == Character::Wheel   ? kWheelRecipes[(size_t)std::clamp(
                                       shape, 0, (int)kWheelRecipes.size() - 1)]
         : c == Character::Combo ? kComboRecipes[(size_t)std::clamp(
                                       shape, 0, (int)kComboRecipes.size() - 1)]
-        : c == Character::Motor ? kMotorRecipes[(size_t)std::clamp(
-                                      shape, 0, (int)kMotorRecipes.size() - 1)]
-        : c == Character::Coil  ? kCoilRecipes[(size_t)std::clamp(
-                                      shape, 0, (int)kCoilRecipes.size() - 1)]
         : c == Character::Fm    ? kFmRecipe
         : c == Character::Vco   ? kVcoRecipe
                                 : kPdRecipe;
@@ -554,8 +626,7 @@ private:
     // The by-ear lift on the synthesizers' harmonics. The fundamental stays at
     // one, so it changes the tone and not the level.
     const auto lift =
-        c == Character::Wheel || c == Character::Vco || c == Character::Combo ||
-                c == Character::Motor || c == Character::Coil
+        c == Character::Wheel || c == Character::Vco || c == Character::Combo
             ? 1.0f
             : (float)std::pow(
                   10.0, (c == Character::Fm ? kFmByEar : kPdByEar).harmonicsDb /
@@ -612,7 +683,7 @@ private:
 
     std::array<Harmonic, kMostCharacterHarmonics> out{};
 
-    for (int n = 1; n <= kMostCharacterHarmonics; ++n) {
+    for (int n = 1; n <= kSidHarmonics; ++n) {
       double sn = 0.0, cs = 0.0;
 
       for (int i = 0; i < kFine; ++i) {
@@ -769,24 +840,52 @@ private:
   }
 
   /// Builds every band of one shape and appends them in order, adding one
-  /// harmonic at a time to a running sum and taking a copy after each, from
-  /// the fewest it needs up.
+  /// component at a time to a running sum and taking a copy at each count of
+  /// harmonics the character keeps, from the fewest slot it needs up. A
+  /// table spanning three cycles takes a copy every third component.
   void build(const std::array<Harmonic, kMostCharacterHarmonics> &recipe,
-             int harmonics, int fewest) {
+             Character c, int fewest) {
     std::vector<double> sum((size_t)kPoints, 0.0);
 
-    for (int n = 1; n <= harmonics; ++n) {
+    // The motor pedal's 64 harmonics read one sine through every multiple of
+    // the turn, which is exact and keeps its many tables quick to build.
+    const bool pedal = c == Character::Motor || c == Character::Coil;
+
+    if (pedal && turn.empty()) {
+      turn.resize((size_t)kPoints);
+
+      for (int i = 0; i < kPoints; ++i)
+        turn[(size_t)i] = std::sin(kTwoPi * (double)i / (double)kPoints);
+    }
+
+    int slot = 0;
+    const int cycles = cyclesFor(c);
+
+    for (int n = 1; n <= cycles * harmonicsFor(c); ++n) {
       const auto &h = recipe[(size_t)(n - 1)];
 
-      for (int i = 0; i < kPoints; ++i) {
-        const double turns = (double)i / (double)kPoints;
+      if (pedal) {
+        for (int i = 0; i < kPoints; ++i) {
+          const auto at = (size_t)((n * i) % kPoints);
 
-        sum[(size_t)i] +=
-            (double)h.sine * std::sin(kTwoPi * (double)n * turns) +
-            (double)h.cosine * std::cos(kTwoPi * (double)n * turns);
+          sum[(size_t)i] +=
+              (double)h.sine * turn[at] +
+              (double)h.cosine * turn[(at + (size_t)kPoints / 4) % kPoints];
+        }
+      } else {
+        for (int i = 0; i < kPoints; ++i) {
+          const double turns = (double)i / (double)kPoints;
+
+          sum[(size_t)i] +=
+              (double)h.sine * std::sin(kTwoPi * (double)n * turns) +
+              (double)h.cosine * std::cos(kTwoPi * (double)n * turns);
+        }
       }
 
-      if (n < fewest)
+      if (n < 2 * cycles || n != cycles * countAt(c, slot))
+        continue;
+
+      if (slot++ < fewest)
         continue;
 
       tables.emplace_back();
@@ -809,9 +908,12 @@ private:
   std::vector<Wave> tables;
   std::vector<std::array<Harmonic, kMostCharacterHarmonics>> recipes;
 
-  /// Where each of a character's shapes starts in the tables, the fewest
-  /// harmonics it was built with, where its recipes start, and whether it has
-  /// any tables at all.
+  /// One turn of a sine, which the motor pedal's tables are summed from.
+  std::vector<double> turn;
+
+  /// Where each of a character's shapes starts in the tables, the slot of
+  /// the fewest harmonics it was built with, where its recipes start, and
+  /// whether it has any tables at all.
   std::array<std::vector<int>, (size_t)Character::NumCharacters> start{};
   std::array<std::vector<int>, (size_t)Character::NumCharacters> lowest{};
   std::array<int, (size_t)Character::NumCharacters> recipeBase{};
