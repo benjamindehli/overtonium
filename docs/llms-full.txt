@@ -8,7 +8,7 @@ Every page of https://benjamindehli.github.io/overtonium/ as Markdown, in the or
 
 Page: Overtonium, a free 32-partial additive synthesizer plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-11-30
+Last changed: 2026-12-01
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -45,11 +45,11 @@ The whole instrument. Thirty-two channels, a noise channel pinned on the right, 
 
 ## What it sounds like
 
-Eight of the forty-seven [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
+Eight of the fifty [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
 
 [Video: Karplus-Strong, Adaptive tuning, FM and AM in Overtonium](https://www.youtube.com/watch?v=6scfdVeF3D8)
 
-[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the forty-seven presets.
+[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the fifty presets.
 
 ## The control to try first
 
@@ -69,7 +69,7 @@ The tuning is computed. For harmonic `n` the just interval is `1200 * log2(n)` c
 
 - [**Tuning**TUNE, inharmonic stretch, eight historical temperaments, an adaptive one and Scala files on any root, and how the spectrum thins out higher up the keyboard.](https://benjamindehli.github.io/overtonium/tuning/)
 - [**Controls**Every knob on a channel strip, then the effects on the bar and how to play it from a keyboard, a host or a controller.](https://benjamindehli.github.io/overtonium/controls/)
-- [**Presets**The forty-seven that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
+- [**Presets**The fifty that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
 - [**Install**Installers for macOS and Windows, a zip for Linux, what to do when it is missing from a host, and building from source.](https://benjamindehli.github.io/overtonium/install/)
 
 What changed in each version, newest first, and what to know before upgrading are on [the releases page](https://benjamindehli.github.io/overtonium/releases/).
@@ -538,7 +538,7 @@ The envelope sets how the string is played. A noise envelope a few milliseconds 
 
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-11-30
+Last changed: 2026-12-01
 
 # Overtonium effects
 
@@ -574,7 +574,7 @@ Each character is also a rack of thirty-two oscillators, one per partial. Units 
 
 The button lights in the character's own colour, so you can tell which one is chosen at a glance. FM, PD and 6581 light in a colour of the instrument they were measured from: FM in the green of the synthesizer's membrane buttons, PD in the colour of the model name printed on the synthesizer, and 6581 in the blue of the startup screen of the computer the chip was made for. The others are placed as far apart from each other and from those three as they can be. Pure stays unlit, because it is the plain sine.
 
-Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-two of the forty-seven [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
+Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-five of the fifty [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
 
 ## Wobble
 
@@ -588,7 +588,7 @@ The resonator is eighty-eight sympathetic strings, one for each key of a piano f
 
 **MIX** goes from the instrument alone to the resonator alone, as on the echo and the reverb. On a held chord the level stays about the same as you turn it up. At 100 % only the resonator is left, so short notes lose their attack there. **DECAY** sets how long a free string rings, from 200 ms to 10 s. The level stays about the same at any setting. **DAMP** sets how quickly the high end dies away. A damper stops its string over 0.8 s at the bottom of the keyboard and 0.25 s at the top, or sooner if DECAY is shorter, so a released bass key leaves the short hum of a felt damper on a heavy string. A string freed only by the pedal gets much less of the signal than a held key's string, so the pedal adds a bloom under a chord and keeps its level.
 
-The resonator is part of the patch. Metallic Piano, Space Cowboy, KarplusStrong, Tape Pluck, 8-bit Choir, Soft Trio, Pendulum, Chapel and FM Perc Piano use it, and the other factory presets have it off. With eight voices it uses about one percent of a core with the pedal up, and about five percent with every string freed by the pedal.
+The resonator is part of the patch. Metallic Piano, Space Cowboy, KarplusStrong, Tape Pluck, 8-bit Choir, Soft Trio, Pendulum, Chapel, FM Perc Piano, Coil Piano and 2MuchModulation use it, and the other factory presets have it off. With eight voices it uses about one percent of a core with the pedal up, and about five percent with every string freed by the pedal.
 
 ## Bus drive
 
@@ -924,13 +924,13 @@ Two things to expect. A control jumps to the controller's current position, so a
 
 ---
 
-Page: Overtonium presets: the forty-seven that ship, and saving your own
+Page: Overtonium presets: the fifty that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-11-30
+Last changed: 2026-12-01
 
 # Overtonium presets
 
-Forty-seven presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
+Fifty presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
 
 ## Hear them played
 
@@ -973,7 +973,7 @@ Straight to one of them:
 
 ## What ships
 
-Forty-seven presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
+Fifty presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
 
 Each clip plays the same thing: a spread C major chord, played a note at a time and released all at once. This makes it easy to listen through them in order. The clips are rendered by the plugin, so they always match what it does. The levels are the ones each preset sets, each at its own level. A clip downloads when you press play.
 
@@ -982,6 +982,10 @@ Forty-two of them use one of the twelve [oscillator characters](https://benjamin
 **2-bit Fuzz Organ**
 
 An organ at 8 kHz and 2 bits, where the aliasing and the quantisation noise provide the distortion. The modulation wheel or aftertouch blends the root note towards a fifth
+
+**2MuchModulation**
+
+Every partial modulates the others, on VCO. Each one modulates the next one as FM does, and the one before it moves its level, round the whole series. The outer partials come in first and the middle ones last, up to 2.4 seconds later, so a note fills in from both ends of the series as it dies away. Panned left and right in turn, at 10 bits, into the resonator on Open, the tape echo and the modulated plate. The mod wheel brings in the noise channel
 
 **60s Organ**
 
@@ -1014,6 +1018,10 @@ A principal chorus: octaves and fifths only, a registration an organ builder wou
 **Chapel**
 
 A small pipe organ in a chapel, on the PD character. The fundamental carries it over a quiet chorus of octaves and fifths, every pipe wavers a little on its wind, and each note starts with a breath. Every note plays at one level however hard you strike it, as on an organ, and aftertouch brings the chorus up. It goes into a short digital echo, the room and the resonator's open strings
+
+**Coil Piano**
+
+An electric piano on Coil. The fundamental leads, with the other partials quieter and panned left and right in pairs. Every partial is struck and dies away, the higher ones sooner, and the higher ones follow velocity more, so hard notes are brighter. A tremolo moves every partial together, and the vibrato and drift grow up the series. The mod wheel brightens it and adds the noise channel's struck string as an attack. It goes into the resonator on Piano, the tape echo and the room, through Cassette
 
 **Combo Organ**
 
@@ -1090,6 +1098,10 @@ A single fundamental and the noise channel's Karplus-Strong string, struck toget
 **Metallic Piano**
 
 A thin, metallic upright piano. The [resonator](https://benjamindehli.github.io/overtonium/effects/#resonator) rings the strings of the keys you hold, and every string while the sustain pedal is down
+
+**Motorium**
+
+The motor pedal on Motor, close to the recording, with a short glide between notes, a little drift and vibrato, and a quick random waver in its level. A tick of noise starts each note, and another comes when the key comes up. The mod wheel brings in more harmonics, each with its own vibrato and panned apart, so the sound grows brighter and fuller. It goes into a bucket brigade echo and the room, through Cassette
 
 **Music Box**
 
