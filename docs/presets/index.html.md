@@ -1,10 +1,10 @@
-Page: Overtonium presets: the forty-seven that ship, and saving your own
+Page: Overtonium presets: the fifty that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-11-30
+Last changed: 2026-12-01
 
 # Overtonium presets
 
-Forty-seven presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
+Fifty presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
 
 ## Hear them played
 
@@ -47,7 +47,7 @@ Straight to one of them:
 
 ## What ships
 
-Forty-seven presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
+Fifty presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
 
 Each clip plays the same thing: a spread C major chord, played a note at a time and released all at once. This makes it easy to listen through them in order. The clips are rendered by the plugin, so they always match what it does. The levels are the ones each preset sets, each at its own level. A clip downloads when you press play.
 
@@ -56,6 +56,10 @@ Forty-two of them use one of the twelve [oscillator characters](https://benjamin
 **2-bit Fuzz Organ**
 
 An organ at 8 kHz and 2 bits, where the aliasing and the quantisation noise provide the distortion. The modulation wheel or aftertouch blends the root note towards a fifth
+
+**2MuchModulation**
+
+Every partial modulates the others, on VCO. Each one modulates the next one as FM does, and the one before it moves its level, round the whole series. The outer partials come in first and the middle ones last, up to 2.4 seconds later, so a note fills in from both ends of the series as it dies away. Panned left and right in turn, at 10 bits, into the resonator on Open, the tape echo and the modulated plate. The mod wheel brings in the noise channel
 
 **60s Organ**
 
@@ -88,6 +92,10 @@ A principal chorus: octaves and fifths only, a registration an organ builder wou
 **Chapel**
 
 A small pipe organ in a chapel, on the PD character. The fundamental carries it over a quiet chorus of octaves and fifths, every pipe wavers a little on its wind, and each note starts with a breath. Every note plays at one level however hard you strike it, as on an organ, and aftertouch brings the chorus up. It goes into a short digital echo, the room and the resonator's open strings
+
+**Coil Piano**
+
+An electric piano on Coil. The fundamental leads, with the other partials quieter and panned left and right in pairs. Every partial is struck and dies away, the higher ones sooner, and the higher ones follow velocity more, so hard notes are brighter. A tremolo moves every partial together, and the vibrato and drift grow up the series. The mod wheel brightens it and adds the noise channel's struck string as an attack. It goes into the resonator on Piano, the tape echo and the room, through Cassette
 
 **Combo Organ**
 
@@ -164,6 +172,10 @@ A single fundamental and the noise channel's Karplus-Strong string, struck toget
 **Metallic Piano**
 
 A thin, metallic upright piano. The [resonator](https://benjamindehli.github.io/overtonium/effects/#resonator) rings the strings of the keys you hold, and every string while the sustain pedal is down
+
+**Motorium**
+
+The motor pedal on Motor, close to the recording, with a short glide between notes, a little drift and vibrato, and a quick random waver in its level. A tick of noise starts each note, and another comes when the key comes up. The mod wheel brings in more harmonics, each with its own vibrato and panned apart, so the sound grows brighter and fuller. It goes into a bucket brigade echo and the room, through Cassette
 
 **Music Box**
 

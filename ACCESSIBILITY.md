@@ -34,7 +34,7 @@ These are described as what you would run into.
 
 **The window keeps its own size when the operating system's text size changes.** It has its own zoom, in the Settings menu, which scales the whole window, text and controls together.
 
-**The video on the front page relies on YouTube's captions**, which are automatic. The forty-seven preset clips each have a written description next to them, which describes the sound.
+**The video on the front page relies on YouTube's captions**, which are automatic. The fifty preset clips each have a written description next to them, which describes the sound.
 
 **All of this is still to be evaluated by someone who relies on assistive technology.** Everything above is what the code does and what the tests check. It describes the work so far. A conformance claim would need an audit, which is still to be done. If you use a screen reader or a keyboard and try this, your report will be worth more than anything in this file.
 

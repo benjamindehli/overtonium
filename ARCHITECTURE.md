@@ -8,7 +8,7 @@ There are three layers, and the boundary between the first two is the important 
 
 **A DSP core in plain C++.** Everything under `Source/dsp/` compiles from a bare compiler, with the standard library and dehli-musikk-plugin-core as its only dependencies. A CI job checks this. It builds the core with `c++ -std=c++17 -Wall -Wextra -Werror` and runs its tests, so an accidental `#include <juce_core/...>` fails the build. This means the part that does the arithmetic can be tested with a compiler alone.
 
-**A JUCE layer** that owns parameters, MIDI, state and the editor. `PluginProcessor` handles notes and rendering, `PluginParameters` declares the 885 parameters and flattens them into a plain snapshot the audio thread can read, and `Presets` holds the forty-seven factory patches.
+**A JUCE layer** that owns parameters, MIDI, state and the editor. `PluginProcessor` handles notes and rendering, `PluginParameters` declares the 885 parameters and flattens them into a plain snapshot the audio thread can read, and `Presets` holds the fifty factory patches.
 
 **A UI layer** under `Source/UI/`, which draws the mixer and leaves how sound is made to the DSP core.
 
@@ -139,4 +139,4 @@ The factory presets are generated C++, converted from patches saved on the panel
 
 ## Formats
 
-`juce_add_plugin` builds VST3 and standalone everywhere, an Audio Unit on macOS and LV2 on Linux. With `OVERTONIUM_CLAP` on, as CI and the release have it, clap-juce-extensions wraps the same plugin as a CLAP on all three, since JUCE's own build covers the other formats. Most of the plugin runs the same in every format, with one deliberate exception. `getNumPrograms` reports the forty-seven factory presets to the Audio Unit alone, because Logic reads its preset menu from there. A program count above one would make the VST3 wrapper publish an automatable parameter that rewrites every other parameter when it moves.
+`juce_add_plugin` builds VST3 and standalone everywhere, an Audio Unit on macOS and LV2 on Linux. With `OVERTONIUM_CLAP` on, as CI and the release have it, clap-juce-extensions wraps the same plugin as a CLAP on all three, since JUCE's own build covers the other formats. Most of the plugin runs the same in every format, with one deliberate exception. `getNumPrograms` reports the fifty factory presets to the Audio Unit alone, because Logic reads its preset menu from there. A program count above one would make the VST3 wrapper publish an automatable parameter that rewrites every other parameter when it moves.

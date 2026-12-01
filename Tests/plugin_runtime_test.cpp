@@ -4209,6 +4209,7 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
       {"Lo-fi", "LO-FI    "},
       {"Init", "INIT     "},
       {"Pendulum", "PENDULUM "},
+      {"Motorium", "MOTORIUM "},
 
       // Exactly nine, which is the case that must come through as it is.
       {"Cathedral", "CATHEDRAL"},
@@ -4219,6 +4220,7 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
       {"Tape Choir", "TAPECHOIR"},
       {"Tape Pluck", "TAPEPLUCK"},
       {"Vibraphone", "VIBRAPHON"},
+      {"Coil Piano", "COILPIANO"},
 
       // The space, then vowels from the right.
       {"Glockenspiel", "GLOCKNSPL"},
@@ -4229,6 +4231,7 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
       {"8-bit Choir", "8-BITCHOR"},
       {"Combo Organ", "COMBOORGN"},
       {"FM Perc Piano", "FMPERCPIN"},
+      {"2MuchModulation", "2MCHMDLTN"},
 
       // And a cut on top of both, which is the longest name there is.
       {"2-bit Fuzz Organ", "2-BTFZZRG"},
