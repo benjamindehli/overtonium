@@ -1331,7 +1331,10 @@ void Voice::render(float *left, float *right, int numSamples,
       // more of them the deeper it goes and the further they fold, so the
       // index is held to what keeps everything it folds back inaudible. Past
       // kFeedbackNoise it is noise, which stays in tune when it folds,
-      // so it goes as deep as the knob asks.
+      // so it goes as deep as the knob asks. Between the held index and
+      // kFeedbackNoise it climbs from one to the other on a curve that starts
+      // flat, so the knob moves the sound all the way up and meets the noise
+      // without a step, and what folds back grows only near the noise.
       double phaseIndex = 0.0;
 
       if (phaseFrom >= 0) {
@@ -1345,9 +1348,12 @@ void Voice::render(float *left, float *right, int numSamples,
       } else if (feedback) {
         phaseIndex = (double)(op.pmDepthCents / kCentsPerIndex);
 
-        if (!foldAliases && phaseIndex < kFeedbackNoise)
-          phaseIndex =
-              std::min(phaseIndex, feedbackIndexFor(sampleRate / freq));
+        const double held = feedbackIndexFor(sampleRate / freq);
+
+        if (!foldAliases && phaseIndex < kFeedbackNoise && phaseIndex > held) {
+          const double above = (phaseIndex - held) / (kFeedbackNoise - held);
+          phaseIndex = held + (kFeedbackNoise - held) * above * above;
+        }
       }
 
       // In 2^-32 of a turn per unit of the wave, which the loop below shifts
@@ -1455,19 +1461,55 @@ void Voice::render(float *left, float *right, int numSamples,
               : highestHarmonicUnder(pitchedHiss ? reach + ringReach : reach,
                                      sampleRate);
 
-      const auto &wave = pitchedHiss
-                             ? characters.tableForShape(
-                                   p.global.character,
-                                   onMotor ? noteBandAt(kMotorBandTops, keyNote)
-                                           : noteBandAt(kCoilBandTops, keyNote),
-                                   highest, unit.drive[(size_t)i])
-                             : characters.table(p.global.character, shapeFreq,
-                                                highest, unit.drive[(size_t)i]);
+      // A Motor or Coil partial whose phase is moved blends between two of
+      // its tables by how much room it has, so turning the index up fades
+      // its harmonics out a few at a time. `lower` is the other table and
+      // `blend` how far it is from that one to `wave`. See
+      // CharacterTables::pedalBlend.
+      const Wave *lower = nullptr;
+      float blend = 1.0f;
+      const Wave *chosen = &sine;
+
+      if (pitchedHiss) {
+        const int shape = onMotor ? noteBandAt(kMotorBandTops, keyNote)
+                                  : noteBandAt(kCoilBandTops, keyNote);
+        const double reachAll = reach + ringReach;
+
+        if (!foldAliases && phaseIndex > 0.0 && reachAll > 0.0) {
+          const auto pair = characters.pedalBlend(p.global.character, shape,
+                                                  0.49 * sampleRate / reachAll,
+                                                  unit.drive[(size_t)i]);
+          lower = pair.lower;
+          blend = pair.mix;
+          chosen = pair.upper;
+        } else {
+          chosen = &characters.tableForShape(p.global.character, shape, highest,
+                                             unit.drive[(size_t)i]);
+        }
+      } else {
+        chosen = &characters.table(p.global.character, shapeFreq, highest,
+                                   unit.drive[(size_t)i]);
+      }
+
+      const Wave &wave = *chosen;
 
       // Only a shaped table spans three cycles. With no room for harmonics
       // the partial reads the plain sine at its own pitch.
-      pedalTick.turned = cyclesFor(p.global.character) == 3 && &wave != &sine;
+      const auto turnedOf = [&](const Wave *w) {
+        return w != nullptr && cyclesFor(p.global.character) == 3 && w != &sine;
+      };
+      pedalTick.turned = turnedOf(&wave);
       pedalTick.wasTurned = pt.lastWaveTurned;
+
+      // Takes up the tables it is reading now with no fade, for a block
+      // nobody hears.
+      const auto settleOn = [&] {
+        pt.lastWave = &wave;
+        pt.lastWaveTurned = pedalTick.turned;
+        pt.fadeWave = lower;
+        pt.fadeTurned = turnedOf(lower);
+        pt.fadeMix = blend;
+      };
 
       // ---- what the lamp is still catching up with -------------------------
       //
@@ -1614,6 +1656,9 @@ void Voice::render(float *left, float *right, int numSamples,
           PartialRun run;
           run.heard = false;
           run.wave = &wave;
+          run.previous = lower;
+          run.crossing = lower != nullptr;
+          run.mix = blend;
           run.feedback = feedback;
           run.centred = centred;
           run.centreCoef = centreCoef;
@@ -1645,11 +1690,10 @@ void Voice::render(float *left, float *right, int numSamples,
 
           // Whatever it would have been reading, so that coming back audible
           // cross-fades only from a table it was heard on.
-          pt.lastWave = &wave;
-          pt.lastWaveTurned = pedalTick.turned;
-          pt.fadeWave = nullptr;
+          settleOn();
           run.pedal = pedalTick;
-          run.pedal.wasTurned = pedalTick.turned;
+          run.pedal.wasTurned =
+              lower != nullptr ? turnedOf(lower) : pedalTick.turned;
 
           if (defer != nullptr) {
             *defer = run;
@@ -1677,9 +1721,7 @@ void Voice::render(float *left, float *right, int numSamples,
 
         // Whatever it would have been reading, so that coming back audible
         // cross-fades only from a table it was heard on.
-        pt.lastWave = &wave;
-        pt.lastWaveTurned = pedalTick.turned;
-        pt.fadeWave = nullptr;
+        settleOn();
         return false;
       }
 
@@ -1699,37 +1741,102 @@ void Voice::render(float *left, float *right, int numSamples,
       //
       // Motor and Coil have tables at fewer counts of harmonics, so a change
       // of count can take sixteen harmonics away at once, and theirs fade over
-      // kPedalFadeSeconds, across as many blocks as that takes.
+      // kPedalFadeSeconds, across as many blocks as that takes. A partial of
+      // theirs whose phase is moved reads two tables at once, `lower` and
+      // `wave`, and the same fade carries it from one blend to the next. It
+      // moves towards a table the two blends share and on from there, so it
+      // passes through the counts between them.
       const Wave *previous = pt.lastWave;
+      const Wave *heard = &wave;
       float mixStart = 0.0f;
       float mixEnd = 1.0f;
 
       if (pitchedHiss) {
-        if (previous != nullptr && previous != &wave) {
-          // Turned back to the table a fade was leaving, it fades back from
-          // where it had got to.
-          const bool back = pt.fadeWave == &wave;
-          pt.fadeMix = back ? 1.0f - pt.fadeMix : 0.0f;
-          pt.fadeWave = previous;
-          pt.fadeTurned = pt.lastWaveTurned;
+        // What it was reading: `from` faded `mix` of the way to `to`, or `to`
+        // alone when `from` is null.
+        const Wave *from = pt.fadeWave;
+        const Wave *to = pt.lastWave;
+        bool fromTurned = pt.fadeTurned;
+        bool toTurned = pt.lastWaveTurned;
+        float mix = from != nullptr ? pt.fadeMix : 1.0f;
+        float goal = 1.0f;
+
+        const auto turnAround = [&] {
+          std::swap(from, to);
+          std::swap(fromTurned, toTurned);
+          mix = 1.0f - mix;
+        };
+
+        const auto startFrom = [&](const Wave *table, bool turned) {
+          from = table;
+          fromTurned = turned;
+        };
+
+        if (to == nullptr) {
+          // Its first block, which starts where it is going.
+          startFrom(lower, turnedOf(lower));
+          to = &wave;
+          toTurned = pedalTick.turned;
+          mix = goal = blend;
+        } else if (from != nullptr) {
+          // Faced towards a table it is going to keep. Already between the
+          // two it is going to read, it moves to the blend. Otherwise it
+          // finishes the fade it is in.
+          if (from == &wave || (from == lower && to != &wave))
+            turnAround();
+
+          if (from == lower && to == &wave)
+            goal = blend;
+        } else if (to == &wave) {
+          if (lower != nullptr) {
+            startFrom(lower, turnedOf(lower));
+            goal = blend;
+          }
+        } else if (to == lower) {
+          startFrom(to, toTurned);
+          to = &wave;
+          toTurned = pedalTick.turned;
+          mix = 0.0f;
+          goal = blend;
+        } else {
+          // From a table it is leaving to the nearer of the two it is going
+          // to read.
+          startFrom(to, toTurned);
+          to = lower != nullptr && blend < 0.5f ? lower : &wave;
+          toTurned = turnedOf(to);
+          mix = 0.0f;
         }
 
-        if (pt.fadeWave != nullptr) {
-          previous = pt.fadeWave;
-          pedalTick.wasTurned = pt.fadeTurned;
-          mixStart = pt.fadeMix;
-          mixEnd = std::min(1.0f, mixStart + (float)len * pedalFadeStep);
-          pt.fadeMix = mixEnd;
+        const float most = (float)len * pedalFadeStep;
+        const float end = goal > mix ? std::min(goal, mix + most)
+                                     : std::max(goal, mix - most);
 
-          if (mixEnd >= 1.0f)
-            pt.fadeWave = nullptr;
+        previous = from;
+        heard = to;
+        mixStart = mix;
+        mixEnd = end;
+        pedalTick.turned = toTurned;
+        pedalTick.wasTurned = fromTurned;
+
+        // Arrived at one table, it reads that one alone.
+        if (from != nullptr && end >= 1.0f) {
+          from = nullptr;
+        } else if (from != nullptr && end <= 0.0f) {
+          to = from;
+          toTurned = fromTurned;
+          from = nullptr;
         }
+
+        pt.fadeWave = from;
+        pt.fadeTurned = fromTurned;
+        pt.fadeMix = from != nullptr ? end : 1.0f;
+        pt.lastWave = to;
+        pt.lastWaveTurned = toTurned;
       } else {
         pt.fadeWave = nullptr;
+        pt.lastWave = &wave;
+        pt.lastWaveTurned = pedalTick.turned;
       }
-
-      pt.lastWave = &wave;
-      pt.lastWaveTurned = pedalTick.turned;
 
       // The envelope is stepped through a local copy for the block. The output
       // pointers could alias it as far as the compiler knows, so stepping it in
@@ -1741,9 +1848,9 @@ void Voice::render(float *left, float *right, int numSamples,
         // stay as quick as they are. One loop for all of it, with the
         // cross-fade when the table changes.
         PartialRun run;
-        run.wave = &wave;
+        run.wave = heard;
         run.previous = previous;
-        run.crossing = previous != nullptr && previous != &wave;
+        run.crossing = previous != nullptr && previous != heard;
         run.mix = mixStart;
         run.mixInc = run.crossing ? (mixEnd - mixStart) / (float)len : 0.0f;
         run.feedback = feedback;
@@ -1807,7 +1914,7 @@ void Voice::render(float *left, float *right, int numSamples,
           constexpr bool turned = decltype(turnedTag)::value;
 
           for (int n = 0; n < len; ++n) {
-            const float w = wave.at(turned ? turn : ph);
+            const float w = heard->at(turned ? turn : ph);
             const float m1 = sineWave.at(mod1);
             const float m2 = sineWave.at(mod2);
             const float s = (w * (1.0f + depth1 * m1 + depth2 * m2) +
@@ -1825,12 +1932,12 @@ void Voice::render(float *left, float *right, int numSamples,
           }
         };
 
-        if (previous != nullptr && previous != &wave) {
+        if (previous != nullptr && previous != heard) {
           float mix = mixStart;
           const float mixInc = (mixEnd - mixStart) / (float)len;
 
           for (int n = 0; n < len; ++n) {
-            const float is = wave.at(pedalTick.turned ? turn : ph);
+            const float is = heard->at(pedalTick.turned ? turn : ph);
             const float was = previous->at(pedalTick.wasTurned ? turn : ph);
             const float w = was + (is - was) * mix;
             const float m1 = sineWave.at(mod1);
@@ -1854,9 +1961,9 @@ void Voice::render(float *left, float *right, int numSamples,
         } else {
           play(std::false_type{});
         }
-      } else if (previous == nullptr || previous == &wave) {
+      } else if (previous == nullptr || previous == heard) {
         for (int n = 0; n < len; ++n) {
-          const float s = wave.at(ph) * env.tick() * g;
+          const float s = heard->at(ph) * env.tick() * g;
 
           l[n] += s * pl;
           r[n] += s * pr;
@@ -1870,7 +1977,7 @@ void Voice::render(float *left, float *right, int numSamples,
 
         for (int n = 0; n < len; ++n) {
           const float was = previous->at(ph);
-          const float is = wave.at(ph);
+          const float is = heard->at(ph);
           const float s = (was + (is - was) * mix) * env.tick() * g;
 
           l[n] += s * pl;

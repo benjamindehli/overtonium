@@ -2616,6 +2616,88 @@ void testMeasuredCharacters() {
               std::to_string(next) + " dB)");
   }
 
+  // With room for its fundamental alone, Motor keeps the two thirds under
+  // it, the first three components of its table, and nothing above them.
+  // Coil has no thirds, so it reads the plain sine.
+  {
+    const auto &w = tables.table(Character::Motor, 110.0, 1);
+    const auto &recipe =
+        tables.harmonics(Character::Motor, noteBandFor(kMotorBandTops, 110.0));
+    double worst = 0.0;
+
+    for (int n = 1; n <= 3; ++n) {
+      const auto &h = recipe[(size_t)(n - 1)];
+      worst = std::max(
+          worst, std::abs(harmonicDb(w, n) -
+                          20.0 * std::log10(std::hypot((double)h.sine,
+                                                       (double)h.cosine))));
+    }
+
+    check(&w != &SineTable::instance() && worst < 0.05 &&
+              harmonicDb(w, 4) < -90.0 &&
+              &tables.table(Character::Coil, 110.0, 1) ==
+                  &SineTable::instance(),
+          "Motor with room for its fundamental alone keeps its thirds (" +
+              std::to_string(worst) + " dB out), and Coil reads the sine");
+  }
+
+  // A Motor or Coil partial whose phase is moved blends between two tables
+  // by the room it has, so as the room shrinks its wave changes a little at
+  // a time, and every harmonic it reads fits in the room.
+  for (const auto c : {Character::Motor, Character::Coil}) {
+    const int shape = c == Character::Motor ? noteBandFor(kMotorBandTops, 110.0)
+                                            : noteBandFor(kCoilBandTops, 110.0);
+    const int cycles = cyclesFor(c);
+    std::vector<float> was;
+    float jump = 0.0f;
+    double jumpAt = 0.0, overAt = 0.0;
+    bool fits = true;
+
+    for (double room = 100.0; room > 0.5; room /= 1.002) {
+      const auto b = tables.pedalBlend(c, shape, room);
+      std::vector<float> now((size_t)Wave::kSize);
+
+      // Over one of the table's turns. The plain sine is read at the
+      // partial's own pitch, so on Motor it goes round three times.
+      const auto read = [cycles](const Wave &w, double turns) {
+        return &w == &SineTable::instance()
+                   ? w.at(std::fmod((double)cycles * turns, 1.0))
+                   : w.at(turns);
+      };
+
+      for (int i = 0; i < Wave::kSize; ++i) {
+        const double turns = (double)i / (double)Wave::kSize;
+        const float upper = read(*b.upper, turns);
+        const float lower = b.lower == nullptr ? upper : read(*b.lower, turns);
+        now[(size_t)i] = lower + (upper - lower) * b.mix;
+      }
+
+      for (size_t i = 0; i < was.size(); ++i)
+        if (std::abs(now[i] - was[i]) > jump) {
+          jump = std::abs(now[i] - was[i]);
+          jumpAt = room;
+        }
+
+      was = now;
+
+      // The first component past the room. The lower table holds fewer.
+      if (room >= 1.0 && room < 64.0 &&
+          harmonicDb(*b.upper, cycles * (int)room + 1) > -90.0) {
+        fits = false;
+        overAt = room;
+      }
+    }
+
+    check(jump < 0.01f,
+          std::string(characterName(c)) +
+              " moved fades its harmonics out as its room shrinks (largest "
+              "change " +
+              std::to_string(jump) + " at " + std::to_string(jumpAt) + ")");
+    check(fits, std::string(characterName(c)) +
+                    " moved reads no harmonic past its room (" +
+                    std::to_string(overAt) + ")");
+  }
+
   // Their noise follows the measured figures between the notes and holds
   // beyond them.
   {
@@ -3022,6 +3104,93 @@ void testPedalFollowsKey() {
               " keeps A3's second harmonic bent either side of halfway to "
               "the next semitone (" +
               std::to_string(below) + " and " + std::to_string(above) + " dB)");
+  }
+}
+
+void testPedalFeedbackSweep() {
+  section("Motor and Coil under a feedback sweep");
+
+  // Feedback turned up slowly, 0.1 a second from 0.8 to 1.9, on A3. Each
+  // 0.1 s frame is measured at every component the character makes, and
+  // what changes from one frame to the next is summed as power against the
+  // frame's own. Stepping through table sizes changed up to a tenth of it at
+  // once, and the plain sine took Motor's thirds away together.
+  constexpr double sr = 48000.0;
+  constexpr double kTwoPi = 6.283185307179586;
+  constexpr int kChunk = 480;
+  constexpr int kChunks = 1100;
+  constexpr int kFrame = 4800;
+  constexpr int kHop = 2400;
+
+  for (const auto c : {Character::Motor, Character::Coil}) {
+    const auto engineOwner = std::make_unique<SynthEngine>();
+    auto &engine = *engineOwner;
+    engine.prepare(sr);
+
+    auto p = makeFlatParams(0.0f);
+    p.osc[0].volume = 0.5f;
+    p.osc[0].pmSource = 0;
+    p.global.character = c;
+
+    std::vector<float> l((size_t)(kChunk * kChunks)), r(l.size());
+    engine.noteOn(57, 1.0f, p);
+
+    for (int k = 0; k < kChunks; ++k) {
+      p.osc[0].pmDepthCents = 80.0f + 110.0f * (float)k / (float)kChunks;
+      engine.render(l.data() + (size_t)k * kChunk,
+                    r.data() + (size_t)k * kChunk, kChunk, p);
+    }
+
+    const int cycles = cyclesFor(c);
+    const double spacing = 220.0 / (double)cycles;
+    const int components = (int)(20000.0 / spacing);
+    std::vector<double> was;
+    double worst = 0.0;
+
+    for (size_t at = 0; at + kFrame <= l.size(); at += kHop) {
+      std::vector<double> now((size_t)components);
+
+      for (int m = 1; m <= components; ++m) {
+        // Goertzel, windowed.
+        const double w = kTwoPi * spacing * (double)m / sr;
+        const double coeff = 2.0 * std::cos(w);
+        double s1 = 0.0, s2 = 0.0, norm = 0.0;
+
+        for (int n = 0; n < kFrame; ++n) {
+          const double win =
+              0.5 - 0.5 * std::cos(kTwoPi * (double)n / (double)(kFrame - 1));
+          const double s0 = win * (double)l[at + (size_t)n] + coeff * s1 - s2;
+          s2 = s1;
+          s1 = s0;
+          norm += win;
+        }
+
+        now[(size_t)(m - 1)] =
+            2.0 *
+            std::sqrt(std::max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2)) /
+            norm;
+      }
+
+      if (!was.empty()) {
+        double power = 0.0, change = 0.0;
+
+        for (size_t m = 0; m < now.size(); ++m) {
+          power += now[m] * now[m];
+          change += (now[m] - was[m]) * (now[m] - was[m]);
+        }
+
+        worst = std::max(worst, change / power);
+      }
+
+      was = now;
+    }
+
+    const double worstDb = 10.0 * std::log10(worst);
+
+    check(worstDb < -22.0, std::string(characterName(c)) +
+                               " changes a little at a time as feedback "
+                               "rises (largest change " +
+                               std::to_string(worstDb) + " dB)");
   }
 }
 
@@ -11433,15 +11602,59 @@ void testPartialFeedback() {
             ", " + std::to_string(leanOffset / leanPeak) + " of the peak)");
 
   // Partial 12 on A5 at 10.56 kHz. Its third harmonic would fold down to
-  // 16.32 kHz, so index 1.5 is held to where that stays far down.
+  // 16.32 kHz. The index is held at about 0.165 there, so 0.15 keeps that far
+  // down. Above it the index climbs to meet the noise at 2, so the knob
+  // keeps changing the sound, and what folds back grows with it.
   auto high = makeFlatParams(0.0f);
   high.osc[11].volume = 0.5f;
-  auto highFed = high;
-  highFed.osc[11].pmSource = 11;
-  highFed.osc[11].pmDepthCents = 150.0f;
   const auto highTone = binMagnitude(play(high, 81), 10560.0, sr);
-  check(binMagnitude(play(highFed, 81), 16320.0, sr) < 0.002 * highTone,
-        "near the top of the band the index is held so nothing folds");
+  const auto foldAt = [&](float index) {
+    auto at = high;
+    at.osc[11].pmSource = 11;
+    at.osc[11].pmDepthCents = 100.0f * index;
+    return binMagnitude(play(at, 81), 16320.0, sr) / highTone;
+  };
+  const double held = foldAt(0.15f);
+  const double halfway = foldAt(1.0f);
+  const double higher = foldAt(1.5f);
+  const double nearly = foldAt(1.9f);
+  check(held < 0.002,
+        "near the top of the band, below the held index nothing folds (" +
+            std::to_string(held) + ")");
+  check(held < halfway && halfway < higher && higher < nearly,
+        "above it the index climbs towards the noise (" +
+            std::to_string(halfway) + ", " + std::to_string(higher) + ", " +
+            std::to_string(nearly) + ")");
+
+  // On A3 partial 2 is held at about 1.44. From there to 2 every step of the
+  // knob changes the second harmonic, a little at a time, through to 2,
+  // where the noise starts.
+  {
+    std::vector<double> second;
+
+    for (int k = 0; k <= 12; ++k) {
+      auto at = fedBack;
+      at.osc[1].pmDepthCents = 140.0f + 5.0f * (float)k;
+      second.push_back(20.0 *
+                       std::log10(binMagnitude(play(at), 880.0, sr) / tone));
+    }
+
+    double least = 1.0e9, most = 0.0;
+    std::string steps;
+
+    for (size_t k = 1; k < second.size(); ++k) {
+      const double step = std::abs(second[k] - second[k - 1]);
+      least = std::min(least, step);
+      most = std::max(most, step);
+      steps += " " + std::to_string(second[k]);
+    }
+
+    check(least > 0.01 && most < 1.0,
+          "from the held index to 2 every step of the knob moves the second "
+          "harmonic a little (" +
+              std::to_string(least) + " to " + std::to_string(most) +
+              " dB:" + steps + ")");
+  }
 
   // Past index 2 it is noise, which the knob reaches at every pitch, still
   // finite and bounded. Noise lands between the harmonics.
@@ -15278,6 +15491,7 @@ int main() {
   testSineTable();
   testCharacter();
   testPedalFollowsKey();
+  testPedalFeedbackSweep();
   testDriveVariants();
   testMeasuredCharacters();
   testWheelWobble();
