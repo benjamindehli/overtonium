@@ -436,8 +436,9 @@ private:
     bool lastWaveTurned = false;
 
     /// On Motor and Coil, the table a change of table is still fading from,
-    /// whether it spans three cycles, and how far the fade has come, 0 to 1.
-    /// Null when no fade is running. See kPedalFadeSeconds.
+    /// or a partial whose phase is moved blends from, whether it spans three
+    /// cycles, and how far it has come towards lastWave, 0 to 1. Null when it
+    /// reads lastWave alone. See kPedalFadeSeconds.
     const Wave *fadeWave = nullptr;
     bool fadeTurned = false;
     float fadeMix = 1.0f;

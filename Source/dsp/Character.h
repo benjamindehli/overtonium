@@ -390,7 +390,7 @@ inline int slewBandFor(double freq) noexcept {
 
 /// Every table an oscillator can read, built once and then only read.
 ///
-/// About 9 MB in all, in place of a waveshaper with oversampling in the
+/// About 20 MB in all, in place of a waveshaper with oversampling in the
 /// inner loop. A patch only reads its own character's tables.
 class CharacterTables {
 public:
@@ -404,7 +404,7 @@ public:
   /// @param freq  the partial's current frequency, which picks the slew band
   /// for Op-amp and the band for Wheel, Combo, Motor and Coil.
   /// @param highestHarmonic  the highest multiple of that frequency which
-  /// still fits below Nyquist. Below two it is a plain sine.
+  /// still fits below Nyquist. Below fewestHarmonics it is a plain sine.
   /// @param drive  which of kDriveVariants this unit was built to. See
   /// UnitSpread.
   const Wave &table(Character c, double freq, int highestHarmonic,
@@ -412,8 +412,8 @@ public:
     const auto which = (size_t)c;
 
     // No harmonics, or no room for them: read the shared plain sine.
-    if (which >= (size_t)Character::NumCharacters || highestHarmonic < 2 ||
-        !shaped[which])
+    if (which >= (size_t)Character::NumCharacters ||
+        highestHarmonic < fewestHarmonics(c) || !shaped[which])
       return SineTable::instance();
 
     const int shape = c == Character::Opamp   ? slewBandFor(freq)
@@ -436,8 +436,8 @@ public:
                             int drive = kNominalDrive) const noexcept {
     const auto which = (size_t)c;
 
-    if (which >= (size_t)Character::NumCharacters || highestHarmonic < 2 ||
-        !shaped[which])
+    if (which >= (size_t)Character::NumCharacters ||
+        highestHarmonic < fewestHarmonics(c) || !shaped[which])
       return SineTable::instance();
 
     const auto slot = slotFor(c, std::min(highestHarmonic, harmonicsFor(c)));
@@ -482,9 +482,16 @@ public:
   /// The counts of harmonics the motor pedal's tables are built at. A table
   /// for every count up to 64 would take about 30 MB, so a partial reads the
   /// largest of these that fits under Nyquist. Every other character has a
-  /// table for every count.
-  static constexpr std::array<int, 15> kPedalCounts{
-      2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64};
+  /// table for every count. Only Motor has the first, see fewestHarmonics.
+  static constexpr std::array<int, 16> kPedalCounts{
+      1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64};
+
+  /// The fewest harmonics a character's tables hold. With room for fewer a
+  /// partial reads the plain sine. Motor's one-harmonic table keeps the two
+  /// thirds under the fundamental, which fit wherever the fundamental does.
+  static int fewestHarmonics(Character c) noexcept {
+    return c == Character::Motor ? 1 : 2;
+  }
 
   /// Where a count of harmonics sits among the tables a character builds:
   /// the largest built count at or below it.
@@ -492,23 +499,72 @@ public:
     if (c != Character::Motor && c != Character::Coil)
       return count - 2;
 
-    int slot = 0;
+    const int first = pedalFirst(c);
+    int at = first;
 
-    while (slot + 1 < (int)kPedalCounts.size() &&
-           kPedalCounts[(size_t)slot + 1] <= count)
-      ++slot;
+    while (at + 1 < (int)kPedalCounts.size() &&
+           kPedalCounts[(size_t)at + 1] <= count)
+      ++at;
 
-    return slot;
+    return at - first;
   }
 
   /// And the count a slot holds.
   static int countAt(Character c, int slot) noexcept {
     return c == Character::Motor || c == Character::Coil
-               ? kPedalCounts[(size_t)slot]
+               ? kPedalCounts[(size_t)(slot + pedalFirst(c))]
                : slot + 2;
   }
 
+  /// Two of a character's tables and how far a partial is from the first to
+  /// the second, 0 to 1. The first is null when it reads the second alone.
+  struct Blend {
+    const Wave *lower = nullptr;
+    const Wave *upper = nullptr;
+    float mix = 1.0f;
+  };
+
+  /// For a Motor or Coil partial whose phase is moved, by feedback or by
+  /// another partial, the two tables either side of `room`, the highest
+  /// multiple of its frequency that fits under Nyquist, with its fraction.
+  ///
+  /// The pedal's tables come at few counts, so as the room shrinks the
+  /// partial fades each count's top harmonics out gradually, across the room
+  /// between that count and the next one up.
+  /// It reads the table for a count in full only with room for the next
+  /// count, so every harmonic it reads fits. Past 64 the next count is taken
+  /// as 80, the same step again.
+  Blend pedalBlend(Character c, int shape, double room,
+                   int drive = kNominalDrive) const noexcept {
+    const Wave &sine = SineTable::instance();
+    const int fewest = fewestHarmonics(c);
+
+    if (!(room >= (double)fewest))
+      return {nullptr, &sine, 1.0f};
+
+    const int count = (int)std::min(room, 1000.0);
+    const int slot = slotFor(c, count);
+    const int at = countAt(c, slot);
+    const int top = (int)kPedalCounts.size() - pedalFirst(c) - 1;
+    const int next =
+        slot < top ? countAt(c, slot + 1) : 2 * at - countAt(c, slot - 1);
+    const auto mix = (float)((room - (double)at) / (double)(next - at));
+    const Wave &upper = tableForShape(c, shape, at, drive);
+
+    if (mix >= 1.0f)
+      return {nullptr, &upper, 1.0f};
+
+    return {slot == 0 ? &sine
+                      : &tableForShape(c, shape, countAt(c, slot - 1), drive),
+            &upper, mix};
+  }
+
 private:
+  /// Where a character's counts start in kPedalCounts.
+  static int pedalFirst(Character c) noexcept {
+    return fewestHarmonics(c) == kPedalCounts[0] ? 0 : 1;
+  }
+
   /// Which of a character's shapes this is, counting drives outermost.
   static int index(Character c, int drive, int shape) noexcept {
     const auto which = std::clamp(drive, 0, driveCountFor(c) - 1);
@@ -857,7 +913,7 @@ private:
         }
       }
 
-      if (n < 2 * cycles || n != cycles * countAt(c, slot))
+      if (n < cycles * fewestHarmonics(c) || n != cycles * countAt(c, slot))
         continue;
 
       ++slot;
