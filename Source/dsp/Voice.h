@@ -435,6 +435,13 @@ private:
     /// that cross-fades reads the old table at its own phase.
     bool lastWaveTurned = false;
 
+    /// On Motor and Coil, the table a change of table is still fading from,
+    /// whether it spans three cycles, and how far the fade has come, 0 to 1.
+    /// Null when no fade is running. See kPedalFadeSeconds.
+    const Wave *fadeWave = nullptr;
+    bool fadeTurned = false;
+    float fadeMix = 1.0f;
+
     /// How far this partial's oscillator has wandered from its pitch, in
     /// cents, on VCO. Kept from note to note, since the wander belongs to the
     /// oscillator. See kVcoWanderCents.

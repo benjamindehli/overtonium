@@ -426,17 +426,6 @@ inline int noteBandFor(const std::array<int, N> &tops, double freq) noexcept {
   return noteBandAt(tops, 69.0 + 12.0 * std::log2(freq / 440.0));
 }
 
-/// The highest frequency a recipe on that list is read at, which is half a
-/// semitone above its top note. The last is read at every frequency above
-/// that, and gives 0.
-template <size_t N>
-inline double noteBandTopHz(const std::array<int, N> &tops, int band) noexcept {
-  if (band < 0 || band >= (int)N - 1)
-    return 0.0;
-
-  return 440.0 * std::exp2(((double)tops[(size_t)band] + 0.5 - 69.0) / 12.0);
-}
-
 /// The same for a note, as a MIDI number with a fraction.
 template <size_t N>
 inline const PedalRing &pedalRingAt(const std::array<PedalRing, N> &list,

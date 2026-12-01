@@ -65,6 +65,13 @@ inline std::uint64_t phaseOffset(float turns32) noexcept {
   return (std::uint64_t)(std::int64_t)turns32 << 32;
 }
 
+/// How long a Motor or Coil partial takes to fade from one table to another
+/// with a different count of harmonics. Their tables come at fewer counts, so
+/// one change can take sixteen harmonics away, which a single control block's
+/// fade lets through as a step. The table it leaves can hold harmonics above
+/// what fits under Nyquist for those 20 ms, and theirs are 40 to 77 dB down.
+constexpr double kPedalFadeSeconds = 0.02;
+
 /// A partial that moves its own phase, by the average of its last two
 /// samples as the DX7 does, goes from a sine towards a sawtooth as the index
 /// rises to about 1.5, and from about 2 turns to noise.
@@ -94,7 +101,8 @@ inline double feedbackPeriodFor(double index) noexcept {
 
 /// What the motor pedal adds to a partial's oscillator for a block: where
 /// Motor's turn is, read at a third of the pitch, and the two ring modulators
-/// of the semitone nearest its pitch. See cyclesFor and PedalRing.
+/// of the semitone nearest its place on the key played. See cyclesFor and
+/// PedalRing.
 struct PedalTick {
   /// Whether this block's table spans three cycles, and last block's.
   bool turned = false;
@@ -345,6 +353,7 @@ void Voice::reset() noexcept {
     pt.lastGain = 0.0f;
     pt.gainPrimed = false;
     pt.lastWave = nullptr;
+    pt.fadeWave = nullptr;
     pt.glideSemis = 0.0;
     pt.glideStep = 0.0;
     pt.wanderCents = 0.0;
@@ -837,6 +846,9 @@ void Voice::render(float *left, float *right, int numSamples,
   // than mutes.
   const bool foldAliases = p.lofi.rateHz > 0.0;
 
+  // How far a Motor or Coil fade between tables moves in a sample.
+  const float pedalFadeStep = (float)(1.0 / (kPedalFadeSeconds * sampleRate));
+
   // Which control block of this call we are on, for reading the modulators
   // every voice shares. The engine filled them for exactly these blocks.
   int block = 0;
@@ -1241,6 +1253,12 @@ void Voice::render(float *left, float *right, int numSamples,
           baseFreq * std::exp2((semis + wobbleCents * 0.01) / 12.0);
       const double partialNote = baseNote + semis + wobbleCents * 0.01;
 
+      // The same partial on the key played, before bend, glide and the
+      // modulators move it. The motor pedal's measured notes are looked up by
+      // this, so bending or modulating the pitch carries the key's own sound
+      // with it.
+      const double keyNote = baseNote + nominal[(size_t)i];
+
       // Reduced into the first turn of the table. Above the rate this gives the
       // same samples as the frequency it folds to, which is the aliasing the
       // lo-fi rate asks for. The inner loop steps it in fixed point, where it
@@ -1382,7 +1400,8 @@ void Voice::render(float *left, float *right, int numSamples,
       // read at a third of the partial's pitch. Its turn is stepped on every
       // character, so it is in step whenever Motor is chosen. Motor and Coil
       // also ring modulate each partial by the modulators measured on the
-      // semitone nearest its pitch, and move its level by a slow one.
+      // semitone nearest its place on the key played, and move its level by a
+      // slow one.
       PedalTick pedalTick;
       float slowGain = 1.0f;
       double ringReach = 0.0;
@@ -1397,9 +1416,9 @@ void Voice::render(float *left, float *right, int numSamples,
 
       if (pitchedHiss) {
         double above = 0.0;
-        const PedalRing &ring =
-            onMotor ? pedalRingAt(kMotorRing, partialNote, above)
-                    : pedalRingAt(kCoilRing, partialNote, above);
+        const PedalRing &ring = onMotor
+                                    ? pedalRingAt(kMotorRing, keyNote, above)
+                                    : pedalRingAt(kCoilRing, keyNote, above);
 
         // The modulators' own tones are low, so a partial far above the
         // recorded notes fades them out over an octave. Its sidebands stay.
@@ -1436,14 +1455,14 @@ void Voice::render(float *left, float *right, int numSamples,
               : highestHarmonicUnder(pitchedHiss ? reach + ringReach : reach,
                                      sampleRate);
 
-      const auto &wave =
-          pitchedHiss ? characters.tableForShape(
-                            p.global.character,
-                            onMotor ? noteBandAt(kMotorBandTops, partialNote)
-                                    : noteBandAt(kCoilBandTops, partialNote),
-                            highest, unit.drive[(size_t)i])
-                      : characters.table(p.global.character, shapeFreq, highest,
-                                         unit.drive[(size_t)i]);
+      const auto &wave = pitchedHiss
+                             ? characters.tableForShape(
+                                   p.global.character,
+                                   onMotor ? noteBandAt(kMotorBandTops, keyNote)
+                                           : noteBandAt(kCoilBandTops, keyNote),
+                                   highest, unit.drive[(size_t)i])
+                             : characters.table(p.global.character, shapeFreq,
+                                                highest, unit.drive[(size_t)i]);
 
       // Only a shaped table spans three cycles. With no room for harmonics
       // the partial reads the plain sine at its own pitch.
@@ -1628,6 +1647,7 @@ void Voice::render(float *left, float *right, int numSamples,
           // cross-fades only from a table it was heard on.
           pt.lastWave = &wave;
           pt.lastWaveTurned = pedalTick.turned;
+          pt.fadeWave = nullptr;
           run.pedal = pedalTick;
           run.pedal.wasTurned = pedalTick.turned;
 
@@ -1659,6 +1679,7 @@ void Voice::render(float *left, float *right, int numSamples,
         // cross-fades only from a table it was heard on.
         pt.lastWave = &wave;
         pt.lastWaveTurned = pedalTick.turned;
+        pt.fadeWave = nullptr;
         return false;
       }
 
@@ -1675,7 +1696,38 @@ void Voice::render(float *left, float *right, int numSamples,
       // Swapping tables at the same phase would put a click in the wave, so a
       // block that changes tables cross-fades from one to the other. It costs a
       // second read only on the blocks that cross.
-      const Wave *const previous = pt.lastWave;
+      //
+      // Motor and Coil have tables at fewer counts of harmonics, so a change
+      // of count can take sixteen harmonics away at once, and theirs fade over
+      // kPedalFadeSeconds, across as many blocks as that takes.
+      const Wave *previous = pt.lastWave;
+      float mixStart = 0.0f;
+      float mixEnd = 1.0f;
+
+      if (pitchedHiss) {
+        if (previous != nullptr && previous != &wave) {
+          // Turned back to the table a fade was leaving, it fades back from
+          // where it had got to.
+          const bool back = pt.fadeWave == &wave;
+          pt.fadeMix = back ? 1.0f - pt.fadeMix : 0.0f;
+          pt.fadeWave = previous;
+          pt.fadeTurned = pt.lastWaveTurned;
+        }
+
+        if (pt.fadeWave != nullptr) {
+          previous = pt.fadeWave;
+          pedalTick.wasTurned = pt.fadeTurned;
+          mixStart = pt.fadeMix;
+          mixEnd = std::min(1.0f, mixStart + (float)len * pedalFadeStep);
+          pt.fadeMix = mixEnd;
+
+          if (mixEnd >= 1.0f)
+            pt.fadeWave = nullptr;
+        }
+      } else {
+        pt.fadeWave = nullptr;
+      }
+
       pt.lastWave = &wave;
       pt.lastWaveTurned = pedalTick.turned;
 
@@ -1692,7 +1744,8 @@ void Voice::render(float *left, float *right, int numSamples,
         run.wave = &wave;
         run.previous = previous;
         run.crossing = previous != nullptr && previous != &wave;
-        run.mixInc = run.crossing ? 1.0f / (float)len : 0.0f;
+        run.mix = mixStart;
+        run.mixInc = run.crossing ? (mixEnd - mixStart) / (float)len : 0.0f;
         run.feedback = feedback;
         run.centred = centred;
         run.centreCoef = centreCoef;
@@ -1773,8 +1826,8 @@ void Voice::render(float *left, float *right, int numSamples,
         };
 
         if (previous != nullptr && previous != &wave) {
-          float mix = 0.0f;
-          const float mixInc = 1.0f / (float)len;
+          float mix = mixStart;
+          const float mixInc = (mixEnd - mixStart) / (float)len;
 
           for (int n = 0; n < len; ++n) {
             const float is = wave.at(pedalTick.turned ? turn : ph);
