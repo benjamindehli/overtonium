@@ -2077,10 +2077,12 @@ void testCharacter() {
     // The motor pedal's lowest notes are the one exception: its square, and
     // its motor's strong low harmonics and thirds, peak at up to 1.72 there,
     // measured, on a level only 2 dB over a sine's. They are kept as
-    // recorded.
+    // recorded. Cut to 6 to 15 harmonics, which a partial whose phase is
+    // moved far above its pitch reads, Motor's lowest shape peaks at up to
+    // 1.81.
     const bool pedal =
         (Character)c == Character::Motor || (Character)c == Character::Coil;
-    const double mostPeak = pedal ? 1.75 : 1.25;
+    const double mostPeak = pedal ? 1.85 : 1.25;
 
     for (double pitch : pitches)
       for (int highest = 1; highest <= harmonicsFor((Character)c); ++highest) {
@@ -2586,18 +2588,31 @@ void testMeasuredCharacters() {
   check(noteStepping, "the motor pedal's shapes hand over halfway between "
                       "semitones and hold past the recorded notes");
 
-  // A low shape is built only with the harmonics its own pitch can need. A
-  // partial whose phase is moved far above it, and so has room for fewer,
-  // reads the top shape at that count, whose harmonics stop at the third.
-  // Motor's tables span three cycles, so its third harmonic is their ninth
-  // component.
+  // Every shape is built at every count, so a partial whose phase is moved
+  // far above its pitch, and so has room for fewer harmonics, keeps its own
+  // shape. Motor's tables span three cycles, so its third harmonic is their
+  // ninth component.
   {
     const auto &w = tables.table(Character::Motor, 110.0, 3);
+    const auto &recipe =
+        tables.harmonics(Character::Motor, noteBandFor(kMotorBandTops, 110.0));
     const double next = harmonicDb(w, 10);
+    double worst = 0.0;
 
-    check(next < -90.0 && harmonicDb(w, 9) > -60.0,
-          "a low motor shape asked for three harmonics carries exactly "
-          "three (the next component at " +
+    for (int n = 1; n <= 9; ++n) {
+      const auto &h = recipe[(size_t)(n - 1)];
+      const double want =
+          20.0 * std::log10(std::max(
+                     1.0e-12, std::hypot((double)h.sine, (double)h.cosine)));
+
+      if (want > -80.0)
+        worst = std::max(worst, std::abs(harmonicDb(w, n) - want));
+    }
+
+    check(next < -90.0 && worst < 0.05,
+          "a low motor shape asked for three harmonics carries its own first "
+          "three (" +
+              std::to_string(worst) + " dB out, the next component at " +
               std::to_string(next) + " dB)");
   }
 
@@ -2944,6 +2959,72 @@ void testVcoWander() {
 /// With the carrier turned to be real, the upper sideband plus the conjugate
 /// of the lower is the level modulation and their difference is the pitch
 /// modulation, each as a modulation index.
+void testPedalFollowsKey() {
+  section("Motor and Coil follow the key");
+
+  // Each partial plays the measured note of the key played, so a bend that
+  // crosses halfway to the next semitone keeps the key's tone. Measured as
+  // the second harmonic against the first, which neighbouring notes differ
+  // in by several decibels.
+  constexpr double sr = 48000.0;
+  constexpr double kTwoPi = 6.283185307179586;
+  constexpr int kStart = 12000;
+  constexpr int kEnd = 36000;
+
+  const auto render = [sr, kEnd](Character c, float bend) {
+    const auto engineOwner = std::make_unique<SynthEngine>();
+    auto &engine = *engineOwner;
+    engine.prepare(sr);
+    engine.setPolyphony(4);
+
+    auto p = makeFlatParams(0.0f);
+    p.osc[0].volume = 0.25f;
+    p.osc[0].tuneBlend = 1.0f;
+    p.osc[0].decay = 8.0f;
+    p.global.character = c;
+    p.global.bendSemitones = bend;
+
+    std::vector<float> l((size_t)kEnd), r((size_t)kEnd);
+    engine.noteOn(57, 1.0f, p);
+    engine.render(l.data(), r.data(), kEnd, p);
+    return l;
+  };
+
+  const auto at = [kTwoPi, sr, kStart, kEnd](const std::vector<float> &x,
+                                             double hz) {
+    std::complex<double> sum{};
+    double norm = 0.0;
+
+    for (int n = kStart; n < kEnd; ++n) {
+      const double w = 0.5 - 0.5 * std::cos(kTwoPi * (double)(n - kStart) /
+                                            (double)(kEnd - kStart));
+      sum += w * (double)x[(size_t)n] *
+             std::polar(1.0, -kTwoPi * hz * (double)n / sr);
+      norm += w;
+    }
+
+    return std::abs(2.0 * sum / norm);
+  };
+
+  const auto secondDb = [&](Character c, float bend) {
+    const auto x = render(c, bend);
+    const double f = 220.0 * std::exp2((double)bend / 12.0);
+
+    return 20.0 * std::log10(at(x, 2.0 * f) / at(x, f));
+  };
+
+  for (const auto c : {Character::Motor, Character::Coil}) {
+    const double below = secondDb(c, 0.45f);
+    const double above = secondDb(c, 0.55f);
+
+    check(std::abs(above - below) < 0.3,
+          std::string(characterName(c)) +
+              " keeps A3's second harmonic bent either side of halfway to "
+              "the next semitone (" +
+              std::to_string(below) + " and " + std::to_string(above) + " dB)");
+  }
+}
+
 void testWheelWobble() {
   section("Tonewheel wobble");
 
@@ -15196,6 +15277,7 @@ int main() {
   testTracking();
   testSineTable();
   testCharacter();
+  testPedalFollowsKey();
   testDriveVariants();
   testMeasuredCharacters();
   testWheelWobble();

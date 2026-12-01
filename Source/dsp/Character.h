@@ -441,16 +441,9 @@ public:
       return SineTable::instance();
 
     const auto slot = slotFor(c, std::min(highestHarmonic, harmonicsFor(c)));
-    auto at = index(c, drive, shape);
+    const auto at = index(c, drive, shape);
 
-    // A shape built only for the harmonics it can need at its own pitch, read
-    // by a partial whose phase is moved far above it: the top shape has every
-    // count, so it stands in and keeps every harmonic under Nyquist.
-    if (slot < lowest[which][(size_t)at])
-      at = index(c, drive, shapeCount(c) - 1);
-
-    return tables[(size_t)(start[which][(size_t)at] + slot -
-                           lowest[which][(size_t)at])];
+    return tables[(size_t)(start[which][(size_t)at] + slot)];
   }
 
   /// A character's recipe, for the tests.
@@ -485,27 +478,6 @@ public:
 
     return 1;
   }
-
-  /// The fewest harmonics a shape is built with. Motor and Coil have a shape
-  /// for every few semitones, and one read only at low pitches always has room
-  /// under Nyquist for all its harmonics, so it is built at full count alone.
-  /// The figure holds down to kLowestShapeRate. Every other shape is built at
-  /// every count.
-  static int lowestCountFor(Character c, int shape) noexcept {
-    const double top =
-        c == Character::Motor  ? noteBandTopHz(kMotorBandTops, shape)
-        : c == Character::Coil ? noteBandTopHz(kCoilBandTops, shape)
-                               : 0.0;
-
-    if (top <= 0.0)
-      return 2;
-
-    return std::clamp((int)(0.49 * kLowestShapeRate / top), 2, harmonicsFor(c));
-  }
-
-  /// The lowest sample rate the shapes above keep every harmonic under
-  /// Nyquist at. Below it a partial reads the top shape.
-  static constexpr double kLowestShapeRate = 22050.0;
 
   /// The counts of harmonics the motor pedal's tables are built at. A table
   /// for every count up to 64 would take about 30 MB, so a partial reads the
@@ -575,12 +547,10 @@ private:
           anything |= worthIt;
 
           // Built for every shape once any is worth it, so every shape can
-          // be found.
-          const int fewest =
-              slotFor((Character)c, lowestCountFor((Character)c, shape));
+          // be found. Every shape is built at every count, so a partial whose
+          // phase is moved far above its pitch keeps its own shape.
           start[(size_t)c].push_back((int)tables.size());
-          lowest[(size_t)c].push_back(fewest);
-          build(recipe, (Character)c, fewest);
+          build(recipe, (Character)c);
         }
 
       shaped[(size_t)c] = anything;
@@ -590,7 +560,6 @@ private:
       if (!anything) {
         tables.resize(base);
         start[(size_t)c].clear();
-        lowest[(size_t)c].clear();
       }
     }
   }
@@ -847,10 +816,10 @@ private:
 
   /// Builds every band of one shape and appends them in order, adding one
   /// component at a time to a running sum and taking a copy at each count of
-  /// harmonics the character keeps, from the fewest slot it needs up. A
-  /// table spanning three cycles takes a copy every third component.
+  /// harmonics the character keeps. A table spanning three cycles takes a copy
+  /// every third component.
   void build(const std::array<Harmonic, kMostCharacterHarmonics> &recipe,
-             Character c, int fewest) {
+             Character c) {
     std::vector<double> sum((size_t)kPoints, 0.0);
 
     // The motor pedal's 64 harmonics read one sine through every multiple of
@@ -891,8 +860,7 @@ private:
       if (n < 2 * cycles || n != cycles * countAt(c, slot))
         continue;
 
-      if (slot++ < fewest)
-        continue;
+      ++slot;
 
       tables.emplace_back();
       tables.back().fill([&sum](double turns) {
@@ -917,11 +885,9 @@ private:
   /// One turn of a sine, which the motor pedal's tables are summed from.
   std::vector<double> turn;
 
-  /// Where each of a character's shapes starts in the tables, the slot of
-  /// the fewest harmonics it was built with, where its recipes start, and
-  /// whether it has any tables at all.
+  /// Where each of a character's shapes starts in the tables, where its
+  /// recipes start, and whether it has any tables at all.
   std::array<std::vector<int>, (size_t)Character::NumCharacters> start{};
-  std::array<std::vector<int>, (size_t)Character::NumCharacters> lowest{};
   std::array<int, (size_t)Character::NumCharacters> recipeBase{};
   std::array<bool, (size_t)Character::NumCharacters> shaped{};
 };
