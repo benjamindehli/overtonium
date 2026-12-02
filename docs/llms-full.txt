@@ -1219,7 +1219,7 @@ They are small XML files of parameter values, plus the channels of any macro set
 
 Page: Installing Overtonium on macOS, Windows and Linux
 URL: https://benjamindehli.github.io/overtonium/install/
-Last changed: 2026-11-30
+Last changed: 2026-12-02
 
 # Installing Overtonium
 
@@ -1257,7 +1257,7 @@ The installer is unsigned, so SmartScreen says the publisher is unknown. Choose 
 
 ### Linux
 
-Linux gets a zip, because each distribution has its own install location. The zip holds VST3, LV2, CLAP and standalone. The VST3 and LV2 folders go in `~/.vst3` and `~/.lv2`, and the CLAP file in `~/.clap`.
+Linux gets a zip, because each distribution has its own install location. The zip holds VST3, LV2, CLAP and standalone. The VST3 and LV2 folders go in `~/.vst3` and `~/.lv2`, and the CLAP file in `~/.clap`. It needs glibc 2.35 or newer, which Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and every later version of them have.
 
 ### CLAP
 
@@ -1324,11 +1324,25 @@ Overtonium is free software under the AGPLv3, which follows from JUCE. The whole
 
 Page: Overtonium releases: what changed in each version
 URL: https://benjamindehli.github.io/overtonium/releases/
-Last changed: 2026-11-17
+Last changed: 2026-12-02
 
 # Overtonium releases
 
 What changed in each version, newest first. Each one links to its full notes, which say more and carry the installing and upgrading detail as well.
+
+## 1.19.0, 2 December 2026
+
+**Motor and Coil (#190).** Two new characters from my pedal synthesizer, whose sound comes from an electric motor's coils. Both were recorded on every semitone, and each partial takes the tone of its own place on the key played. Motor carries tones at a third and two thirds of its pitch, and Coil is a rounded square.
+
+**Tuning from outside (#170, #172).** "Load Scala file..." in the temperament menu plays a Scala file of up to 128 notes, saved with the session. "Follow MTS-ESP" takes every key's tuning from an MTS-ESP master in the same host.
+
+**On the panel.** Right-click a channel's number to copy and paste it (#166). A macro can reach the noise channel with All channels (#186). The Zoom submenu takes any size from 50 to 200% (#162). The Playing bar's meters give a screen reader their value (#168), and the output lamp is marked V, K and A (#184).
+
+**A CLAP and three new presets.** The installers and zips carry a CLAP (#182). 2MuchModulation, Coil Piano and Motorium make fifty presets.
+
+**Fixes.** Turning feedback up changes the tone smoothly all the way to the noise (#196). The Linux build loads on systems with glibc 2.35 or newer again (#163). Typed values in a host's parameter field read back right (#180). A source's number lights straight after a solo is let go (#188). Built on JUCE 9.0.6.
+
+**Before upgrading.** Feedback between its old held point and 2 sounds brighter, and FM Perc Piano with it. The character, temperament and macro scope lists grow, so automation drawn on them before can land on a different entry. MIDI program changes from 1 up land later. 885 parameters.
 
 ## 1.18.0, 17 November 2026
 

@@ -1,6 +1,6 @@
 Page: Installing Overtonium on macOS, Windows and Linux
 URL: https://benjamindehli.github.io/overtonium/install/
-Last changed: 2026-11-30
+Last changed: 2026-12-02
 
 # Installing Overtonium
 
@@ -38,7 +38,7 @@ The installer is unsigned, so SmartScreen says the publisher is unknown. Choose 
 
 ### Linux
 
-Linux gets a zip, because each distribution has its own install location. The zip holds VST3, LV2, CLAP and standalone. The VST3 and LV2 folders go in `~/.vst3` and `~/.lv2`, and the CLAP file in `~/.clap`.
+Linux gets a zip, because each distribution has its own install location. The zip holds VST3, LV2, CLAP and standalone. The VST3 and LV2 folders go in `~/.vst3` and `~/.lv2`, and the CLAP file in `~/.clap`. It needs glibc 2.35 or newer, which Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and every later version of them have.
 
 ### CLAP
 
