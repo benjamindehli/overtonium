@@ -18,7 +18,7 @@ out, in UTC, and the release workflow rewrites the line on the tag. Everything
 else here stays the same from release to release.
 """
 
-RELEASED = "2026-11-17"
+RELEASED = "2026-12-02"
 
 BASE = "https://benjamindehli.github.io/overtonium/"
 
