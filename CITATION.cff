@@ -16,8 +16,8 @@ authors:
 repository-code: https://github.com/benjamindehli/overtonium
 url: https://benjamindehli.github.io/overtonium/
 license: AGPL-3.0-or-later
-version: 1.18.0
-date-released: "2026-11-17"
+version: 1.19.0
+date-released: "2026-12-02"
 keywords:
   - additive synthesis
   - audio plugin

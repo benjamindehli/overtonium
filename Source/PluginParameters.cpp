@@ -39,8 +39,8 @@ juce::NormalisableRange<float> logRange(float lo, float hi) {
       [](float a, float b, float v) { return juce::jlimit(a, b, v); }};
 }
 
-/// A range that includes zero, growing exponentially from the low end so
-/// the slope at the bottom is small but never zero.
+/// A range that includes zero, growing exponentially from the low end so the
+/// slope at the bottom is small but above zero.
 ///
 /// @param centre  the value at half travel, which fixes the curvature. Must
 ///                sit below the midpoint of the range.
@@ -93,8 +93,9 @@ juce::String glideText(float seconds, int) {
   if (seconds < 0.0005f)
     return "Off";
 
-  return seconds < 1.0f ? juce::String(seconds * 1000.0f, 0) + " ms"
-                        : juce::String(seconds, 2) + " s";
+  // Chosen by what it rounds to, as in timeText.
+  return seconds < 0.9995f ? juce::String(seconds * 1000.0f, 0) + " ms"
+                           : juce::String(seconds, 2) + " s";
 }
 
 juce::String trackText(float dbPerOctave, int) {
@@ -104,9 +105,17 @@ juce::String trackText(float dbPerOctave, int) {
   return juce::String(dbPerOctave, 1) + " dB/oct";
 }
 
+/// Tenths of a millisecond below 100 ms, whole ones below a second, and
+/// seconds above. Chosen by what the time rounds to, so a time a hair under a
+/// boundary reads the same as the boundary and reads back to it.
 juce::String timeText(float seconds, int) {
-  if (seconds < 1.0f)
-    return juce::String(seconds * 1000.0f, seconds < 0.1f ? 1 : 0) + " ms";
+  const auto ms = seconds * 1000.0f;
+
+  if (ms < 99.95f)
+    return juce::String(ms, 1) + " ms";
+
+  if (ms < 999.5f)
+    return juce::String(ms, 0) + " ms";
 
   return juce::String(seconds, 2) + " s";
 }
@@ -232,8 +241,8 @@ juce::String gainText(float v, int) {
 
 constexpr float kLevelShape = 2.0f;
 
-/// The fader reaches a little below the quietest level a readout can name,
-/// so that level can be set and not only read.
+/// The fader reaches a little below the quietest level a readout can name, so
+/// that level can be set as well as read.
 constexpr float kFaderFloorDb = kQuietestLevelDb - 2.1f;
 
 /// How a level fader's travel maps to gain: a square law in decibels, so the
@@ -277,6 +286,66 @@ juce::String blendText(float v, int) {
   return juce::String(juce::roundToInt(v * 100.0f)) + "% just";
 }
 
+// ---- reading the text back -------------------------------------------------
+//
+// What a host hands back when a value is typed into its parameter field, and
+// what clap-validator checks. Each reads what its text function writes, and
+// the number alone too: a percentage as percent, a time as milliseconds
+// unless it says seconds, a level as decibels and a pan as a signed percent,
+// left below zero. Out of range is left to the range, which clamps.
+
+float percentValue(const juce::String &text) {
+  return text.getFloatValue() / 100.0f;
+}
+
+float timeValue(const juce::String &text) {
+  const auto t = text.trim().toLowerCase();
+  const bool seconds = t.endsWith("s") && !t.endsWith("ms");
+
+  return seconds ? t.getFloatValue() : t.getFloatValue() / 1000.0f;
+}
+
+float glideValue(const juce::String &text) {
+  return text.trim().toLowerCase().startsWith("off") ? 0.0f : timeValue(text);
+}
+
+float gainValue(const juce::String &text) {
+  const auto t = text.trim().toLowerCase();
+
+  if (t.contains("inf"))
+    return 0.0f;
+
+  return juce::Decibels::decibelsToGain(t.getFloatValue(),
+                                        kQuietestLevelDb - 1.0f);
+}
+
+float panValue(const juce::String &text) {
+  const auto t = text.trim().toUpperCase();
+
+  if (t.startsWith("C"))
+    return 0.0f;
+
+  if (t.startsWith("L"))
+    return -t.substring(1).getFloatValue() / 100.0f;
+
+  if (t.startsWith("R"))
+    return t.substring(1).getFloatValue() / 100.0f;
+
+  return t.getFloatValue() / 100.0f;
+}
+
+float blendValue(const juce::String &text) {
+  const auto t = text.trim().toLowerCase();
+
+  if (t.startsWith("equal"))
+    return 0.0f;
+
+  if (t.startsWith("just"))
+    return 1.0f;
+
+  return t.getFloatValue() / 100.0f;
+}
+
 /// "H7 ", short enough to keep host parameter lists readable.
 juce::String prefixFor(int index0) {
   return "H" + juce::String(index0 + 1) + " ";
@@ -306,7 +375,9 @@ juce::String macroAnchorId(int macro) { return macroParamId(macro, "anchor"); }
 const char *macroScopeName(int scope) {
   switch ((MacroScope)scope) {
   case MacroScope::All:
-    return "All";
+    return "All partials";
+  case MacroScope::AllChannels:
+    return "All channels";
   case MacroScope::Odd:
     return "Odd";
   case MacroScope::Even:
@@ -318,8 +389,9 @@ const char *macroScopeName(int scope) {
     break;
   }
 
-  // Everything past the three is an interval, named from intervalName and
-  // capitalised. Built once, since this returns a pointer into it.
+  // Everything from Interval to Selected is an interval, named from
+  // intervalName and capitalised. Built once, since this returns a pointer
+  // into it.
   if (scope >= (int)MacroScope::Interval && scope < (int)MacroScope::Selected) {
     static const auto capitalised = [] {
       std::array<juce::String, 12> out;
@@ -336,7 +408,7 @@ const char *macroScopeName(int scope) {
     return capitalised[(size_t)(scope - (int)MacroScope::Interval)].toRawUTF8();
   }
 
-  return "All";
+  return "All partials";
 }
 
 juce::String channelListText(std::uint32_t mask) {
@@ -352,7 +424,7 @@ juce::String channelListText(std::uint32_t mask) {
 std::uint32_t channelListMask(const juce::String &text) {
   std::uint32_t mask = 0;
 
-  // Anything that is not a channel number is skipped.
+  // Anything other than a channel number is skipped.
   for (const auto &number : juce::StringArray::fromTokens(text, ",", "")) {
     const auto i = number.trim().getIntValue() - 1;
 
@@ -372,6 +444,7 @@ bool macroReaches(int scope, int index0, std::uint32_t selected) {
     return ((index0 + 1) % 2) == 0;
 
   case MacroScope::All:
+  case MacroScope::AllChannels:
     return true;
 
   case MacroScope::Selected:
@@ -389,14 +462,33 @@ bool macroReaches(int scope, int index0, std::uint32_t selected) {
          scope - (int)MacroScope::Interval;
 }
 
+bool macroReachesNoise(int scope) {
+  return scope == (int)MacroScope::AllChannels;
+}
+
+juce::String noiseMacroParamId(int row) {
+  if (row < 1 || row > kNumMacroRows)
+    return {};
+
+  // The rows a partial's pitch has, which only the partials have.
+  const juce::String suffix = kMacroRows[(size_t)(row - 1)];
+
+  for (const auto *pitched :
+       {tuneSuffix, glideSuffix, pmRateSuffix, pmDepthSuffix, driftSuffix})
+    if (suffix == pitched)
+      return {};
+
+  return noiseParamId(suffix.toRawUTF8());
+}
+
 /// This channel's share, from the fundamental outwards. A test holds Taper
 /// together with ui::linkCurveWeight.
 float macroWeight(MacroCurve curve, int index0, int anchor) {
   if (curve != MacroCurve::Taper)
     return 1.0f;
 
-  // Measured against the full width of the mixer from the anchor channel,
-  // since a macro has no strip under the mouse.
+  // Measured against the full width of the mixer from the anchor channel, since
+  // a macro sits outside the strips.
   const auto distance =
       (float)std::abs(juce::jlimit(0, kNumHarmonics - 1, index0) -
                       juce::jlimit(0, kNumHarmonics - 1, anchor)) /
@@ -526,7 +618,8 @@ void setChannelSwitches(juce::AudioProcessorValueTreeState &apvts,
 
     const auto on = id == onlyId;
 
-    // Only what changes, so no gesture or empty undo step is made for the rest.
+    // Only what changes, so gestures and undo steps come only from real
+    // changes.
     if ((param->getValue() > 0.5f) != on)
       moving.emplace_back(param, on ? 1.0f : 0.0f);
   }
@@ -578,7 +671,7 @@ void switchVelocityCurve(juce::AudioProcessorValueTreeState &apvts) {
         toDecibels ? decibelsAmountFor(amount) : classicAmountFor(amount);
     const auto stored = param->convertTo0to1(converted);
 
-    // Only what changes, so a channel at zero gets no gesture.
+    // Only what changes. A channel at zero stays at zero and is skipped.
     if (std::abs(stored - param->getValue()) > 1.0e-7f)
       moving.emplace_back(param, stored);
   }
@@ -700,8 +793,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::ParameterID{polyphonyId, 1}, "Polyphony", polyChoices,
       5)); // 8 voices
 
-  // On by default, so a repeatedly tapped key with a long release does not
-  // stack every tap.
+  // On by default, so a repeatedly tapped key with a long release keeps one
+  // voice per key.
   layout.add(std::make_unique<BoolP>(juce::ParameterID{oneVoicePerKeyId, 1},
                                      "No Stack", true));
 
@@ -733,7 +826,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
             .withStringFromValueFunction(macroAmountText)
             .withValueFromStringFunction(macroAmountValue)));
 
-    // None first, so a fresh instrument has no macros made.
+    // None first, so a fresh instrument starts with every macro unmade.
     juce::StringArray rows;
     for (int r = 0; r <= kNumMacroRows; ++r)
       rows.add(macroRowName(r));
@@ -790,10 +883,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::ParameterID{characterId, 1}, "Character", characterChoices(),
       (int)Character::Pure));
 
-  layout.add(std::make_unique<FloatP>(
-      juce::ParameterID{wobbleId, 1}, "Wobble",
-      juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
-      FAttr().withStringFromValueFunction(percentText)));
+  layout.add(
+      std::make_unique<FloatP>(juce::ParameterID{wobbleId, 1}, "Wobble",
+                               juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
+                               FAttr()
+                                   .withStringFromValueFunction(percentText)
+                                   .withValueFromStringFunction(percentValue)));
 
   juce::StringArray temperamentChoices;
   for (int i = 0; i < (int)Temperament::NumTemperaments; ++i)
@@ -851,18 +946,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{echoMixId, 1}, "Echo Mix",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.25f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{echoTimeId, 1}, "Echo Time", logRange(0.02f, 2.0f),
-      0.35f, FAttr().withStringFromValueFunction(timeText)));
+      0.35f,
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{echoFeedbackId, 1}, "Echo Feedback",
       juce::NormalisableRange<float>(0.0f, 0.95f), 0.35f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
-  // Never quite new: see TapeEcho::kMinAge, and ageText for how the knob
+  // Always a little aged: see TapeEcho::kMinAge, and ageText for how the knob
   // reads.
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{echoAgeId, 1}, "Echo Age",
@@ -876,22 +977,28 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{reverbMixId, 1}, "Reverb Mix",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.25f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
-  layout.add(
-      std::make_unique<FloatP>(juce::ParameterID{reverbDecayId, 1},
-                               "Reverb Decay", logRange(0.2f, 20.0f), 2.0f,
-                               FAttr().withStringFromValueFunction(timeText)));
+  layout.add(std::make_unique<FloatP>(
+      juce::ParameterID{reverbDecayId, 1}, "Reverb Decay",
+      logRange(0.2f, 20.0f), 2.0f,
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{reverbDampId, 1}, "Reverb Damping",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{reverbPreDelayId, 1}, "Reverb Pre-delay",
       expRange(0.0f, 0.25f, 0.05f), 0.0f,
-      FAttr().withStringFromValueFunction(timeText)));
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   // ---- per partial ----------------------------------------------------------
   for (int i = 0; i < kNumHarmonics; ++i) {
@@ -901,7 +1008,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
         juce::ParameterID{oscParamId(tuneSuffix, i), 1}, p + "Tune",
         juce::NormalisableRange<float>(0.0f, 1.0f),
         1.0f, // the pure harmonic series is the natural home position
-        FAttr().withStringFromValueFunction(blendText)));
+        FAttr()
+            .withStringFromValueFunction(blendText)
+            .withValueFromStringFunction(blendValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(pmRateSuffix, i), 1}, p + "Pitch Mod Rate",
@@ -923,7 +1032,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(glideSuffix, i), 1}, p + "Glide",
         expRange(0.0f, kMaxGlideSeconds, 0.4f), 0.0f,
-        FAttr().withStringFromValueFunction(glideText)));
+        FAttr()
+            .withStringFromValueFunction(glideText)
+            .withValueFromStringFunction(glideValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(driftSuffix, i), 1}, p + "Drift",
@@ -933,12 +1044,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(strikeSuffix, i), 1},
         p + "Strike Velocity", juce::NormalisableRange<float>(-1.0f, 1.0f),
-        0.0f, FAttr().withStringFromValueFunction(signedPercentText)));
+        0.0f,
+        FAttr()
+            .withStringFromValueFunction(signedPercentText)
+            .withValueFromStringFunction(percentValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(delaySuffix, i), 1}, p + "Delay",
         expRange(0.0f, 5.0f, 0.2f), 0.0f,
-        FAttr().withStringFromValueFunction(timeText)));
+        FAttr()
+            .withStringFromValueFunction(timeText)
+            .withValueFromStringFunction(timeValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(attackSuffix, i), 1}, p + "Attack",
@@ -950,27 +1066,37 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(decaySuffix, i), 1}, p + "Decay",
         logRange(0.001f, 20.0f), 0.6f,
-        FAttr().withStringFromValueFunction(timeText)));
+        FAttr()
+            .withStringFromValueFunction(timeText)
+            .withValueFromStringFunction(timeValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(sustainSuffix, i), 1}, p + "Sustain",
         juce::NormalisableRange<float>(0.0f, 1.0f), 1.0f,
-        FAttr().withStringFromValueFunction(percentText)));
+        FAttr()
+            .withStringFromValueFunction(percentText)
+            .withValueFromStringFunction(percentValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(swellSuffix, i), 1}, p + "Key-off Swell",
         expRange(0.0f, 5.0f, 0.1f), 0.005f,
-        FAttr().withStringFromValueFunction(timeText)));
+        FAttr()
+            .withStringFromValueFunction(timeText)
+            .withValueFromStringFunction(timeValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(offLevelSuffix, i), 1},
         p + "Key-off Level", juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
-        FAttr().withStringFromValueFunction(percentText)));
+        FAttr()
+            .withStringFromValueFunction(percentText)
+            .withValueFromStringFunction(percentValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(releaseSuffix, i), 1}, p + "Release",
         logRange(0.001f, 20.0f), 0.4f,
-        FAttr().withStringFromValueFunction(timeText)));
+        FAttr()
+            .withStringFromValueFunction(timeText)
+            .withValueFromStringFunction(timeValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(amRateSuffix, i), 1}, p + "Amp Mod Rate",
@@ -980,7 +1106,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(amDepthSuffix, i), 1}, p + "Amp Mod Depth",
         juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
-        FAttr().withStringFromValueFunction(percentText)));
+        FAttr()
+            .withStringFromValueFunction(percentText)
+            .withValueFromStringFunction(percentValue)));
 
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{oscParamId(amShapeSuffix, i), 1}, p + "Amp Mod Shape",
@@ -989,12 +1117,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(velSuffix, i), 1}, p + "Velocity",
         juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f,
-        FAttr().withStringFromValueFunction(signedPercentText)));
+        FAttr()
+            .withStringFromValueFunction(signedPercentText)
+            .withValueFromStringFunction(percentValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(atSuffix, i), 1}, p + "Aftertouch",
         juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f,
-        FAttr().withStringFromValueFunction(signedPercentText)));
+        FAttr()
+            .withStringFromValueFunction(signedPercentText)
+            .withValueFromStringFunction(percentValue)));
 
     layout.add(std::make_unique<BoolP>(
         juce::ParameterID{oscParamId(muteSuffix, i), 1}, p + "Mute", false));
@@ -1005,12 +1137,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(panSuffix, i), 1}, p + "Pan",
         juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f,
-        FAttr().withStringFromValueFunction(panText)));
+        FAttr()
+            .withStringFromValueFunction(panText)
+            .withValueFromStringFunction(panValue)));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(volumeSuffix, i), 1}, p + "Level",
         levelRange(), defaultVolumeFor(i),
-        FAttr().withStringFromValueFunction(gainText)));
+        FAttr()
+            .withStringFromValueFunction(gainText)
+            .withValueFromStringFunction(gainValue)));
   }
 
   // ---- noise channel --------------------------------------------------------
@@ -1018,47 +1154,60 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(colourSuffix), 1}, "Noise Colour",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(strikeSuffix), 1}, "Noise Strike Velocity",
       juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f,
-      FAttr().withStringFromValueFunction(signedPercentText)));
+      FAttr()
+          .withStringFromValueFunction(signedPercentText)
+          .withValueFromStringFunction(percentValue)));
 
-  layout.add(
-      std::make_unique<FloatP>(juce::ParameterID{noiseParamId(delaySuffix), 1},
-                               "Noise Delay", expRange(0.0f, 5.0f, 0.2f), 0.0f,
-                               FAttr().withStringFromValueFunction(timeText)));
+  layout.add(std::make_unique<FloatP>(
+      juce::ParameterID{noiseParamId(delaySuffix), 1}, "Noise Delay",
+      expRange(0.0f, 5.0f, 0.2f), 0.0f,
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(attackSuffix), 1}, "Noise Attack",
       logRange(0.0002f, kMaxAttackSeconds), 0.005f,
-      FAttr().withStringFromValueFunction(timeText)));
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
-  layout.add(
-      std::make_unique<FloatP>(juce::ParameterID{noiseParamId(decaySuffix), 1},
-                               "Noise Decay", logRange(0.001f, 20.0f), 0.6f,
-                               FAttr().withStringFromValueFunction(timeText)));
+  layout.add(std::make_unique<FloatP>(
+      juce::ParameterID{noiseParamId(decaySuffix), 1}, "Noise Decay",
+      logRange(0.001f, 20.0f), 0.6f,
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(sustainSuffix), 1}, "Noise Sustain",
       juce::NormalisableRange<float>(0.0f, 1.0f), 1.0f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(swellSuffix), 1}, "Noise Key-off Swell",
       expRange(0.0f, 5.0f, 0.1f), 0.005f,
-      FAttr().withStringFromValueFunction(timeText)));
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(offLevelSuffix), 1}, "Noise Key-off Level",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(releaseSuffix), 1}, "Noise Release",
       logRange(0.001f, 20.0f), 0.4f,
-      FAttr().withStringFromValueFunction(timeText)));
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(amRateSuffix), 1}, "Noise Amp Mod Rate",
@@ -1068,7 +1217,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(amDepthSuffix), 1}, "Noise Amp Mod Depth",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<juce::AudioParameterChoice>(
       juce::ParameterID{noiseParamId(amShapeSuffix), 1}, "Noise Amp Mod Shape",
@@ -1077,12 +1228,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(velSuffix), 1}, "Noise Velocity",
       juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f,
-      FAttr().withStringFromValueFunction(signedPercentText)));
+      FAttr()
+          .withStringFromValueFunction(signedPercentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(atSuffix), 1}, "Noise Aftertouch",
       juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f,
-      FAttr().withStringFromValueFunction(signedPercentText)));
+      FAttr()
+          .withStringFromValueFunction(signedPercentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<BoolP>(
       juce::ParameterID{noiseParamId(muteSuffix), 1}, "Noise Mute", false));
@@ -1093,11 +1248,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(panSuffix), 1}, "Noise Pan",
       juce::NormalisableRange<float>(-1.0f, 1.0f), 0.0f,
-      FAttr().withStringFromValueFunction(panText)));
+      FAttr().withStringFromValueFunction(panText).withValueFromStringFunction(
+          panValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(volumeSuffix), 1}, "Noise Level",
-      levelRange(), 0.0f, FAttr().withStringFromValueFunction(gainText)));
+      levelRange(), 0.0f,
+      FAttr().withStringFromValueFunction(gainText).withValueFromStringFunction(
+          gainValue)));
 
   // ---- two switches over all of the above -----------------------------------
   //
@@ -1164,37 +1322,46 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::ParameterID{adaptiveRetuneId, 1}, "Adaptive Retune",
       expRange(0.0f, kMaxAdaptiveRetuneSeconds, 0.12f),
       (float)kAdaptiveRetuneSeconds[0],
-      FAttr().withStringFromValueFunction(timeText)));
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   // Whether Adaptive uses the harmonic seventh, on by default, on the end.
   layout.add(std::make_unique<BoolP>(juce::ParameterID{adaptiveSeventhId, 1},
                                      "Adaptive Harmonic Sevenths", true));
 
-  // Whether Adaptive stays home rather than drifting, off by default.
+  // Whether Adaptive stays home, off by default.
   layout.add(std::make_unique<BoolP>(juce::ParameterID{adaptiveHomeId, 1},
                                      "Adaptive No Drift", false));
 
   // The string the noise channel strikes, on the end. STRING at zero is the
-  // channel without one. Part of the patch.
+  // bare channel. Part of the patch.
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(stringSuffix), 1}, "Noise String",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(stringDecaySuffix), 1},
       "Noise String Decay", logRange(0.05f, kMaxStringDecaySeconds),
-      kStringDecayDefault, FAttr().withStringFromValueFunction(timeText)));
+      kStringDecayDefault,
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(stringDampSuffix), 1}, "Noise String Damp",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.4f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(stringPointSuffix), 1},
       "Noise String Point", juce::NormalisableRange<float>(0.0f, 1.0f), 0.25f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   // The resonator, on the end. Off by default. Part of the patch, with its
   // mode list declared in full as the reverb's is.
@@ -1209,17 +1376,22 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{resonatorMixId, 1}, "Resonator Mix",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{resonatorDecayId, 1}, "Resonator Decay",
       logRange(0.2f, kMaxResonatorDecaySeconds), kResonatorDecayDefault,
-      FAttr().withStringFromValueFunction(timeText)));
+      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
+          timeValue)));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{resonatorDampId, 1}, "Resonator Damp",
       juce::NormalisableRange<float>(0.0f, 1.0f), 0.4f,
-      FAttr().withStringFromValueFunction(percentText)));
+      FAttr()
+          .withStringFromValueFunction(percentText)
+          .withValueFromStringFunction(percentValue)));
 
   // The velocity curve, on the end. Part of the patch. dB for anything new,
   // and Classic for whatever was saved before it existed, see
@@ -1249,6 +1421,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       juce::NormalisableRange<float>(-kKeyboardMaxAmount, kKeyboardMaxAmount),
       0.0f, keyboardAttributes));
 
+  // Whether an MTS-ESP master tunes the keys, on the end so existing
+  // automation keeps its place. A session setting, on by default.
+  layout.add(std::make_unique<BoolP>(juce::ParameterID{mtsFollowId, 1},
+                                     "Follow MTS-ESP", true));
+
   return layout;
 }
 
@@ -1265,8 +1442,7 @@ std::optional<float> valueInOlderFiles(juce::StringRef id) {
 namespace {
 /// Every parameter on a channel strip: its id's suffix, where the cache keeps
 /// it, and the field of the snapshot it goes to as a plain number. The shapes,
-/// MUTE and SOLO have no such field, since snapshot turns them into something
-/// else, and are read by name.
+/// MUTE and SOLO are read by name, since snapshot turns them into other forms.
 struct OscRow {
   const char *suffix;
   std::atomic<float> *Cache::Osc::*cached;
@@ -1345,7 +1521,19 @@ static_assert(std::size(kNoiseRows) ==
               "a noise parameter is missing from kNoiseRows");
 } // namespace
 
+void Cache::publishScale(const ScaleTable &table) {
+  for (size_t i = 0; i < scaleCents.size(); ++i)
+    scaleCents[i].store(table.cents[i]);
+
+  scalePeriod.store(table.periodCents);
+  scaleSize.store(table.size);
+}
+
 void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
+  // Equal temperament until a file is loaded, so each note plays its own pitch
+  // from the start.
+  publishScale(ScaleTable{});
+
   masterGain = apvts.getRawParameterValue(masterGainId);
   polyphony = apvts.getRawParameterValue(polyphonyId);
   oneVoicePerKey = apvts.getRawParameterValue(oneVoicePerKeyId);
@@ -1358,6 +1546,7 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
   adaptiveRetune = apvts.getRawParameterValue(adaptiveRetuneId);
   adaptiveSeventh = apvts.getRawParameterValue(adaptiveSeventhId);
   adaptiveHome = apvts.getRawParameterValue(adaptiveHomeId);
+  mtsFollow = apvts.getRawParameterValue(mtsFollowId);
   bendRange = apvts.getRawParameterValue(bendRangeId);
   phaseReset = apvts.getRawParameterValue(phaseResetId);
   stretch = apvts.getRawParameterValue(stretchId);
@@ -1387,29 +1576,48 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
   }
 
   // Every pointer comes from the layout, so a missing one is a typo in an id,
-  // and snapshot reads them without checking.
-  jassert(masterGain != nullptr && polyphony != nullptr &&
-          oneVoicePerKey != nullptr && pmInPhase != nullptr &&
-          amInPhase != nullptr && glideTrigger != nullptr &&
-          glideMode != nullptr && velocityCurve != nullptr &&
-          legato != nullptr && adaptiveRetune != nullptr &&
-          adaptiveSeventh != nullptr && adaptiveHome != nullptr &&
-          bendRange != nullptr && phaseReset != nullptr && stretch != nullptr &&
-          atSource != nullptr && slideDest != nullptr && track != nullptr &&
-          character != nullptr && wobble != nullptr && temperament != nullptr &&
-          tuningRoot != nullptr && referenceHz != nullptr &&
-          safetyClip != nullptr && lookahead != nullptr);
+  // and snapshot reads them unchecked.
+  jassert(
+      masterGain != nullptr && polyphony != nullptr &&
+      oneVoicePerKey != nullptr && pmInPhase != nullptr &&
+      amInPhase != nullptr && glideTrigger != nullptr && glideMode != nullptr &&
+      velocityCurve != nullptr && legato != nullptr &&
+      adaptiveRetune != nullptr && adaptiveSeventh != nullptr &&
+      adaptiveHome != nullptr && mtsFollow != nullptr && bendRange != nullptr &&
+      phaseReset != nullptr && stretch != nullptr && atSource != nullptr &&
+      slideDest != nullptr && track != nullptr && character != nullptr &&
+      wobble != nullptr && temperament != nullptr && tuningRoot != nullptr &&
+      referenceHz != nullptr && safetyClip != nullptr && lookahead != nullptr);
 
-  // Read once here rather than per block, since a row's range cannot change.
+  // Read once here, since a row's range is fixed.
   for (int r = 0; r < kNumMacroRows; ++r) {
     auto &range = rowRange[(size_t)r];
     range = juce::NormalisableRange<float>(0.0f, 1.0f);
 
-    // The whole range, not its two ends, since logRange keeps its curve in the
-    // conversion functions and a range rebuilt from its ends would be linear.
+    // The whole range, since logRange keeps its curve in the conversion
+    // functions. A range rebuilt from its two ends would be linear.
     if (auto *p = dynamic_cast<juce::RangedAudioParameter *>(
             apvts.getParameter(oscParamId(kMacroRows[(size_t)r], 0))))
       range = p->getNormalisableRange();
+
+    // The noise channel's own, where it has the row.
+    auto &field = noiseField[(size_t)r];
+    auto &noiseRange = noiseRowRange[(size_t)r];
+    field = nullptr;
+    noiseRange = juce::NormalisableRange<float>(0.0f, 1.0f);
+
+    const auto id = noiseMacroParamId(r + 1);
+
+    if (id.isEmpty())
+      continue;
+
+    for (const auto &row : kNoiseRows)
+      if (row.field != nullptr && noiseParamId(row.suffix) == id)
+        field = row.field;
+
+    if (auto *p =
+            dynamic_cast<juce::RangedAudioParameter *>(apvts.getParameter(id)))
+      noiseRange = p->getNormalisableRange();
   }
   mpe = apvts.getRawParameterValue(mpeId);
   lofiRate = apvts.getRawParameterValue(lofiRateId);
@@ -1468,8 +1676,8 @@ juce::String keyName(int key) {
 juce::String keyboardText(float amount, int) {
   const auto tilt = keyboardTilt(amount);
 
-  // Shown as zero by the slope's own rounding, so the knob does not claim a
-  // side while it does nothing.
+  // Shown as zero by the slope's own rounding, so the knob shows a side only
+  // while it has an effect.
   if (tilt.dbPerOctave < 0.05f)
     return "0 dB/oct";
 
@@ -1522,8 +1730,8 @@ float keyboardValue(const juce::String &text) {
   const auto sign = above ? -1.0f : 1.0f;
 
   // A centre away from middle C on the side the slope turns down is past full
-  // amount. On the other side there is no such setting, so only the slope is
-  // read.
+  // amount. On the other side every centre stays within full amount, so only
+  // the slope is read.
   const auto centre = keyFromName(
       t.fromLastOccurrenceOf(above ? "above" : "below", false, false));
   const auto away = (float)centre - kKeyboardCentreKey;
@@ -1546,8 +1754,7 @@ juce::String strikeRangeText(float amount, float delay, float attack) {
 
   const auto range = strikeRange(amount, delay, attack);
 
-  // An end with no wait shows where the partial starts instead, as the knob
-  // does.
+  // An end at zero wait shows where the partial starts, as the knob does.
   const auto end = [](float seconds, float turns) {
     return seconds <= 0.0f && turns > 0.0f ? attackText(-turns * 4.0f, 0)
                                            : timeText(seconds, 0);
@@ -1561,7 +1768,7 @@ juce::String lofiRateName(int hz) {
   if (hz <= 0)
     return "Host";
 
-  // Rates that are not a whole number of kHz keep their exact figure.
+  // Rates between whole kHz keep their exact figure.
   return hz % 1000 == 0 ? juce::String(hz / 1000) + " kHz"
                         : juce::String((double)hz / 1000.0, 3) + " kHz";
 }
@@ -1652,7 +1859,8 @@ Cache::Sources Cache::modulationSources() const {
         live(pitchSourcePartial((int)c.pmShape->load()), c.pmDepth, i)};
   }
 
-  // The noise channel's list holds the partials only, and it has no pitch.
+  // The noise channel's list holds the partials only. Noise is unpitched, so
+  // its pitch source is -1.
   from[kNoiseSource] = {
       live(std::min(ampSourcePartial((int)noise.amShape->load()),
                     kNumHarmonics - 1),
@@ -1703,7 +1911,7 @@ std::array<int, kNumHarmonics + 1> Cache::loopsOf(const Sources &from) {
 
 Cache::ChannelFlags Cache::feedingHeard(const Sources &from,
                                         const ChannelFlags &heard) {
-  // Back from every channel that is heard, until nothing more is reached.
+  // Back from every channel that is heard, until the set stops growing.
   ChannelFlags feeding{};
 
   for (bool reached = true; reached;) {
@@ -1760,16 +1968,33 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
     o.audible = muted ? false : (anySolo ? soloed : true);
   }
 
+  {
+    auto &n = out.noise;
+
+    for (const auto &row : kNoiseRows)
+      if (row.field != nullptr)
+        n.*row.field = (noise.*row.cached)->load();
+
+    const auto noiseAmIndex = (int)noise.amShape->load();
+    n.amShape = ampShapeAt(noiseAmIndex);
+    // Always a partial, since the noise channel's list holds partials only.
+    n.amSource = std::min(ampSourcePartial(noiseAmIndex), kNumHarmonics - 1);
+
+    const bool muted = noise.mute->load() > 0.5f;
+    const bool soloed = noise.solo->load() > 0.5f;
+    n.audible = muted ? false : (anySolo ? soloed : true);
+  }
+
   // ---- the macros ---------------------------------------------------------
   //
-  // Offsets laid over the patch rather than written into it, so one host lane
-  // moves 32 channels without changing the patch. The knobs do not move when
-  // a macro does.
+  // Offsets laid over the patch, so one host lane moves 32 channels, and the
+  // noise channel on All channels, while the patch keeps its values. The knobs
+  // stay where they are when a macro moves.
   for (int m = 0; m < kNumMacros; ++m) {
     const auto &cached = macro[(size_t)m];
     const auto amount = cached.amount->load();
 
-    // The common case, and it has to cost nothing.
+    // The common case, and it has to be as cheap as possible.
     if (std::abs(amount) < 1.0e-6f)
       continue;
 
@@ -1804,7 +2029,7 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
       if (field == nullptr)
         continue;
 
-      // Shifted across the control's own travel rather than its units, so a
+      // Shifted across the control's own travel, so a
       // macro does the same thing wherever the control is set, and clamped to
       // the ends. Two macros on one row add up.
       const auto moved =
@@ -1812,23 +2037,18 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
 
       *field = range.convertFrom0to1(juce::jlimit(0.0f, 1.0f, moved));
     }
-  }
 
-  {
-    auto &n = out.noise;
+    // The noise channel, on All channels and a row it has, takes the whole
+    // amount across its own range.
+    const auto noiseTarget = noiseField[(size_t)(row - 1)];
 
-    for (const auto &row : kNoiseRows)
-      if (row.field != nullptr)
-        n.*row.field = (noise.*row.cached)->load();
+    if (macroReachesNoise(scope) && noiseTarget != nullptr) {
+      const auto &noiseRange = noiseRowRange[(size_t)(row - 1)];
+      auto &value = out.noise.*noiseTarget;
 
-    const auto noiseAmIndex = (int)noise.amShape->load();
-    n.amShape = ampShapeAt(noiseAmIndex);
-    // A partial, never the noise channel itself, which its list leaves out.
-    n.amSource = std::min(ampSourcePartial(noiseAmIndex), kNumHarmonics - 1);
-
-    const bool muted = noise.mute->load() > 0.5f;
-    const bool soloed = noise.solo->load() > 0.5f;
-    n.audible = muted ? false : (anySolo ? soloed : true);
+      value = noiseRange.convertFrom0to1(
+          juce::jlimit(0.0f, 1.0f, noiseRange.convertTo0to1(value) + amount));
+    }
   }
 
   out.global.masterGain =
@@ -1852,6 +2072,13 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
 
     out.global.referenceHz = (double)kReferenceHzChoices[(size_t)pick(
         referenceHz, (int)kReferenceHzChoices.size())];
+
+    // Only the notes in use, which is twelve for most files.
+    out.global.scale.size =
+        juce::jlimit(1, ScaleTable::kMaxNotes, scaleSize.load());
+    for (size_t i = 0; i < (size_t)out.global.scale.size; ++i)
+      out.global.scale.cents[i] = scaleCents[i].load();
+    out.global.scale.periodCents = scalePeriod.load();
 
     out.global.adaptiveRetuneSeconds = (double)juce::jlimit(
         0.0f, kMaxAdaptiveRetuneSeconds, adaptiveRetune->load());

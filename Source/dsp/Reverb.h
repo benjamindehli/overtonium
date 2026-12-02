@@ -10,7 +10,7 @@ namespace ovt {
 /// A feedback delay network reverb.
 ///
 /// Eight delay lines are fed back through a Householder matrix, which is
-/// orthogonal, so the network neither gains nor loses energy of its own accord
+/// orthogonal, so the network keeps its energy constant on its own
 /// and the decay is entirely the doing of the per-line gains. Ahead of it sit
 /// four allpass stages per channel, which scatter a single hit into a dense
 /// wash before it ever reaches the network.
@@ -18,7 +18,7 @@ namespace ovt {
 /// A comb-based reverb rings badly on this instrument in particular: 32 pure
 /// sines held indefinitely will find every resonance a fixed network has. The
 /// line lengths are therefore mutually prime and slowly modulated, which keeps
-/// the tail moving underneath a sustained chord instead of settling on a pitch.
+/// the tail moving underneath a sustained chord, away from any one pitch.
 class Reverb {
 public:
   static constexpr int kLines = 8;
@@ -31,7 +31,7 @@ public:
   void prepare(double sampleRate);
   void reset() noexcept;
 
-  /// Processes in place. Does not allocate.
+  /// Processes in place and is allocation free.
   void process(float *outL, float *outR, int numSamples,
                const ReverbParams &p) noexcept;
 
@@ -79,8 +79,8 @@ private:
 
   float lowCutL = 0.0f, lowCutR = 0.0f;
 
-  /// Size is smoothed rather than jumped to. Re-cutting eight delay lines
-  /// under a sounding tail is audible, and gliding them is not.
+  /// Size is smoothed. Re-cutting eight delay lines under a sounding tail is
+  /// audible, and gliding them is inaudible.
   float smoothedScale = -1.0f;
 
   bool wasEnabled = false;

@@ -120,7 +120,7 @@ double bandMagnitude(const std::vector<float> &x, double lowHz, double highHz,
 }
 
 /// A patch with every partial at the same fader, a short envelope, full level
-/// at any velocity and no modulation.
+/// at any velocity and every modulation amount at zero.
 SynthParams makeFlatParams(float volumePerPartial) {
   SynthParams p;
 
@@ -254,8 +254,8 @@ void testStretch() {
                     " cents at "
                     "full stretch)");
 
-  // Rising faster than linearly up the series is what makes it a stiff string
-  // rather than a detune: each gap has to be wider than the one below it.
+  // Rising faster than linearly up the series is what makes it a stiff string.
+  // A detune moves every gap alike. Here each gap is wider than the one below.
   bool accelerating = true;
   double previous = 0.0;
 
@@ -267,7 +267,7 @@ void testStretch() {
 
   check(accelerating, "every partial is pushed further than the one below it");
 
-  // Negative compresses instead, and stays a real frequency all the way down.
+  // Negative compresses, and stays a real frequency all the way down.
   bool compresses = true;
   for (int i = 0; i < kNumHarmonics; ++i)
     compresses &= inharmonicCents(i, -600.0) <= 0.0 &&
@@ -287,7 +287,7 @@ void testStretch() {
         "piano-sized stretch leaves the low partials alone");
 }
 
-/// Keyboard tracking thins a high note's upper partials without changing its
+/// Keyboard tracking thins a high note's upper partials and keeps its
 /// fundamental, and leaves everything at or below the fundamental alone.
 void testTracking() {
   section("Keyboard tracking");
@@ -320,7 +320,7 @@ void testTracking() {
   check(trebleTop < 0.1f, "a treble note loses the top of its");
 
   // Rendered, which is the claim that matters: the same patch played two
-  // octaves apart should thin out, and should not simply get quieter.
+  // octaves apart thins out, and the drop is in the upper partials alone.
   const auto ratioAt = [&](int note, float slope) {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
@@ -368,7 +368,7 @@ void testTracking() {
   check(balance(highOn) < 0.4 * balance(lowOn),
         "with it on the high note is markedly thinner");
 
-  // Duller, not quieter: the fundamental must survive the move.
+  // Duller at the same level: the fundamental must survive the move.
   check(lowOn.first > 0.5 * lowOff.first && highOn.first > 0.5 * highOff.first,
         "and the fundamental is left where it was at both pitches");
 }
@@ -376,7 +376,7 @@ void testTracking() {
 /// Where a partial starts its cycle with phase reset on. The bottom of the
 /// ATTACK row moves it from a rising zero crossing at the shortest attack, the
 /// softest onset, to the partial's own peak, the hardest. A low note's onset is
-/// set by its period rather than by the envelope.
+/// set by its period.
 void testStartPhase() {
   section("Start phase");
 
@@ -435,7 +435,7 @@ void testStartPhase() {
     engine.render(l.data(), r.data(), N, p);
 
     // How much has arrived one millisecond in, against everything it reaches,
-    // counted from where the sound starts rather than from the first sample.
+    // counted from where the sound starts, a little after the first sample.
     // The bus stage and the output stage lookahead both delay it, see
     // BusDrive::kLatency and dm::OutputStage::kLookaheadSeconds.
     const int late = BusDrive::kLatency + engine.outputLatency();
@@ -549,8 +549,8 @@ void testTemperaments() {
 
   const auto pureThird = tuning::kPureMajorThird;
 
-  // Quarter-comma meantone exists to make the major third pure. If that is not
-  // exact, the quarter is not a quarter.
+  // Quarter-comma meantone exists to make the major third pure. The third
+  // has to be exact for the quarter to be a quarter.
   check(std::abs(interval(Temperament::QuarterComma, 4) - pureThird) < 0.001,
         "quarter-comma meantone's major third is pure (" +
             std::to_string(interval(Temperament::QuarterComma, 4)) + ")");
@@ -672,7 +672,7 @@ void testTemperaments() {
   check(std::abs(c4at415 / c4at440 - 415.0 / 440.0) < 1.0e-9,
         "and moves the rest of the keyboard with it");
 
-  // The root rotates the pattern rather than reshaping it.
+  // The root rotates the pattern and keeps its shape.
   const auto thirdFromRoot = [](int root) {
     const auto t = Temperament::QuarterComma;
 
@@ -759,16 +759,16 @@ void testAdaptiveTuning() {
   };
 
   // A cheap restart for loops that start over hundreds of times: reset clears
-  // the voices and what each pitch class used last, without building every
-  // effect again.
+  // the voices and what each pitch class used last, and keeps every effect as
+  // it is built.
   const auto restart = [&]() {
     engine.reset();
     engine.setPolyphony(16);
   };
 
   // How far two keys are from pure, as the interval they spell: seven semitones
-  // is a fifth however it is tuned. Seconds, sevenths and the tritone are not
-  // meant to be pure and count nothing, as in the engine.
+  // is a fifth however it is tuned. Seconds, sevenths and the tritone count
+  // zero, as in the engine, since they are meant to stay impure.
   const auto offPure = [](int keyA, double hzA, int keyB, double hzB) {
     const auto span = std::abs(keyA - keyB);
     const double fifth = tuning::kPureFifth - 700.0;
@@ -816,7 +816,7 @@ void testAdaptiveTuning() {
       gMaj{43, 55, 59, 62}, dMaj{50, 62, 66, 69}, aMin{45, 57, 60, 64},
       dMin{50, 62, 65, 69};
 
-  // ---- every key, not only the root's ---------------------------------------
+  // ---- every key, the root's and the other eleven ---------------------------
   {
     const auto inG = [&](Temperament t) {
       start();
@@ -838,8 +838,8 @@ void testAdaptiveTuning() {
     check(adaptive < 0.3, "adaptive plays every chord of it pure");
 
     // And in every key, F sharp included, six fifths from the root. The root
-    // places the middle versions and centres the bound on drift, and is not
-    // the key: a key far from it has to be as pure as one beside it.
+    // places the middle versions and centres the bound on drift, and the key
+    // is separate: a key far from it has to be as pure as one beside it.
     double everyKey = 0.0;
     for (int key = 0; key < 12; ++key) {
       start();
@@ -885,13 +885,13 @@ void testAdaptiveTuning() {
           "and C never ends more than a comma from where it began");
   }
 
-  // ---- the pump played legato, with and without Home ------------------------
+  // ---- the pump played legato, with Home off and on -------------------------
   //
   // Each chord keeps the notes it shares with the next held across the change:
   // C to A minor keeps C and E, A minor to D minor keeps A, D minor to G keeps
   // D, and G back to C keeps G. Left alone the keyboard drifts a comma lower
-  // each time round. With Home on, a held note moves a comma instead and C
-  // comes back where it was.
+  // each time round. With Home on, a held note moves a comma and C comes back
+  // where it was.
   for (const bool home : {false, true}) {
     start();
     auto p = patch(Temperament::Adaptive, 0.01f);
@@ -943,7 +943,7 @@ void testAdaptiveTuning() {
     render(p, 0.1);
   }
 
-  // ---- a held note does not move --------------------------------------------
+  // ---- a held note stays where it is ----------------------------------------
   {
     start();
     const auto p = patch(Temperament::Adaptive, 0.02f);
@@ -991,7 +991,7 @@ void testAdaptiveTuning() {
       engine.noteOff(note);
     render(p, 0.5);
 
-    // Then D alone, with nothing sounding to tune against.
+    // Then D alone, as the only note sounding.
     engine.noteOn(62, 0.8f, p);
     render(p, 0.01);
     const auto alone = engine.frequencyOfNote(62);
@@ -1036,7 +1036,7 @@ void testAdaptiveTuning() {
           "and one struck after it has died takes its own middle version");
   }
 
-  // ---- random chords, with and without tails --------------------------------
+  // ---- random chords, with tails and dry ------------------------------------
   //
   // Seeded triads and bare twelfths on random roots in a random order, each
   // struck while the last may still be ringing. After every chord every
@@ -1165,11 +1165,11 @@ void testAdaptiveTuning() {
 
   // ---- a held note moves when it has to -------------------------------------
   //
-  // C and F sharp held, a tritone apart and so nothing to each other, then A
-  // under both: a minor third below the C and a major sixth below the F sharp,
-  // and the two cannot both be pure unless one of the held notes moves a comma.
-  // No root here has its minor seventh held, so every note is on the chain. The
-  // fewest notes move, and they slide at the chosen speed.
+  // C and F sharp held, a tritone apart and so unrelated, then A under both: a
+  // minor third below the C and a major sixth below the F sharp, and for both
+  // to be pure one of the held notes has to move a comma. Every root here has
+  // its minor seventh free, so every note is on the chain. The fewest notes
+  // move, and they slide at the chosen speed.
   {
     start();
     auto p = patch(Temperament::Adaptive, 0.01f);
@@ -1222,9 +1222,9 @@ void testAdaptiveTuning() {
   //
   // A minor seventh is the harmonic one, 7:4 above its root, alone, over the
   // fifth, over the major third, and in a dominant seventh or ninth, and the
-  // rest of the chord stays pure. Judged on its own rather than by the interval
-  // it spells, since against the fifth it is meant to be the narrow 7:6 of a
-  // 4:5:6:7 chord and not a minor third.
+  // rest of the chord stays pure. Judged on its own, apart from the interval
+  // it spells, since against the fifth it spells a minor third and is meant to
+  // be the narrow 7:6 of a 4:5:6:7 chord.
   {
     const auto centsAbove = [&](int high, int low) {
       return 1200.0 * std::log2(engine.frequencyOfNote(high) /
@@ -1316,9 +1316,9 @@ void testAdaptiveTuning() {
     check(std::abs(majorSeventh - tempered(tuning::kPureMajorThird)) < 0.01,
           "and a major seventh chord at 15:8");
 
-    // A minor third over the root keeps the seventh at 9:5 with the fifth
-    // held or not, and a fourth over it keeps it at 16:9, two fourths, so the
-    // fourth to the seventh stays pure.
+    // A minor third over the root keeps the seventh at 9:5 whether the fifth
+    // is held or free, and a fourth over it keeps it at 16:9, two fourths, so
+    // the fourth to the seventh stays pure.
     const auto seventhOf = [&](std::initializer_list<int> keys) {
       for (const auto k : keys)
         engine.noteOn(k, 0.8f, p);
@@ -1387,8 +1387,8 @@ void testAdaptiveTuning() {
   //
   // However a chord is played, all at once, a key at a time in any order, or
   // turned into from another chord, the keys held decide how it is tuned. Only
-  // where the whole chord sits can differ, by whole commas, so it does not
-  // drift.
+  // where the whole chord sits can differ, by whole commas, so it stays in
+  // place.
   {
     const auto shape = [&](const std::vector<int> &keys) {
       std::vector<double> out;
@@ -1437,7 +1437,7 @@ void testAdaptiveTuning() {
       }
     }
 
-    // And turned into rather than struck: G minor becoming C, so the held B
+    // And turned into from another chord: G minor becoming C, so the held B
     // flat is a seventh over C and its fifth, as when they are struck.
     start();
     auto p = patch(Temperament::Adaptive, 0.01f);
@@ -1469,10 +1469,10 @@ void testAdaptiveTuning() {
 
   // ---- as little out of tune as it can be -----------------------------------
   //
-  // Where a chord cannot all be pure, it gives up as little as it can. C E G A
-  // D keeps its thirds and sixths and gives up the fourth from A to D, rather
-  // than keeping that fourth and giving up three. And C E flat D keeps its
-  // minor third, the D being a ninth and not a root with C its seventh.
+  // Where a chord has to be impure somewhere, it gives up as little as it can.
+  // C E G A D keeps its thirds and sixths and gives up the fourth from A to D.
+  // Keeping that fourth would give up three. And C E flat D keeps its minor
+  // third, the D being a ninth over C as the root.
   {
     start();
     const auto p = patch(Temperament::Adaptive, 0.01f);
@@ -1550,9 +1550,9 @@ void testAdaptiveTuning() {
   }
 
   // The handover, with one thread publishing as fast as it can and another
-  // reading. Every copy read has to be one copy whole and never older than the
-  // one before it. Run under the thread sanitizer too, which is what shows the
-  // handover is sound.
+  // reading. Every copy read has to be one copy whole and at least as new as
+  // the one before it. Run under the thread sanitizer too, which is what shows
+  // the handover is sound.
   {
     struct Stamp {
       std::array<int, 64> value{};
@@ -1576,7 +1576,7 @@ void testAdaptiveTuning() {
     Stamp got;
 
     // Done is read before trying, so a failed read after the writer has
-    // finished means there is nothing left to read.
+    // finished means the queue is empty.
     for (;;) {
       const bool finished = done.load();
 
@@ -1606,10 +1606,106 @@ void testAdaptiveTuning() {
         "it is called Adaptive");
 }
 
+/// A key table, which an MTS-ESP master fills: while active it decides every
+/// key under any temperament, Adaptive included, a legato phrase falling back
+/// to a held key keeps it, and the temperament plays again the moment it is
+/// inactive.
+void testKeyTable() {
+  section("Key table");
+
+  constexpr double sr = 48000.0;
+  const auto engineOwner = std::make_unique<SynthEngine>();
+  auto &engine = *engineOwner;
+  std::vector<float> l, r;
+
+  const auto render = [&](const SynthParams &p, double seconds) {
+    const auto n = (size_t)(seconds * sr);
+    l.assign(n, 0.0f);
+    r.assign(n, 0.0f);
+    engine.render(l.data(), r.data(), (int)n, p);
+  };
+
+  // Uneven, on 432 Hz, so it lies apart from every temperament.
+  KeyTable keys;
+  keys.active = true;
+  for (int n = 0; n < 128; ++n)
+    keys.hz[(size_t)n] =
+        432.0 * std::exp2(((double)(n - 69) + 0.37 * (double)(n % 5)) / 12.0);
+
+  check(exactly(keys.at(-5), keys.hz[0]) && exactly(keys.at(200), keys.hz[127]),
+        "a key outside 0 to 127 takes the nearest end");
+
+  const auto patch = [&keys](Temperament t, bool active) {
+    auto p = makeFlatParams(0.0f);
+    p.osc[0].volume = 0.5f;
+    p.global.temperament = t;
+    p.global.tuningRoot = 2;
+    p.global.referenceHz = 440.0;
+    p.global.keys = keys;
+    p.global.keys.active = active;
+    return p;
+  };
+
+  const auto close = [](double a, double b) {
+    return std::abs(a / b - 1.0) < 1.0e-12;
+  };
+
+  const std::vector<int> chord{36, 60, 61, 64, 67, 70};
+
+  for (const auto t : {Temperament::Equal, Temperament::Werckmeister3,
+                       Temperament::Scala, Temperament::Adaptive}) {
+    engine.prepare(sr);
+    engine.setPolyphony(16);
+    const auto p = patch(t, true);
+
+    for (const auto note : chord)
+      engine.noteOn(note, 0.8f, p);
+    render(p, 0.05);
+
+    bool played = close(engine.restingFrequency(62, p), keys.hz[62]);
+    for (const auto note : chord)
+      played &= close(engine.frequencyOfNote(note), keys.hz[(size_t)note]);
+
+    check(played, std::string("every key plays the table under ") +
+                      temperamentName(t) + ", held and at rest");
+  }
+
+  {
+    engine.prepare(sr);
+    engine.setPolyphony(16);
+    const auto p = patch(Temperament::Werckmeister3, false);
+    engine.noteOn(64, 0.8f, p);
+    render(p, 0.01);
+
+    check(close(engine.frequencyOfNote(64),
+                noteFrequency(64, Temperament::Werckmeister3, 2, 440.0)) &&
+              close(engine.restingFrequency(62, p),
+                    noteFrequency(62, Temperament::Werckmeister3, 2, 440.0)),
+          "not active, the temperament plays");
+  }
+
+  {
+    engine.prepare(sr);
+    engine.setPolyphony(1);
+    engine.setLegato(true);
+    const auto p = patch(Temperament::Equal, true);
+    engine.noteOn(60, 0.8f, p);
+    render(p, 0.01);
+    engine.noteOn(64, 0.8f, p);
+    render(p, 0.01);
+    engine.noteOff(64);
+    render(p, 0.01);
+
+    check(close(engine.frequencyOfNote(60), keys.hz[60]),
+          "a legato phrase falling back to a held key plays the table");
+    engine.setLegato(false);
+  }
+}
+
 /// Every chord type music-utils knows, in all twelve keys, held to the two
 /// things Adaptive promises: the same keys are tuned the same however they
-/// are played, and a chord that cannot all be pure gives up as little as it
-/// can. See music_utils_chord_types.h for where the list comes from.
+/// are played, and a chord that has to be impure somewhere gives up as little
+/// as it can. See music_utils_chord_types.h for where the list comes from.
 void testAdaptiveChordTypes() {
   section("Adaptive against every chord type in music-utils");
 
@@ -1634,8 +1730,8 @@ void testAdaptiveChordTypes() {
 
   // How the engine weighs an interval and the difference it wants, by the
   // semitones the keys spell: the same tables settleAdaptive uses, copied so
-  // the test measures the engine rather than borrowing its arithmetic. A
-  // step is a tempered fifth, and twelve of them a comma.
+  // the test measures the engine with arithmetic of its own. A step is a
+  // tempered fifth, and twelve of them a comma.
   static constexpr int kWeight[12] = {4, 0, 0, 2, 2, 3, 0, 3, 2, 2, 1, 1};
   static constexpr int kStep[12] = {0, 7, 2, 9, -8, -1, -6, 1, 8, -9, 10, -7};
 
@@ -1796,7 +1892,7 @@ void testBlendEndpoints() {
           "ET ratio for n=" + std::to_string(n));
   }
 
-  // Halfway must sit halfway in cents, not halfway in Hz.
+  // Halfway must sit halfway in cents.
   const int i7 = 6; // 7th harmonic, -31.17 cents
   const double half = semitoneOffset(i7, 0.5);
   check(std::abs(half - (34.0 + 0.5 * harmonic(i7).jiCents * 0.01)) < 1.0e-12,
@@ -1825,7 +1921,7 @@ void testSineTable() {
   check(std::abs((double)sine.cosine(0.0) - 1.0) < 1.0e-5, "cosine(0) == 1");
   check(std::abs((double)sine(0.25) - 1.0) < 1.0e-5, "sine(0.25) == 1");
 
-  // Out-of-range phases must wrap rather than read out of bounds.
+  // Out-of-range phases must wrap and read inside the table.
   check(std::abs((double)sine(1.25) - (double)sine(0.25)) < 1.0e-6,
         "phase wraps above 1");
   check(std::abs((double)wrapPhase(-0.25) - 0.75) < 1.0e-12,
@@ -1846,7 +1942,7 @@ void testCharacter() {
   };
 
   // Pure and Bulb read the plain sine table itself, the same object, so the
-  // character costs nothing until one is chosen that changes the waveform.
+  // character costs only once one is chosen that changes the waveform.
   for (auto c : {Character::Pure, Character::Bulb})
     check(&tables.table(c, 220.0, kMaxCharacterHarmonic) ==
               &SineTable::instance(),
@@ -1857,8 +1953,9 @@ void testCharacter() {
 
   // The fundamental is what the fader means, so every character has to deliver
   // the same one. Otherwise choosing a character would be choosing a level.
+  // On a table spanning three cycles it is the third component.
   for (int c = 0; c < (int)Character::NumCharacters; ++c)
-    check(std::abs(level((Character)c, 1) - 1.0) < 1.0e-4,
+    check(std::abs(level((Character)c, cyclesFor((Character)c)) - 1.0) < 1.0e-4,
           "character " + std::to_string(c) + " keeps the fundamental at unity");
 
   // What each circuit is. A symmetrical limit can only make odd harmonics, and
@@ -1877,8 +1974,8 @@ void testCharacter() {
             std::to_string(20.0 * std::log10(level(Character::Diode, 2))) +
             " dB");
 
-  // A valve is the one that is about the second harmonic rather than about
-  // the third, which is what makes it the one people call warm.
+  // A valve is the one that leads with the second harmonic over the third,
+  // which is what makes it the one people call warm.
   check(level(Character::Valve, 2) > level(Character::Valve, 3),
         "Valve leads with its second harmonic (" +
             std::to_string(20.0 * std::log10(level(Character::Valve, 2))) +
@@ -1889,11 +1986,11 @@ void testCharacter() {
   check(level(Character::Valve, 2) > 0.03,
         "and it is there to be heard rather than only measured");
 
-  // ---- the one that is not a fixed shape -----------------------------------
+  // ---- the one whose shape moves -------------------------------------------
   //
   // Slewing depends on how fast the wave is moving, so the same character has
   // to be a different waveform at different pitches. Below the corner the
-  // amplifier is never asked for more than it has.
+  // amplifier is always asked for less than it has.
   check(slewBandFor(kSlewCornerHz * 0.5) < 0,
         "a partial below the slew corner is not limited at all");
 
@@ -1907,7 +2004,7 @@ void testCharacter() {
 
   // What a rate limit does to a wave: it takes the top off the slopes and
   // leaves the slopes, which is a triangle, and a triangle has odd harmonics
-  // and no even ones.
+  // alone.
   const auto &hard =
       tables.harmonics(Character::Opamp, (int)kSlewRatios.size() - 1);
 
@@ -1924,7 +2021,7 @@ void testCharacter() {
                              "with both halves alike sounds like");
 
   // Each band harder than the one below it, which is what makes this a
-  // family rather than an on and off switch.
+  // family of steps between off and on.
   double previous = 0.0;
   bool climbing = true;
 
@@ -1938,27 +2035,54 @@ void testCharacter() {
 
   check(climbing, "and the higher a partial climbs the harder it is limited");
 
-  // Every table, at every band, has to come back with no offset and no more
-  // peak than the sine it replaces, or 512 oscillators add up to a level shift
-  // or an early clip.
+  // Every table, at every band, has to come back with zero offset and at most
+  // the peak of the sine it replaces, or 512 oscillators add up to a level
+  // shift or an early clip.
   for (int c = 0; c < (int)Character::NumCharacters; ++c) {
     // Every shape a character has, which for the rate-limited one means every
     // band of frequency it behaves differently in, asked for by a frequency
-    // inside each band as the voice asks.
-    std::vector<double> pitches{220.0};
+    // inside each band as the voice asks. Built by appending only, from an
+    // empty list.
+    std::vector<double> pitches;
 
-    if ((Character)c == Character::Opamp)
-      for (auto ratio : kSlewRatios)
-        pitches.push_back(kSlewCornerHz * ratio * 1.01);
+    // Every recorded note of the motor pedal, at the top note of each shape,
+    // which is the one its fewest harmonics were chosen for, and one past the
+    // last, where the top shape is held.
+    const auto everyNote = [&pitches](const auto &tops) {
+      for (int top : tops)
+        pitches.push_back(440.0 * std::exp2(((double)top - 69.0) / 12.0));
 
-    // And every band of recorded wheels. The lowest band has the strongest
-    // harmonics of any character.
+      pitches.push_back(12000.0);
+    };
+
     if ((Character)c == Character::Wheel) {
-      pitches = {65.4};
+      // Every band of recorded wheels. The lowest band has the strongest
+      // harmonics of any character.
+      pitches.push_back(65.4);
 
       for (auto edge : kWheelBandEdges)
         pitches.push_back(edge * 1.01);
+    } else if ((Character)c == Character::Motor) {
+      everyNote(kMotorBandTops);
+    } else if ((Character)c == Character::Coil) {
+      everyNote(kCoilBandTops);
+    } else {
+      pitches.push_back(220.0);
+
+      if ((Character)c == Character::Opamp)
+        for (auto ratio : kSlewRatios)
+          pitches.push_back(kSlewCornerHz * ratio * 1.01);
     }
+
+    // The motor pedal's lowest notes are the one exception: its square, and
+    // its motor's strong low harmonics and thirds, peak at up to 1.72 there,
+    // measured, on a level only 2 dB over a sine's. They are kept as
+    // recorded. Cut to 6 to 15 harmonics, which a partial whose phase is
+    // moved far above its pitch reads, Motor's lowest shape peaks at up to
+    // 1.81.
+    const bool pedal =
+        (Character)c == Character::Motor || (Character)c == Character::Coil;
+    const double mostPeak = pedal ? 1.85 : 1.25;
 
     for (double pitch : pitches)
       for (int highest = 1; highest <= harmonicsFor((Character)c); ++highest) {
@@ -1977,13 +2101,13 @@ void testCharacter() {
                                          " band " + std::to_string(highest) +
                                          " carries no DC");
 
-        // A shape is normalised by its fundamental rather than by its peak, so
-        // that choosing a character is not choosing a level. Everything here
-        // peaks a little above a sine for that reason, and a triangle, which is
-        // what a heavily slewed wave becomes, peaks at pi squared over eight.
-        check(peak < 1.25, "character " + std::to_string(c) + " band " +
-                               std::to_string(highest) + " peaks at " +
-                               std::to_string(peak));
+        // A shape is normalised by its fundamental, so that choosing a
+        // character keeps the level. Everything here peaks a little above a
+        // sine for that reason, and a triangle, which is what a heavily
+        // slewed wave becomes, peaks at pi squared over eight.
+        check(peak < mostPeak, "character " + std::to_string(c) + " band " +
+                                   std::to_string(highest) + " peaks at " +
+                                   std::to_string(peak));
       }
   }
 
@@ -2045,8 +2169,8 @@ void testCharacter() {
     return l;
   };
 
-  // A3, one partial, nothing else sounding. Its third harmonic is at 660 Hz,
-  // where the plain sine has nothing at all.
+  // A3, one partial, sounding alone. Its third harmonic is at 660 Hz, where
+  // the plain sine is silent.
   const double f0 = 220.0;
 
   const auto pure = renderOnePartial(Character::Pure, 57, 0.5);
@@ -2065,7 +2189,7 @@ void testCharacter() {
             " dB below the fundamental)");
 
   // Slewing through the engine, which is where the frequency comes from. A
-  // low partial is untouched and a high one is not, on the same character and
+  // low partial stays a sine and a high one changes, on the same character and
   // the same patch.
   const auto lowLimited = renderOnePartial(Character::Opamp, 45, 0.5); // A2
   const auto lowPure = renderOnePartial(Character::Pure, 45, 0.5);
@@ -2083,9 +2207,9 @@ void testCharacter() {
             std::to_string(20.0 * std::log10(thirdOf(highLimited, 1760.0))) +
             " dB below its own fundamental)");
 
-  // The point of the bands. A partial this high has no room for a second
-  // harmonic, so it has to come back as clean as the sine does rather than
-  // folding one back down into the middle of the spectrum.
+  // The point of the bands. A partial this high has room for its fundamental
+  // alone, so it has to come back as clean as the sine does. A second
+  // harmonic on it would fold back down into the middle of the spectrum.
   const auto highPure = renderOnePartial(Character::Pure, 117, 0.5);
   const auto highDiode = renderOnePartial(Character::Diode, 117, 0.5);
 
@@ -2102,9 +2226,9 @@ void testCharacter() {
 
   // ---- the lamp ------------------------------------------------------------
   //
-  // Bulb adds no harmonics, so what it changes is the level, and only when the
-  // pitch moves. Measured as the dB between the quietest and loudest the
-  // partial gets once the attack is over.
+  // Bulb keeps the harmonics of a sine, so what it changes is the level, and
+  // only when the pitch moves. Measured as the dB between the quietest and
+  // loudest the partial gets once the attack is over.
   const auto swingDb = [sr](Character c, float pmCents, float bendSemitones) {
     SynthParams p;
 
@@ -2221,8 +2345,8 @@ void testCharacter() {
                 limited, pure);
 
     // A slewed wave may step more between samples than a sine, so this only
-    // asks for nothing the ear would hear as a click. Swapping the table
-    // without a cross-fade reads 0.145 here against the sine's 0.083.
+    // asks for steps below what the ear would hear as a click. Swapping the
+    // table with a hard cut reads 0.145 here against the sine's 0.083.
     check(limited < pure * 1.25f + 1.0e-4f,
           "crossing a slew line does not put a step in the wave");
   }
@@ -2231,8 +2355,8 @@ void testCharacter() {
     // The other kind of line, which every character has: where a harmonic
     // passes Nyquist and the table gives it up. It is the gentler crossing,
     // since that harmonic is the quietest in the recipe, but it is held to the
-    // same bound so a recipe with more in its top harmonic cannot start
-    // clicking here.
+    // same bound so a recipe with more in its top harmonic stays click-free
+    // here too.
     const double line = 0.49 * sr / (double)kMaxCharacterHarmonic;
 
     const float rail = worstStep(Character::Rail, line, 60.0f);
@@ -2262,7 +2386,7 @@ void testCharacter() {
         "and Pure is left alone whatever the pitch does");
 
   // The numbers that make it audible, calibrated to the movements this
-  // instrument makes, which are cents rather than a decade of sweep.
+  // instrument makes, which are cents, far smaller than a decade of sweep.
   check(vibrato > 2.0, "a vibrato is heard in the level as well as the pitch");
   check(bent > 1.0, "and so is a bend");
   check(vibrato < 8.0 && bent < 8.0,
@@ -2270,10 +2394,12 @@ void testCharacter() {
 }
 
 // -----------------------------------------------------------------------------
-// 3b. Thirty-two units built to one spec are not thirty-two identical units.
+// 3b. Thirty-two units built to one spec are thirty-two slightly different
+// units.
 // -----------------------------------------------------------------------------
-/// No two units distort by quite the same amount either. Each character has
-/// three drives, each baked into its own table, rather than one per channel.
+/// Each unit distorts by a slightly different amount too. Each character has
+/// three drives, each baked into its own table. One per channel would need
+/// thirty-two tables per character.
 void testDriveVariants() {
   section("Three drives per character");
 
@@ -2314,8 +2440,8 @@ void testDriveVariants() {
           std::string(characterName(probe.c)) +
               " distorts more the harder it is driven");
 
-    // Enough apart to be a rack of units rather than three copies, and not so
-    // far apart that a channel reads as a different character.
+    // Far enough apart to be a rack of units, and close enough that every
+    // channel reads as the same character.
     check(hard / std::max(1.0e-9, soft) > 1.10 &&
               hard / std::max(1.0e-9, soft) < 2.5,
           std::string(characterName(probe.c)) +
@@ -2323,7 +2449,7 @@ void testDriveVariants() {
               std::to_string(hard / std::max(1.0e-9, soft)) + " across)");
 
     // The fundamental is normalised per variant, so a drive changes what the
-    // partial sounds like and not how loud it is.
+    // partial sounds like and keeps how loud it is.
     for (int drive = 0; drive < 3; ++drive)
       check(std::abs(level(probe.c, 1, drive) - 1.0) < 1.0e-4,
             std::string(characterName(probe.c)) +
@@ -2333,14 +2459,14 @@ void testDriveVariants() {
 
   // ---- and that the tables are indexed by it -------------------------------
   //
-  // Reading the wrong table would sound like a character rather than like a
-  // fault, so it is checked directly.
+  // Reading the wrong table would sound like a character, which is hard to
+  // hear as a fault, so it is checked directly.
   for (const auto &probe : carries) {
     const Wave *seen[3] = {};
 
     for (int drive = 0; drive < 3; ++drive)
-      // Above the slew corner, or the rate-limited one is a plain sine at
-      // every drive and the comparison says nothing.
+      // Above the slew corner, where the rate-limited one differs from a
+      // plain sine at every drive and the comparison has something to read.
       seen[drive] =
           &tables.table(probe.c, 2000.0, kMaxCharacterHarmonic, drive);
 
@@ -2377,9 +2503,9 @@ void testDriveVariants() {
 }
 
 /// The recorded characters, read back from their tables and then played through
-/// the engine. What can go wrong is the numbers not reaching the output: a band
-/// chosen for the wrong pitch, a recipe built into the wrong slot, or a shape
-/// so quiet that the builder skips its table.
+/// the engine. What can go wrong is the numbers getting lost on the way to the
+/// output: a band chosen for the wrong pitch, a recipe built into the wrong
+/// slot, or a shape so quiet that the builder skips its table.
 void testMeasuredCharacters() {
   section("Recorded characters");
 
@@ -2401,7 +2527,7 @@ void testMeasuredCharacters() {
                                                    (double)kPoints));
   };
 
-  const auto recipeDb = [](const MeasuredRecipe &r, int n) {
+  const auto recipeDb = [](const auto &r, int n) {
     const auto &h = r[(size_t)(n - 1)];
 
     return 20.0 * std::log10(std::max(1.0e-12,
@@ -2444,12 +2570,168 @@ void testMeasuredCharacters() {
   check(comboStepping,
         "each of the combo organ's edges hands one band over to the next");
 
+  // The motor pedal's shapes hand over halfway between semitones, and the
+  // end ones hold beyond the recorded notes.
+  bool noteStepping = true;
+
+  for (size_t i = 0; i + 1 < kCoilBandTops.size(); ++i) {
+    const double edge =
+        440.0 * std::exp2(((double)kCoilBandTops[i] + 0.5 - 69.0) / 12.0);
+    noteStepping &= noteBandFor(kCoilBandTops, edge * 0.999) == (int)i;
+    noteStepping &= noteBandFor(kCoilBandTops, edge * 1.001) == (int)i + 1;
+  }
+
+  noteStepping &= noteBandFor(kMotorBandTops, 20.0) == 0;
+  noteStepping &=
+      noteBandFor(kMotorBandTops, 15000.0) == (int)kMotorBandTops.size() - 1;
+
+  check(noteStepping, "the motor pedal's shapes hand over halfway between "
+                      "semitones and hold past the recorded notes");
+
+  // Every shape is built at every count, so a partial whose phase is moved
+  // far above its pitch, and so has room for fewer harmonics, keeps its own
+  // shape. Motor's tables span three cycles, so its third harmonic is their
+  // ninth component.
+  {
+    const auto &w = tables.table(Character::Motor, 110.0, 3);
+    const auto &recipe =
+        tables.harmonics(Character::Motor, noteBandFor(kMotorBandTops, 110.0));
+    const double next = harmonicDb(w, 10);
+    double worst = 0.0;
+
+    for (int n = 1; n <= 9; ++n) {
+      const auto &h = recipe[(size_t)(n - 1)];
+      const double want =
+          20.0 * std::log10(std::max(
+                     1.0e-12, std::hypot((double)h.sine, (double)h.cosine)));
+
+      if (want > -80.0)
+        worst = std::max(worst, std::abs(harmonicDb(w, n) - want));
+    }
+
+    check(next < -90.0 && worst < 0.05,
+          "a low motor shape asked for three harmonics carries its own first "
+          "three (" +
+              std::to_string(worst) + " dB out, the next component at " +
+              std::to_string(next) + " dB)");
+  }
+
+  // With room for its fundamental alone, Motor keeps the two thirds under
+  // it, the first three components of its table, and nothing above them.
+  // Coil has no thirds, so it reads the plain sine.
+  {
+    const auto &w = tables.table(Character::Motor, 110.0, 1);
+    const auto &recipe =
+        tables.harmonics(Character::Motor, noteBandFor(kMotorBandTops, 110.0));
+    double worst = 0.0;
+
+    for (int n = 1; n <= 3; ++n) {
+      const auto &h = recipe[(size_t)(n - 1)];
+      worst = std::max(
+          worst, std::abs(harmonicDb(w, n) -
+                          20.0 * std::log10(std::hypot((double)h.sine,
+                                                       (double)h.cosine))));
+    }
+
+    check(&w != &SineTable::instance() && worst < 0.05 &&
+              harmonicDb(w, 4) < -90.0 &&
+              &tables.table(Character::Coil, 110.0, 1) ==
+                  &SineTable::instance(),
+          "Motor with room for its fundamental alone keeps its thirds (" +
+              std::to_string(worst) + " dB out), and Coil reads the sine");
+  }
+
+  // A Motor or Coil partial whose phase is moved blends between two tables
+  // by the room it has, so as the room shrinks its wave changes a little at
+  // a time, and every harmonic it reads fits in the room.
+  for (const auto c : {Character::Motor, Character::Coil}) {
+    const int shape = c == Character::Motor ? noteBandFor(kMotorBandTops, 110.0)
+                                            : noteBandFor(kCoilBandTops, 110.0);
+    const int cycles = cyclesFor(c);
+    std::vector<float> was;
+    float jump = 0.0f;
+    double jumpAt = 0.0, overAt = 0.0;
+    bool fits = true;
+
+    for (double room = 100.0; room > 0.5; room /= 1.002) {
+      const auto b = tables.pedalBlend(c, shape, room);
+      std::vector<float> now((size_t)Wave::kSize);
+
+      // Over one of the table's turns. The plain sine is read at the
+      // partial's own pitch, so on Motor it goes round three times.
+      const auto read = [cycles](const Wave &w, double turns) {
+        return &w == &SineTable::instance()
+                   ? w.at(std::fmod((double)cycles * turns, 1.0))
+                   : w.at(turns);
+      };
+
+      for (int i = 0; i < Wave::kSize; ++i) {
+        const double turns = (double)i / (double)Wave::kSize;
+        const float upper = read(*b.upper, turns);
+        const float lower = b.lower == nullptr ? upper : read(*b.lower, turns);
+        now[(size_t)i] = lower + (upper - lower) * b.mix;
+      }
+
+      for (size_t i = 0; i < was.size(); ++i)
+        if (std::abs(now[i] - was[i]) > jump) {
+          jump = std::abs(now[i] - was[i]);
+          jumpAt = room;
+        }
+
+      was = now;
+
+      // The first component past the room. The lower table holds fewer.
+      if (room >= 1.0 && room < 64.0 &&
+          harmonicDb(*b.upper, cycles * (int)room + 1) > -90.0) {
+        fits = false;
+        overAt = room;
+      }
+    }
+
+    check(jump < 0.01f,
+          std::string(characterName(c)) +
+              " moved fades its harmonics out as its room shrinks (largest "
+              "change " +
+              std::to_string(jump) + " at " + std::to_string(jumpAt) + ")");
+    check(fits, std::string(characterName(c)) +
+                    " moved reads no harmonic past its room (" +
+                    std::to_string(overAt) + ")");
+  }
+
+  // Their noise follows the measured figures between the notes and holds
+  // beyond them.
+  {
+    double low = 0.0, high = 0.0, lowBelow = 0.0, highBelow = 0.0;
+
+    noiseAt(kCoilNoise, 440.0 * std::exp2((80.0 - 69.0) / 12.0), low, high);
+    noiseAt(kCoilNoise, 30.0, lowBelow, highBelow);
+
+    // MIDI 80 falls between two of the coil's notes.
+    size_t i = 0;
+
+    while (kCoilNoise[i + 1].note < 80.0)
+      ++i;
+
+    const auto &a = kCoilNoise[i];
+    const auto &b = kCoilNoise[i + 1];
+    const double at80 = 10.0 * std::log10(low);
+    const double want =
+        a.lowDb + (80.0 - a.note) / (b.note - a.note) * (b.lowDb - a.lowDb);
+
+    check(std::abs(at80 - want) < 0.01 &&
+              std::abs(10.0 * std::log10(lowBelow) - kCoilNoise[0].lowDb) <
+                  0.01 &&
+              std::abs(10.0 * std::log10(highBelow) - kCoilNoise[0].highDb) <
+                  0.01,
+          "the coil's noise is interpolated between notes and held below them");
+  }
+
   // ---- what each table holds -----------------------------------------------
   //
-  // Read from the table itself and not from the recipe, since a recipe built
-  // into the wrong slot would still match itself. The synthesizers' harmonics
-  // are played stronger than measured by what kFmByEar and kPdByEar add, and
-  // the tonewheel's as measured.
+  // Read from the table itself, since a recipe built into the wrong slot
+  // would still match itself. The synthesizers' harmonics are played
+  // stronger than measured by what kFmByEar and kPdByEar add, and the
+  // tonewheel's as measured.
   struct Probe {
     Character c;
     double freq;
@@ -2494,8 +2776,8 @@ void testMeasuredCharacters() {
           recipeDb(*probe.recipe, n) + (n > 1 ? probe.liftDb : 0.0);
       const double got = harmonicDb(w, n);
 
-      // PD's second harmonic is made on the bus, so its table has none.
-      // See testPdSumming.
+      // PD's second harmonic is made on the bus, so its table holds zero
+      // there. See testPdSumming.
       if (probe.c == Character::Pd && n == 2) {
         worst = std::max(worst, std::max(0.0, got + 100.0));
         continue;
@@ -2510,6 +2792,34 @@ void testMeasuredCharacters() {
                             " Hz holds the harmonics it was recorded with (" +
                             std::to_string(worst) + " dB out at the worst)");
   }
+
+  // The motor pedal's, each at the top note of its shape, with all 32
+  // harmonics.
+  const auto pedalHolds = [&](Character c, const auto &tops,
+                              const auto &recipes, const char *what) {
+    double worst = 0.0;
+
+    for (size_t band = 0; band < recipes.size(); ++band) {
+      const double freq = 440.0 * std::exp2(((double)tops[band] - 69.0) / 12.0);
+      const auto &w = tables.table(c, freq, harmonicsFor(c));
+
+      for (int n = 1; n <= cyclesFor(c) * harmonicsFor(c); ++n) {
+        const double want = recipeDb(recipes[band], n);
+        const double got = harmonicDb(w, n);
+
+        worst = std::max(worst, want > -80.0 ? std::abs(got - want)
+                                             : std::max(0.0, got + 75.0));
+      }
+    }
+
+    check(worst < 0.05, std::string(what) +
+                            " holds the harmonics it was recorded with at "
+                            "every shape (" +
+                            std::to_string(worst) + " dB out at the worst)");
+  };
+
+  pedalHolds(Character::Motor, kMotorBandTops, kMotorRecipes, "the motor");
+  pedalHolds(Character::Coil, kCoilBandTops, kCoilRecipes, "the coil");
 
   // The claims Measured.h makes about the recordings.
   const auto &valve = tables.harmonics(Character::Valve);
@@ -2532,8 +2842,8 @@ void testMeasuredCharacters() {
 
   // ---- ten harmonics on the synthesizers ------------------------------------
   //
-  // Their upper harmonics stay around -70 dB instead of falling away, so they
-  // carry ten. Everything else carries five.
+  // Their upper harmonics stay around -70 dB all the way up, so they carry
+  // ten. Everything else carries five.
   check(harmonicsFor(Character::Fm) == 10 &&
             harmonicsFor(Character::Pd) == 10 &&
             harmonicsFor(Character::Wheel) == 5 &&
@@ -2557,7 +2867,7 @@ void testMeasuredCharacters() {
 
   // ---- one of everything ---------------------------------------------------
   //
-  // A recording has no drive setting, so every unit reads the same table,
+  // A recording has one fixed drive, so every unit reads the same table,
   // whichever drive the rack gave it.
   for (auto c : {Character::Wheel, Character::Fm, Character::Pd}) {
     check(driveCountFor(c) == 1,
@@ -2610,7 +2920,7 @@ void testMeasuredCharacters() {
         "and a C5 one has the much weaker one of the middle of the organ (" +
             std::to_string(high) + " dB)");
 
-  // A little, and no more than a little. See kFmByEar.
+  // A little, and only a little. See kFmByEar.
   check(kFmByEar.harmonicsDb >= 0.0 && kFmByEar.harmonicsDb <= 10.0 &&
             kPdByEar.harmonicsDb >= 0.0 && kPdByEar.harmonicsDb <= 10.0 &&
             std::abs(kFmByEar.noiseDb) <= 10.0 &&
@@ -2623,8 +2933,8 @@ void testMeasuredCharacters() {
         "FM's second harmonic reaches the output, and Pure has none");
 
   // The combo organ filters each key once for every lever, so partial 4 of a
-  // C3 note, which is the 2' lever's pitch on that key, has C3's shape and
-  // not the darker one the 8' has at C5, where the partial sounds.
+  // C3 note, which is the 2' lever's pitch on that key, has C3's shape. The
+  // 8' has a darker one at C5, where the partial sounds.
   {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
@@ -2658,7 +2968,7 @@ void testMeasuredCharacters() {
 }
 
 /// The VCO's wander: a held note's pitch moving about 0.2 cents rms, as the
-/// recorded oscillator's did, and not at all on Pure.
+/// recorded oscillator's did, and holding still on Pure.
 ///
 /// Read from the zero crossings of one partial, each cycle's length against
 /// the mean. Two seconds of A4 is 880 cycles, plenty to read an rms from.
@@ -2731,6 +3041,159 @@ void testVcoWander() {
 /// With the carrier turned to be real, the upper sideband plus the conjugate
 /// of the lower is the level modulation and their difference is the pitch
 /// modulation, each as a modulation index.
+void testPedalFollowsKey() {
+  section("Motor and Coil follow the key");
+
+  // Each partial plays the measured note of the key played, so a bend that
+  // crosses halfway to the next semitone keeps the key's tone. Measured as
+  // the second harmonic against the first, which neighbouring notes differ
+  // in by several decibels.
+  constexpr double sr = 48000.0;
+  constexpr double kTwoPi = 6.283185307179586;
+  constexpr int kStart = 12000;
+  constexpr int kEnd = 36000;
+
+  const auto render = [sr, kEnd](Character c, float bend) {
+    const auto engineOwner = std::make_unique<SynthEngine>();
+    auto &engine = *engineOwner;
+    engine.prepare(sr);
+    engine.setPolyphony(4);
+
+    auto p = makeFlatParams(0.0f);
+    p.osc[0].volume = 0.25f;
+    p.osc[0].tuneBlend = 1.0f;
+    p.osc[0].decay = 8.0f;
+    p.global.character = c;
+    p.global.bendSemitones = bend;
+
+    std::vector<float> l((size_t)kEnd), r((size_t)kEnd);
+    engine.noteOn(57, 1.0f, p);
+    engine.render(l.data(), r.data(), kEnd, p);
+    return l;
+  };
+
+  const auto at = [kTwoPi, sr, kStart, kEnd](const std::vector<float> &x,
+                                             double hz) {
+    std::complex<double> sum{};
+    double norm = 0.0;
+
+    for (int n = kStart; n < kEnd; ++n) {
+      const double w = 0.5 - 0.5 * std::cos(kTwoPi * (double)(n - kStart) /
+                                            (double)(kEnd - kStart));
+      sum += w * (double)x[(size_t)n] *
+             std::polar(1.0, -kTwoPi * hz * (double)n / sr);
+      norm += w;
+    }
+
+    return std::abs(2.0 * sum / norm);
+  };
+
+  const auto secondDb = [&](Character c, float bend) {
+    const auto x = render(c, bend);
+    const double f = 220.0 * std::exp2((double)bend / 12.0);
+
+    return 20.0 * std::log10(at(x, 2.0 * f) / at(x, f));
+  };
+
+  for (const auto c : {Character::Motor, Character::Coil}) {
+    const double below = secondDb(c, 0.45f);
+    const double above = secondDb(c, 0.55f);
+
+    check(std::abs(above - below) < 0.3,
+          std::string(characterName(c)) +
+              " keeps A3's second harmonic bent either side of halfway to "
+              "the next semitone (" +
+              std::to_string(below) + " and " + std::to_string(above) + " dB)");
+  }
+}
+
+void testPedalFeedbackSweep() {
+  section("Motor and Coil under a feedback sweep");
+
+  // Feedback turned up slowly, 0.1 a second from 0.8 to 1.9, on A3. Each
+  // 0.1 s frame is measured at every component the character makes, and
+  // what changes from one frame to the next is summed as power against the
+  // frame's own. Stepping through table sizes changed up to a tenth of it at
+  // once, and the plain sine took Motor's thirds away together.
+  constexpr double sr = 48000.0;
+  constexpr double kTwoPi = 6.283185307179586;
+  constexpr int kChunk = 480;
+  constexpr int kChunks = 1100;
+  constexpr int kFrame = 4800;
+  constexpr int kHop = 2400;
+
+  for (const auto c : {Character::Motor, Character::Coil}) {
+    const auto engineOwner = std::make_unique<SynthEngine>();
+    auto &engine = *engineOwner;
+    engine.prepare(sr);
+
+    auto p = makeFlatParams(0.0f);
+    p.osc[0].volume = 0.5f;
+    p.osc[0].pmSource = 0;
+    p.global.character = c;
+
+    std::vector<float> l((size_t)(kChunk * kChunks)), r(l.size());
+    engine.noteOn(57, 1.0f, p);
+
+    for (int k = 0; k < kChunks; ++k) {
+      p.osc[0].pmDepthCents = 80.0f + 110.0f * (float)k / (float)kChunks;
+      engine.render(l.data() + (size_t)k * kChunk,
+                    r.data() + (size_t)k * kChunk, kChunk, p);
+    }
+
+    const int cycles = cyclesFor(c);
+    const double spacing = 220.0 / (double)cycles;
+    const int components = (int)(20000.0 / spacing);
+    std::vector<double> was;
+    double worst = 0.0;
+
+    for (size_t at = 0; at + kFrame <= l.size(); at += kHop) {
+      std::vector<double> now((size_t)components);
+
+      for (int m = 1; m <= components; ++m) {
+        // Goertzel, windowed.
+        const double w = kTwoPi * spacing * (double)m / sr;
+        const double coeff = 2.0 * std::cos(w);
+        double s1 = 0.0, s2 = 0.0, norm = 0.0;
+
+        for (int n = 0; n < kFrame; ++n) {
+          const double win =
+              0.5 - 0.5 * std::cos(kTwoPi * (double)n / (double)(kFrame - 1));
+          const double s0 = win * (double)l[at + (size_t)n] + coeff * s1 - s2;
+          s2 = s1;
+          s1 = s0;
+          norm += win;
+        }
+
+        now[(size_t)(m - 1)] =
+            2.0 *
+            std::sqrt(std::max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2)) /
+            norm;
+      }
+
+      if (!was.empty()) {
+        double power = 0.0, change = 0.0;
+
+        for (size_t m = 0; m < now.size(); ++m) {
+          power += now[m] * now[m];
+          change += (now[m] - was[m]) * (now[m] - was[m]);
+        }
+
+        worst = std::max(worst, change / power);
+      }
+
+      was = now;
+    }
+
+    const double worstDb = 10.0 * std::log10(worst);
+
+    check(worstDb < -22.0, std::string(characterName(c)) +
+                               " changes a little at a time as feedback "
+                               "rises (largest change " +
+                               std::to_string(worstDb) + " dB)");
+  }
+}
+
 void testWheelWobble() {
   section("Tonewheel wobble");
 
@@ -2867,7 +3330,7 @@ void testWheelWobble() {
               std::to_string(apart) + " rad apart)");
   }
 
-  // ---- and nothing on anything else -------------------------------------
+  // ---- and steady on everything else ------------------------------------
   for (auto c : {Character::Pure, Character::Valve, Character::Fm}) {
     const auto x = render(c, {84}, 0);
     const auto m = modulation(x, f, kWheelMotorHz);
@@ -2993,9 +3456,9 @@ void testWheelLeaks() {
               " dB, expected " + std::to_string(expected) + ")");
   }
 
-  // C2. Two octaves down is below the organ's lowest wheel and has nothing
-  // to come from. An octave down is C1, the lowest wheel there is. Its level
-  // is not checked here: C2's shaft turns at 16.35 Hz, so its twice-a-turn
+  // C2. Two octaves down is below the organ's lowest wheel, so it stays silent.
+  // An octave down is C1, the lowest wheel there is. Its level is left
+  // unchecked here: C2's shaft turns at 16.35 Hz, so its twice-a-turn
   // wobble lands exactly on C1 too, as it does on every note from 65 to 131
   // Hz, on the organ as here.
   {
@@ -3009,7 +3472,7 @@ void testWheelLeaks() {
     check(levelAt(low, c2 * 0.5) - played2 > -60.0, "and C1 itself does");
   }
 
-  // Nothing on the other characters.
+  // On the other characters the leak frequencies stay silent.
   for (auto c : {Character::Pure, Character::Valve, Character::Fm}) {
     const auto x = render(c, 84, 1, false);
 
@@ -3017,8 +3480,8 @@ void testWheelLeaks() {
           std::string(characterName(c)) + " has no wheels to leak");
   }
 
-  // The leaks follow the note out, so once its release is over nothing is
-  // left of them either.
+  // The leaks follow the note out, so once its release is over they have
+  // ended too.
   {
     const auto x = render(Character::Wheel, 84, 1, true);
     double tail = 0.0;
@@ -3036,8 +3499,8 @@ void testWheelLeaks() {
 /// what is left once the note's harmonics are taken out.
 ///
 /// A4 at 48 kHz is exactly 440 cycles in a second, so a one-second window
-/// holds a whole number of cycles of every harmonic and taking them out leaves
-/// nothing of them behind. What is left is the noise, and its variance per
+/// holds a whole number of cycles of every harmonic and taking them out
+/// removes them whole. What is left is the noise, and its variance per
 /// channel against the fundamental is the level per hertz times half the rate.
 void testSynthesizerNoise() {
   section("Synthesizer noise");
@@ -3130,7 +3593,7 @@ void testSynthesizerNoise() {
               " has the noise it was measured with under its note");
   }
 
-  // Not nothing, since single-precision rounding leaves about -140 dB, but
+  // Above zero, since single-precision rounding leaves about -140 dB, but
   // far below either synthesizer.
   const double pure = noiseAgainstNote(render(Character::Pure, false));
 
@@ -3213,8 +3676,8 @@ void testHissOverKeys() {
     return total / (double)bins;
   };
 
-  // The split's own filter, so that what is expected is exact at each band
-  // and not the idealised two flat halves.
+  // The split's own filter, so that what is expected is exact at each band.
+  // The idealised two flat halves would be off near the split.
   const double a = 1.0 - std::exp(-kTwoPi * kHissSplitHz / sr);
   const auto expected = [a, kTwoPi, sr](const FixedHiss &fixed, double notes,
                                         int from, int to) {
@@ -3359,7 +3822,8 @@ void testPdSumming() {
           "harmonic, as the instrument does");
   }
 
-  // FM's mix measured clean, so it makes none. Not below -100 dB,
+  // FM's mix measured clean, so its sum and difference tones are at zero.
+  // The bound is -100 dB,
   // because its own noise comes to about -101 in this window.
   {
     const auto x = render(Character::Fm, {69, 76}, 1.0f);
@@ -3435,8 +3899,8 @@ void testSid6581() {
   check(tail, "and its odd harmonics stay between -66 and -52 dB from the "
               "11th to the 31st");
 
-  // Every band stops where it says, so the tail drops out on a high partial
-  // rather than folding back down.
+  // Every band stops where it says, so on a high partial the tail drops out.
+  // A tail kept past Nyquist would fold back down.
   {
     const auto harmonicDb = [](const Wave &w, int n) {
       double re = 0.0, im = 0.0;
@@ -3619,8 +4083,8 @@ void testUnitSpread() {
     return 20.0 * std::log10(std::max(1.0e-9, (double)gain));
   };
 
-  // Pure is not a circuit, so there is no rack of them to be out of step, and
-  // every Pure patch plays exactly as it did.
+  // Pure is a plain sine with one exact unit for every channel, and every
+  // Pure patch plays exactly as it did.
   {
     bool flat = true;
 
@@ -3663,7 +4127,7 @@ void testUnitSpread() {
               widestDb <= (double)tolerance.decibels + 1.0e-4,
           name + " holds to the tolerance it claims");
 
-    // A spread rather than a huddle. Uniform over the tolerance puts the mean
+    // A spread across the tolerance. Uniform over the tolerance puts the mean
     // at half of it, so these bounds are wide enough for a draw and narrow
     // enough to catch one that collapsed. A zero tolerance has to give units
     // exactly on spec.
@@ -3711,9 +4175,9 @@ void testUnitSpread() {
     constexpr double kTwoPi = 6.283185307179586;
     constexpr size_t window = 4096;
 
-    // Close enough that nothing this wide can slip a whole turn between the
-    // two: half a turn over this gap is 11.7 Hz, and the widest tolerance here
-    // is under 4 Hz at the pitches it is measured at.
+    // Close enough that every offset this wide stays inside one turn between
+    // the two: half a turn over this gap is 11.7 Hz, and the widest tolerance
+    // here is under 4 Hz at the pitches it is measured at.
     constexpr size_t gap = 2048;
     constexpr size_t first = 4800; // after the attack
 
@@ -3747,7 +4211,7 @@ void testUnitSpread() {
   };
 
   // One partial of one note, everything else silent, so what comes out is one
-  // unit of the rack and nothing else.
+  // unit of the rack alone.
   const auto renderUnit = [sr, N](Character c, int partial) {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
@@ -3787,7 +4251,7 @@ void testUnitSpread() {
           "and is out by its own unit's " + std::to_string(wanted) +
               " ct under Valve (measured " + std::to_string(measured) + ")");
 
-    // At the frequency it actually came out at rather than the one asked for.
+    // At the frequency it actually came out at.
     const double level =
         binMagnitude(shifted, nominal * std::exp2(wanted / 1200.0), sr);
     const double reference = binMagnitude(pure, nominal, sr);
@@ -3843,13 +4307,13 @@ void testRenderedSpectrum() {
                             std::to_string(m / m1) + " of f0)");
   }
 
-  // ...and nothing meaningful should sit between them.
+  // ...and only a negligible level should sit between them.
   const double between = binMagnitude(l, f0 * 3.5, sr);
   check(between < 0.01 * m1, "no energy between partials");
 }
 
 // -----------------------------------------------------------------------------
-// 5. Aliasing: partials pushed past Nyquist must not fold back down.
+// 5. Aliasing: partials pushed past Nyquist must stay out of the band.
 // -----------------------------------------------------------------------------
 void testAliasing() {
   section("Nyquist guard / aliasing");
@@ -3884,7 +4348,7 @@ void testAliasing() {
   int worstN = 0;
 
   for (int n = 11; n <= 32; ++n) {
-    // Where partial n would fold back to if it were not muted.
+    // Where partial n would fold back to if it were sounding.
     double f = f0 * n;
     while (f > sr * 0.5)
       f = std::abs(sr - std::fmod(f, sr));
@@ -3925,7 +4389,7 @@ void testEnvelopeAndMuteSolo() {
     env.tick();
 
   // "Decay time" means 99% of the distance covered, so two decay times in the
-  // level is close to sustain but not yet latched.
+  // level is close to sustain but still short of latched.
   check(std::abs(env.getLevel() - 0.5f) < 1.0e-2f, "decays to sustain");
 
   for (int i = 0; i < 300; ++i)
@@ -3939,7 +4403,7 @@ void testEnvelopeAndMuteSolo() {
 
   check(!env.isActive(), "release completes and voice frees");
 
-  // A zero-sustain envelope must free itself without a note-off.
+  // A zero-sustain envelope must free itself before any note-off.
   Envelope perc;
   perc.setSampleRate(1000.0);
   perc.configure(0.0f, 0.001f, 0.05f, 0.0f, 0.0f, 0.0f, 0.1f);
@@ -3986,7 +4450,7 @@ void testEnvelopeAndMuteSolo() {
     check(!cancelled.isActive(),
           "releasing during the delay cancels the note without a burst");
 
-    // Retiming the knob must not reach back into a note already waiting.
+    // Retiming the knob must leave a note already waiting as it is.
     Envelope latched;
     latched.setSampleRate(1000.0);
     latched.configure(0.2f, 0.05f, 0.1f, 1.0f, 0.0f, 0.0f, 0.1f);
@@ -4028,7 +4492,7 @@ void testEnvelopeAndMuteSolo() {
 }
 
 // -----------------------------------------------------------------------------
-// 7. Muting mid-note must ramp, not step.
+// 7. Muting mid-note must ramp.
 // -----------------------------------------------------------------------------
 void testNoClickOnMute() {
   section("Click-free parameter changes");
@@ -4079,7 +4543,7 @@ void testNoClickOnMute() {
 // 8. Voice allocation and stealing.
 // -----------------------------------------------------------------------------
 /// Legato: one voice, and the envelope carries on while a key is still down. A
-/// second key moves the pitch without restarting the attack, letting a key go
+/// second key moves the pitch and the attack carries on, letting a key go
 /// while another is held falls back to that one, and only the last key coming
 /// up releases the note.
 void testLegato() {
@@ -4118,7 +4582,7 @@ void testLegato() {
     return m;
   };
 
-  // ---- the attack is not started again -------------------------------------
+  // ---- the attack carries on -----------------------------------------------
   engine.noteOn(60, 1.0f, p);
   render(0.5); // well past the attack
 
@@ -4146,9 +4610,9 @@ void testLegato() {
 
   // ---- releasing the newer key falls back to the one still held ------------
   //
-  // Measured as a pitch rather than a level, since a four second release has
-  // barely moved after twenty milliseconds and the pitch says plainly which key
-  // is sounding.
+  // Measured as a pitch, since a four second release has barely moved the
+  // level after twenty milliseconds and the pitch says plainly which key is
+  // sounding.
   const auto hz = [sr](const std::vector<float> &x) {
     int crossings = 0;
     size_t first = 0, last = 0;
@@ -4245,8 +4709,8 @@ void testLegato() {
   // ---- keys forgotten by a panic or a change of mode -----------------------
   //
   // A key that was down when the sound was stopped, or when legato was
-  // switched off, must not come back as held. If it did, letting go of the
-  // next key would move the note to it rather than end it.
+  // switched off, must stay forgotten. If it came back as held, letting go of
+  // the next key would move the note to it and keep the note going.
   //
   // A short release, so a note that ends is gone well inside the wait.
   auto quick = p;
@@ -4298,7 +4762,7 @@ void testLegato() {
 /// Glide: each partial travels to a new note's pitch over its own channel's
 /// time, from wherever the note before it was, under the two triggers and the
 /// two readings of the time. Pitch is read from single partials, so what is
-/// measured is one channel's journey rather than a blend of several.
+/// measured is one channel's journey on its own.
 void testGlide() {
   section("Glide");
 
@@ -4415,7 +4879,7 @@ void testGlide() {
     check(std::abs(arrived) < 0.02, "and both in two");
   }
 
-  // ---- no time, no glide ----------------------------------------------------
+  // ---- zero time, a jump ----------------------------------------------------
   {
     auto p = base(0);
     start(1, true);
@@ -4440,7 +4904,7 @@ void testGlide() {
     engine.noteOn(48, 1.0f, p);
     render(p, 0.2);
     engine.noteOff(48);
-    render(p, 0.3); // long past the release, so nothing is left of it
+    render(p, 0.3); // long past the release, so it has ended
     engine.noteOn(60, 1.0f, p);
     render(p, 0.1);
 
@@ -4479,7 +4943,7 @@ void testGlide() {
                           std::to_string(off) + " st below C4 at 60 ms)");
   }
 
-  // ---- the pedal holds the sound, not the hand -----------------------------
+  // ---- the pedal holds the sound, after the hand lets go -------------------
   {
     auto p = base(0);
     p.osc[0].glideSeconds = 0.4f;
@@ -4501,8 +4965,8 @@ void testGlide() {
 
   // ---- each channel its own time -------------------------------------------
   {
-    // The second partial heard alone, with no glide of its own, while the
-    // first is given a long one it is not there to hear.
+    // The second partial heard alone, with a glide time of zero, while the
+    // first is given a long one that goes unheard.
     auto p = base(1);
     p.osc[0].glideSeconds = 0.5f;
     p.osc[1].glideSeconds = 0.0f;
@@ -4793,7 +5257,7 @@ void testTopLineLegato() {
 
   check(voices() == 0, "and the last key up lets it go");
 
-  // ---- the melody is not the voice stolen ----------------------------------
+  // ---- the melody survives the steal ---------------------------------------
   start(2);
   engine.noteOn(76, 1.0f, p);
   render(0.3);
@@ -4824,9 +5288,8 @@ void testTopLineLegato() {
             std::to_string(mpeOff) + " st off D5)");
 }
 
-/// A key struck again while it rings retriggers its own voice rather than
-/// stacking a new one, without a click, under the pedal too, and only stacks
-/// when that rule is switched off.
+/// A key struck again while it rings retriggers its own voice, cleanly, under
+/// the pedal too, and stacks a new voice only when that rule is switched off.
 void testOneVoicePerKey() {
   section("One voice per key");
 
@@ -4888,7 +5351,7 @@ void testOneVoicePerKey() {
               single, stacked);
 
   // Two coherent copies of one note is exactly twice the amplitude, so
-  // anything approaching that is a stack rather than a retrigger.
+  // anything approaching that is a stack, where a retrigger stays near one.
   check(stacked < 1.4 * single,
         "repeated taps do not pile up on top of each other (" +
             std::to_string(stacked / single) + " times one tap)");
@@ -4897,7 +5360,7 @@ void testOneVoicePerKey() {
         "and only one voice is left holding the key (" +
             std::to_string(engine.getActiveVoiceCount()) + ")");
 
-  // The cut has to be quick but not a click: no step bigger than the signal.
+  // The cut has to be quick and clean: every step smaller than the signal.
   engine.noteOn(60, 1.0f, p);
   std::vector<float> across;
   render(0.03, across);
@@ -4916,9 +5379,9 @@ void testOneVoicePerKey() {
   check(biggestStep < 3.0 * perSample,
         "and the cut does not put a step in the output");
 
-  // The same again, with the note held by the sustain pedal. A pedalled note is
-  // not releasing, so it is retriggered at its sustain level, and restarting
-  // the envelope from there must not put a step in the output.
+  // The same again, with the note held by the sustain pedal. A pedalled note
+  // is still sustaining, so it is retriggered at its sustain level, and
+  // restarting the envelope from there must keep the output step-free.
   {
     const auto pedalOwner = std::make_unique<SynthEngine>();
     auto &pedal = *pedalOwner;
@@ -4951,7 +5414,7 @@ void testOneVoicePerKey() {
     for (size_t n = 1; n < second.size(); ++n)
       step = std::max(step, std::abs((double)second[n] - second[n - 1]));
 
-    // Across the seam as well, not only inside the new block.
+    // Across the seam as well as inside the new block.
     if (!warm.empty() && !second.empty())
       step = std::max(step, std::abs((double)second[0] - warm.back()));
 
@@ -4982,9 +5445,9 @@ void testOneVoicePerKey() {
 
   // ---- and it stops tails eating the pool --------------------------------
   //
-  // A repeatedly tapped key with a long tail must not fill the pool, since past
-  // that the allocator takes the oldest voice outright, with no fade and
-  // whether or not a key is still down on it.
+  // A repeatedly tapped key with a long tail must leave room in the pool,
+  // since past that the allocator takes the oldest voice outright, with a hard
+  // cut, whether a key is still down on it or up.
   const auto poolOwner = std::make_unique<SynthEngine>();
   auto &pool = *poolOwner;
   pool.prepare(sr);
@@ -5022,7 +5485,7 @@ void testOneVoicePerKey() {
   //
   // Off has to stack, so a bell struck over and over builds up. The checks are
   // the ones above with their inequalities turned round, so the two settings
-  // cannot become the same thing.
+  // stay distinct.
   auto stacking = p;
   stacking.global.oneVoicePerKey = false;
 
@@ -5071,8 +5534,8 @@ void testOneVoicePerKey() {
 
 /// A partial whose fader is down follows the note just played. Every note is at
 /// zero there, so its lamps are a tie between every voice still sounding, and
-/// the tie has to go to the newest note rather than to an old one whose noise
-/// channel is still releasing.
+/// the tie has to go to the newest note. An old one may have its noise channel
+/// still releasing.
 void testLampsFollowNewestNote() {
   section("Lamps follow the newest note");
 
@@ -5107,7 +5570,7 @@ void testLampsFollowNewestNote() {
       engine.render(l.data(), r.data(), kBlock, p);
 
       // Once the attack is over, both a raised partial and a lowered one show
-      // this note at full, rather than a finished one at nothing.
+      // this note at full. A finished note would show zero.
       if (b > 0) {
         ++read;
         wrong += engine.getPartialEnvelope(5) < 0.5f ? 1 : 0;
@@ -5127,8 +5590,8 @@ void testLampsFollowNewestNote() {
 }
 
 /// What the lamps between the knob groups are told. They are fed from the voice
-/// pool rather than from the parameters, so they show what is happening to a
-/// note: nothing over silence, and which half of the envelope is running.
+/// pool, so they show what is happening to a note: dark over silence, and
+/// which half of the envelope is running.
 void testActivity() {
   section("Strip activity");
 
@@ -5160,7 +5623,7 @@ void testActivity() {
     engine.render(l.data(), r.data(), (int)n, p);
   };
 
-  // ---- silence says nothing -------------------------------------------------
+  // ---- silence reads dark ---------------------------------------------------
   render(0.05);
 
   check(engine.getPartialEnvelope(0) == 0.0f,
@@ -5200,10 +5663,10 @@ void testActivity() {
         "once the release is done both lamps are dark again (" +
             std::to_string(engine.getPartialEnvelope(0)) + ")");
 
-  // ---- the tremolo lamp shows the excursion, not the level ----------------
+  // ---- the tremolo lamp shows the excursion --------------------------------
   //
-  // Zero depth has to read zero rather than full, or every strip with no
-  // tremolo on it would sit there lit and never move.
+  // Zero depth has to read zero. Reading full would leave every strip with
+  // zero tremolo lit and still.
   {
     engine.allSoundOff();
     p.osc[0].amDepth = 0.0f;
@@ -5220,8 +5683,7 @@ void testActivity() {
     p.osc[0].amDepth = 1.0f;
     engine.noteOn(60, 1.0f, p);
 
-    // Sample across a cycle and check it uses the range rather than sitting
-    // at one value.
+    // Sample across a cycle and check it uses the range and moves across it.
     float lowest = 2.0f, highest = -1.0f;
     for (int i = 0; i < 40; ++i) {
       render(0.005);
@@ -5270,7 +5732,7 @@ void testActivity() {
     check(lowest < -40.0f && highest > 40.0f,
           "and one set to 50 cents swings both ways by nearly that much");
 
-    // Never past what the strip is set to do, or the needle would peg.
+    // At most what the strip is set to do, or the needle would peg.
     check(lowest >= -50.5f && highest <= 50.5f,
           "without ever exceeding the depth the knob asks for");
   }
@@ -5278,8 +5740,8 @@ void testActivity() {
   // ---- the lamps follow the loudest voice, like the meter ------------------
   //
   // Two notes, one much louder. The lamp should describe the one you can
-  // actually hear rather than the maximum of both, which would describe
-  // neither.
+  // actually hear. The maximum of both would take a part from each note and
+  // describe a mix of the two.
   {
     engine.allSoundOff();
     p.osc[0].pmDepthCents = 0.0f;
@@ -5301,16 +5763,16 @@ void testActivity() {
 
   // ---- the two lamps over OUTPUT, one for each row -----------------------
   //
-  // Each reads its own row and nothing else, with no summing and no sign. The
-  // VELOCITY lamp shows the gain the row leaves, so full is a partial the blow
-  // has cost nothing and dark is one the row has taken entirely. That row can
-  // only subtract, so the lamp is full at rest.
+  // Each reads its own row alone, unsummed and unsigned. The VELOCITY lamp
+  // shows the gain the row leaves, so full is a partial the blow has left
+  // whole and dark is one the row has taken entirely. That row can only
+  // subtract, so the lamp is full at rest.
   {
     engine.allSoundOff();
     p.osc[0].velAmount = 0.0f;
     p.osc[0].atAmount = 0.0f;
 
-    // Centred: no velocity makes any difference, so the lamp is full
+    // Centred: every velocity gives the same gain, so the lamp is full
     // throughout.
     bool flat = true;
 
@@ -5325,10 +5787,10 @@ void testActivity() {
     check(flat, "a row at the centre leaves the velocity lamp full at every "
                 "velocity there is");
 
-    // Full one way: the softest blow costs the partial everything and the
-    // hardest costs it nothing. The softest blow is 1 of 127, since 0 is a
-    // note-off and a lamp with no note under it reads dark whatever its row, so
-    // the envelope is asserted alongside.
+    // Full one way: the softest blow takes the whole partial and the
+    // hardest leaves it whole. The softest blow is 1 of 127, since 0 is a
+    // note-off and a lamp reads dark whatever its row once its note is gone,
+    // so the envelope is asserted alongside.
     constexpr float kSoftest = 1.0f / 127.0f;
 
     engine.allSoundOff();
@@ -5429,7 +5891,7 @@ void testActivity() {
 
     p.osc[0].volume = 0.5f;
 
-    // The pressure lamp is the other way about, because its row is: nothing
+    // The pressure lamp is the other way about, because its row is: dark
     // until the key is leaned on.
     engine.allSoundOff();
     p.osc[0].velAmount = 0.0f;
@@ -5453,7 +5915,7 @@ void testActivity() {
               std::to_string(pressed) + ")");
 
     // A row set to push down counts as much as one set to push up, since what
-    // that lamp answers is how much the row is doing rather than which way.
+    // that lamp answers is how much the row is doing, whichever way.
     engine.allSoundOff();
     p.osc[0].atAmount = -0.5f;
     p.osc[0].volume = 1.0f;
@@ -5472,9 +5934,9 @@ void testActivity() {
           "and a row pushing down counts the same as one pushing up (" +
               std::to_string(pushedDown) + ")");
 
-    // Neither says anything about the other. A strip taking only pressure
-    // leaves its velocity lamp full, and the pressure lamp of a strip taking
-    // only velocity stays dark.
+    // Each is independent of the other. A strip taking only pressure leaves
+    // its velocity lamp full, and the pressure lamp of a strip taking only
+    // velocity stays dark.
     engine.allSoundOff();
     p.osc[0].velAmount = 0.0f;
     p.osc[0].atAmount = 0.8f;
@@ -5511,7 +5973,7 @@ void testActivity() {
     // bottom of the clamp while the note is held. Everything on that strip has
     // to go on reporting through that, the velocity lamp in particular. The
     // pool picks the loudest voice per partial, and a partial at exactly zero
-    // must not be dropped from that pick.
+    // must stay in that pick.
     {
       engine.allSoundOff();
       p.osc[0].volume = 0.5f;
@@ -5552,8 +6014,8 @@ void testActivity() {
       p.osc[0].velAmount = 0.0f;
     }
 
-    // Nothing to say once the note has gone: both read zero, since the strip
-    // gates them on the envelope.
+    // Once the note has gone both read zero, since the strip gates them on
+    // the envelope.
     engine.allSoundOff();
     for (int i = 0; i < 8; ++i)
       render(0.25);
@@ -5602,8 +6064,8 @@ double pitchNear(const std::vector<float> &x, size_t from, size_t count,
 }
 
 /// The string the noise channel strikes: in tune, ringing for as long as
-/// DECAY says, following a pitch that moves, quiet where it cannot be tuned,
-/// and as loud as the noise that breathes into it.
+/// DECAY says, following a pitch that moves, quiet outside the range it can
+/// be tuned to, and as loud as the noise that breathes into it.
 /// The resonator's strings follow STRETCH. Two allpasses in each loop spread
 /// a string's overtones the way the stiff-string law spreads the partials, so
 /// a stretched partial still finds its string.
@@ -5612,8 +6074,8 @@ void testStiffStrings() {
 
   constexpr double sr = 48000.0;
 
-  // A string rung by one impulse and left, with nothing taking its top away,
-  // so its modes stay sharp.
+  // A string rung by one impulse and left, with its top left whole, so its
+  // modes stay sharp.
   const auto ring = [&](double hz, double stiffness, bool stiffable,
                         int samples) {
     KarplusString s;
@@ -5668,7 +6130,7 @@ void testStiffStrings() {
 
   // How far the string's modes up to `last` are from where the law moves
   // them, worst first. Measured against the plain string's own modes, so
-  // what the loop does to the series without stiffness, which the lowpass
+  // what the loop does to the series at zero stiffness, which the lowpass
   // and the interpolation both do a little at the top, is left out, and only
   // what stiffness adds is judged.
   const auto worstCents = [&](double hz, double stretch, double stiffness,
@@ -5687,7 +6149,7 @@ void testStiffStrings() {
     return worst;
   };
 
-  // ---- without stiffness, exactly the plain string --------------------------
+  // ---- at zero stiffness, exactly the plain string --------------------------
   {
     const auto plain = ring(220.0, 0.0, false, 20000);
     const auto stiffable = ring(220.0, 0.0, true, 20000);
@@ -5696,12 +6158,12 @@ void testStiffStrings() {
           "sample for sample");
   }
 
-  // ---- the allpasses go in and out of the loop without a trace -------------
+  // ---- the allpasses go in and out of the loop cleanly ---------------------
   //
   // They are only there while a string is stiff. A vanishingly small
   // stiffness puts them in and taking it away takes them out, and the string
-  // has to carry on as if nothing had happened. Moving the line by the wrong
-  // amount would put it a whole wave out.
+  // has to carry on exactly as before. Moving the line by the wrong amount
+  // would put it a whole wave out.
   {
     const auto driven = [&](bool tiny) {
       KarplusString s;
@@ -5745,7 +6207,7 @@ void testStiffStrings() {
 
     const auto high = worstCents(1046.5, 24.0, b24, 16);
     // Its sixteenth mode is near 17 kHz, where the interpolation's own delay
-    // is no longer flat and the fit, which takes it as flat, is a little out.
+    // starts to bend and the fit, which takes it as flat, is a little out.
     check(high < 1.0,
           "and on C6, whose sixteenth mode is near 17 kHz, within a cent (" +
               std::to_string(high) + ")");
@@ -5812,7 +6274,7 @@ void testStiffStrings() {
               std::to_string(10.0 * std::log10(stiff / plain)) + " dB more)");
   }
 
-  // ---- moving STRETCH under a ringing string does not click -----------------
+  // ---- moving STRETCH under a ringing string is smooth ----------------------
   //
   // Driven by a steady sine at its own pitch, a string's output is as smooth
   // as the sine, whose second difference is tiny. A step in the loop, where
@@ -5954,7 +6416,7 @@ void testKarplusString() {
               std::to_string(measured) + " Hz)");
   }
 
-  // ---- faded where it cannot be tuned ---------------------------------------
+  // ---- faded outside the range it can be tuned to ---------------------------
   {
     const double rate = 48000.0;
     const auto audibleAt = [&](double hz) {
@@ -6048,7 +6510,7 @@ void testKarplusString() {
     engine.prepare(sr);
     auto p = makeFlatParams(0.0f);
     // Every partial silent and its envelope gone within a few milliseconds,
-    // so nothing but the string can be keeping the voice alive.
+    // so the string alone is keeping the voice alive.
     for (auto &o : p.osc) {
       o.volume = 0.0f;
       o.decay = 0.01f;
@@ -6115,11 +6577,11 @@ void testKarplusString() {
         "letting the key go damps it over the channel's release");
 }
 
-/// The strings nobody plays: which ones sound, tuned where, with whose
+/// The strings left unplayed: which ones sound, tuned where, with whose
 /// dampers up, and what they do to the sound.
 /// The sostenuto pedal holds the keys that were down when it went down, and
-/// no others. With the resonator in Piano a string is free while its note is
-/// held, by its key or by a pedal, so the plan shows which notes are held.
+/// those alone. With the resonator in Piano a string is free while its note
+/// is held, by its key or by a pedal, so the plan shows which notes are held.
 void testSostenutoPedal() {
   section("Sostenuto pedal");
 
@@ -6155,7 +6617,7 @@ void testSostenutoPedal() {
   };
   const auto sounding = [&] { return engine.getActiveVoiceCount(); };
 
-  // ---- it holds the key that was down, and not one played after ------------
+  // ---- it holds the key that was down, and lets one played after go --------
   {
     engine.noteOn(60, 1.0f, p);
     render(2);
@@ -6177,7 +6639,7 @@ void testSostenutoPedal() {
           "and lifting the pedal lets it go and damps its string");
   }
 
-  // ---- a note only the sustain pedal holds is not caught -------------------
+  // ---- a note only the sustain pedal holds stays uncaught ------------------
   {
     engine.setSustainPedal(true);
     engine.noteOn(60, 1.0f, p);
@@ -6193,8 +6655,8 @@ void testSostenutoPedal() {
     engine.setSostenutoPedal(false);
 
     // Where it shows: played again while both pedals are down, then let go
-    // once the sustain pedal is up, a note that was not caught goes, where a
-    // caught one would hold.
+    // once the sustain pedal is up, an uncaught note goes, where a caught one
+    // would hold.
     engine.setSustainPedal(true);
     engine.noteOn(62, 1.0f, p);
     render(2);
@@ -6265,7 +6727,7 @@ void testSostenutoPedal() {
     engine.noteOffPerNote(3, 64);
     render(2);
 
-    // Channel 2's zone has its sustain pedal down, channel 3's has not.
+    // Channel 2's zone has its sustain pedal down, channel 3's up.
     engine.setZoneSustainDepth(1u << 2, 1.0f);
     engine.setSostenutoPedal(false, 1u << 2);
     settle();
@@ -6305,7 +6767,7 @@ void testSostenutoPedal() {
     settle();
   }
 
-  // ---- down with nothing held, it catches nothing ---------------------------
+  // ---- down with every key up, its catch stays empty ------------------------
   {
     engine.setSostenutoPedal(true);
     engine.noteOn(60, 1.0f, p);
@@ -6315,8 +6777,8 @@ void testSostenutoPedal() {
     check(!held(60) && sounding() == 0,
           "down with no key held, it catches nothing");
 
-    // A continuous pedal sends more values on the way down. They must not
-    // catch again.
+    // A continuous pedal sends more values on the way down. They must leave
+    // the catch as it is.
     engine.noteOn(62, 1.0f, p);
     render(2);
     engine.setSostenutoPedal(true);
@@ -6348,7 +6810,7 @@ void testSostenutoPedal() {
     check(!engine.isSostenutoDown() && sounding() == 0,
           "and so does All Sound Off");
 
-    // Nothing caught before the panic is caught after it.
+    // The panic clears every caught note.
     engine.noteOn(60, 1.0f, p);
     render(2);
     engine.setSostenutoPedal(true);
@@ -6503,9 +6965,9 @@ void testHalfPedal() {
     check(onTime, "each in the time its depth gives, within a tenth");
   }
 
-  // Moved while a note fades, it changes the rate from there without a step,
-  // and back all the way down it holds the note where it has got to. A step
-  // shows as one block's fall standing outside the falls either side of it.
+  // Moved while a note fades, it changes the rate from there smoothly, and
+  // back all the way down it holds the note where it has got to. A step shows
+  // as one block's fall standing outside the falls either side of it.
   {
     const auto moved = afterKeyUp(0.5f, 60, [](SynthEngine &e, int b) {
       if (b == 10)
@@ -6554,10 +7016,10 @@ void testHalfPedal() {
               std::to_string(fortyDown(noPedal)) + ")");
   }
 
-  // Sample by sample, the fade is a ramp and never a step. A sine's second
-  // difference is (2 pi f / rate) squared of its amplitude, about 0.3% at
-  // 440 Hz, and a step of a few percent at a block boundary stands far above
-  // that, where a block's peak would not show it.
+  // Sample by sample, the fade is a ramp. A sine's second difference is
+  // (2 pi f / rate) squared of its amplitude, about 0.3% at 440 Hz, and a step
+  // of a few percent at a block boundary stands far above that. A block's
+  // peak would hide it.
   {
     const auto owner = std::make_unique<SynthEngine>();
     auto &e = *owner;
@@ -6590,7 +7052,7 @@ void testHalfPedal() {
               std::to_string(sine) + ")");
   }
 
-  // A note the sostenuto pedal holds is not the sustain pedal's to fade.
+  // A note the sostenuto pedal holds stays out of the sustain pedal's fade.
   {
     const auto owner = std::make_unique<SynthEngine>();
     auto &e = *owner;
@@ -6826,7 +7288,7 @@ void testStereoResonator() {
               std::to_string(lean) + ")");
   }
 
-  // ---- as loud wherever it is, and it moves without a step ------------------
+  // ---- as loud wherever it is, and it moves smoothly ------------------------
   {
     const auto ringAt = [&](const std::function<float(int)> &panAt,
                             std::vector<float> &l, std::vector<float> &r) {
@@ -6877,7 +7339,7 @@ void testStereoResonator() {
           "a string hard right is as loud as one in the middle (" +
               std::to_string(db) + " dB)");
 
-    // Moved from the middle to the right and back, with nothing driving it in
+    // Moved from the middle to the right and back, with the drive silent in
     // between, which keeps the side it had.
     std::vector<float> lm, rm;
     ringAt(
@@ -7055,7 +7517,7 @@ void testFifthsAndChord() {
           "added while it is down joins it");
 
     // Under the sustain pedal the keys are up, so a chord struck while the
-    // pedal holds the last one is new rather than added to it.
+    // pedal holds the last one is new, apart from it.
     p.pedalDown = true;
     e.setSustainPedal(true);
     press({50, 57});
@@ -7189,14 +7651,14 @@ void testFifthsAndChord() {
               ")");
   }
 
-  // ---- no clicks ------------------------------------------------------------
+  // ---- clean changes --------------------------------------------------------
   //
   // A chord of sines that start and stop smoothly, the resonator alone,
   // switched between modes and moved from chord to chord. Every change is
-  // moved rather than stepped, so the energy above 16 kHz just after each
-  // stays far under the signal. Strings freed or damped leave a trace there,
-  // about 90 dB under it, as they do switching between the older modes. A
-  // level stepped rather than moved is 30 to 45 dB under it.
+  // ramped, so the energy above 16 kHz just after each stays far under the
+  // signal. Strings freed or damped leave a trace there, about 90 dB under
+  // it, as they do switching between the older modes. A level stepped is 30
+  // to 45 dB under it.
   {
     const auto owner = std::make_unique<SynthEngine>();
     auto &e = *owner;
@@ -7271,8 +7733,8 @@ void testFifthsAndChord() {
       return energy;
     };
 
-    // The first change is the chord starting out of silence, nothing to
-    // compare with.
+    // The first change is the chord starting out of silence, so it is left
+    // out of the comparison.
     // Against the run's own level, as the energy the same window would hold
     // of it, Hann and all, since a change into near silence has little of
     // its own to be under.
@@ -7396,7 +7858,7 @@ void testSympatheticStrings() {
           "freed by the pedal");
     p.pedalDown = false;
 
-    // Open is the same with the pedal down whether it is or not.
+    // Open is the same with the pedal down or up.
     p.resonator.mode = ResonatorMode::Open;
     const auto open = engine.planStrings(p);
     bool sameAsPedal = true;
@@ -7415,8 +7877,8 @@ void testSympatheticStrings() {
   {
     p.resonator.mode = ResonatorMode::Piano;
     p.global.temperament = Temperament::Adaptive;
-    // D under a B flat major chord takes the version a third above B flat,
-    // not the one D has alone on a root of C.
+    // D under a B flat major chord takes the version a third above B flat.
+    // Alone on a root of C, D has another.
     for (int key : {58, 62, 65})
       engine.noteOn(key, 1.0f, p);
     std::vector<float> l(512), r(512);
@@ -7450,7 +7912,7 @@ void testSympatheticStrings() {
     q.pedalDown = pedal;
     q.osc[0].velAmount = 1.0f;
 
-    // C3 held silently, its velocity so low it makes no sound of its own.
+    // C3 held silently, its velocity so low it is inaudible on its own.
     if (holdC3)
       e.noteOn(48, 1.0e-4f, q);
     e.noteOn(60, 1.0f, q);
@@ -7503,7 +7965,7 @@ void testSympatheticStrings() {
   // ---- bounded at the extremes ----------------------------------------------
   {
     // The loudest the strings can be asked to ring, against the same chord
-    // with none: they may add to it, but they must not run away.
+    // dry: they may add to it, and they must stay bounded.
     const auto peakOf = [&](ResonatorMode mode) {
       const auto owner = std::make_unique<SynthEngine>();
       auto &e = *owner;
@@ -7592,7 +8054,7 @@ void testSympatheticStrings() {
     check(!gone.second, "and three seconds on neither is ringing");
   }
 
-  // ---- a damper never rings a string longer than DECAY would -------------
+  // ---- a damper rings a string at most as long as DECAY would -----------
   {
     Strings bank;
     bank.prepare(sr);
@@ -7638,9 +8100,9 @@ void testSympatheticStrings() {
   //
   // A held note drives a string continuously, so its level grows with how
   // long the string rings. A short note only gets in what its moment allows,
-  // whatever DECAY is. The feed splits the difference, so neither moves far,
-  // and a string freed only by the pedal is fed little enough that pressing
-  // the pedal blooms rather than turns the chord up.
+  // whatever DECAY is. The feed splits the difference, so each moves a
+  // little, and a string freed only by the pedal is fed little enough that
+  // pressing the pedal blooms the chord at about the same level.
   {
     const auto level = [sr](float mix, float decay, bool pedal, bool staccato,
                             bool pedalChanges = false,
@@ -7727,11 +8189,11 @@ void testSympatheticStrings() {
           "any DECAY (" +
               std::to_string(bloom) + " dB)");
 
-    // The pedal going down and up must not click: every string it frees or
-    // damps has its feed and its loop gain moved across a block rather than
-    // stepped, or eighty-seven strings click at once. Measured as the energy
-    // above 16 kHz, where neither the partials nor the strings have much,
-    // just after each change against the same in steady play.
+    // The pedal going down and up must stay click-free: every string it frees
+    // or damps has its feed and its loop gain ramped across a block, or
+    // eighty-seven strings click at once. Measured as the energy above 16 kHz,
+    // where the partials and the strings both have little, just after each
+    // change against the same in steady play.
     std::vector<float> out;
     level(1.0f, 1.0f, false, false, true, &out);
     const int w = 240;
@@ -7765,7 +8227,7 @@ void testSympatheticStrings() {
               " dB against steady play)");
   }
 
-  // ---- switching it on and off moves the level, never steps it -------------
+  // ---- switching it on and off ramps the level -----------------------------
   {
     // A held note with the resonator off, then on at half MIX, then off while
     // its string still rings. The instrument's level and the resonator's have
@@ -7866,7 +8328,7 @@ void testSympatheticStrings() {
     const auto through = [sr](float mix) {
       Strings bank;
       bank.prepare(sr);
-      Strings::Plan quiet{}; // nothing tuned, nothing ringing
+      Strings::Plan quiet{}; // an empty plan, every string silent
       ResonatorParams params;
       params.mode = ResonatorMode::Octave;
       params.mix = mix;
@@ -7881,8 +8343,8 @@ void testSympatheticStrings() {
     };
 
     // Half way, the instrument is about 4.5 dB down: between a straight
-    // crossfade, which dips because the two do not add up in phase, and an
-    // equal-power one, which bulges because they partly do.
+    // crossfade, which dips because the two add partly out of phase, and an
+    // equal-power one, which bulges because they partly add in phase.
     const auto halfway = 0.5f * std::pow(std::cos(0.7853982f), 1.5f);
     check(std::abs(through(1.0f)) < 1.0e-6f &&
               std::abs(through(0.5f) - halfway) < 1.0e-4f &&
@@ -7894,7 +8356,7 @@ void testSympatheticStrings() {
               std::to_string(through(1.0f)) + ")");
   }
 
-  // ---- turning MIX up does not turn a held chord down ---------------------
+  // ---- turning MIX up keeps a held chord's level --------------------------
   {
     const auto level = [sr](ResonatorMode mode, float mix) {
       const auto owner = std::make_unique<SynthEngine>();
@@ -7955,8 +8417,8 @@ void testSympatheticStrings() {
 }
 
 /// What the Playing bar's meters read off the engine: the widest bend and the
-/// strongest pressure on any key still down. A key the pedal holds is still
-/// down, and a key let go is not, however long its tail rings.
+/// strongest pressure on any key still down. A key the pedal holds counts as
+/// down, and a key let go counts as up, however long its tail rings.
 void testHeldExpression() {
   section("Held expression");
 
@@ -7995,7 +8457,7 @@ void testHeldExpression() {
             std::to_string(three.bendSemitones) + ", " +
             std::to_string(three.pressure) + ")");
 
-  // Let go with no pedal: gone from the reading while its tail still rings.
+  // Let go with the pedal up: gone from the reading while its tail still rings.
   engine.noteOffPerNote(3, 64, 1.0f);
   render();
   const auto two = engine.heldExpression();
@@ -8093,7 +8555,7 @@ void testPerNoteChannels() {
                         std::to_string(two) + ")");
 
     // ...and the same key twice on one channel is still one voice, because
-    // within a channel the ordinary rule has not gone anywhere.
+    // within a channel the ordinary rule still holds.
     engine.noteOnPerNote(3, 60, 1.0f, p);
     render(0.05);
 
@@ -8106,10 +8568,11 @@ void testPerNoteChannels() {
     render(0.5);
   }
 
-  // ---- an ordinary note and a per-note note do not find each other ---------
+  // ---- an ordinary note and a per-note note stay apart ---------------------
   //
-  // If the channel were not part of a note's identity, a note on the master
-  // channel would take over the per-note voice, or its key-up would silence it.
+  // The channel is part of a note's identity. Leaving it out would let a note
+  // on the master channel take over the per-note voice, or its key-up silence
+  // it.
   {
     engine.allSoundOff();
 
@@ -8145,7 +8608,8 @@ void testPerNoteChannels() {
 
     const auto plain = measureHz();
 
-    // Addressed to a channel that is not holding it. Nothing should move.
+    // Addressed to another channel than the one holding it. The pitch should
+    // stay where it is.
     engine.setNoteBend(3, 69, 2.0f);
     render(0.3);
     const auto elsewhere = measureHz();
@@ -8169,7 +8633,7 @@ void testPerNoteChannels() {
               std::to_string(bent) + " against " + std::to_string(wanted) +
               ")");
 
-    // The wheel still works, and the two add rather than one winning.
+    // The wheel still works, and the two add.
     p.global.bendSemitones = -2.0f;
     render(0.3);
     const auto cancelled = measureHz();
@@ -8246,8 +8710,8 @@ void testPerNoteChannels() {
 }
 
 /// What happens when the pool runs out. Past the polyphony surplus a voice has
-/// to go at once with no fade, so the step it leaves is its current level, and
-/// which voice is taken decides how big that step is.
+/// to go at once with a hard cut, so the step it leaves is its current level,
+/// and which voice is taken decides how big that step is.
 void testPoolExhaustion() {
   section("Pool exhaustion");
 
@@ -8258,7 +8722,7 @@ void testPoolExhaustion() {
     o.attack = 0.002f;
     o.decay = 6.0f;
     o.sustain = 1.0f;
-    o.release = 6.0f; // long enough that nothing frees itself during the test
+    o.release = 6.0f; // long enough that every voice outlasts the test
     o.velAmount = 0.0f;
   }
 
@@ -8361,7 +8825,7 @@ void testPoolExhaustion() {
   check(keeper.getActiveVoiceCount() == SynthEngine::kPoolSize,
         "the pool is full with one loud note held among quiet tails");
 
-  // One more note, which has nowhere to go.
+  // One more note, with the pool already full.
   keeper.noteOn(80, 1.0f, q);
 
   std::vector<float> after((size_t)(0.25 * sr)), afterR(after.size());
@@ -8377,7 +8841,7 @@ void testPoolExhaustion() {
                               std::to_string(heldAfter) + ")");
 }
 
-/// Voice allocation: the pool is never over-subscribed, the polyphony limit
+/// Voice allocation: the pool stays within its size, the polyphony limit
 /// holds after fades, all-sound-off silences the pool, a repeated note reuses
 /// its voice, and the sustain pedal holds released notes.
 void testVoiceAllocation() {
@@ -8416,7 +8880,7 @@ void testVoiceAllocation() {
   engine.allSoundOff();
   check(engine.getActiveVoiceCount() == 0, "all-sound-off silences the pool");
 
-  // Retriggering the same note must reuse its voice rather than stack.
+  // Retriggering the same note must reuse its voice.
   engine.noteOn(60, 1.0f, p);
   engine.render(l.data(), r.data(), N, p);
   const int after1 = engine.getActiveVoiceCount();
@@ -8553,7 +9017,7 @@ void testVelocityCurve() {
 void testKeyboardRow() {
   section("The keyboard row");
 
-  // Middle C is never changed while the tilt turns around it.
+  // Middle C stays where it is while the tilt turns around it.
   bool middleKept = true;
   for (int i = -20; i <= 20; ++i)
     middleKept &=
@@ -8650,7 +9114,7 @@ void testKeyboardRow() {
         "an octave under middle C at 100% plays 24 dB down, which the lamp "
         "shows");
 
-  // The key number, not the pitch.
+  // The key number decides, whatever the pitch.
   p.global.bendSemitones = 2.0f;
   for (auto &o : p.osc)
     o.tuneBlend = 1.0f;
@@ -8673,7 +9137,7 @@ void testKeyboardRow() {
         "-100% being 48 dB down (" +
             std::to_string(engine.getNoiseKeyboard()) + ")");
 
-  // Under Glide the level follows the key across, without a step.
+  // Under Glide the level follows the key across smoothly.
   {
     p = makeFlatParams(0.0f);
     p.osc[0].volume = 0.5f;
@@ -8722,8 +9186,8 @@ void testKeyboardRow() {
 // 9. Modulation actually modulates.
 // -----------------------------------------------------------------------------
 // -----------------------------------------------------------------------------
-// 10. Velocity is per partial, so a soft note can be a different timbre and not
-//     merely a quieter one.
+// 10. Velocity is per partial, so a soft note can be a different timbre as well
+//     as a quieter one.
 // -----------------------------------------------------------------------------
 void testPerPartialVelocity() {
   section("Per-partial velocity");
@@ -8763,7 +9227,7 @@ void testPerPartialVelocity() {
         "the sensitive partial drops when played softly");
 
   // The point of the feature: the balance between partials moves, so the tone
-  // itself changes rather than just the level.
+  // itself changes along with the level.
   const double hardRatio = hard.second / hard.first;
   const double softRatio = soft.second / soft.first;
   std::printf("  partial 4 / partial 1: %.3f hard, %.3f soft\n", hardRatio,
@@ -8827,7 +9291,7 @@ void testPerPartialVelocity() {
   check(invertedHard < 0.02 * invertedSoft,
         "full negative silences a hard hit");
 
-  // Zero is the hinge: neither direction should touch the level there.
+  // Zero is the hinge: both directions leave the level there as it is.
   check(std::abs(atVelocity(0.0f, 0.1f) - atVelocity(0.0f, 1.0f)) <
             0.02 * atVelocity(0.0f, 1.0f),
         "zero amount ignores velocity from either side");
@@ -8905,11 +9369,10 @@ void testPanning() {
   };
 
   /// Where each partial ended up, as -1 hard left to +1 hard right, read back
-  /// out of the rendered audio rather than taken on trust.
+  /// out of the rendered audio.
   ///
-  /// Measured as a balance of power rather than of amplitude, which is what an
-  /// equal-power pan law is defined against: half left means half the power on
-  /// the right, not half the amplitude.
+  /// Measured as a balance of power, which is what an equal-power pan law is
+  /// defined against: half left means half the power on the right.
   const auto balances = [&](const Rendered &x) {
     std::vector<double> b;
 
@@ -8947,7 +9410,7 @@ void testPanning() {
   }
 
   // A partial put somewhere has to arrive there. Odd partials hard left, even
-  // hard right, which is a placement no width control could have made.
+  // hard right, which is a placement only a per-partial pan can make.
   {
     const auto split =
         render([](int i) { return (i % 2) == 0 ? -1.0 : 1.0; }, false);
@@ -8969,8 +9432,8 @@ void testPanning() {
           "each partial arrives where it was put");
   }
 
-  // Half left has to land half left, not somewhere near it: equal power means
-  // the number on the knob and the number in the audio agree.
+  // Half left has to land exactly half left: equal power means the number on
+  // the knob and the number in the audio agree.
   {
     const auto half = render([](int) { return -0.5; }, false);
     const auto b = balances(half);
@@ -8983,8 +9446,8 @@ void testPanning() {
     check(worst < 0.02, "a partial at half left images at half left");
   }
 
-  // Equal power, so a partial sweeping across does not get louder in the
-  // middle or thinner at the edges.
+  // Equal power, so a partial sweeping across holds its level in the middle
+  // and at the edges.
   {
     double loudest = 0.0, quietest = 1.0e9;
 
@@ -9057,8 +9520,8 @@ void testPanning() {
 }
 
 // -----------------------------------------------------------------------------
-// 12. Aftertouch adds to the fader rather than scaling it, so a strip parked at
-//     silence can be brought in by pressure alone.
+// 12. Aftertouch adds to the fader, so a strip parked at silence can be brought
+//     in by pressure alone.
 // -----------------------------------------------------------------------------
 void testAftertouch() {
   section("Aftertouch");
@@ -9105,7 +9568,7 @@ void testAftertouch() {
   const double pressed = level(1.0f, 0.0f, 1.0f, 1.0f, false);
   check(pressed > 0.1, "pressure alone brings the partial in");
 
-  // The whole point of adding rather than scaling: velocity must not gate it.
+  // The whole point of adding: the pressure works at any velocity.
   const double softKey = level(1.0f, 0.0f, 1.0f, 0.05f, false);
   check(std::abs(softKey - pressed) < 0.02 * pressed,
         "aftertouch is independent of velocity");
@@ -9128,7 +9591,7 @@ void testAftertouch() {
   check(level(-1.0f, 0.4f, 1.0f, 1.0f, false) < 1.0e-4,
         "enough negative aftertouch silences it entirely");
 
-  // Seven-bit pressure arriving at MIDI rate must not step the gain.
+  // Seven-bit pressure arriving at MIDI rate must move the gain smoothly.
   {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
@@ -9141,7 +9604,7 @@ void testAftertouch() {
     std::vector<float> a((size_t)block), b((size_t)block);
     engine.render(a.data(), b.data(), block, p);
 
-    p.global.aftertouch = 1.0f; // slam it from nothing to full
+    p.global.aftertouch = 1.0f; // slam it from zero to full
     std::vector<float> c((size_t)block), d((size_t)block);
     engine.render(c.data(), d.data(), block, p);
 
@@ -9156,9 +9619,9 @@ void testAftertouch() {
   // ---- a key struck under held pressure starts where the controller is ----
   //
   // Pressure already standing when the key goes down is a controller the player
-  // has not moved, so the note begins there. Ramping up to it instead spends
-  // the first 15 ms at the wrong level: a thump with a negative amount, a fade
-  // in with a positive one.
+  // has left still, so the note begins there. Ramping up to it spends the first
+  // 15 ms at the wrong level: a thump with a negative amount, a fade in with a
+  // positive one.
   {
     auto p = makeFlatParams(0.0f);
     for (auto &o : p.osc) {
@@ -9203,8 +9666,7 @@ void testAftertouch() {
           "than thumping its way down to it (" +
               std::to_string(peak) + ")");
 
-    // And the other way about: a row that adds starts added rather than
-    // fading in.
+    // And the other way about: a row that adds starts added.
     p.osc[0].atAmount = 1.0f;
     p.osc[0].volume = 0.0f;
 
@@ -9242,7 +9704,7 @@ void testAftertouch() {
 
 // -----------------------------------------------------------------------------
 // 13. Pitch drift: smooth random wander, a different rate per partial and per
-//     note, and no stepping.
+//     note, and continuous.
 // -----------------------------------------------------------------------------
 void testDrift() {
   section("Pitch drift");
@@ -9272,14 +9734,14 @@ void testDrift() {
     check(lowest < -0.5f && highest > 0.5f, "it uses the range");
     check(lowest > -1.35f && highest < 1.35f, "it stays near +-1");
 
-    // It must actually wander rather than settle.
+    // It must actually keep wandering.
     double sum = 0.0;
     for (int i = 0; i < 20000; ++i)
       sum += std::abs(sr.advance(rng));
     check(sum / 20000.0 > 0.1, "the contour keeps moving");
   }
 
-  // --- two streams must not correlate ---------------------------------------
+  // --- two streams must be independent --------------------------------------
   //
   // Correlation is only meaningful over many independent draws, so the raw
   // generator is checked directly and the contour is run long enough to gather
@@ -9366,7 +9828,7 @@ void testDrift() {
   check(binMagnitude(drifted, 220.0 * 1.02, sr) < 0.05 * cleanCarrier,
         "drift stays close to the nominal pitch");
 
-  // Two notes on the same engine must not receive the same contour. This has to
+  // Two notes on the same engine must receive different contours. This has to
   // share one engine: a fresh one is reseeded and would legitimately repeat.
   {
     const auto engineOwner = std::make_unique<SynthEngine>();
@@ -9403,7 +9865,7 @@ void testDrift() {
 
 // -----------------------------------------------------------------------------
 // 14. The per-partial meter has to follow what is actually coming out, so the
-//     display cannot drift away from the sound.
+//     display stays with the sound.
 // -----------------------------------------------------------------------------
 void testPartialMetering() {
   section("Per-partial metering");
@@ -9453,7 +9915,7 @@ void testPartialMetering() {
 
   p.osc[0].audible = true;
 
-  // And it has to fall away with the release rather than stick.
+  // And it has to fall away with the release.
   engine.allNotesOff();
   for (int b = 0; b < 400; ++b)
     engine.render(l.data(), r.data(), block, p);
@@ -9578,7 +10040,7 @@ void testEnvelopeDelay() {
 // 16. The noise channel: broadband, enveloped like a strip, tilted by colour.
 // -----------------------------------------------------------------------------
 /// Runs one envelope directly and reports the level at every sample, which is
-/// the only way to see the shape rather than infer it from a spectrum.
+/// the only way to see the shape itself. A spectrum only hints at it.
 std::vector<float> envelopeTrace(double sr, float sustain, float swell,
                                  float offLevel, float release,
                                  double holdSeconds, double tailSeconds,
@@ -9632,7 +10094,7 @@ void testKeyOffEnvelope() {
     check(std::abs(at(trace, 0.4) - 0.5) < 1.0e-4,
           "it sustains at the sustain level");
 
-    // Straight down from the sustain, with nothing above it on the way.
+    // Straight down from the sustain, below it all the way.
     check(peakAfter(trace, hold, hold + 2.0) <= 0.5 + 1.0e-6,
           "the release never rises above the sustain");
 
@@ -9657,7 +10119,7 @@ void testKeyOffEnvelope() {
           "the swell arrives at the key-off level on time (" +
               std::to_string(at(trace, hold + 0.15)) + ")");
 
-    // Rising the whole way there, not overshooting and coming back.
+    // Rising the whole way there, landing on the target from below.
     // Up to the last sample of the swell itself: one further along is the
     // first sample of the release, which is meant to be lower.
     bool rising = true;
@@ -9690,7 +10152,7 @@ void testKeyOffEnvelope() {
     check(at(trace, hold + 4.0) < 0.2 * 0.05, "before falling silent");
   }
 
-  // ---- the key-off sound happens even if the note never really started -----
+  // ---- the key-off sound happens even for a note let go before it arrives --
   {
     Envelope env;
     env.setSampleRate(sr);
@@ -9715,7 +10177,7 @@ void testKeyOffEnvelope() {
           "a key let go before the note arrives still makes its key-off sound");
   }
 
-  // ---- and does not, when there is no key-off stage -------------------------
+  // ---- and stays silent when the key-off stage is off -----------------------
   {
     Envelope env;
     env.setSampleRate(sr);
@@ -9737,7 +10199,7 @@ void testKeyOffEnvelope() {
 
   // ---- a decay that lands on silence still has a key-off to come ------------
   //
-  // The music box case: with no sustain, the decay reaches zero while the key
+  // The music box case: at zero sustain, the decay reaches zero while the key
   // is still down, and the key-off level is still to come.
   {
     Envelope env;
@@ -9745,7 +10207,7 @@ void testKeyOffEnvelope() {
     env.configure(0.0f, 0.002f, 0.05f, 0.0f, 0.02f, 0.6f, 0.4f);
     env.noteOn(true);
 
-    // Long past the end of a 50 ms decay to nothing.
+    // Long past the end of a 50 ms decay to zero.
     for (int n = 0; n < (int)(0.5 * sr); ++n)
       env.tick();
 
@@ -9772,7 +10234,7 @@ void testKeyOffEnvelope() {
     check(!env.isActive(), "and after the release it frees itself");
   }
 
-  // ---- with no key-off level it still frees itself at once ------------------
+  // ---- at zero key-off level it still frees itself at once ------------------
   {
     Envelope env;
     env.setSampleRate(sr);
@@ -9787,13 +10249,13 @@ void testKeyOffEnvelope() {
   }
 }
 
-/// MPE slide, measured as movement rather than as a position.
+/// MPE slide, measured as movement from where the finger lands.
 ///
 /// The controllers disagree about what the timbre axis is. A Seaboard reports
 /// where the finger sits on the keywave and rests at the centre. An Osmose
 /// spends the first part of the key travel on pressure and only then starts
 /// sending CC74, from the bottom of its range upward, so its rest is an end of
-/// the axis rather than the middle of it.
+/// the axis.
 void testSlideDisplacement() {
   section("Slide displacement");
 
@@ -9804,7 +10266,7 @@ void testSlideDisplacement() {
         "from the centre the axis reads as it always did");
 
   // One resting at the bottom, which is the Osmose. Engaging the axis has to
-  // leave the patch alone rather than lurching to the far end of the slide.
+  // leave the patch alone, where a position reading would jump to the far end.
   check(std::abs(slideDisplacement(-1.0f, -1.0f)) < 1.0e-6f,
         "a rest at the bottom starts at nought rather than at full slide");
 
@@ -9846,12 +10308,13 @@ void testSlideDisplacement() {
             std::to_string(pressed) + " up against " + std::to_string(lifted) +
             " down)");
 
-  // Nowhere left to go is nought rather than a division by nothing.
+  // An axis already at its end reads nought, with the division by the room
+  // left kept safe.
   check(std::abs(slideDisplacement(1.0f, 1.0f)) < 1.0e-6f &&
             std::abs(slideDisplacement(-1.0f, -1.0f)) < 1.0e-6f,
         "an axis already at its end reads nought");
 
-  // Nothing here may leave the range the voice expects.
+  // Everything here has to stay in the range the voice expects.
   bool bounded = true;
   for (int i = -20; i <= 20; ++i)
     for (int j = -20; j <= 20; ++j) {
@@ -9982,7 +10445,7 @@ void testStrikeVelocity() {
     return 1.0;
   };
 
-  // Off by default: the blow decides the level and nothing else.
+  // Off by default: the blow decides the level alone.
   const auto ignoredSoft = riseTimeFor(0.0f, 0.2f);
   const auto ignoredHard = riseTimeFor(0.0f, 1.0f);
 
@@ -9992,8 +10455,8 @@ void testStrikeVelocity() {
             std::to_string(ignoredHard) + " s)");
 
   // Turned up, the soft note is the slow one. A 5 ms attack, snappy at the top
-  // of the travel, with the softest notes expected to swell rather than merely
-  // lag.
+  // of the travel, with the softest notes expected to swell, which is more than
+  // a lag.
   const auto soft = riseTimeFor(1.0f, 0.2f);
   const auto hard = riseTimeFor(1.0f, 1.0f);
 
@@ -10024,7 +10487,7 @@ void testStrikeVelocity() {
   // ---- and the delay, from the outside ------------------------------------
   //
   // When the partial first makes a sound at all, which for a delayed note is
-  // the moment the delay runs out rather than anything about the attack.
+  // the moment the delay runs out, whatever the attack is.
   const auto onsetFor = [&](float amount, float velocity) {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
@@ -10072,15 +10535,15 @@ void testStrikeVelocity() {
   check(waitedHard < 0.01, "and the hardest comes in almost at once (" +
                                std::to_string(waitedHard * 1000.0) + " ms)");
 
-  // Nothing in a fresh patch asks for it.
+  // A fresh patch leaves it at zero.
   SynthParams fresh;
   check(fresh.osc[0].strikeAmount == 0.0f && fresh.noise.strikeAmount == 0.0f,
         "and it is off in a fresh patch, so nothing already made changes");
 }
 
-/// What the speed of the key coming up does to the tail. There is no knob for
-/// it, so on a keyboard that cannot sense it the instrument has to be exactly
-/// as before, sample for sample, which the first half checks.
+/// What the speed of the key coming up does to the tail. It sits off the panel,
+/// so on a keyboard that only sends a neutral lift the instrument has to be
+/// exactly as before, sample for sample, which the first half checks.
 void testLift() {
   section("Lift");
 
@@ -10111,8 +10574,8 @@ void testLift() {
 
   // ---- a neutral lift is the instrument exactly as it was -------------------
   //
-  // The same samples, not near enough, since nothing on the panel says this is
-  // here and no patch can switch it off.
+  // The same samples exactly, since the panel leaves it out and it is
+  // always on, in every patch.
   for (const auto offLevel : {0.0f, 0.4f, 0.9f}) {
     const auto plain =
         envelopeTrace(sr, 0.5f, swell, offLevel, 0.4f, hold, 1.5);
@@ -10130,9 +10593,9 @@ void testLift() {
 
   // ---- and a sensed one moves the level the tail starts from ---------------
   //
-  // Read at the moment the release begins rather than from the tail's energy,
-  // since a scaled lift reaches its level through the swell and a neutral one
-  // does not, which alone puts six percent on a sum over the tail.
+  // Read at the moment the release begins, since a scaled lift reaches its
+  // level through the swell and a neutral one skips it, which alone puts six
+  // percent on a sum of the tail's energy.
   const auto releasesFrom = [sr](const std::vector<float> &v, double when) {
     const auto i = (size_t)(when * sr);
     return i < v.size() ? (double)v[i] : 0.0;
@@ -10160,7 +10623,7 @@ void testLift() {
               std::to_string(releasesFrom(hard, begins)) + ")");
 
     // Both took the same path to get there, so what is left over the whole
-    // tail is the ratio between them and nothing else.
+    // tail is the ratio between them alone.
     const auto energy = [sr](const std::vector<float> &v, double from) {
       double sum = 0.0;
       for (auto i = (size_t)(from * sr); i < v.size(); ++i)
@@ -10175,10 +10638,10 @@ void testLift() {
               ")");
   }
 
-  // ---- with nothing above it, a hard lift has nowhere to go ----------------
+  // ---- at full, a hard lift stays at full ----------------------------------
   //
-  // A partial already at full cannot leave a tail louder than the note, so the
-  // hard end stops there rather than clipping or being scaled to fit.
+  // A partial already at full leaves a tail at most as loud as the note, so
+  // the hard end stops there, unclipped and unscaled.
   {
     const auto hard = envelopeTrace(sr, 1.0f, swell, 0.0f, 0.4f, hold, 2.0,
                                     liftFromVelocity(127));
@@ -10237,7 +10700,7 @@ void testKeyOffAfterSilentDecay() {
 
   engine.noteOn(60, 1.0f, p);
 
-  // Half a second of holding, by which time a 50 ms decay to nothing is long
+  // Half a second of holding, by which time a 50 ms decay to zero is long
   // over.
   constexpr int held = (int)(0.5 * sr);
   std::vector<float> l((size_t)held), r((size_t)held);
@@ -10292,7 +10755,7 @@ void testNoiseChannel() {
 
     auto p = makeFlatParams(0.0f);
     for (auto &o : p.osc)
-      o.volume = 0.0f; // noise only, so nothing else colours the measurement
+      o.volume = 0.0f; // noise only, so the noise alone sets the measurement
 
     p.noise.volume = volume;
     p.noise.colour = colour;
@@ -10328,7 +10791,8 @@ void testNoiseChannel() {
   check(finite, "noise output is finite");
   check(peak > 0.05f, "noise sounds");
 
-  // Broadband, unlike a partial: energy everywhere rather than in one bin.
+  // Broadband, unlike a partial: energy everywhere, where a partial fills one
+  // bin.
   const double low = bandMagnitude(flat, 150.0, 350.0, sr);
   const double mid = bandMagnitude(flat, 1800.0, 2200.0, sr);
   const double high = bandMagnitude(flat, 7000.0, 11000.0, sr);
@@ -10404,8 +10868,8 @@ void testNoiseChannel() {
     engine.render(l.data(), r.data(), N, p);
     check(engine.getNoiseLevel() > 0.05f, "the noise meter reads it");
 
-    // Muting ramps over one control block rather than cutting, so measure once
-    // that ramp is behind us.
+    // Muting ramps over one control block, so measure once that ramp is behind
+    // us.
     p.noise.audible = false;
     engine.render(l.data(), r.data(), N, p);
     engine.render(l.data(), r.data(), N, p);
@@ -10464,7 +10928,7 @@ void testNoiseChannel() {
               std::to_string(engine.getNoiseLevel()) + ")");
   }
 
-  // Two voices must not layer the identical noise.
+  // Two voices must each have their own noise.
   {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
@@ -10602,9 +11066,9 @@ void testLfoShapes() {
   }
 }
 
-/// No shape puts a step in the output, the square ones included, since the gain
-/// ramps across a control block and an edge arrives as a slew of two thirds of
-/// a millisecond. Measured against the slope of the tone itself.
+/// Every shape keeps the output step-free, the square ones included, since the
+/// gain ramps across a control block and an edge arrives as a slew of two
+/// thirds of a millisecond. Measured against the slope of the tone itself.
 void testEveryAmpShapeIsClickFree() {
   section("Every tremolo shape is click free");
 
@@ -10639,7 +11103,7 @@ void testEveryAmpShapeIsClickFree() {
       out.insert(out.end(), l.begin(), l.end());
     }
 
-    // Past the attack, so the note arriving is not counted as an edge.
+    // Past the attack, so only the shape's own edges are counted.
     const size_t from = (size_t)(0.1 * sr);
     float step = 0.0f, peak = 0.0f;
 
@@ -10656,7 +11120,7 @@ void testEveryAmpShapeIsClickFree() {
       worstShape = s;
     }
 
-    // The tremolo only ever takes away, so nothing may come out louder than
+    // The tremolo only ever takes away, so everything has to stay at or under
     // the partial's own fader. Random is a spline and overshoots its points,
     // which is exactly what the clamp is there for.
     aboveFader = std::max(aboveFader, peak);
@@ -10784,8 +11248,8 @@ void testPartialAsAmpSource() {
   check(std::abs(binMagnitude(play(muted), 660.0, sr) - above) < 0.01 * tone,
         "a muted partial still modulates");
 
-  // Its envelope does count: a source that has decayed to nothing leaves
-  // nothing of the one it multiplies at full depth.
+  // Its envelope does count: a source that has decayed to zero silences the
+  // one it multiplies at full depth.
   auto decayed = ringed;
   decayed.osc[0].sustain = 0.0f;
   decayed.osc[0].decay = 0.01f;
@@ -10794,7 +11258,7 @@ void testPartialAsAmpSource() {
         "a source that has decayed takes the partial it multiplies with it");
 
   // What sets the source's level other than its fader scales what it passes
-  // on, so the sidebands follow it while the partial they ring does not.
+  // on, so the sidebands follow it while the partial they ring holds its own.
   // Velocity first, on the source only, struck at half.
   auto byVelocity = ringed;
   byVelocity.osc[0].velAmount = 1.0f;
@@ -10832,16 +11296,16 @@ void testPartialAsAmpSource() {
             binMagnitude(trembling, 665.0, sr) > 0.2 * above,
         "and its own tremolo moves the sidebands");
 
-  // None of it reaches the partial being modulated itself: its tone at no
-  // depth is the same whatever the source's velocity.
+  // The partial being modulated keeps its own: its tone at zero depth is the
+  // same whatever the source's velocity.
   auto quietSource = byVelocity;
   quietSource.osc[1].amDepth = 0.0f;
   check(std::abs(binMagnitude(play(quietSource, 57, 0.5f), 440.0, sr) / tone -
                  1.0) < 0.01,
         "while the partial it modulates keeps its own level");
 
-  // At depth nothing, a partial as the source changes nothing, sample for
-  // sample, since the multiply is by exactly one.
+  // At depth zero, a partial as the source leaves the sound as it is, sample
+  // for sample, since the multiply is by exactly one.
   auto none = ringed;
   none.osc[1].amDepth = 0.0f;
   const auto untouched = play(none);
@@ -10851,8 +11315,8 @@ void testPartialAsAmpSource() {
            !(alone[(size_t)n] < untouched[(size_t)n]);
   check(same, "at no depth, a partial as the source changes nothing");
 
-  // A partial that names itself, which only a host could ask for, has no
-  // modulation at all.
+  // A partial that names itself, which only a host could ask for, plays
+  // unmodulated.
   auto itself = plain;
   itself.osc[1].amSource = 1;
   itself.osc[1].amDepth = 1.0f;
@@ -10899,8 +11363,8 @@ void testPartialAsAmpSource() {
         "a chain passes each partial's product on to the next");
 
   // Partials 12 and 16 on A5, at 10.56 kHz and 14.08 kHz. Their sum is past
-  // Nyquist, so the depth fades out rather than fold the sum back down, and
-  // the difference goes with it.
+  // Nyquist, so the depth fades out, which keeps the sum from folding back
+  // down, and the difference goes with it.
   auto high = makeFlatParams(0.0f);
   high.osc[11].volume = 0.5f;
   auto highRinged = high;
@@ -10980,8 +11444,8 @@ void testPartialAsPitchSource() {
   check(std::abs(binMagnitude(play(muted), 660.0, sr) / tone - kJ1) < 0.02,
         "a muted partial still moves the phase");
 
-  // At index nothing, a partial as the source changes nothing, sample for
-  // sample.
+  // At index zero, a partial as the source leaves the sound as it is, sample
+  // for sample.
   auto none = moved;
   none.osc[1].pmDepthCents = 0.0f;
   check(sameSamples(play(none), alone),
@@ -11004,8 +11468,8 @@ void testPartialAsPitchSource() {
         "a moved partial passes its new tones on");
 
   // Partial 12 on A5 at 10.56 kHz, moved by partial 16 at 14.08 kHz. Even one
-  // pair of tones would pass the top of the band, so the index falls to
-  // nothing and the partial plays as it does alone.
+  // pair of tones would pass the top of the band, so the index falls to zero
+  // and the partial plays as it does alone.
   auto high = makeFlatParams(0.0f);
   high.osc[11].volume = 0.5f;
   auto highMoved = high;
@@ -11086,7 +11550,7 @@ void testPartialFeedback() {
             binMagnitude(fb, 450.0, sr) < 0.01 * tone,
         "and nothing falls between them, so it stays in tune");
 
-  // At index nothing it plays sample for sample as it does alone.
+  // At index zero it plays sample for sample as it does alone.
   auto none = fedBack;
   none.osc[1].pmDepthCents = 0.0f;
   const auto still = play(none);
@@ -11096,7 +11560,7 @@ void testPartialFeedback() {
            !(alone[(size_t)n] < still[(size_t)n]);
   check(same, "at index nothing, feeding itself back changes nothing");
 
-  // Index 1.5 on A1, which is not held there, is nearly a sawtooth: the
+  // Index 1.5 on A1, below where it is held, is nearly a sawtooth: the
   // second harmonic over a third of the first, where a sawtooth has a half,
   // and the tenth still there. Finite and bounded.
   auto low = makeFlatParams(0.0f);
@@ -11113,9 +11577,9 @@ void testPartialFeedback() {
             binMagnitude(deep, 82.5, sr) < 0.01 * first,
         "index 1.5 on a low note is nearly a sawtooth, in tune");
 
-  // The wave leans to one side, which would put in an offset. None is left.
+  // The wave leans to one side, which would put in an offset. It is taken out.
   // Averaged over the last 19200 samples, 22 cycles of 55 Hz and 704 of
-  // 1760 Hz, so no part cycle is left over to read as one.
+  // 1760 Hz, so only whole cycles are read.
   constexpr size_t kWhole = 19200;
   double sum = 0.0, peak = 0.0;
   for (size_t n = (size_t)N - kWhole; n < (size_t)N; ++n) {
@@ -11138,15 +11602,59 @@ void testPartialFeedback() {
             ", " + std::to_string(leanOffset / leanPeak) + " of the peak)");
 
   // Partial 12 on A5 at 10.56 kHz. Its third harmonic would fold down to
-  // 16.32 kHz, so index 1.5 is held to where that stays far down.
+  // 16.32 kHz. The index is held at about 0.165 there, so 0.15 keeps that far
+  // down. Above it the index climbs to meet the noise at 2, so the knob
+  // keeps changing the sound, and what folds back grows with it.
   auto high = makeFlatParams(0.0f);
   high.osc[11].volume = 0.5f;
-  auto highFed = high;
-  highFed.osc[11].pmSource = 11;
-  highFed.osc[11].pmDepthCents = 150.0f;
   const auto highTone = binMagnitude(play(high, 81), 10560.0, sr);
-  check(binMagnitude(play(highFed, 81), 16320.0, sr) < 0.002 * highTone,
-        "near the top of the band the index is held so nothing folds");
+  const auto foldAt = [&](float index) {
+    auto at = high;
+    at.osc[11].pmSource = 11;
+    at.osc[11].pmDepthCents = 100.0f * index;
+    return binMagnitude(play(at, 81), 16320.0, sr) / highTone;
+  };
+  const double held = foldAt(0.15f);
+  const double halfway = foldAt(1.0f);
+  const double higher = foldAt(1.5f);
+  const double nearly = foldAt(1.9f);
+  check(held < 0.002,
+        "near the top of the band, below the held index nothing folds (" +
+            std::to_string(held) + ")");
+  check(held < halfway && halfway < higher && higher < nearly,
+        "above it the index climbs towards the noise (" +
+            std::to_string(halfway) + ", " + std::to_string(higher) + ", " +
+            std::to_string(nearly) + ")");
+
+  // On A3 partial 2 is held at about 1.44. From there to 2 every step of the
+  // knob changes the second harmonic, a little at a time, through to 2,
+  // where the noise starts.
+  {
+    std::vector<double> second;
+
+    for (int k = 0; k <= 12; ++k) {
+      auto at = fedBack;
+      at.osc[1].pmDepthCents = 140.0f + 5.0f * (float)k;
+      second.push_back(20.0 *
+                       std::log10(binMagnitude(play(at), 880.0, sr) / tone));
+    }
+
+    double least = 1.0e9, most = 0.0;
+    std::string steps;
+
+    for (size_t k = 1; k < second.size(); ++k) {
+      const double step = std::abs(second[k] - second[k - 1]);
+      least = std::min(least, step);
+      most = std::max(most, step);
+      steps += " " + std::to_string(second[k]);
+    }
+
+    check(least > 0.01 && most < 1.0,
+          "from the held index to 2 every step of the knob moves the second "
+          "harmonic a little (" +
+              std::to_string(least) + " to " + std::to_string(most) +
+              " dB:" + steps + ")");
+  }
 
   // Past index 2 it is noise, which the knob reaches at every pitch, still
   // finite and bounded. Noise lands between the harmonics.
@@ -11159,7 +11667,7 @@ void testPartialFeedback() {
   check(bounded && binMagnitude(hiss, 660.0, sr) > 0.01 * tone,
         "past index 2 it turns to noise, finite and bounded");
 
-  // On the lo-fi rate nothing is held, and the deepest index stays finite
+  // On the lo-fi rate every index plays as set, and the deepest stays finite
   // and bounded.
   auto lofi = low;
   lofi.osc[0].pmDepthCents = 1200.0f;
@@ -11224,8 +11732,8 @@ void testModulationLoops() {
 
   // The patch this was found on: partial 1 feeding back into itself and
   // taking its amplitude from partial 2, and partial 2 taking its pitch from
-  // partial 1, with some drift. Partial 2's amplitude link is at nothing, so
-  // pointing it at partial 1 must sound the same as pointing it nowhere.
+  // partial 1, with some drift. Partial 2's amplitude link is at zero, so
+  // pointing it at partial 1 must sound the same as leaving it unset.
   auto patch = makeFlatParams(0.0f);
   patch.osc[0].volume = 0.5f;
   patch.osc[1].volume = 0.5f;
@@ -11247,11 +11755,11 @@ void testModulationLoops() {
         "an amplitude link at no depth that closes a loop changes nothing, "
         "sample for sample");
 
-  // Just above nothing it is just above nothing, rather than a different
-  // sound. Before, any depth at all closed the loop and partial 1 stopped
-  // passing on its ring, which changed both partials at once. Measured on a
-  // tamer form of the same patch, since feedback past index 2 is noise, and
-  // noise moved by any amount at all is different noise.
+  // Just above zero it sounds just above zero, the same sound barely moved.
+  // Before, any depth at all closed the loop and partial 1 stopped passing on
+  // its ring, which changed both partials at once. Measured on a tamer form
+  // of the same patch, since feedback past index 2 is noise, and noise moved
+  // by any amount at all is different noise.
   auto tame = linked;
   tame.osc[0].pmDepthCents = 80.0f;
   tame.osc[1].pmDepthCents = 150.0f;
@@ -11271,10 +11779,10 @@ void testModulationLoops() {
   check(change < 0.05, "at 1% depth the sound moves by a little (" +
                            std::to_string(change) + " of its level)");
 
-  // A link at nothing does not decide the order either. Partial 1 ringed by
+  // A link at zero leaves the order to the other links. Partial 1 ringed by
   // partial 2 plays after it and hears it in the same block. A link back at
-  // nothing would otherwise make a loop, which plays partial 1 first and
-  // hears partial 2 a sample late.
+  // zero counted as a loop would play partial 1 first and hear partial 2 a
+  // sample late.
   auto chain = makeFlatParams(0.0f);
   chain.osc[0].volume = 0.5f;
   chain.osc[0].amSource = 1;
@@ -11307,12 +11815,12 @@ void testModulationLoops() {
         "nor does a pitch link at no depth");
 
   // Round a loop the first to play hears the other one sample late, as a
-  // DX7's feedback does, not a block late. Partial 1 ringed by partial 2,
-  // whose fader is down, against the same with a link back from partial 2 at
-  // next to nothing, which makes a loop: partial 1 then plays first each
-  // sample and reads partial 2's last one. Shifting partial 2 by one sample at
-  // 440 Hz changes the product by 2 sin(pi 440 / 48000) of its level, two
-  // samples by twice that, and a block by more than all of it.
+  // DX7's feedback does. A block late would be far more. Partial 1 ringed by
+  // partial 2, whose fader is down, against the same with a link back from
+  // partial 2 at next to zero, which makes a loop: partial 1 then plays first
+  // each sample and reads partial 2's last one. Shifting partial 2 by one
+  // sample at 440 Hz changes the product by 2 sin(pi 440 / 48000) of its
+  // level, two samples by twice that, and a block by more than all of it.
   auto chained = makeFlatParams(0.0f);
   chained.osc[0].volume = 0.5f;
   chained.osc[0].amSource = 1;
@@ -11338,9 +11846,8 @@ void testModulationLoops() {
             std::to_string(shifted) + " against " + std::to_string(oneSample) +
             " for one sample)");
 
-  // A loop of two at full depth still sounds to the end rather than
-  // multiplying itself away, and so does one at half depth, which now passes
-  // on part of its ring.
+  // A loop of two at full depth still sounds to the end, and so does one at
+  // half depth, which now passes on part of its ring.
   for (const float depth : {1.0f, 0.5f}) {
     auto loop = makeFlatParams(0.0f);
     loop.osc[0].volume = 0.5f;
@@ -11416,7 +11923,7 @@ void testNoiseAsSource() {
   const auto tone = binMagnitude(alone, 440.0, sr);
 
   // At full depth, the partial is the noise moved up to its pitch: the tone
-  // itself is gone, and what is left lies around 440 Hz, not far above it.
+  // itself is gone, and what is left lies around 440 Hz, close to it.
   auto ringed = plain;
   ringed.osc[1].amSource = kNoiseSource;
   ringed.osc[1].amDepth = 1.0f;
@@ -11433,15 +11940,15 @@ void testNoiseAsSource() {
   check(binMagnitude(play(muted), 440.0, sr) < 0.1 * tone,
         "a muted noise channel still modulates");
 
-  // At no depth it changes nothing, sample for sample.
+  // At zero depth it plays as before, sample for sample.
   auto none = ringed;
   none.osc[1].amDepth = 0.0f;
   check(sameSamples(play(none), alone),
         "at no depth, noise as the source changes nothing");
 
   // Moving the phase by flat noise blurs the tone, and stays bounded. Noise
-  // has no peak, so the index is read against its level, which dark noise
-  // keeps lower.
+  // peaks at random, so the index is read against its level, which dark
+  // noise keeps lower.
   auto rough = plain;
   rough.noise.colour = 0.5f;
   rough.osc[1].pmSource = kNoiseSource;
@@ -11451,7 +11958,7 @@ void testNoiseAsSource() {
         "noise as the pitch source blurs the partial, bounded");
 
   // The string rings at the fundamental, 220 Hz, so moving partial 2 by it
-  // gives tones at whole multiples of the note, and none between.
+  // gives tones at whole multiples of the note alone.
   auto strung = plain;
   strung.noise.stringAmount = 1.0f;
   strung.osc[1].pmSource = kNoiseSource;
@@ -11497,11 +12004,10 @@ void testNoiseAsSource() {
                               "bounded");
 }
 
-/// A modulator the whole keyboard shares rather than one per note: a note
-/// arriving late joins it wherever it has got to. On, the note opens where the
-/// circuit had got to, and off, at the start of its own. The shared one runs
-/// through silence for a quarter turn first, where a sine's two answers are
-/// furthest apart.
+/// A modulator the whole keyboard shares: a note arriving late joins it
+/// wherever it has got to. On, the note opens where the circuit had got to,
+/// and off, at the start of its own. The shared one runs through silence for
+/// a quarter turn first, where a sine's two answers are furthest apart.
 void testModulatorsInPhase() {
   section("Modulators in phase across the keyboard");
 
@@ -11539,7 +12045,7 @@ void testModulatorsInPhase() {
     std::vector<float> l((size_t)total), r((size_t)total);
 
     // Silence first, which the shared modulator runs through and a note's own
-    // has no way of knowing about.
+    // starts after.
     engine.render(l.data(), r.data(), quarter, p);
 
     engine.noteOn(57, 1.0f, p); // A3, 220 Hz
@@ -11547,7 +12053,7 @@ void testModulatorsInPhase() {
 
     // Over the first fiftieth of a second of the note. The modulator moves
     // during it, which is why what follows asks which end of the travel the
-    // note opened at rather than for a figure.
+    // note opened at. A single figure would depend on the motion.
     int crossings = 0;
     size_t first = 0, last = 0;
     const size_t from = (size_t)quarter;
@@ -11799,8 +12305,8 @@ void testDigitalEcho() {
 
   // ---- a repeat is a copy --------------------------------------------------
   //
-  // At no wear, what comes back is the samples that went in, quieter by the
-  // feedback and not otherwise touched.
+  // At zero wear, what comes back is the samples that went in, quieter by the
+  // feedback and otherwise exact.
   {
     const auto s = through(0.0f, 0.3f, 0.5f);
     const auto delay = (size_t)(0.3 * sr);
@@ -11857,8 +12363,7 @@ void testDigitalEcho() {
   //
   // A quantiser inside a feedback loop has a fixed point: one step times a
   // feedback of a half rounds back up to one step, so the tail would sit at the
-  // bottom bit. The wear is on the way out rather than on the way round for
-  // that reason.
+  // bottom bit. The wear is on the way out of the loop for that reason.
   {
     for (const auto feedback : {0.5f, 0.6f, 0.75f}) {
       DigitalEcho echo;
@@ -11884,7 +12389,7 @@ void testDigitalEcho() {
     }
   }
 
-  // ---- what AGE does, which no other type can ------------------------------
+  // ---- what AGE does, which only this type can -----------------------------
   //
   // Bits and a rate, taken off the repeats and taken off again on every pass,
   // so a tail starts as the signal and ends as a memory of it.
@@ -11892,8 +12397,8 @@ void testDigitalEcho() {
     const auto clean = through(0.0f, 0.3f, 0.7f);
     const auto rough = through(0.9f, 0.3f, 0.7f);
 
-    // Everything that is not the note, which for a quantised and held copy is
-    // a great deal and for a clean one is nothing.
+    // Everything apart from the note, which for a quantised and held copy is
+    // a great deal and for a clean one is zero.
     const auto junkIn = [&](const Stereo &s, double at) {
       const auto from = (size_t)(at * sr), to = (size_t)((at + 0.12) * sr);
       const auto fundamental = levelAt(s.l, from, to, 400.0);
@@ -11930,13 +12435,13 @@ void testDigitalEcho() {
   }
 }
 
-/// The bucket brigade, which is not a darker tape.
+/// The bucket brigade, a delay type of its own beside tape.
 ///
 /// A line of capacitors handing a charge along one clock tick at a time. What
 /// makes it itself is that the clock has to slow down for a longer delay, so
 /// the part is darker the further it is set, and that AGE brings three things
 /// with it at once: more darkness, a line driven harder on every pass, and the
-/// hiss its compander cannot quite hide.
+/// hiss its compander only partly hides.
 void testBucketEcho() {
   section("Bucket brigade echo");
 
@@ -11981,7 +12486,7 @@ void testBucketEcho() {
     return s;
   };
 
-  // ---- off, and not its own type, are both untouched -----------------------
+  // ---- off, and another type, both leave the signal as it is ---------------
   {
     BucketEcho bbd;
     bbd.prepare(sr);
@@ -12037,7 +12542,7 @@ void testBucketEcho() {
     const auto oldFundamental = levelAt(old.l, from, to, 400.0);
 
     // Dirtier: the line clips inside the loop, so the repeat comes back with
-    // a twelfth on it that was never played.
+    // a twelfth on it that the input lacks.
     const auto newThird = levelAt(neww.l, from, to, 1200.0) / newFundamental;
     const auto oldThird = levelAt(old.l, from, to, 1200.0) / oldFundamental;
 
@@ -12062,11 +12567,11 @@ void testBucketEcho() {
               " of it)");
   }
 
-  // ---- and no step between the first repeat and the rest -------------------
+  // ---- and the first repeat matches the rest -------------------------------
   //
   // What comes out has to be what the line made of it, so the first repeat is
-  // coloured like the rest rather than one clean repeat followed by a dirty
-  // tail.
+  // coloured like the rest. A clean first repeat followed by a dirty tail
+  // would be a step.
   {
     const auto old = through(0.85f, 0.4f, 400.0);
 
@@ -12095,7 +12600,7 @@ void testBucketEcho() {
               std::to_string(worstStep) + " dB between neighbours)");
   }
 
-  // ---- the hiss, which has to breathe rather than sit there ---------------
+  // ---- the hiss, which has to breathe with the signal ---------------------
   {
     const auto old = through(1.0f, 0.25f, 400.0);
 
@@ -12113,8 +12618,7 @@ void testBucketEcho() {
           "the hiss goes when the repeats do (" +
               std::to_string(after / std::max(under, 1.0e-12)) + " of it)");
 
-    // And nothing at all on an idle patch, since the hiss is keyed to the
-    // signal.
+    // And silence on an idle patch, since the hiss is keyed to the signal.
     BucketEcho idle;
     idle.prepare(sr);
 
@@ -12134,7 +12638,7 @@ void testBucketEcho() {
   // ---- and the clock drifts, which is the pitch of the repeats breathing ---
   //
   // Most of the movement is shared between the sides, a vibrato a mono sum
-  // keeps all of, so it is looked for in the pitch rather than in the width.
+  // keeps all of, so it is looked for in the pitch.
   {
     BucketEcho bbd;
     bbd.prepare(sr);
@@ -12188,7 +12692,7 @@ void testBucketEcho() {
                             std::to_string(cents) + " cents)");
   }
 
-  // ---- two clocks, so the repeats are not in the middle --------------------
+  // ---- two clocks, so the repeats spread apart -----------------------------
   {
     const auto s = through(0.3f, 0.25f, 400.0);
 
@@ -12212,7 +12716,7 @@ void testBucketEcho() {
   }
 }
 
-/// The tape echo: where the repeats land, a loop that never runs away, what AGE
+/// The tape echo: where the repeats land, a loop that stays bounded, what AGE
 /// does to the top end, the motor and the saturation, and two tape paths that
 /// each keep to their own side.
 void testTapeEcho() {
@@ -12279,14 +12783,14 @@ void testTapeEcho() {
     check(second > 0.2 * first, "feedback at 60% is still clearly audible");
   }
 
-  // ---- the loop must not run away, however new the machine is --------------
+  // ---- the loop must stay bounded, however new the machine is --------------
   {
     echo.reset();
 
     p.feedback = 0.95f;
     p.mix = 1.0f;
     p.timeSeconds = 0.12f;
-    p.age = 0.0f; // no character compression, so only the backstop is left
+    p.age = 0.0f; // zero character compression, so only the backstop is left
 
     auto s = tone((size_t)(sr * 20.0), 220.0, sr, 0.7f);
     runBlocks(echo, s, p);
@@ -12401,7 +12905,7 @@ void testTapeEcho() {
           "a worn machine compresses what goes round and a new one does not");
   }
 
-  // ---- two tape paths rather than one bouncing across ----------------------
+  // ---- two tape paths, each with its own motor -----------------------------
   //
   // A centred source is the case that matters, since almost everything this
   // thing is fed will be. Two independent motors have to pull the two repeats
@@ -12465,9 +12969,8 @@ void testTapeEcho() {
       return lr / std::max(1.0e-12, std::sqrt(ll * rr));
     };
 
-    // Zero wear holds speed exactly, so the two paths wander by the same
-    // nothing and the repeat is mono. The panel's floor keeps it from asking
-    // for that.
+    // Zero wear holds speed exactly, so the two paths wander by the same zero
+    // and the repeat is mono. The panel's floor keeps the knob above that.
     check(std::abs(correlationAt(0.0f) - 1.0) < 1.0e-6,
           "a perfect transport would put the repeat back in mono");
 
@@ -12494,8 +12997,8 @@ void testTapeEcho() {
 
   // ---- each side stays on its side ------------------------------------------
   //
-  // No crossfeed anywhere, so a repeat comes back where it went out and the
-  // panning the mixer dialled in survives into the echo.
+  // Each side runs on its own, so a repeat comes back where it went out and
+  // the panning the mixer dialled in survives into the echo.
   {
     EchoParams e;
     e.enabled = true;
@@ -12530,10 +13033,10 @@ void testTapeEcho() {
 ///
 /// Read through the bus at a level far past both rails, where the swing from
 /// top to bottom has to be the two rails together. The bus is AC-coupled, so a
-/// lopsided clip moves the whole wave by what it rectifies, but not its swing.
-/// Then at a level between the two rails, where the negative half is clipped
-/// and the positive half is not, so the wave has to come out taller than it is
-/// deep, and with an octave on it that an even clip would not give.
+/// lopsided clip moves the whole wave by what it rectifies, and keeps its
+/// swing. Then at a level between the two rails, where only the negative half
+/// is clipped, so the wave has to come out taller than it is deep, and with an
+/// octave on it that only an uneven clip gives.
 void testVcoMixer() {
   section("VCO mixer");
 
@@ -12598,12 +13101,11 @@ void testVcoMixer() {
   check(octave > -30.0, "and the lopsided clip puts an octave on the note");
 }
 
-/// The 6581's bus bow runs out of room rather than turning back past what the
-/// chip was measured over. A 50 Hz swing far past both edges is read against
-/// the same swing at the edges: the crest must not fall back from where the top
-/// was reached, and the trough must stop at the rail. Read within a cycle,
-/// since the AC-coupled bus moves the whole wave by what an uneven curve
-/// rectifies.
+/// The 6581's bus bow runs out of room and flattens past what the chip was
+/// measured over. A 50 Hz swing far past both edges is read against the same
+/// swing at the edges: the crest must hold where the top was reached, and the
+/// trough must stop at the rail. Read within a cycle, since the AC-coupled bus
+/// moves the whole wave by what an uneven curve rectifies.
 void testSidBusRunsOutOfRoom() {
   section("6581 bus, out of room past the measured range");
 
@@ -12671,10 +13173,10 @@ void testSidBusRunsOutOfRoom() {
         "and past the rail the negative half holds instead of bending on");
 }
 
-/// The bus does not dull what passes through it. The curve's antialiasing is a
-/// low pass of its own, and the filter that brings the rate back down lifts the
-/// top to undo it. Read as rms over whole seconds, since a sine's sample peaks
-/// can miss its real peak by 3 dB.
+/// The bus keeps the brightness of what passes through it. The curve's
+/// antialiasing is a low pass of its own, and the filter that brings the rate
+/// back down lifts the top to undo it. Read as rms over whole seconds, since a
+/// sine's sample peaks can miss its real peak by 3 dB.
 void testBusDriveIsFlat() {
   section("Bus drive, flat to the top");
 
@@ -12715,7 +13217,7 @@ void testBusDriveIsFlat() {
   // The lift also lifts what the curve makes above the old Nyquist before the
   // filter takes it out, so what folds back is checked as well: a 3.1 kHz
   // partial at 80% through the hardest knee, and the loudest thing below
-  // 20 kHz that is not one of its harmonics.
+  // 20 kHz apart from its harmonics.
   {
     constexpr double sr = 48000.0, f0 = 3100.0;
     constexpr int kN = 96000, kW = 48000;
@@ -12764,10 +13266,10 @@ void testBusDriveIsFlat() {
   }
 }
 
-/// No sample on its own off the wave the bus is shaping. The antialiasing
-/// divides a change in the curve's antiderivative by the change in the input,
-/// so any jump in the antiderivative becomes a spike on the sample that crosses
-/// it, largest near the top of a wave.
+/// Every sample stays on the wave the bus is shaping. The antialiasing divides
+/// a change in the curve's antiderivative by the change in the input, so any
+/// jump in the antiderivative becomes a spike on the sample that crosses it,
+/// largest near the top of a wave.
 ///
 /// Each sample is checked against the one its four neighbours predict, which
 /// for a smooth wave is close to exact and for a one-sample dip is the depth of
@@ -12820,17 +13322,17 @@ void testBusDriveIsSmooth() {
     worstOverall = std::max(worstOverall, worst);
   }
 
-  // Not nothing, since Op-amp's curve meets its rail with a bend rather than a
-  // smooth turn, which comes to about 3e-5.
+  // Above zero, since Op-amp's curve meets its rail at a sharp bend, which
+  // comes to about 3e-5.
   check(worstOverall < 1.0e-4,
         "no sample stands off the wave at any level the bus is driven to (" +
             std::to_string(worstOverall) + " at the worst)");
 
   // ---- switching into a curve ----------------------------------------------
   //
-  // A character with no curve, or the lamp, passes the samples through. The
-  // first block on a curve after it must carry on from them, not start its
-  // filters from silence.
+  // A character with a straight line for a curve, or the lamp, passes the
+  // samples through. The first block on a curve after it must carry on from
+  // them, with its filters already holding them.
   constexpr int kBlock = 512;
   constexpr size_t kSwitch = 8 * kBlock;
 
@@ -12871,7 +13373,7 @@ void testBusDriveIsSmooth() {
 /// The bus the whole series is summed onto, the one place two partials meet.
 /// Off means off, it costs the same latency either way, a quiet signal passes
 /// straight, a loud one bends in each circuit's own way, and two partials make
-/// sum and difference tones that nothing else in the instrument makes.
+/// sum and difference tones that only the bus makes in the instrument.
 void testBusDrive() {
   section("Bus drive");
 
@@ -12950,7 +13452,7 @@ void testBusDrive() {
     BusDrive bus;
     bus.prepare(sr);
 
-    // A drag from a third of the way up down to almost nothing, with the lane
+    // A drag from a third of the way up down to almost zero, with the lane
     // jumping between two distant values every few blocks on the way. A host
     // sends both: a lane being written is smooth and a lane being read back is
     // steps.
@@ -13022,7 +13524,7 @@ void testBusDrive() {
   //
   // The stage runs at twice the rate, through a half-band filter on the way up
   // and another on the way down. A bypassed stage costs the same through a
-  // plain delay, so choosing a character never changes the plugin's latency.
+  // plain delay, so the plugin's latency is the same for every character.
   {
     constexpr size_t kN = 2048;
 
@@ -13054,15 +13556,14 @@ void testBusDrive() {
           "a stage with nothing to do hands every sample back unchanged, " +
               std::to_string(BusDrive::kLatency) + " samples later");
 
-    // And working, where it cannot be exact but must not have moved. A tenth
-    // of the way up leaves the curve within a whisker of a straight line, so
-    // what is left to see is the filters and where they put things.
+    // And working, where it is close and in the same place. A tenth of the
+    // way up leaves the curve within a whisker of a straight line, so what is
+    // left to see is the filters and where they put things.
     const auto working = after(Character::Valve, 0.1f);
 
-    // Asked as "which lag fits best" rather than "how close is it at this
-    // lag", because a working curve is meant to change the wave and would
-    // muddy the second question with its own answer. Half a sample out and
-    // the neighbouring lag would win.
+    // Asked as "which lag fits best", because a working curve is meant to
+    // change the wave and would muddy "how close is it at this lag" with its
+    // own answer. Half a sample out and the neighbouring lag would win.
     const auto misfitAt = [&](int lag) {
       double sum = 0.0;
 
@@ -13087,11 +13588,11 @@ void testBusDrive() {
           "than near it");
   }
 
-  // ---- a quiet signal does not know it is there ----------------------------
+  // ---- a quiet signal passes as if the stage were absent -------------------
   //
   // The curve is a straight line through the origin and only bends where a
-  // sample is big. That is what makes this reactive to the mix without
-  // anything measuring the mix.
+  // sample is big. That is what makes this reactive to the mix with the
+  // samples themselves as the only measure.
   {
     const auto soft = through({1000.0}, 0.02, Character::Valve, 1.0f);
     const auto level = levelAt(soft, 1000.0);
@@ -13130,9 +13631,9 @@ void testBusDrive() {
 
   // ---- and each circuit bends it its own way -------------------------------
   //
-  // A limit that treats both halves of the wave alike has no octave to give,
-  // and one that does not has both. That is the difference between a rail and
-  // the other two.
+  // A limit that treats both halves of the wave alike gives odd harmonics
+  // alone, and an uneven one gives the octave as well. That is the difference
+  // between a rail and the other two.
   {
     struct Reading {
       const char *name;
@@ -13222,8 +13723,8 @@ void testBusDrive() {
               std::to_string(opamp[2] - opamp[1]) + " against " +
               std::to_string(rail[2] - rail[1]) + " dB below the twelfth)");
 
-    // A hand moving up the keyboard finds the same circuit rather than a
-    // threshold it crosses.
+    // A hand moving up the keyboard finds the same circuit all the way, along
+    // one smooth curve.
     const auto low = readingOf(Character::Opamp, 500.0, 0.3f);
     const auto high = readingOf(Character::Opamp, 6000.0, 0.3f);
 
@@ -13237,11 +13738,11 @@ void testBusDrive() {
               " dB)");
   }
 
-  // ---- and the lamp, which is none of the above ----------------------------
+  // ---- and the lamp, which works another way -------------------------------
   //
   // A Wien bridge answers playing harder by taking something away: the lamp in
   // its feedback divider warms, its resistance rises, and the gain comes down.
-  // It puts nothing on the waveform itself.
+  // The waveform itself keeps its shape.
   {
     constexpr double kSeconds = 3.0;
     const auto n = (size_t)(kSeconds * sr);
@@ -13315,7 +13816,7 @@ void testBusDrive() {
           "over about half a second, which is a filament and not a choice (" +
               std::to_string(crossed) + " s)");
 
-    // A gain that moves this slowly cannot put anything on a waveform.
+    // A gain that moves this slowly leaves a waveform's shape as it is.
     const std::vector<float> tail(loud.begin() + (long)(2.0 * sr), loud.end());
     const auto ref = levelAt(tail, 1000.0);
 
@@ -13328,14 +13829,14 @@ void testBusDrive() {
           "say (" +
               std::to_string(dB(levelAt(tail, 2000.0), ref)) + " dB)");
 
-    // Not quite nothing: a filament is heated by power, whose ripple at twice
-    // the pitch survives the half second of thermal lag faintly and puts a
-    // twelfth on the partial about ninety decibels down.
+    // A faint trace: a filament is heated by power, whose ripple at twice the
+    // pitch survives the half second of thermal lag faintly and puts a twelfth
+    // on the partial about ninety decibels down.
     check(dB(levelAt(tail, 3000.0), ref) < -80.0,
           "leaving only what the filament's own ripple puts there (" +
               std::to_string(dB(levelAt(tail, 3000.0), ref)) + " dB)");
 
-    // Quiet enough and the filament never warms at all.
+    // Quiet enough and the filament stays cold.
     const auto soft = lamp(0.02, 1.0f);
 
     check(std::abs(dB(levelAround(soft, 2.5), 0.02)) < 0.05,
@@ -13345,8 +13846,8 @@ void testBusDrive() {
 
   // ---- sum and difference tones --------------------------------------------
   //
-  // Two partials that are not harmonically related, so nothing either of them
-  // can produce on its own lands on the difference between them.
+  // Two partials at an inharmonic ratio, so the difference between them lies
+  // apart from everything either of them produces on its own.
   {
     const auto both = through({1000.0, 1400.0}, 0.45, Character::Valve, 1.0f);
     const auto clean = through({1000.0, 1400.0}, 0.45, Character::Valve, 0.0f);
@@ -13370,11 +13871,11 @@ void testBusDrive() {
           "along with the sum of them (" + std::to_string(sum) + " dB)");
   }
 
-  // ---- what it costs, which is the promise this stage cannot keep ----------
+  // ---- what it costs, the aliasing this stage buries -----------------------
   //
-  // A partial at 18 kHz has its octave at 36 kHz, and at this rate there is
-  // nowhere for that to be but 12 kHz. Antialiasing buries it rather than
-  // preventing it, so what matters is how far down it is.
+  // A partial at 18 kHz has its octave at 36 kHz, and at this rate that lands
+  // at 12 kHz. Antialiasing buries it far down, so what matters is how far
+  // down it is.
   {
     const auto foldedAt = [&](float amount) {
       const auto high = through({18000.0}, 0.8, Character::Valve, amount);
@@ -13402,7 +13903,7 @@ void testBusDrive() {
     const auto loud = through({1000.0}, 0.8, Character::Valve, 1.0f);
 
     // Whole cycles of the partial, 340 of them, since a window cut mid-cycle
-    // carries a mean of its own that has nothing to do with the curve.
+    // carries a mean of its own, unrelated to the curve.
     constexpr size_t whole = 340 * 48;
 
     double mean = 0.0;
@@ -13457,8 +13958,8 @@ void testFirstRepeatIsAlreadyWorn() {
   }
 
   // Kept, because the output is fully wet: during the burst what comes out is
-  // the echo's own silence rather than the signal, so what went in has to be
-  // measured from what went in.
+  // the echo's own silence, so what went in has to be measured from what went
+  // in.
   const auto went = s.l;
 
   runBlocks(echo, s, p);
@@ -13484,17 +13985,17 @@ void testFirstRepeatIsAlreadyWorn() {
         "the first repeat has already lost its top to the tape (" +
             std::to_string(first / dry) + " of what went in)");
 
-  // And the step from the first to the second is no larger than the step from
-  // the second to the third, which is what a machine does rather than a
-  // feedback path that colours and an output that does not.
+  // And the step from the first to the second is at most the step from the
+  // second to the third. On a machine the feedback path and the output both
+  // colour the repeats.
   check(second < first, "and the next one has lost more again (" +
                             std::to_string(second / std::max(first, 1.0e-9)) +
                             ")");
 }
 
-/// The warped record under the whole instrument: untouched at zero, bending
+/// The warped record under the whole instrument: exact at zero, bending
 /// further as it is turned up, slips at the top much larger than the wander,
-/// both channels bending together, and no step when it comes up from zero.
+/// both channels bending together, and smooth as it comes up from zero.
 void testWobble() {
   section("Wobble");
 
@@ -13544,9 +14045,9 @@ void testWobble() {
     return b;
   };
 
-  // Bit for bit, rather than by measuring the pitch: reading a sampled sine's
-  // period back has a jitter of its own, around a thousandth of a cent, which
-  // would be the only thing this saw.
+  // Bit for bit. Reading a sampled sine's period back has a jitter of its own,
+  // around a thousandth of a cent, which would be the only thing a pitch
+  // measurement saw.
   {
     Wobble w;
     w.prepare(sr);
@@ -13612,8 +14113,8 @@ void testWobble() {
               std::to_string(apart) + ")");
   }
 
-  // Turning it up from nothing must not step, since the delay it introduces
-  // grows with the control rather than being switched in.
+  // Turning it up from zero must be smooth, since the delay it introduces
+  // grows with the control from zero.
   {
     Wobble w;
     w.prepare(sr);
@@ -13650,7 +14151,7 @@ void testWobble() {
 
 /// The spring: a helix carries the top of the band faster than the bottom, so a
 /// hit comes back as a chirp that starts high and falls. That dispersion is
-/// what these checks look for, since neither of the other machines has it.
+/// what these checks look for, since it belongs to the spring alone.
 void testSpringReverb() {
   section("Spring reverb");
 
@@ -13692,9 +14193,8 @@ void testSpringReverb() {
 
   /// When a band gets going, in milliseconds after the click.
   ///
-  /// The envelope rather than the waveform, and a share of its own peak rather
-  /// than an absolute level, so the two bands are asked the same question
-  /// despite arriving at different levels.
+  /// The envelope, read as a share of its own peak, so the two bands are asked
+  /// the same question despite arriving at different levels.
   const auto arrivalMs = [&](const std::vector<float> &band) {
     std::vector<float> rectified(band.size());
     for (size_t n = 0; n < band.size(); ++n)
@@ -13721,7 +14221,7 @@ void testSpringReverb() {
   p.damping = 0.0f;
   p.preDelaySeconds = 0.0f;
 
-  // ---- off, and not its own type, are both untouched -----------------------
+  // ---- off, and another type, both leave the signal as it is ---------------
   {
     SpringReverb spring;
     spring.prepare(sr);
@@ -13817,7 +14317,7 @@ void testSpringReverb() {
           "a spring has no top end to speak of, where a plate has some");
   }
 
-  // ---- two pickups, not one doubled ----------------------------------------
+  // ---- two pickups, each its own -------------------------------------------
   {
     SpringReverb spring;
     spring.prepare(sr);
@@ -13845,9 +14345,9 @@ void testSpringReverb() {
   // ---- and it keeps its top end when the damping is off --------------------
   //
   // The spring's own loss is inside the loop and the pickup is outside it, so a
-  // long tail meets the filter once per crossing rather than twice. With DAMP
-  // at nothing six kilohertz sits about six and a half decibels under a
-  // thousand, which leaves DAMP somewhere to go.
+  // long tail meets the filter once per crossing. With DAMP at zero six
+  // kilohertz sits about six and a half decibels under a thousand, which
+  // leaves DAMP somewhere to go.
   {
     SpringReverb spring;
     spring.prepare(sr);
@@ -13921,17 +14421,18 @@ void testSpringReverb() {
   }
 }
 
-/// The plate, which is not a small room. A sheet of steel has no geometry to
-/// hear, so the tail is dense from its first instant, where a feedback delay
-/// network arrives in stages. The two are asked the same questions here, with
-/// the same decay, and they answer differently.
+/// The plate, a reverb of its own next to the small room. A sheet of steel has
+/// a geometry that stays inaudible, so the tail is dense from its first
+/// instant, where a feedback delay network arrives in stages.
+/// The two are asked the same questions here, with the same decay, and they
+/// answer differently.
 void testPlateReverb() {
   section("Plate reverb");
 
   constexpr double sr = 48000.0;
 
   /// A single click, which is the only input that shows what a reverb does to
-  /// the shape of time rather than to the shape of a spectrum.
+  /// the shape of time. A spectrum shows its colour alone.
   const auto clicked = [](auto &fx, const ReverbParams &p, size_t length) {
     Stereo s(length);
     s.l[100] = 0.7f;
@@ -13950,7 +14451,7 @@ void testPlateReverb() {
   p.damping = 0.4f;
   p.preDelaySeconds = 0.0f;
 
-  // ---- off, and not its own type, are both untouched -----------------------
+  // ---- off, and another type, both leave the signal as it is ---------------
   {
     PlateReverb plate;
     plate.prepare(sr);
@@ -14007,7 +14508,7 @@ void testPlateReverb() {
               std::to_string(early(roomed)) + ")");
   }
 
-  // ---- and the two sides are not one another -------------------------------
+  // ---- and the two sides differ ---------------------------------------------
   {
     PlateReverb plate;
     plate.prepare(sr);
@@ -14066,7 +14567,7 @@ void testPlateReverb() {
               " times)");
   }
 
-  // ---- and the tail is a wash rather than a pattern ------------------------
+  // ---- and the tail is a wash ----------------------------------------------
   //
   // The tank's circuit is nearly three quarters of a second long, so at a long
   // decay whatever comes out of it comes out again a circuit later in the same
@@ -14143,8 +14644,8 @@ void testPlateReverb() {
   // ---- and it agrees with the room about what DECAY means ------------------
   //
   // One knob serves all three machines, so switching between them at the same
-  // setting has to give a comparable tail. What should differ is its character,
-  // not its length.
+  // setting has to give a comparable tail. Its character differs and its
+  // length matches.
   {
     const auto rt60Of = [&](auto &fx, ReverbType type) {
       ReverbParams q = p;
@@ -14247,7 +14748,7 @@ void testReverb() {
   check(long_ > 3.0 && long_ < 9.0, "a 5 s decay falls silent in about 5 s");
   check(long_ > short_ * 2.5, "the decay control does what it says");
 
-  // ---- the tail has to be dense, not a pitch --------------------------------
+  // ---- the tail has to be dense, spread across the spectrum -----------------
   {
     reverb.reset();
 
@@ -14264,7 +14765,7 @@ void testReverb() {
                             s.l.begin() + (size_t)(sr * 1.5));
 
     // A network that has settled onto a resonance puts everything into one
-    // place in the spectrum. A dense one does not.
+    // place in the spectrum. A dense one spreads it.
     double loudest = 0.0, total = 0.0;
     constexpr int bins = 60;
 
@@ -14340,8 +14841,8 @@ void testReverb() {
 
   // ---- spread ---------------------------------------------------------------
   //
-  // There is no control over this. The two sides are drawn from different lines
-  // in different polarities, so the tail is wide by construction. A mono input
+  // The spread is fixed. The two sides are drawn from different lines in
+  // different polarities, so the tail is wide by construction. A mono input
   // is the hard case: a symmetric network would give it back perfectly
   // correlated.
   {
@@ -14381,8 +14882,8 @@ void testReverb() {
     r.decaySeconds = 2.0f;
     r.damping = 0.4f;
 
-    // Broadband input, so this is a fair comparison rather than one frequency
-    // landing on a mode.
+    // Broadband input, so this is a fair comparison. One frequency could land
+    // on a mode.
     Xorshift rng(7u);
     Stereo s((size_t)(sr * 4.0));
     for (size_t n = 0; n < s.size(); ++n) {
@@ -14401,9 +14902,9 @@ void testReverb() {
   }
 
   // ---- stability -----------------------------------------------------------
-  // A 30 s reverb fed a continuous tone builds up, as a long tail should, but
-  // must not keep building. So the test is a direction rather than a peak: feed
-  // it, stop, and watch it fall.
+  // A 30 s reverb fed a continuous tone builds up, as a long tail should, and
+  // must level off. So the test is a direction: feed it, stop, and watch it
+  // fall.
   {
     reverb.reset();
 
@@ -14499,7 +15000,7 @@ void benchmark() {
   }
 
   // What the master effects cost on top, measured against the same patch with
-  // them switched off rather than guessed at.
+  // them switched off.
   for (int withEffects = 0; withEffects < 2; ++withEffects) {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
@@ -14581,8 +15082,9 @@ void benchmark() {
 
   // What a modulator the whole keyboard shares costs. Thirty-three of them are
   // stepped per control block whatever the polyphony is, and every voice then
-  // reads rather than stepping its own, so the more notes are down the better
-  // the trade should be. Eight is what the instrument defaults to.
+  // reads one, where it would otherwise step its own, so the more notes are
+  // down the better the trade should be. Eight is what the instrument
+  // defaults to.
   double perNote = 0.0;
 
   for (int shared = 0; shared < 2; ++shared) {
@@ -14635,7 +15137,7 @@ void testLofi() {
   constexpr int N = 12000;
 
   // sr is captured explicitly, since MSVC asks for a capture of a constexpr
-  // used as a plain value where GCC and Clang do not.
+  // used as a plain value where GCC and Clang compile it uncaptured.
   const auto renderNote = [sr](const SynthParams &p, int samples,
                                std::vector<float> &l, std::vector<float> &r) {
     const auto engineOwner = std::make_unique<SynthEngine>();
@@ -14689,10 +15191,10 @@ void testLofi() {
         "8 kHz into a 48 kHz host holds five samples in six (" +
             std::to_string(heldFraction) + ")");
 
-  // Runs must be the same length throughout rather than drifting, as a
-  // resampler phase that restarted every block would give. Counted past the
-  // latency of the bus and output stages, whose leading silence would count as
-  // the longest hold of all.
+  // Runs must be the same length throughout, where a resampler phase that
+  // restarted every block would make them drift. Counted past the latency of
+  // the bus and output stages, whose leading silence would count as the
+  // longest hold of all.
   const int late = BusDrive::kLatency + dm::OutputStage::lookaheadSamples(sr);
 
   int longest = 1, run = 1;
@@ -14715,7 +15217,7 @@ void testLofi() {
         "the reduced-rate output is finite and audible (peak " +
             std::to_string(peak) + ")");
 
-  // ---- partials fold rather than being culled -------------------------------
+  // ---- partials fold back down and keep sounding ----------------------------
   //
   // The 32nd partial of A3 sits at 7040 Hz, well above the 4 kHz ceiling an
   // 8 kHz converter has. A Nyquist guard would silence it. A converter wraps
@@ -14775,8 +15277,8 @@ void testLofi() {
                       " bits every sample lands on the quantiser grid");
   }
 
-  // Fewer bits has to mean more error against the same signal, or the setting
-  // is not doing what it says.
+  // Fewer bits has to mean more error against the same signal, which is what
+  // the setting says it does.
   double previous = 0.0;
   bool monotonic = true;
 
@@ -14821,7 +15323,7 @@ void testLofi() {
   check(composed && bothRepeats > N / 2,
         "rate and depth together give a held, quantised output");
 
-  // ---- asking for more than the host has is not a thing ---------------------
+  // ---- a rate above the host's reads as off ---------------------------------
   auto tooFast = base;
   tooFast.lofi.rateHz = 96000.0;
 
@@ -14837,7 +15339,8 @@ void testLofi() {
         "a rate above the host's reads as off rather than as an upsample");
 }
 
-/// What doing the reduction at the source rather than over the top saves.
+/// What doing the reduction at the source saves, against doing it on the
+/// output.
 void benchmarkLofi() {
   section("Lo-fi cost");
 
@@ -14893,8 +15396,8 @@ void benchmarkLofi() {
 
 /// Two renders of the same thing, with a reset between them, come out the same
 /// sample for sample. Every random stream and every running modulator starts
-/// again from where it started after prepare, so a bounce does not depend on
-/// what was played before it.
+/// again from where it started after prepare, so a bounce depends only on
+/// itself.
 void testRendersRepeatAfterReset() {
   section("Renders repeat after a reset");
 
@@ -14971,13 +15474,14 @@ void testRendersRepeatAfterReset() {
 
 int main() {
   // Unbuffered, so a crash leaves behind everything printed up to it. ctest
-  // reads the output through a pipe, which buffers it. Not _IOLBF, which the
-  // Windows CRT treats as full buffering.
+  // reads the output through a pipe, which buffers it. _IOLBF would be full
+  // buffering on the Windows CRT.
   std::setvbuf(stdout, nullptr, _IONBF, 0);
 
   testTuningTable();
   testTemperaments();
   testAdaptiveTuning();
+  testKeyTable();
   testAdaptiveChordTypes();
   testBlendEndpoints();
   testStretch();
@@ -14986,6 +15490,8 @@ int main() {
   testTracking();
   testSineTable();
   testCharacter();
+  testPedalFollowsKey();
+  testPedalFeedbackSweep();
   testDriveVariants();
   testMeasuredCharacters();
   testWheelWobble();

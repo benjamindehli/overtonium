@@ -12,7 +12,7 @@ namespace ovt::ui {
 /// A left-click toggles through the parameter attachment. Option-click, or
 /// Alt-click off the Mac, mutes or solos only this channel. A right-click
 /// offers the same, and to clear every mute or every solo across the mixer,
-/// and does not reach the strip's LINK menu.
+/// and stays apart from the strip's LINK menu.
 class MuteSoloButton : public GlowButton {
 public:
   /// @param parameterId  this channel's own switch
@@ -30,8 +30,8 @@ public:
   juce::PopupMenu buildMenu();
 
   /// Does what the menu entry with this id says, as the menu does when one is
-  /// picked. Zero, for a menu put away, does nothing. Public so a test can pick
-  /// entries without opening the menu, which needs a window.
+  /// picked. Zero, for a menu put away, is ignored. Public so a test can pick
+  /// entries directly, since opening the menu needs a window.
   void chooseFromMenu(int result);
 
   /// What Option-click does: this channel on and every other off, or every one
@@ -43,15 +43,15 @@ public:
   juce::String onlyThisHint() const;
 
 private:
-  /// Whether this is a solo button rather than a mute.
+  /// True for a solo button, false for a mute.
   bool isSolo() const;
 
   juce::AudioProcessorValueTreeState &apvts;
   juce::String id;
   const char *switchSuffix;
 
-  /// Set while an Option-click is held, so the press that switched only this
-  /// channel does not also toggle it when the button is let go.
+  /// Set while an Option-click is held, so letting go of the button leaves
+  /// alone the channel the press switched.
   bool onlyThisPress = false;
 };
 

@@ -13,8 +13,8 @@
 namespace ovt::ui {
 
 namespace {
-/// The macro colours: none first, then eight hues spread around the wheel
-/// at one lightness, told apart on a knob's ring.
+/// The macro colours: the uncoloured one first, then eight hues spread around
+/// the wheel at one lightness, told apart on a knob's ring.
 const juce::Colour kMacroColours[] = {
     juce::Colour(0x00000000), juce::Colour(0xffe0584a),
     juce::Colour(0xffe08a3c), juce::Colour(0xffd8c24a),
@@ -31,7 +31,7 @@ void drawGearIcon(juce::Graphics &g, juce::Rectangle<float> area,
   const auto root = outer * 0.74f;
 
   // One outline stepping between the two radii, with the bore punched by an
-  // even-odd fill, since the colour behind the button is not known here.
+  // even-odd fill, since the colour behind the button is unknown here.
   constexpr int teeth = 8;
   constexpr float tooth = 0.46f; // of each tooth's share of the circle
 
@@ -170,7 +170,7 @@ void drawTuningForkIcon(juce::Graphics &g, juce::Rectangle<float> area,
 void drawToolIcon(juce::Graphics &g, juce::Rectangle<float> area,
                   juce::Colour colour, PointerTool tool) {
   // The arrow sits left of centre when a mark stands beside it, and in the
-  // middle when nothing does.
+  // middle when it stands alone.
   const auto marked = tool != PointerTool::Pointer;
   const auto h = juce::jmin(area.getHeight() * 0.62f, area.getWidth() * 0.44f);
 
@@ -197,7 +197,7 @@ void drawToolIcon(juce::Graphics &g, juce::Rectangle<float> area,
   if (!marked)
     return;
 
-  // Centred on the arrow rather than on the button.
+  // Centred on the arrow.
   const auto markAt =
       juce::Point<float>(arrowAt.x + h * 0.88f, area.getCentreY());
 
@@ -254,7 +254,7 @@ juce::Colour bandColour(float t) {
   t = std::clamp(t, 0.0f, 1.0f);
 
   // The middle of a blue to yellow sweep. The hue passes through 360, so it
-  // wraps after interpolating rather than before.
+  // wraps after interpolating.
   const auto hue = 238.1f + t * (411.5f - 238.1f);
 
   // Saturation and value fall towards the warm end, since yellow reads far
@@ -274,7 +274,7 @@ juce::Colour intervalColour(int pitchClass) {
 juce::Colour characterColour(Character c) {
   // 6581, PD and FM in a colour of the instrument each was measured from. The
   // rest at one OKLCH lightness and saturation, spread in hue to be told
-  // apart. Pure does not light.
+  // apart. Pure stays dark.
   switch (c) {
   case Character::Sid:
     return juce::Colour(0xff867ade);
@@ -285,19 +285,23 @@ juce::Colour characterColour(Character c) {
   case Character::Opamp:
     return juce::Colour(0xfff47a7c);
   case Character::Valve:
-    return juce::Colour(0xffed8642);
+    return juce::Colour(0xffec873e);
   case Character::Bulb:
-    return juce::Colour(0xffd29a00);
+    return juce::Colour(0xffcc9d0d);
   case Character::Wheel:
-    return juce::Colour(0xff00beac);
+    return juce::Colour(0xff0ac18d);
   case Character::Vco:
-    return juce::Colour(0xff00b5e7);
+    return juce::Colour(0xff0cb2f4);
   case Character::Combo:
-    return juce::Colour(0xff65a6ff);
+    return juce::Colour(0xff809ffe);
+  case Character::Motor:
+    return juce::Colour(0xff80b84d);
+  case Character::Coil:
+    return juce::Colour(0xff14bbc3);
   case Character::Diode:
-    return juce::Colour(0xffcb84e1);
+    return juce::Colour(0xffc985e3);
   case Character::Rail:
-    return juce::Colour(0xffe87ab3);
+    return juce::Colour(0xffe87ab4);
   case Character::Pure:
   case Character::NumCharacters:
     break;
@@ -472,8 +476,8 @@ Section sectionOf(Row r) {
   case Row::Pan:
     return Section::Output;
 
-  // Always on screen. Listed rather than defaulted, so a new row has to be
-  // put in a section or kept out of one before it will build.
+  // Always on screen. Listed case by case, so a new row has to be given a
+  // section, or listed here, before it will build.
   case Row::Header:
   case Row::TuneKnob:
   case Row::TuneText:
@@ -490,7 +494,8 @@ Section sectionOf(Row r) {
 bool rowIsCollapsed(Row r, SectionMask collapsed) {
   const auto s = sectionOf(r);
 
-  // The heading is what is left to click on, so it never folds with the rest.
+  // The heading is what is left to click on, so it stays shown when the rest
+  // folds.
   return s != Section::NumSections && sectionHeading(s) != r &&
          isCollapsed(collapsed, s);
 }
@@ -528,15 +533,15 @@ int preferredStripHeight(SectionMask collapsed) {
 }
 
 int minimumStripHeight(SectionMask) {
-  // The same whatever is folded, since what does not fit scrolls.
+  // The same whatever is folded, since the overflow scrolls.
   return kRowHeights[(size_t)Row::Header] + kMinMiddleHeight;
 }
 
 namespace {
-/// The header is the only row that does not scroll.
+/// The header is the one fixed row.
 bool rowIsPinned(Row r) { return r == Row::Header; }
 
-/// Every scrolling row but the fader, whose height is not fixed.
+/// Every scrolling row but the fader, whose height varies.
 int rowsAroundTheFader(SectionMask collapsed) {
   int total = 0;
 
@@ -563,7 +568,7 @@ Bands layoutBands(juce::Rectangle<int> area, SectionMask collapsed) {
 
   const int around = rowsAroundTheFader(collapsed);
 
-  // The fader takes what is left over, and never less than its ideal.
+  // The fader takes what is left over, and at least its ideal.
   out.faderHeight =
       juce::jmax(kIdealFaderHeight, out.middle.getHeight() - around);
 
@@ -600,7 +605,7 @@ RowBounds layoutRows(juce::Rectangle<int> area, SectionMask collapsed,
     const juce::Rectangle<int> at(bands.middle.getX(), y,
                                   bands.middle.getWidth(), h);
 
-    // Advanced for every row whether it is placed or not, so the rows keep
+    // Advanced for every row whether it is placed or skipped, so the rows keep
     // their order.
     y += h;
 
@@ -644,8 +649,8 @@ bool rowHasControl(Row r) {
   case Row::Fader:
     return true;
 
-  // The rest carry no control. Listed rather than defaulted, so a new row has
-  // to be placed on one side before it will build.
+  // The rest are empty. Listed case by case, so a new row has to be placed on
+  // one side before it will build.
   case Row::Header:
   case Row::TuneText:
   case Row::PitchModHeading:
@@ -666,7 +671,7 @@ Row controlRowAt(const RowBounds &rows, juce::Point<int> p) {
   for (int i = 0; i < kNumRows; ++i) {
     const auto &row = rows[(size_t)i];
 
-    // Only the vertical span is tested, so the highlight does not flicker in
+    // Only the vertical span is tested, so the highlight holds steady across
     // the margin between strips.
     if (p.y < row.getY() || p.y >= row.getBottom())
       continue;
@@ -699,8 +704,8 @@ void repaintRowHighlight(juce::Component &c, const RowBounds &rows, Row row) {
 
 void mergeIntoRows(juce::Array<juce::Rectangle<int>> &regions) {
   for (int i = 0; i < regions.size(); ++i) {
-    // Copies, not references: Array::remove can shrink the storage and leave
-    // a reference pointing at freed memory.
+    // Copies: Array::remove can shrink the storage and leave a reference
+    // pointing at freed memory.
     auto band = regions.getUnchecked(i);
 
     for (int j = regions.size(); --j > i;) {
@@ -825,7 +830,8 @@ const char *rowLabel(Row r) {
 }
 
 juce::String rowHelp(Row r) {
-  // A heading folds when clicked, which nothing else on it says.
+  // A heading folds when clicked, and this tooltip is the one place that says
+  // so.
   const juce::String fold = " Click the heading to fold the section away or "
                             "open it again.";
 
@@ -1014,7 +1020,7 @@ LinkCurve linkCurveFromState(const juce::String &id, int legacy) {
 }
 
 namespace {
-/// Menu ids, in separate blocks so they cannot clash.
+/// Menu ids, in separate blocks so each stays distinct.
 constexpr int kClearSelectionId = 2;
 constexpr int kScopeBaseId = 100;
 constexpr int kCurveBaseId = 200;
@@ -1065,8 +1071,8 @@ juce::PopupMenu buildToolMenu(PointerTool tool, const LinkSettings &settings) {
     m.addItem(kToolBaseId + i, pointerToolName((PointerTool)i), true,
               i == (int)tool);
 
-  // Only Link has settings. They grey out under another tool rather than
-  // disappear, so the items do not move.
+  // Only Link has settings. They grey out under another tool and stay in place,
+  // so the items keep their positions.
   const auto linking = tool == PointerTool::Link;
 
   m.addSeparator();
@@ -1191,8 +1197,8 @@ const char *roleLabel(Role r) {
   case Role::Keyboard:
     return "keyboard amount";
 
-  // Listed rather than defaulted, so a new role has to be given a name before
-  // it will build.
+  // Listed case by case, so a new role has to be given a name before it will
+  // build.
   case Role::NumRoles:
     break;
   }
@@ -1271,8 +1277,8 @@ const char *roleSuffix(Role r) {
 
 bool roleForRow(Row r, Role &out) {
   switch (r) {
-  // The shape rows have none, since a list of shapes cannot be weighted. The
-  // shape menu sets them all at once instead.
+  // The shape rows return false, since LINK weights values and a shape is a
+  // choice from a list. The shape menu sets them all at once.
   case Row::PmShape:
   case Row::AmShape:
     return false;
@@ -1338,7 +1344,7 @@ bool roleForRow(Row r, Role &out) {
     out = Role::Volume;
     return true;
 
-  // The rows LINK has nothing to reach.
+  // The rows outside LINK's reach.
   case Row::Header:
   case Row::TuneText:
   case Row::PitchModHeading:

@@ -4,7 +4,7 @@
 //
 //   preset_to_code <file.ovtpreset>
 //
-// It writes the block to stdout and does not edit Presets.cpp, so the
+// It writes the block to stdout and leaves Presets.cpp as it is, so the
 // hand-written comments in each block stay as they are. CONTRIBUTING.md has
 // the full procedure.
 
@@ -40,9 +40,9 @@ int main(int argc, char **argv) {
 
   OvertoniumProcessor plugin;
 
-  // From the neutral base, which the generator measures against, since restore
-  // leaves anything the file does not mention alone and a fresh processor's
-  // defaults would otherwise end up in the generated case.
+  // From the neutral base, which the generator measures against. Restore sets
+  // only what the file mentions and leaves the rest alone, and a fresh
+  // processor's defaults would otherwise end up in the generated case.
   ovt::presets::neutralBase(plugin.apvts);
 
   const auto recognised = ovt::presets::restore(plugin.apvts, *doc);
@@ -53,8 +53,8 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // The name in the file rather than the filename, since that is the one the
-  // menu shows and the one the block is found by.
+  // The name in the file, since that is the one the menu shows and the one
+  // the block is found by. The filename is the fallback.
   const auto name =
       doc->getStringAttribute("name", file.getFileNameWithoutExtension());
 

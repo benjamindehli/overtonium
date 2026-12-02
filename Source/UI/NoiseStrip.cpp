@@ -16,9 +16,9 @@ constexpr float kStringCaptionFont = 9.0f;
 
 inline size_t rowIndex(Row r) { return (size_t)r; }
 
-/// The rows that hold the noise channel's own controls rather than what the
-/// gutter names: colour on the tuning rows and the string on the pitch
-/// modulation rows. They take no part in the row highlight.
+/// The rows where the noise channel puts its own controls: colour on the tuning
+/// rows and the string on the pitch modulation rows. The gutter names other
+/// controls there. They stay out of the row highlight.
 bool ownRow(Row r) {
   return r == Row::TuneKnob || r == Row::TuneText ||
          r == Row::PitchModHeading || r == Row::PmShape || r == Row::PmRate ||
@@ -55,8 +55,7 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
   setUpKnob(strike, params::strikeSuffix, colour,
             "How much key velocity brings in the delay and shortens the "
             "attack. Negative inverts it.");
-  // The popup shows the times it produces rather than a percentage. See
-  // ChannelStrip.
+  // The popup shows the times it produces. See ChannelStrip.
   strike.textFromValueFunction = [this](double amount) {
     return params::strikeRangeText((float)amount, (float)delay.getValue(),
                                    (float)attack.getValue());
@@ -220,7 +219,7 @@ void NoiseStrip::mouseDown(const juce::MouseEvent &e) {
   if (e.mods.isPopupMenu()) {
     clearHover();
 
-    // The learn menu, without the LINK settings.
+    // The learn menu, with the MIDI Learn items alone.
     const auto id = learn::parameterIdAt(e.originalComponent);
 
     if (id.isNotEmpty() && onLearnRequested != nullptr)
@@ -264,8 +263,8 @@ void NoiseStrip::paint(juce::Graphics &g) {
       !ownRow(highlighted))
     paintRowHighlight(g, rows[rowIndex(highlighted)]);
 
-  // No rule across the pitch modulation block, which holds the string. The
-  // string's knobs carry their own names.
+  // The rule is skipped across the pitch modulation block, which holds the
+  // string. The string's knobs carry their own names.
   static const char *const names[] = {"string", "decay", "damp", "point"};
 
   g.setColour(captionText);
@@ -327,8 +326,8 @@ void NoiseStrip::paintHeaderBand(juce::Graphics &g) {
                        (float)header.getY(), (float)header.getWidth(),
                        (float)header.getHeight(), juce::Justification::centred,
                        1);
-  // The outline's bounds rather than the glyphs', which are the font's full
-  // line height. Inset by half the stroke, so the line stays within the ink.
+  // The outline's bounds. The glyphs' bounds are the font's full line height.
+  // Inset by half the stroke, so the line stays within the ink.
   juce::Path outline;
   digits.createPath(outline);
 
@@ -351,8 +350,8 @@ void NoiseStrip::resized() {
 
   // Places a control in its row, shrunk by `shrink` pixels, or hides it.
   const auto placeRow = [&](juce::Component &c, Row r, int shrink) {
-    // Hidden rather than left at zero height, which would still take the
-    // mouse. A row is empty when folded or scrolled out of the band.
+    // Hidden, since a knob at zero height would still take the mouse. A row is
+    // empty when folded or scrolled out of the band.
     if (rows[rowIndex(r)].isEmpty()) {
       c.setVisible(false);
       return;
@@ -382,7 +381,7 @@ void NoiseStrip::resized() {
   placeRow(pan, Row::Pan, 1);
 
   // The string's four knobs share the pitch modulation block evenly, each with
-  // its name under it, rather than lining up with the partials' rows.
+  // its name under it, on a grid of their own.
   {
     juce::Slider *knobs[] = {&stringAmount, &stringDecay, &stringDamp,
                              &stringPoint};
@@ -450,6 +449,56 @@ void NoiseStrip::mouseWheelMove(const juce::MouseEvent &e,
                                 const juce::MouseWheelDetails &wheel) {
   if (e.originalComponent == this)
     juce::Component::mouseWheelMove(e, wheel);
+}
+
+juce::Slider *NoiseStrip::sliderForRole(Role role) {
+  switch (role) {
+  case Role::Strike:
+    return &strike;
+  case Role::Delay:
+    return &delay;
+  case Role::Attack:
+    return &attack;
+  case Role::Decay:
+    return &decay;
+  case Role::Sustain:
+    return &sustain;
+  case Role::Swell:
+    return &swell;
+  case Role::OffLevel:
+    return &offLevel;
+  case Role::Release:
+    return &release;
+  case Role::AmRate:
+    return &amRate;
+  case Role::AmDepth:
+    return &amDepth;
+  case Role::Velocity:
+    return &velocity;
+  case Role::Aftertouch:
+    return &aftertouch;
+  case Role::Pan:
+    return &pan;
+  case Role::Volume:
+    return &volume;
+  case Role::Keyboard:
+    return &keyboard;
+
+  case Role::Tune:
+  case Role::Glide:
+  case Role::PmRate:
+  case Role::PmDepth:
+  case Role::Drift:
+  case Role::NumRoles:
+    break;
+  }
+
+  return nullptr;
+}
+
+void NoiseStrip::setMacroTint(Role role, juce::Colour tint, float result) {
+  if (auto *slider = sliderForRole(role))
+    applyMacroTint(*slider, tint, result);
 }
 
 } // namespace ovt::ui

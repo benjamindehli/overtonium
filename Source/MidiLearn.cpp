@@ -95,15 +95,16 @@ bool MidiLearn::handle(int controller, int value) noexcept {
   if (!juce::isPositiveAndBelow(controller, kNumControllers))
     return false;
 
-  // Reserved controllers are neither learned nor taken, even while armed.
+  // Reserved controllers stay unlearned and pass on to the caller, even while
+  // armed.
   if (isReserved(controller))
     return false;
 
   if (auto *waiting = arming.exchange(nullptr, std::memory_order_acq_rel)) {
     take(controller, waiting);
 
-    // The binding message does not move the knob, so it does not jump to
-    // wherever the controller happened to be.
+    // The binding message leaves the knob at its current value, whatever
+    // position the controller happened to be in.
     return true;
   }
 
@@ -112,8 +113,8 @@ bool MidiLearn::handle(int controller, int value) noexcept {
   if (parameter == nullptr)
     return false;
 
-  // Jumps straight to the controller value. There is no room on the knob to
-  // show a soft takeover waiting.
+  // Jumps straight to the controller value. The knob is too small to show a
+  // soft takeover waiting.
   parameter->setValueNotifyingHost((float)value / 127.0f);
 
   return true;
@@ -144,7 +145,7 @@ void MidiLearn::fromTree(const juce::ValueTree &tree,
   if (!tree.hasType(kTreeType))
     return;
 
-  // Built once rather than searched per binding.
+  // Built once, so each binding is a single lookup.
   std::map<juce::String, juce::RangedAudioParameter *> byId;
 
   for (auto *raw : owner.getParameters())

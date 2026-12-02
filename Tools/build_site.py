@@ -17,18 +17,18 @@ put back.
 
 It also writes three files whole: sitemap.xml, llms.txt, and llms-full.txt,
 which is every page's content as Markdown for a language model to read in one
-request rather than eight. And beside each page, index.html.md, that page alone
-as the same Markdown, at the address llmstxt.org gives a page's Markdown copy.
+request. Reading the pages one by one takes eight. And beside each page,
+index.html.md, that page alone as the same Markdown, at the address llmstxt.org gives a page's Markdown copy.
 llms-full.txt is too long for a reader that cuts a fetch short, and that reader
-can take one page at a time from llms.txt instead.
+can take one page at a time from llms.txt.
 
 Each page's last-modified day lives in Tools/site_dates.json beside a hash of
 the words in its <main>. When the words change the day becomes today, in UTC,
-and the sitemap and the page's structured data both carry it. A change to the
-head, the rail or the footer is not a change to what the page says and leaves
-the day alone. Reading this from git would need the whole history, which a CI
-checkout does not have, and would date a page by its last commit whatever that
-commit touched.
+and the sitemap and the page's structured data both carry it. The head, the rail
+and the footer sit outside what the page says, so a change to them keeps the
+day. Reading this from git would need the whole history, and a CI checkout is
+shallow. It would also date a page by its last commit, whatever that commit
+touched.
 
 What it reads, besides Tools/site_data.py: the version from CMakeLists.txt, the
 presets from kNames in Source/Presets.cpp, every parameter from
@@ -39,7 +39,7 @@ disagree, so the list on the playing page is the real one. Every page is
 passed through the repository's pinned prettier afterwards, so what is
 written is exactly what the format job expects.
 
-Standard library only, and Python 3.9, which is what a Mac has without asking.
+Standard library only, and Python 3.9, which is the version a Mac already has.
 """
 
 import datetime
@@ -103,7 +103,7 @@ def esc(text):
 
 
 def plain(markup):
-    """The words of a piece of HTML, for a copy that cannot carry markup."""
+    """The words of a piece of HTML, for a copy that holds plain text only."""
     markup = re.sub(r"<!--.*?-->", "", markup, flags=re.S)
     return " ".join(html.unescape(re.sub(r"<[^>]+>", "", markup)).split())
 
@@ -114,9 +114,9 @@ MODIFIED = {}
 
 
 def said(main):
-    """What a page says, without the trail above its title or the previous and
-    next links at its foot, which are navigation the generator writes and would
-    otherwise date every page whenever the rail changed."""
+    """What a page says: its <main> minus the trail above its title and the
+    previous and next links at its foot. Those are navigation the generator
+    writes, and keeping them would date every page whenever the rail changed."""
     main = re.sub(r'<p class="crumbs">.*?</p>', "", main, flags=re.S)
     main = re.sub(r'<div class="onward">.*?</div>', "", main, flags=re.S)
     return plain(main)
@@ -247,8 +247,8 @@ def video(v):
 
 # --- The clips ---------------------------------------------------------------
 #
-# Every clip on the site, read from the pages rather than listed again here, so
-# a clip added to a page is described without a second list to keep up to date.
+# Every clip on the site, read from the pages themselves, so adding a clip to a
+# page is all it takes to describe it.
 # A clip is an <audio> with an aria-label and an Ogg and a FLAC source. What
 # describes it is the <dd> after it in a preset list, or the caption of the
 # figure it sits in.
@@ -310,7 +310,7 @@ def gather_clips(pages):
 
 def audio(page):
     """Every clip on a page as an AudioObject, so a search or answer engine can
-    find the sound itself and say what it is, not only the page around it."""
+    find the sound itself and say what it is, as well as the page around it."""
     objects = []
     for slug in dict.fromkeys(PAGE_CLIPS[page["path"]]):
         clip = CLIPS[slug]
@@ -367,8 +367,8 @@ def head(page):
             f'<meta name="description" content="{description}" />',
             f'<meta name="author" content="{esc(data.AUTHOR["name"])}" />',
             # Lets a result show the card at full width, the whole of a
-            # description and a preview of the video, rather than whatever a
-            # crawler would pick by default.
+            # description and a preview of the video, where a crawler's own
+            # defaults would show less.
             '<meta name="robots" content="max-image-preview:large, max-snippet:-1, max-video-preview:-1" />',
             f'<link rel="canonical" href="{url}" />',
             f'<link rel="alternate" type="text/markdown" href="{url}index.html.md" />',
@@ -395,7 +395,8 @@ def head(page):
             f'<link rel="icon" href="{p}dehli-musikk.svg" />',
             f'<link rel="apple-touch-icon" href="{p}apple-touch-icon.png" />',
             f'<link rel="stylesheet" href="{p}style.css" />',
-            # Not deferred: see the head of menu.js for why it runs first.
+            # Runs as it loads, while the page is still parsing. The head of
+            # menu.js says why it runs first.
             f'<script src="{p}menu.js"></script>',
             *[f'<script src="{p}{script}" defer></script>' for script in page["scripts"]],
             *[jsonld(blocks[name]()) for name in names],
@@ -437,7 +438,8 @@ def head_not_found():
             f'<link rel="icon" href="{p}dehli-musikk.svg" />',
             f'<link rel="apple-touch-icon" href="{p}apple-touch-icon.png" />',
             f'<link rel="stylesheet" href="{p}style.css" />',
-            # Not deferred: see the head of menu.js for why it runs first.
+            # Runs as it loads, while the page is still parsing. The head of
+            # menu.js says why it runs first.
             f'<script src="{p}menu.js"></script>',
             "</head>",
         ]
@@ -449,7 +451,7 @@ def rail(page, main):
 
     A section with an id whose first child is an <h2> is an entry, and an <h3>
     with an id is an entry under the section before it. That is the whole
-    rule, so a heading that should not be in the rail is one without an id."""
+    rule, so the id alone decides whether a heading is in the rail."""
     found = []
     for m in re.finditer(r'<section\b[^>]*\bid="([^"]+)"[^>]*>\s*<h2\b[^>]*>(.*?)</h2>|<h3\b[^>]*\bid="([^"]+)"[^>]*>(.*?)</h3>', main, re.S):
         if m.group(1):
@@ -486,7 +488,8 @@ def header(page, main):
         "</p>",
         "",
         # Shown only on a narrow screen, and only once menu.js is running, so
-        # a page without the script keeps the list open and loses nothing.
+        # a page where the script is blocked or fails keeps the list open with
+        # every link.
         '<button class="menu" type="button" aria-expanded="false" aria-controls="sections">',
         '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" /></svg>',
         "Menu",
@@ -521,10 +524,9 @@ def crumbs(page):
 def onward(page):
     """The previous and next pages, in the order the rail lists them.
 
-    Derived rather than chosen, so the foot of every page answers the same
+    Derived from the rail's order, so the foot of every page answers the same
     question, where to go from here if reading the site through, and a page
-    added to the rail takes its place in the sequence without anyone deciding
-    what links to it."""
+    added to the rail takes its place in the sequence by itself."""
     at = data.PAGES.index(page)
     lines = ['<div class="onward">', '<nav aria-label="Previous and next page">']
     for rel, other in (("prev", at - 1), ("next", at + 1)):
@@ -623,7 +625,7 @@ def parameter_list(page):
         "<p>",
         f"All {len(params)} as the host lists them, with a control that every partial or every macro carries given one row for all of "
         "them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is "
-        f'<a href="{own}">parameters.json</a>, written by the plugin rather than by hand.',
+        f'<a href="{own}">parameters.json</a>, written by the plugin itself.',
         "</p>",
     ]
 
@@ -701,9 +703,9 @@ def main_of(text):
 
 def preset_anchors(page, text):
     """Gives each entry in a preset list an id, its clip's file name, so a link,
-    a search result or an answer engine can point at one preset rather than the
-    whole page. Taken from the clip so that a new preset gets one without being
-    asked, and a renamed one moves with its file."""
+    a search result or an answer engine can point at one preset. Taken
+    from the clip so that a new preset gets one by itself, and a renamed one
+    moves with its file."""
 
     def anchor(m):
         slug = m.group(2)
@@ -751,10 +753,10 @@ def moved(written):
     """moved.js, which sends a link to a section at its old address on to the
     page it lives on now.
 
-    Written from the ids, so it cannot forward to a section that is not there
-    or miss one that moved. An id still on the old page is never forwarded,
-    and the script checks that again in the browser before it does anything,
-    so a section moved back is found where it is."""
+    Written from the ids, so it forwards only to sections that exist and
+    catches every one that moved. An id still on the old page is left out of
+    the list, and the script checks that again in the browser before it does
+    anything, so a section moved back is found where it is."""
     if len(data.MOVED) != 1:
         sys.exit("moved.js forwards from one page, and MOVED names more")
     (old, news), = data.MOVED.items()
@@ -826,8 +828,8 @@ class Markdown(HTMLParser):
 
     Only what a reader would take in: headings, paragraphs, lists, tables,
     questions and answers, captions and the words a diagram is labelled with.
-    The trail and the onward links are navigation, and an audio player or a
-    video poster has nothing to say as text beyond its name."""
+    The trail and the onward links are navigation, and the text of an audio
+    player or a video poster is its name alone."""
 
     SKIP = {"audio", "script", "style", "button", "video", "iframe"}
     VOID = {"br", "img", "source", "hr", "input", "meta", "link", "wbr"}
@@ -851,8 +853,9 @@ class Markdown(HTMLParser):
         self.buffers[-1].append(value)
 
     # Inline markup collects its own words, so the markers can sit against
-    # them: "**Just Saw**" rather than "** Just Saw **", which Markdown does
-    # not read as bold at all. Space just inside the element moves outside it.
+    # them: "**Just Saw**". Markdown reads "** Just Saw **", with the spaces
+    # inside, as plain asterisks. Space just inside the element moves outside
+    # it.
     def open_inline(self):
         self.buffers.append([])
 
@@ -942,7 +945,8 @@ class Markdown(HTMLParser):
             self.text(f"[Image: {a['alt']}]")
 
     def handle_startendtag(self, tag, attrs):
-        # A self-closed element opens and closes at once, so it moves no depth.
+        # A self-closed element opens and closes at once, so the depth stays
+        # the same.
         if self.diagram is not None or self.skipping:
             return
         if tag in self.VOID:

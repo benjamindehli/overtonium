@@ -2,18 +2,18 @@
 
 The clips in docs/audio are rendered by overtonium_render_docs_audio in the
 Linux build job and committed. A change to the audio path changes what they
-should hold, and nothing else notices when they are not rendered again:
+should hold, and this check is the one place that notices when they go stale:
 thirteen of them sat a step out of date for two weeks that way. The build job
 renders them afresh and this compares the two sets.
 
 The comparison is exact, so the committed clips have to come from that job.
 Another compiler, or another version of the same one, rounds some samples the
-other way, by a step of 16-bit audio, without anything being wrong. With
+other way, by a step of 16-bit audio, and both results are correct. With
 --changed-to, the clips that differ are copied there, FLAC and Ogg, for the job
 to keep as an artifact to be committed.
 
 What is compared is the MD5 of the unencoded audio that every FLAC file stores
-in its own header. The encoded bytes can change without the sound changing,
+in its own header. The encoded bytes can change while the sound stays the same,
 for example across a JUCE upgrade, and the Ogg files differ on every render
 because the container carries a random stream serial.
 

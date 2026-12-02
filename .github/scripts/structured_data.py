@@ -1,14 +1,13 @@
 """Checks the structured data on the site, run by the structured data job.
 
 The project page carries a machine-readable copy of what the prose says: what
-the instrument is, what it costs, which version it is. Nothing renders it and no
-test parses it, so a block broken by an edit fails silently and is discovered
-by a search engine months later, if at all.
+the instrument is, what it costs, which version it is. Only search engines read
+it, so a block broken by an edit fails silently and a search engine finds it
+months later, if at all.
 
-The version is checked against CMakeLists rather than rewritten at release
-time. It is knowable the moment the version is bumped, unlike the download
-links, which name a tag that does not exist yet and are written by the release
-workflow for that reason.
+The version is checked against CMakeLists, and the release workflow leaves it
+as it is. It is knowable the moment the version is bumped. The download links name a tag that the
+release creates later, so the release workflow writes those.
 
     structured_data.py
 """
@@ -32,9 +31,9 @@ versions = []
 nodes = {}
 
 # CITATION.cff is the other place a version is written down, and the
-# one nothing was watching: it sat three releases behind before
-# anybody looked. Read as text rather than parsed, so this needs no
-# YAML library on the runner.
+# one left unwatched: it sat three releases behind before anybody
+# looked. Read as text with a regular expression, so the runner's own
+# Python is enough.
 citation = Path("CITATION.cff").read_text(encoding="utf-8")
 stated = re.search(r"^version: *(\S+)", citation, re.M)
 

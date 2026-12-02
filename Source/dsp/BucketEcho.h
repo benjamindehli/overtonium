@@ -14,8 +14,8 @@ namespace ovt {
 /// clock and a reconstruction filter that comes down with it. TIME therefore
 /// also darkens the repeats on this type.
 ///
-/// Stereo is two clocks, each modulated by a slow sine of its own at rates that
-/// share no factor, plus a slower drift both follow.
+/// Stereo is two clocks, each modulated by a slow sine of its own at coprime
+/// rates, plus a slower drift both follow.
 ///
 /// AGE darkens the repeats further, drives the line harder so the tail grows
 /// dirtier with each pass, and raises a hiss gated by a slow compander
@@ -27,7 +27,8 @@ public:
   void prepare(double sampleRate);
   void reset() noexcept;
 
-  /// Processes in place. Runs even with no input, since a tail is still a tail.
+  /// Processes in place. Runs on silent input too, since the tail keeps
+  /// sounding.
   void process(float *outL, float *outR, int numSamples,
                const EchoParams &p) noexcept;
 
@@ -52,7 +53,7 @@ private:
     void clear() noexcept;
 
     /// Reads `delaySamples` back, interpolated, since a clock that wanders
-    /// does not land on samples.
+    /// lands between samples.
     float read(float delaySamples) const noexcept;
   };
 
@@ -62,11 +63,11 @@ private:
   Line left, right;
 
   /// Where the shared drift has got to. One phase for both sides, since this
-  /// is the clock itself moving rather than the sides disagreeing.
+  /// is the clock itself moving, the same for both sides.
   double drift = 0.0;
 
-  /// The clock is wound to rather than set, like the tape's head distance: a
-  /// line of buckets cannot change its rate instantly either.
+  /// The clock winds to a new rate, like the tape's head distance. A line of
+  /// buckets also changes its rate gradually.
   float smoothedDelay = -1.0f;
 
   /// What the expander is working from, which is the loudest thing it has

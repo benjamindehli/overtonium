@@ -1,14 +1,15 @@
 """Composes the seven social cards from the layered artwork.
 
-The cards are the `og:image` files, so nothing but a link preview ever loads
-them and nothing on the site would look wrong if they went stale. They have,
-twice. This is here so that regenerating them is one command rather than an
-afternoon of measuring the old ones.
+The cards are the `og:image` files, so only a link preview loads them, and the
+site itself looks the same when they go stale. They have, twice. This is here
+so that regenerating them is one command. By hand it is an afternoon of
+measuring the old ones.
 
-It needs the masters, which are not in the repository, kept together in the
+It needs the masters, which live outside the repository, kept together in the
 folder ART names. `background-current-cropped.png` is the 4x render cropped
 to the hero's band, as CONTRIBUTING describes. `text.png` is the wordmark,
-hand-made artwork that no build can produce. `caption-*.png` are the captions.
+hand-made artwork that only a person can produce. `caption-*.png` are the
+captions.
 Four were lifted off the cards as they stood in 1.8.0. The face is DejaVu Sans
 at 30 px, centred on 600 with its baseline at 430: rendered that way, all four
 come back within one level in 255 of the lifted ones, so a new caption is
@@ -37,16 +38,16 @@ W, H = 1200, 630
 
 # The page cards lay this over the background so a caption can be read on it.
 # Measured as a linear fit of a page card against the front card, over the
-# three quarters of the frame that neither the wordmark nor the caption is
-# on: it reproduces one from the other to within the JPEG's own noise, which
-# no other model of what was done to them did.
+# three quarters of the frame clear of the wordmark and the caption: it
+# reproduces one from the other to within the JPEG's own noise, and it is the
+# only model of what was done to them that did.
 DIM_ALPHA = 0.63
 DIM_COLOUR = np.array([15.0, 15.0, 19.0])
 
 # The wordmark canvas, seven tenths of the card on the front one and a little
 # under two thirds on the rest. The glyphs stop at 93% of that canvas and the
 # remainder is the glow baked into the file, which is why a mark that looks
-# centred is placed by its canvas rather than by what you can see of it.
+# centred is placed by its whole canvas, glow included.
 FRONT_MARK_W = 840
 PAGE_MARK_W = 744
 
@@ -117,8 +118,8 @@ def build(master):
 
 def save(arr, path):
     """Writes a card with the tables the card it replaces was written with, so
-    nothing about the encoding changes but the picture. A new card takes the
-    controls card's, which is the same kind of picture."""
+    only the picture changes and the encoding stays the same. A new card takes
+    the controls card's, which is the same kind of picture."""
     old = Image.open(path if os.path.exists(path) else os.path.join(REPO, "docs", "overtonium-card-controls.jpg"))
     old.load()
 
@@ -135,8 +136,8 @@ def difference(arr, path):
 if __name__ == "__main__":
     # Every number above was recovered by composing the cards as they stood
     # from the master they were made from and comparing. All of them came back
-    # between 2.6 and 2.9 of 255, which is the JPEG's own noise rather than a
-    # difference anybody could see. Hand a directory of those cards to
+    # between 2.6 and 2.9 of 255, which is the JPEG's own noise, below
+    # what anybody could see. Hand a directory of those cards to
     # --check to run that again after changing any of it.
     if "--check" in sys.argv:
         at = sys.argv.index("--check") + 1

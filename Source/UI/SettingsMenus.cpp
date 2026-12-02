@@ -10,21 +10,22 @@
 namespace ovt::ui::settings {
 
 namespace {
-/// The common semitone counts, rather than all 25.
+/// The common semitone counts, a selection from all 25.
 constexpr int kBendChoices[] = {0, 1, 2, 3, 4, 5, 7, 12, 24};
 
-/// The order the menu lists the temperaments in: equal and just first, the
-/// historical ones by age, and Adaptive last. The parameter keeps its own
-/// order, so saved sessions do not change.
+/// The order the menu lists the built-in temperaments in: equal and just
+/// first, the historical ones by age, and Adaptive last. The parameter keeps
+/// its own order, so saved sessions keep their temperament. Scala comes after
+/// them, by the name of its file.
 constexpr Temperament kTemperamentOrder[] = {
     Temperament::Equal,         Temperament::Just,
     Temperament::Pythagorean,   Temperament::QuarterComma,
     Temperament::Werckmeister3, Temperament::Vallotti,
     Temperament::KirnbergerIII, Temperament::Young,
     Temperament::Adaptive};
-static_assert(std::size(kTemperamentOrder) ==
+static_assert(std::size(kTemperamentOrder) + 1 ==
                   (size_t)Temperament::NumTemperaments,
-              "every temperament in the menu");
+              "every built-in temperament in the menu, and Scala after them");
 
 void choose(juce::AudioProcessorValueTreeState &apvts, const char *id,
             int index) {
@@ -49,9 +50,10 @@ int choiceIndex(const juce::AudioProcessorValueTreeState &apvts,
   return p != nullptr ? juce::roundToInt(p->convertFrom0to1(p->getValue())) : 0;
 }
 
-bool rootInUse(juce::AudioProcessorValueTreeState &apvts) {
+bool rootInUse(juce::AudioProcessorValueTreeState &apvts, bool followingMts) {
   const auto resonator = choiceIndex(apvts, params::resonatorModeId);
-  return choiceIndex(apvts, params::temperamentId) != (int)Temperament::Equal ||
+  return (!followingMts && choiceIndex(apvts, params::temperamentId) !=
+                               (int)Temperament::Equal) ||
          resonator == (int)ResonatorMode::Series ||
          resonator == (int)ResonatorMode::Fifths;
 }
@@ -120,14 +122,44 @@ juce::PopupMenu slideTo(juce::AudioProcessorValueTreeState &apvts) {
   return m;
 }
 
-juce::PopupMenu temperament(juce::AudioProcessorValueTreeState &apvts) {
-  const auto current = choiceIndex(apvts, params::temperamentId);
+juce::PopupMenu temperament(juce::AudioProcessorValueTreeState &apvts,
+                            const juce::String &scaleName, bool canLoad,
+                            const MtsStatus &mts) {
+  // While a master tunes the keys these all go unticked, and choosing one still
+  // sets what plays when it stops.
+  const auto current =
+      mts.following ? -1 : choiceIndex(apvts, params::temperamentId);
+  const auto scala = (int)Temperament::Scala;
 
   juce::PopupMenu m;
 
   for (const auto t : kTemperamentOrder)
     m.addItem(kTemperament + (int)t, temperamentName(t), true,
               (int)t == current);
+
+  m.addSeparator();
+
+  // The file by name. Scala chosen before any file is loaded, which automation
+  // or a session can do, plays equal temperament, and the item says so.
+  if (scaleName.isNotEmpty())
+    m.addItem(kTemperament + scala, "Scala: " + scaleName, true,
+              current == scala);
+  else if (current == scala)
+    m.addItem(kTemperament + scala, "Scala (no file loaded)", false, true);
+
+  m.addItem(kLoadScala, "Load Scala file...", canLoad);
+
+  m.addSeparator();
+
+  // What the keys play while a master tunes them. Shown for information.
+  if (mts.following)
+    m.addItem(kMtsMaster,
+              mts.scaleName.isNotEmpty() ? "MTS-ESP: " + mts.scaleName
+                                         : juce::String("MTS-ESP"),
+              false, true);
+
+  m.addItem(kFollowMts, "Follow MTS-ESP", mts.libraryFound,
+            isOn(apvts, params::mtsFollowId));
 
   return m;
 }
@@ -199,10 +231,12 @@ bool apply(juce::AudioProcessorValueTreeState &apvts, int id) {
   case kAdaptiveHome:
     flip(apvts, params::adaptiveHomeId);
     return true;
+  case kFollowMts:
+    flip(apvts, params::mtsFollowId);
+    return true;
 
   case kLegato: {
-    // Either way the count leaves the old legato entry, which the menu no
-    // longer offers.
+    // Either way the count leaves the old legato entry, which the menu skips.
     auto *count = apvts.getParameter(params::polyphonyId);
     auto *legatoSwitch = apvts.getParameter(params::legatoId);
 
@@ -240,8 +274,8 @@ bool apply(juce::AudioProcessorValueTreeState &apvts, int id) {
     return true;
   }
 
-  // Each list carries an index into its choices rather than a value, since
-  // the lists are not contiguous runs of numbers.
+  // Each list carries an index into its choices, since the lists hold scattered
+  // values with gaps between them.
   const struct {
     int base, count;
     const char *param;
@@ -261,7 +295,7 @@ bool apply(juce::AudioProcessorValueTreeState &apvts, int id) {
       return true;
     }
 
-  // A time rather than a choice, so the quick settings set it to theirs.
+  // A time, so the quick settings set it to theirs.
   if (id >= kRetune &&
       id < kRetune + (int)params::kAdaptiveRetuneSeconds.size()) {
     if (auto *p = apvts.getParameter(params::adaptiveRetuneId))

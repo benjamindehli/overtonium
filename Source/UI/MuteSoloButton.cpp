@@ -27,7 +27,7 @@ MuteSoloButton::MuteSoloButton(juce::AudioProcessorValueTreeState &state,
 }
 
 bool MuteSoloButton::isSolo() const {
-  // Compared by content, not by address, so a copy of the string still works.
+  // Compared by content, so a copy of the string works too.
   return std::strcmp(switchSuffix, params::soloSuffix) == 0;
 }
 
@@ -49,8 +49,8 @@ juce::PopupMenu MuteSoloButton::buildMenu() {
   const auto muted = params::channelsSwitchedOn(apvts, params::muteSuffix);
   const auto soloed = params::channelsSwitchedOn(apvts, params::soloSuffix);
 
-  // Greyed out when this channel is already the only one, since there is then
-  // nothing for it to do.
+  // Greyed out when this channel is already the only one, since the entry would
+  // then leave everything as it is.
   auto *own = apvts.getParameter(id);
   const auto ownOn = own != nullptr && own->getValue() > 0.5f;
   const auto alreadyOnly = ownOn && (isSolo() ? soloed : muted) == 1;
@@ -60,8 +60,7 @@ juce::PopupMenu MuteSoloButton::buildMenu() {
             own != nullptr && !alreadyOnly);
   m.addSeparator();
 
-  // Greyed out rather than absent when there is nothing to clear, so the menu
-  // keeps its shape.
+  // Greyed out when everything is already clear, so the menu keeps its shape.
   m.addItem(kClearMutes, entry("Clear all mutes", muted), muted > 0);
   m.addItem(kClearSolos, entry("Clear all solos", soloed), soloed > 0);
 
@@ -107,8 +106,8 @@ void MuteSoloButton::mouseDown(const juce::MouseEvent &e) {
     return;
   }
 
-  // Not passed on, so the button is never pressed and letting go does not
-  // toggle it back.
+  // Kept from the button, so it stays unpressed and letting go leaves the
+  // toggle as it is.
   if (e.mods.isAltDown()) {
     onlyThisPress = true;
     switchOnlyThis();

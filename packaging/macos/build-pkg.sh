@@ -62,6 +62,8 @@ component VST3 Overtonium.vst3 com.dehlimusikk.overtonium.vst3 \
   /Library/Audio/Plug-Ins/VST3
 component AU Overtonium.component com.dehlimusikk.overtonium.au \
   /Library/Audio/Plug-Ins/Components
+component CLAP Overtonium.clap com.dehlimusikk.overtonium.clap \
+  /Library/Audio/Plug-Ins/CLAP
 component Standalone Overtonium.app com.dehlimusikk.overtonium.app \
   /Applications
 

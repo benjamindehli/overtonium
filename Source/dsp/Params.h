@@ -16,8 +16,8 @@ namespace ovt {
 /// Where MPE slide goes. Brightness is the default. Tuning slides that note
 /// alone between equal temperament and just intonation.
 ///
-/// Declared here because the voice branches on it and the DSP core does not
-/// include JUCE.
+/// Declared here because the voice branches on it and the DSP core is
+/// JUCE-free.
 enum class SlideDestination { Off = 0, Brightness, Tuning };
 
 /// When a new note glides from the one before it. Always glides from the
@@ -47,7 +47,7 @@ inline constexpr float kCentsPerIndex = 100.0f;
 inline constexpr int kNoiseSource = kNumHarmonics;
 
 /// A per-block snapshot of one channel strip. Plain data, since the DSP core
-/// does not use JUCE.
+/// is JUCE-free.
 struct OscParams {
   // Pitch
   float tuneBlend = 0.0f; ///< 0 = equal temperament, 1 = just intonation
@@ -59,16 +59,16 @@ struct OscParams {
   /// -1 for the vibrato. It passes on what
   /// it passes on as an amplitude source, see amSource. pmDepthCents is then
   /// read as the modulation index, a hundredth of it, so 0 to 12. The rate is
-  /// not used. Naming itself moves its phase by its own last two samples, as
+  /// ignored. Naming itself moves its phase by its own last two samples, as
   /// the DX7's feedback operator does, which turns the sine towards a
   /// sawtooth and, past an index of 2, to noise.
   int pmSource = -1;
   /// Depth of the smooth random pitch wander, in cents. Each partial of each
-  /// note gets its own rate, so nothing locks together.
+  /// note gets its own rate, so the partials wander independently.
   float driftCents = 0.0f;
   /// How long this partial takes to reach a new note's pitch, in seconds, or
-  /// in seconds per octave under GlideMode::Rate. Zero is no glide. Per
-  /// partial, so the series can arrive at different times. See
+  /// in seconds per octave under GlideMode::Rate. Zero jumps straight to the
+  /// new pitch. Per partial, so the series can arrive at different times. See
   /// Voice::startGlide.
   float glideSeconds = 0.0f;
 
@@ -79,8 +79,8 @@ struct OscParams {
   float strikeAmount = 0.0f;
   /// Held silent before the attack starts, in seconds.
   float delay = 0.0f;
-  /// Seconds, or below zero where in its cycle the partial starts with no
-  /// attack at all, -1 being its peak. See onsetOctaves.
+  /// Seconds, or below zero where in its cycle the partial starts with an
+  /// instant attack, -1 being its peak. See onsetOctaves.
   float attack = 0.005f;
   float decay = 0.400f;
   float sustain = 1.0f; ///< 0..1
@@ -101,9 +101,9 @@ struct OscParams {
   /// aftertouch, KEYBOARD row and its own amplitude modulation, which along a
   /// chain is the partial before it, and round a loop less of it the deeper
   /// the loop's other links are (see Voice::render). At an amDepth of 0 the
-  /// link counts as none. amDepth goes
-  /// from none of it at 0 to the product
-  /// alone, ring modulation, at 1. The rate is not used. Naming itself turns
+  /// link is ignored. amDepth goes
+  /// from the plain partial at 0 to the product
+  /// alone, ring modulation, at 1. The rate is ignored. Naming itself turns
   /// the modulation off.
   int amSource = -1;
   /// How strongly key velocity scales this partial, -1 to 1. Positive means
@@ -111,7 +111,7 @@ struct OscParams {
   /// velocity is something a patch asks for. See GlobalParams::velocityCurve.
   float velAmount = 0.0f;
   /// How much channel or polyphonic aftertouch moves this partial's level,
-  /// -1 to 1. It adds to the fader rather than scaling it, so a strip at zero
+  /// -1 to 1. It adds to the fader, so a strip at zero
   /// can be faded in by pressure.
   float atAmount = 0.0f;
   /// How much the key number turns this partial down, -2 to 2. Positive
@@ -127,8 +127,9 @@ struct OscParams {
   bool audible = true;
 };
 
-/// The noise channel. Like a strip but with no pitch, so no tuning, pitch
-/// modulation or drift. Colour tilts the spectrum from dark to bright.
+/// The noise channel. Like a strip, but unpitched, so it leaves out
+/// tuning, pitch modulation and drift. Colour tilts the spectrum from dark to
+/// bright.
 struct NoiseParams {
   float colour = 0.5f; ///< 0 dark, 0.5 flat, 1 bright
 
@@ -162,7 +163,7 @@ struct NoiseParams {
   bool audible = true;
 };
 
-/// A per-block snapshot of everything that is not a channel strip.
+/// A per-block snapshot of everything outside the channel strips.
 struct GlobalParams {
   float masterGain = 0.25f; ///< linear
 
@@ -171,15 +172,22 @@ struct GlobalParams {
   Temperament temperament = Temperament::Equal;
   int tuningRoot = 0;         ///< pitch class the temperament is built on
   double referenceHz = 440.0; ///< where A sits, whatever the temperament
+  /// The tuning Temperament::Scala plays, from the file the user loaded.
+  /// Equal temperament until one is.
+  ScaleTable scale;
+  /// An MTS-ESP master's tuning, which when active plays in place of the
+  /// temperament, Scala and Adaptive included. Filled by the processor each
+  /// block. See ovt::mts.
+  KeyTable keys;
   /// How long a held note takes to slide to its new version when the adaptive
   /// temperament retunes it. See SynthEngine::settleAdaptive.
   double adaptiveRetuneSeconds = 0.03;
   /// Whether Adaptive tunes a minor seventh as the harmonic seventh, 7:4 above
-  /// its root, where nothing else in the chord is spoiled by it. Off, it takes
-  /// the size the chain of fifths gives it.
+  /// its root, where it leaves the rest of the chord as well tuned as before.
+  /// Off, it takes the size the chain of fifths gives it.
   bool harmonicSevenths = true;
   /// Whether Adaptive keeps the held chord as near home as it can before
-  /// keeping held notes still, so the keyboard does not drift.
+  /// keeping held notes still, so the keyboard stays anchored.
   bool adaptiveHome = false;
 
   float bendSemitones = 0.0f; ///< current pitch-bend offset
@@ -209,9 +217,9 @@ struct GlobalParams {
   /// so the repeats inherit it. See Wobble.h.
   float wobbleAmount = 0.0f;
 
-  /// How hard the summed series runs into the bus stage. Not a parameter: the
-  /// plugin fills it from BusDrive::amountFor. A field so that tests can turn
-  /// it off.
+  /// How hard the summed series runs into the bus stage. The plugin fills it
+  /// from BusDrive::amountFor, outside the parameter list. A field so that
+  /// tests can turn it off.
   float busDrive = 0.0f;
   /// Whether the output stage shapes the sum. See OutputStage.
   bool safetyClip = true;
@@ -222,8 +230,8 @@ struct GlobalParams {
 
   /// Which output stage type, when it is on.
   dm::ClipType clipType = dm::ClipType::Soft;
-  /// Whether striking a key that is already sounding takes over its voice
-  /// rather than starting a second one. See SynthEngine::noteOnImpl.
+  /// Whether striking a key that is already sounding takes over its voice,
+  /// or else starts a second one. See SynthEngine::noteOnImpl.
   bool oneVoicePerKey = true;
 
   /// Whether a channel's modulator is shared by the whole keyboard rather
@@ -259,7 +267,7 @@ inline const char *echoTypeName(EchoType t) {
   case EchoType::Digital:
     return "Digital";
 
-  // Listed rather than left to a default, so adding one is a compiler error
+  // Listed case by case, so adding one is a compiler error
   // here until it has a name.
   case EchoType::NumTypes:
     break;
@@ -278,7 +286,7 @@ struct EchoParams {
   bool enabled = false;
 
   /// Which machine the repeats come from. The on switch is separate, so a
-  /// preset without a type gets Tape.
+  /// preset that leaves the type unset gets Tape.
   EchoType type = EchoType::Tape;
   float mix = 0.25f;         ///< 0 dry, 1 fully wet
   float timeSeconds = 0.35f; ///< distance between the heads
@@ -322,7 +330,7 @@ struct ReverbParams {
   bool enabled = false;
 
   /// Which machine the tail comes from. The on switch is separate, so a preset
-  /// without a type gets Room.
+  /// that leaves the type unset gets Room.
   ReverbType type = ReverbType::Room;
   float mix = 0.25f;
   /// RT60. The room size follows from it.
@@ -332,13 +340,13 @@ struct ReverbParams {
 };
 
 /// Converter quality, downwards. Both default to off, meaning the host's
-/// rate and no quantiser. See SynthEngine::renderVoices.
+/// rate and full resolution. See SynthEngine::renderVoices.
 struct LofiParams {
   /// Render rate in Hz, or 0 for the host's own.
   double rateHz = 0.0;
 
-  /// Quantiser resolution in bits, or 0 for none. Signed, so 8 bits is 256
-  /// codes across the range.
+  /// Quantiser resolution in bits, or 0 to switch it off. Signed, so 8 bits is
+  /// 256 codes across the range.
   int bits = 0;
 };
 
@@ -410,10 +418,10 @@ struct SynthParams {
 
   /// Whether a sustain pedal is down on any channel, and how far down the one
   /// furthest down is, above nought and up to one. Set by whoever handles the
-  /// MIDI, since under MPE the pedal never reaches the engine as a pedal. The
-  /// resonator's dampers follow the depth, which is only read while the pedal
-  /// is down, so a pedal said to be down is all the way down unless the depth
-  /// says otherwise.
+  /// MIDI, since under MPE the pedal reaches the engine only through this
+  /// field. The resonator's dampers follow the depth, which is only read while
+  /// the pedal is down, so a pedal said to be down counts as all the way down
+  /// unless the depth says less.
   bool pedalDown = false;
   float pedalDepth = 1.0f;
 };

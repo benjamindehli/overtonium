@@ -47,7 +47,7 @@ public:
 
   /// Moves on by `increment` turns and returns where that lands. The random
   /// shapes draw a new point each time the phase wraps. All shapes share the
-  /// phase, so changing shape mid-note does not restart it.
+  /// phase, so changing shape mid-note carries on from the same phase.
   float advance(Xorshift &rng, double increment, LfoShape shape,
                 double offsetTurns = 0.0) noexcept {
     phase += increment;
@@ -64,7 +64,7 @@ public:
     return value(shape, offsetTurns);
   }
 
-  /// Where it is sitting, without moving it.
+  /// Where it is sitting. The phase stays where it is.
   ///
   /// @param offsetTurns  added to the phase before the shape is read. The
   ///                     amplitude destination passes a quarter turn so a note

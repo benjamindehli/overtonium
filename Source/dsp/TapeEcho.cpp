@@ -10,8 +10,8 @@ namespace ovt {
 namespace {
 constexpr float kTwoPi = 6.283185307179586f;
 
-/// The two motors. The rates are close but share no common factor, so the two
-/// paths never fall into step, and the depths differ a little so one side is
+/// The two motors. The rates are close but coprime, so the two
+/// paths stay out of step, and the depths differ a little so one side is
 /// looser than the other.
 constexpr double kWowRateL = 0.70, kWowRateR = 0.83;
 constexpr float kFlutterRateL = 6.3f, kFlutterRateR = 5.31f;
@@ -56,8 +56,8 @@ void TapeEcho::Head::clear() noexcept {
   dc = 0.0f;
 }
 
-// sr rather than sampleRate: Head is nested inside TapeEcho, which has a
-// sampleRate of its own, and a parameter of that name hides it.
+// Named sr: Head is nested inside TapeEcho, which has a sampleRate of its
+// own, and a parameter named sampleRate would hide it.
 void TapeEcho::Head::restartMotor(double sr, uint32_t seed,
                                   float startPhase) noexcept {
   rng.reseed(seed);
@@ -130,7 +130,8 @@ void TapeEcho::process(float *outL, float *outR, int numSamples,
 
   if (!p.enabled || p.type != EchoType::Tape) {
     // Emptying the loop on the way out means switching back on starts from
-    // silence rather than replaying whatever was going round at the time.
+    // silence. The loop would otherwise replay whatever was going round at the
+    // time.
     if (wasEnabled)
       reset();
 
@@ -159,7 +160,7 @@ void TapeEcho::process(float *outL, float *outR, int numSamples,
 
     // Two motors, each wandering off the same nominal head distance by its own
     // amount. This is the whole of the stereo: everything downstream keeps the
-    // two paths apart rather than mixing them.
+    // two paths apart.
     const auto wetL =
         left.read(smoothedDelay + left.wander(smoothedDelay, age, sampleRate));
 
@@ -176,8 +177,8 @@ void TapeEcho::process(float *outL, float *outR, int numSamples,
     // Two stages. The first is character and follows the wear, so a new
     // machine passes its repeats through untouched. The second is a backstop
     // that is always there, since at 95% feedback a steady tone can otherwise
-    // pile up to twenty times what went in. It sits at 1.6 rather than under
-    // one because the summed bus feeding the echo runs above one on a bright
+    // pile up to twenty times what went in. It sits at 1.6, above
+    // one, because the summed bus feeding the echo runs above one on a bright
     // patch, and a lower ceiling would compress every note.
     const auto agedL = lean(worn(left.damp - left.dc, age), 1.6f);
     const auto agedR = lean(worn(right.damp - right.dc, age), 1.6f);
@@ -185,11 +186,11 @@ void TapeEcho::process(float *outL, float *outR, int numSamples,
     const auto dryL = outL[n];
     const auto dryR = outR[n];
 
-    // The output is the aged signal, not what was written, so the first repeat
+    // The output is the aged signal, so the first repeat
     // is coloured like every later one.
 
     // Each loop takes its own channel, feeds only itself, and comes back on
-    // the side it went out on. Nothing crosses over at any point, so wherever
+    // the side it went out on. The two stay apart all the way, so wherever
     // the mixer put a partial is where its repeats stay.
     left.buffer[(size_t)left.write] = dryL + agedL * feedback;
     right.buffer[(size_t)right.write] = dryR + agedR * feedback;

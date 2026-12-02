@@ -1,10 +1,15 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
+
+#include "MeasuredPedal.h"
 
 namespace ovt {
 
-/// The harmonics of the six characters that come from recordings, as opposed
+/// The harmonics of the characters that come from recordings, as opposed
 /// to the circuits simulated at startup. See "Character" in DESIGN.md for how
 /// they were recorded and fitted.
 ///
@@ -78,7 +83,7 @@ inline constexpr std::array<MeasuredRecipe, 7> kWheelRecipes{{
 
 /// One operator of a frequency modulation synthesizer, unmodulated, from the
 /// notes between C4 and C6. Ten harmonics because the upper ones stay near
-/// -70 dB rather than falling away.
+/// -70 dB all the way up.
 ///
 ///   2nd -57.1, 3rd -66.7, 4th -72.5, 5th -71.1 dB on the fundamental
 ///   6th -69.5, 7th -74.5, 8th -69.8, 9th -74.5, 10th -70.9
@@ -168,10 +173,10 @@ struct ByEar {
 inline constexpr ByEar kFmByEar{3.0, 0.0};
 inline constexpr ByEar kPdByEar{6.0, 3.0};
 
-/// PD's second harmonic, in dB, made by a quadratic on the bus rather than in
-/// each oscillator, since the recorded chords showed it comes from the mix.
-/// Sized so one partial at kBusReferenceAmplitude gets the measured level, and
-/// a chord then makes sum and difference tones. See BusDrive.
+/// PD's second harmonic, in dB, made by a quadratic on the bus, since the
+/// recorded chords showed it comes from the mix. Sized so one partial at
+/// kBusReferenceAmplitude gets the measured level, and a chord then makes sum
+/// and difference tones. See BusDrive.
 inline constexpr double kPdSummingH2Db = -58.0;
 
 /// What one partial at full fader and full velocity, panned to the centre,
@@ -185,12 +190,12 @@ inline constexpr double kBusReferenceAmplitude = 0.70710678118654752;
 inline constexpr double kFmNoiseDbPerHz = -105.5;
 inline constexpr double kPdNoiseDbPerHz = -114.5;
 
-/// How much of a character's noise is a fixed hiss that does not grow as keys
+/// How much of a character's noise is a fixed hiss that stays the same as keys
 /// are added, below and above kHissSplitHz, fitted from chords built up one
 /// key at a time. The rest follows the signal.
 ///
-/// The fixed part is sized by the loudest note sounding, so there is none when
-/// nothing plays. With one note the two parts add up to the measured level.
+/// The fixed part is sized by the loudest note sounding, so it stops when
+/// the notes stop. With one note the two parts add up to the measured level.
 struct FixedHiss {
   double low; ///< share of a single note's noise that is fixed, below the split
   double high; ///< and above it
@@ -215,7 +220,7 @@ inline constexpr std::array<double, 12> kSidBitWeights{
 
 /// The bow after the converter: y = x - a x^2, with x the converter's level on
 /// a swing from -1 to 1. Fitted from the even harmonics of the chip's
-/// triangle, which the converter alone cannot make, with the filter bypassed.
+/// triangle, which only the bow can make, with the filter bypassed.
 inline constexpr double kSidQuadratic = 0.146;
 
 /// How much of that bow comes after the chip's voices are mixed, on the same
@@ -224,8 +229,8 @@ inline constexpr double kSidQuadratic = 0.146;
 inline constexpr double kSidMixQuadratic = 0.058;
 
 /// The 6581's noise, in dB per hertz against a full-scale sine's fundamental,
-/// below and above kHissSplitHz, from the take with no note. It does not
-/// follow the note, so all of it is fixed.
+/// below and above kHissSplitHz, from the silent take. It stays the same
+/// whatever the note, so all of it is fixed.
 inline constexpr double kSidNoiseLowDbPerHz = -104.4;
 inline constexpr double kSidNoiseHighDbPerHz = -115.0;
 inline constexpr FixedHiss kSidFixedHiss{1.0, 1.0};
@@ -248,7 +253,7 @@ inline constexpr MeasuredRecipe kVcoRecipe{{{1.0f, 0.0f},
 
 /// The noise under the VCO's notes, in dB per hertz against the fundamental,
 /// measured as for the synthesizers. It follows the note. The skirt near each
-/// note is added as pitch wander instead. See kVcoWanderCents.
+/// note is added as pitch wander. See kVcoWanderCents.
 inline constexpr double kVcoNoiseDbPerHz = -122.0;
 inline constexpr FixedHiss kVcoFixedHiss{0.0, 0.0};
 
@@ -275,7 +280,7 @@ inline int wheelBandFor(double freq) noexcept {
 /// Where each of the combo organ's bands below starts, in Hz, halfway in
 /// pitch between the bands either side.
 ///
-/// The organ's filter belongs to the key rather than the lever, so a band is
+/// The organ's filter belongs to the key, so a band is
 /// chosen by the key played and a partial high in a low note's series keeps
 /// the low key's shape.
 inline constexpr std::array<double, 7> kComboBandEdges{
@@ -393,10 +398,152 @@ inline int comboBandFor(double freq) noexcept {
 
 /// The combo organ's hiss, in dB per hertz against a single note's
 /// fundamental, below and above kHissSplitHz, measured against C4. It is the
-/// same with no key down, so all of it is fixed. Played kComboByEar quieter.
+/// same with every key up, so all of it is fixed. Played kComboByEar quieter.
 inline constexpr double kComboNoiseLowDbPerHz = -87.9;
 inline constexpr double kComboNoiseHighDbPerHz = -92.4;
 inline constexpr FixedHiss kComboFixedHiss{1.0, 1.0};
 inline constexpr ByEar kComboByEar{0.0, -10.0};
+
+/// The recipe a partial at this note reads, as a MIDI number with a fraction,
+/// from the same list.
+template <size_t N>
+inline int noteBandAt(const std::array<int, N> &tops, double note) noexcept {
+  for (size_t i = 0; i < N; ++i)
+    if (note < (double)tops[i] + 0.5)
+      return (int)i;
+
+  return (int)N - 1;
+}
+
+/// The recipe a partial at this frequency reads, from a list of the highest
+/// note each recipe stands for: the nearest semitone's, and the end ones
+/// beyond the recorded notes.
+template <size_t N>
+inline int noteBandFor(const std::array<int, N> &tops, double freq) noexcept {
+  if (!(freq > 0.0))
+    return 0;
+
+  return noteBandAt(tops, 69.0 + 12.0 * std::log2(freq / 440.0));
+}
+
+/// The same for a note, as a MIDI number with a fraction.
+template <size_t N>
+inline const PedalRing &pedalRingAt(const std::array<PedalRing, N> &list,
+                                    double note, double &above) noexcept {
+  const int at =
+      std::clamp((int)std::lround(note) - kPedalRingLowest, 0, (int)N - 1);
+
+  above = std::max(0.0, note - (double)(kPedalRingLowest + (int)N - 1));
+
+  return list[(size_t)at];
+}
+
+/// The ring modulators of the semitone nearest this frequency, held beyond
+/// the recorded notes, and how many semitones above the top one it is.
+template <size_t N>
+inline const PedalRing &pedalRingFor(const std::array<PedalRing, N> &list,
+                                     double freq, double &above) noexcept {
+  return pedalRingAt(list,
+                     freq > 0.0 ? 69.0 + 12.0 * std::log2(freq / 440.0)
+                                : (double)kPedalRingLowest,
+                     above);
+}
+
+/// The levels the engine's two noise bands, below and above kPedalHissSplitHz,
+/// are set to under one recorded note, in dB per hertz against its fundamental
+/// (dBc/Hz). Between the notes they are interpolated by note, and beyond them
+/// held.
+struct NoiseAt {
+  double note;   ///< MIDI number
+  double lowDb;  ///< the band below the split
+  double highDb; ///< the band above it
+};
+
+/// Where the motor pedal's noise is split into its two bands, in Hz. Lower
+/// than kHissSplitHz, because its noise starts to fall at a few hundred hertz
+/// on the low notes and a few kilohertz on the high ones, so the two bands'
+/// levels, each following the notes' pitches, move that corner.
+inline constexpr double kPedalHissSplitHz = 1000.0;
+
+/// And the one pole its top band goes through, since every note's noise falls
+/// further above a few kilohertz.
+inline constexpr double kPedalHissTopHz = 3000.0;
+
+/// The motor's noise, measured on every third note as the floor midway
+/// between its lines in a fine spectrum over 1.6 s, from 300 to 800 Hz and
+/// from 1.6 to 4 kHz. The levels are set so that a rendered note's floor,
+/// measured the same way, lands within about 1 dB of the recording's in both.
+/// Broadband, and growing as the motor spins faster. It follows the note, since
+/// the silent takes are 50 dB under it.
+inline constexpr std::array<NoiseAt, 13> kMotorNoise{{
+    {42.0, -64.5, -74.6},
+    {45.0, -64.3, -75.5},
+    {48.0, -63.4, -75.3},
+    {51.0, -69.4, -77.0},
+    {54.0, -75.9, -83.4},
+    {57.0, -73.8, -83.6},
+    {60.0, -74.6, -82.5},
+    {63.0, -73.0, -78.5},
+    {66.0, -67.7, -71.9},
+    {69.0, -69.9, -75.3},
+    {72.0, -50.6, -58.0},
+    {75.0, -54.4, -61.1},
+    {78.0, -48.5, -56.1},
+}};
+
+/// The coil's noise, measured and set the same way, within about 3 dB. Its top
+/// end opens up between MIDI 60 and 66, where its tone also turns. Its A notes
+/// were 20 dB quieter than their neighbours and are left out.
+inline constexpr std::array<NoiseAt, 18> kCoilNoise{{
+    {42.0, -64.9, -76.7},
+    {45.0, -74.7, -85.4},
+    {48.0, -73.7, -86.8},
+    {51.0, -71.0, -84.8},
+    {54.0, -72.3, -86.6},
+    {57.0, -77.6, -87.4},
+    {60.0, -73.7, -85.3},
+    {63.0, -73.4, -78.8},
+    {66.0, -70.7, -74.2},
+    {72.0, -73.2, -75.5},
+    {75.0, -70.2, -73.5},
+    {78.0, -67.8, -70.6},
+    {84.0, -69.9, -72.5},
+    {87.0, -66.4, -68.5},
+    {90.0, -65.9, -68.2},
+    {96.0, -66.7, -69.3},
+    {99.0, -65.6, -67.8},
+    {102.0, -61.5, -63.9},
+}};
+
+/// The noise at a frequency, as power per hertz against the fundamental's,
+/// for the band below the split and the band above it.
+template <size_t N>
+inline void noiseAt(const std::array<NoiseAt, N> &knots, double freq,
+                    double &low, double &high) noexcept {
+  const double note =
+      freq > 0.0 ? 69.0 + 12.0 * std::log2(freq / 440.0) : knots[0].note;
+
+  size_t i = 0;
+
+  while (i + 1 < N && note > knots[i + 1].note)
+    ++i;
+
+  double lowDb = knots[i].lowDb, highDb = knots[i].highDb;
+
+  if (i + 1 < N && note > knots[i].note) {
+    const double t =
+        (note - knots[i].note) / (knots[i + 1].note - knots[i].note);
+    lowDb += t * (knots[i + 1].lowDb - lowDb);
+    highDb += t * (knots[i + 1].highDb - highDb);
+  }
+
+  low = std::pow(10.0, lowDb / 10.0);
+  high = std::pow(10.0, highDb / 10.0);
+}
+
+/// The pedal plays one note at a time, so all of each noise follows the
+/// notes.
+inline constexpr FixedHiss kMotorFixedHiss{0.0, 0.0};
+inline constexpr FixedHiss kCoilFixedHiss{0.0, 0.0};
 
 } // namespace ovt

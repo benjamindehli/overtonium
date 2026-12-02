@@ -11,7 +11,7 @@ namespace ovt {
 /// copied whole between threads. A key sliding to a new version reports the
 /// version it is going to.
 struct AdaptiveSnapshot {
-  /// More than the engine can ever hold, so nothing is dropped.
+  /// More than the engine can hold at once, so every entry fits.
   static constexpr int kMaxNotes = 32;
 
   struct Note {
@@ -40,7 +40,8 @@ struct AdaptiveSnapshot {
   double referenceHz = 440.0;
 };
 
-/// Hands the latest value from one thread to another without either waiting.
+/// Hands the latest value from one thread to another, with each side finishing
+/// its part straight away.
 ///
 /// Three copies: the writer's, the reader's and a middle one holding the
 /// newest finished copy. Publishing and reading each swap with the middle in
@@ -57,8 +58,8 @@ public:
   }
 
   /// From the reader only. Copies the newest published value into @p out and
-  /// returns true, or returns false if nothing has been published since the
-  /// last read.
+  /// returns true, or returns false when every published value has already
+  /// been read.
   bool read(T &out) noexcept {
     if ((middle.load(std::memory_order_acquire) & kFresh) == 0)
       return false;

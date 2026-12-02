@@ -7,7 +7,7 @@ namespace ovt {
 /// How hard each character's bus stage is run, set by ear per character
 /// since the same figure through different curves is a different amount of
 /// push. The curves are the same shapes each character's own tables are
-/// rendered through. Pure, FM and Combo have no stage, and PD and the 6581
+/// rendered through. Pure, FM and Combo skip the stage, and PD and the 6581
 /// use their measured bow at full strength.
 double BusDrive::amountFor(Character c) noexcept {
   switch (c) {
@@ -30,9 +30,12 @@ double BusDrive::amountFor(Character c) noexcept {
   case Character::Sid:
     return 1.0;
   // The combo organ mixed its notes cleanly, with a difference tone 60 dB
-  // under the notes.
+  // under the notes. The motor pedal plays one note at a time, so every
+  // recording of it is a single note, and it sums cleanly.
   case Character::Fm:
   case Character::Combo:
+  case Character::Motor:
+  case Character::Coil:
   case Character::Pure:
   case Character::NumCharacters:
     break;
@@ -47,14 +50,14 @@ BusDrive::Recipe BusDrive::recipeFor(Character c, float amount,
   Recipe out;
   Curve k;
 
-  // Pure is the oscillator that is not a circuit, so it has no stage at all.
+  // Pure is the mathematical oscillator, so it skips the stage.
   if (c == Character::Pure || amount <= 0.0f)
     return out;
 
   if (c == Character::Bulb) {
     // A Wien bridge's lamp: the filament warms as the signal grows and the
     // gain comes down with it, over about half a second, the same figure as
-    // the per-partial Bulb. It changes the level and not the waveform. See
+    // the per-partial Bulb. It changes the level only. See
     // Character::Bulb.
     out.machine = Machine::Lamp;
 
@@ -121,7 +124,8 @@ BusDrive::Recipe BusDrive::recipeFor(Character c, float amount,
 
   switch (c) {
   case Character::Rail:
-    // A rail clips both halves alike: odd harmonics, a twelfth and no octave.
+    // A rail clips both halves alike: odd harmonics only, so the first one
+    // added is a twelfth.
     evenly(drive);
     break;
 
@@ -143,9 +147,9 @@ BusDrive::Recipe BusDrive::recipeFor(Character c, float amount,
 
   case Character::Opamp:
     // An op-amp holds a straight line until it reaches the rail, so it gives
-    // way at a corner where the others bend gradually. It is not a rate limit,
-    // since on a shared bus that cannot tell a low note's upper partials from a
-    // high note's fundamental. See Character::Opamp.
+    // way at a corner where the others bend gradually. It is a level limit. A
+    // rate limit on a shared bus would treat a low note's upper partials and a
+    // high note's fundamental the same. See Character::Opamp.
     evenly(drive);
     k.shape = Shape::Cubic;
     break;
@@ -165,6 +169,8 @@ BusDrive::Recipe BusDrive::recipeFor(Character c, float amount,
   case Character::Wheel:
   case Character::Fm:
   case Character::Combo:
+  case Character::Motor:
+  case Character::Coil:
   case Character::Pd:
   case Character::Sid:
   case Character::Bulb:
@@ -175,7 +181,7 @@ BusDrive::Recipe BusDrive::recipeFor(Character c, float amount,
     // also uses valves.
     //
     // The rest are listed so that adding a character is a compiler error here
-    // until it has been decided. None of them reaches this.
+    // until it has been decided. Each of them returns earlier.
     evenly(drive);
     k.bias = 0.2;
 
@@ -185,7 +191,7 @@ BusDrive::Recipe BusDrive::recipeFor(Character c, float amount,
       k.offset = atRest;
 
       // The slope at rest. Dividing it out keeps this an overtone control
-      // rather than a second volume.
+      // and leaves the volume to the faders.
       k.up.scale = k.down.scale = 1.0 / (drive * (1.0 - atRest * atRest));
     }
     break;
@@ -234,10 +240,10 @@ void BusDrive::pushUp(Channel &c, double first, double second) noexcept {
   c.up[0] = second;
 }
 
-/// Keeps the circuit's history going while nothing runs through it, as if the
-/// curve were a straight line. Without it, the first block on a curve after a
-/// block without one starts its filters from whatever they last held, and the
-/// output drops out for the length of the filter.
+/// Keeps the circuit's history going while the stage is bypassed, as if the
+/// curve were a straight line. Skipping this would make the first block on a
+/// curve after a bypassed block start its filters from whatever they last
+/// held, and the output would drop out for the length of the filter.
 void BusDrive::follow(Channel &c, double late) noexcept {
   double even = 0.0, odd = 0.0;
   doubled(c, even, odd);
@@ -253,7 +259,7 @@ double BusDrive::run(Channel &c, const Curve &k, double x,
                      double dcCoef) noexcept {
   const auto late = delayed(c, x);
 
-  // Nothing to run, so the samples are handed back delayed by the same amount
+  // Bypassed, so the samples are handed back delayed by the same amount
   // the filters would have cost, keeping the plugin's latency fixed.
   if (k.up.drive <= 0.0) {
     follow(c, late);
@@ -269,7 +275,7 @@ double BusDrive::run(Channel &c, const Curve &k, double x,
   pushUp(c, first, second);
 
   // Back down, through the half-band with the lift folded into it. Its middle
-  // lands on the one the host would have had rather than between two of them.
+  // lands exactly on a host-rate sample.
   // See downKernel.
   const auto &down = downKernel();
   double out = 0.0;
@@ -296,8 +302,8 @@ void BusDrive::process(float *left_, float *right_, int numSamples, Character c,
   // which a chord arrives.
   const auto dcCoef = std::exp(-6.2831853071795862 * 5.0 / inner);
 
-  // A lamp changes a level rather than a shape, so it needs neither the
-  // doubled rate nor the blocker. The samples come through the bypass delay
+  // A lamp changes only the level, so it runs at the host rate and skips
+  // the blocker. The samples come through the bypass delay
   // with one slow gain on them.
   if (recipe.machine == Machine::Lamp) {
     for (int n = 0; n < numSamples; ++n) {

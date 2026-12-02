@@ -6,10 +6,11 @@ across the readme, the design notes, the contributing guide and the site.
 Adding a preset changes all of them, and three presets went in over two
 releases with one sentence or another left behind every time.
 
-The presets are counted from kNames, read as text rather than by building, and
+The presets are counted from kNames, read as text from the source file, and
 the host parameters from the expected count in Tests/plugin_runtime_test.cpp,
 which that test checks against the real layout. Only words that are numbers are
-judged, so a pattern can be as broad as it likes without inventing failures.
+judged, so a pattern can be as broad as it likes and still fail only on a real
+count.
 Release notes, the releases page and llms-full.txt are left out, since each
 describes the release it belongs to.
 
@@ -31,8 +32,8 @@ presets = len(preset_names())
 
 
 def without_tags(text):
-    """Each tag becomes the newlines it held, or a space if none, so the line
-    an error names is the line in the file."""
+    """Each tag becomes the newlines it held, or a space for a tag on one line,
+    so the line an error names is the line in the file."""
     return re.sub(r"<[^>]+>", lambda m: "\n" * m.group(0).count("\n") or " ", text)
 
 clips = len(list(Path("docs/audio").glob("*.flac")))
@@ -77,10 +78,10 @@ numbers = {spelt(n) for n in range(1, 100)}
 numbers |= {str(n) for n in range(1, 100)}
 
 # What each count is written in front of. Broad on purpose where the
-# noun is unambiguous, since a word that is not a number is ignored
-# and a wide pattern therefore cannot invent a failure. Narrow where
-# it is not: "clips" means the preset clips in one sentence and every
-# audio file on the site in another, and both are right.
+# noun is unambiguous, since only a word that is a number is judged
+# and a wide pattern therefore fails only on a real count. Narrow
+# where the noun is ambiguous: "clips" means the preset clips in one
+# sentence and every audio file on the site in another, and both are right.
 checks = [
     (r"([\w-]+)\s+factory patches", presets),
     (r"([\w-]+)\s+factory presets", presets),
@@ -108,10 +109,10 @@ for path in files:
     # between them still read as neighbours. "the thirty-one
     # <a href="presets/">factory presets</a>" was two releases stale
     # on the front page and on the controls page, and this check
-    # walked past it twice, because \s+ cannot cross an anchor.
+    # walked past it twice, because \s+ stops at an anchor.
     #
-    # Each tag becomes the newlines it held, or a space if none, so
-    # the line an error names is the line in the file.
+    # Each tag becomes the newlines it held, or a space for a tag on
+    # one line, so the line an error names is the line in the file.
     text = without_tags(text)
 
     for pattern, expected in checks:

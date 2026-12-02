@@ -8,11 +8,11 @@
 namespace ovt {
 
 namespace {
-/// Worked through in pieces this long, so the input and the sum have
-/// somewhere to live without allocating.
+/// Worked through in pieces this long, so the input and the sum fit
+/// in fixed buffers.
 constexpr int kChunk = 256;
 
-/// Below this a string with its damper down has nothing left to say.
+/// Below this a string with its damper down counts as silent.
 constexpr float kQuiet = 1.0e-6f;
 
 double equalHz(int key) { return 440.0 * std::exp2((double)(key - 69) / 12.0); }
@@ -85,7 +85,7 @@ bool SympatheticStrings::isRinging() const noexcept {
 }
 
 bool SympatheticStrings::isBusy() const noexcept {
-  // Neither goes past where it is headed, so these say it has not arrived.
+  // Neither goes past where it is headed, so these say it is still on its way.
   return fresh || isRinging() || dryNow < 1.0f || wetNow > 0.0f;
 }
 
@@ -93,9 +93,9 @@ void SympatheticStrings::process(float *left, float *right, int numSamples,
                                  const ResonatorParams &params,
                                  const Plan &plan) noexcept {
   // A crossfade that stays fuller in the middle than a straight one. The
-  // resonator and the instrument do not add up in phase, so a straight one
-  // would dip in the middle of the knob. Switched off, the instrument goes
-  // back to its own level and the resonator out.
+  // resonator and the instrument add up with shifting phases, so a
+  // straight one would dip in the middle of the knob. Switched off, the
+  // instrument goes back to its own level and the resonator out.
   const bool on = params.mode != ResonatorMode::Off;
   const float mix = std::clamp(params.mix, 0.0f, 1.0f);
   const float dryGain = on ? std::pow(std::cos(mix * 1.5707963f), 1.5f) : 1.0f;
@@ -126,8 +126,8 @@ void SympatheticStrings::process(float *left, float *right, int numSamples,
     float in[kChunk];
 
     // The strings in the middle go to both sides alike, as one sum, and the
-    // rest to each side by their own gains. A patch in the middle has nothing
-    // but the first, so it is what it was.
+    // rest to each side by their own gains. A patch in the middle has only
+    // the first, so it sounds as before.
     float sum[kChunk], sumLeft[kChunk], sumRight[kChunk];
     bool sided = false;
 
@@ -141,7 +141,7 @@ void SympatheticStrings::process(float *left, float *right, int numSamples,
       const bool inUse = plan.hz[s] > 0.0;
       const bool free = inUse && plan.free[s];
 
-      // Damped and silent: nothing to do until its damper comes up.
+      // Damped and silent: skipped until its damper comes up.
       if (!free && !ringing[s])
         continue;
 
@@ -150,7 +150,7 @@ void SympatheticStrings::process(float *left, float *right, int numSamples,
       // A string out of use keeps the pitch it last had while it rings out.
       const auto hz = inUse ? plan.hz[s] : equalHz(keyOf(i));
 
-      // A damper never lets a string ring longer than DECAY would. Resting
+      // A damper lets a string ring as long as DECAY would at most. Resting
       // lightly on it, it lets it ring for a time between the two, spaced
       // evenly in ratio, since that is how a time is heard.
       const auto damped = std::min(decay, damperSeconds(i));
@@ -173,21 +173,21 @@ void SympatheticStrings::process(float *left, float *right, int numSamples,
       };
       const auto reference = lossAt(kCouplingSeconds);
       // A damper resting lightly is fed as it rings, and fed less the closer
-      // it is to its string, down to nothing as it settles.
+      // it is to its string, down to zero as it settles.
       const auto target =
           free ? (float)(reference *
                          std::pow(lossAt(rings) / reference, kLossExponent)) *
                      (plan.pedalled[s] ? kPedalSend : 1.0f) * (float)lift
                : 0.0f;
 
-      // Moved across the block rather than stepped at its start. A step in
-      // what eighty-seven strings are fed, when the pedal goes down or up, is
-      // eighty-seven clicks at once.
+      // Moved across the block. A step at its start in what eighty-seven
+      // strings are fed, when the pedal goes down or up, would be eighty-seven
+      // clicks at once.
       const auto step = (target - feeding[s]) / (float)len;
 
-      // Its side, moved once for the whole call rather than each chunk, and
+      // Its side, moved once for the whole call, and
       // the gains for it. Equal in power wherever it is, and exactly one each
-      // in the middle, so a centred string sounds as it always did.
+      // in the middle, so a centred string sounds as it would unpanned.
       if (done == 0 && plan.driven[s]) {
         const auto toward = std::clamp(plan.pan[s], -1.0f, 1.0f);
         panNow[s] += (toward - panNow[s]) * panStep;
@@ -206,7 +206,7 @@ void SympatheticStrings::process(float *left, float *right, int numSamples,
         for (int n = 0; n < len; ++n) {
           feeding[s] += step;
 
-          // A damped string is fed nothing.
+          // A damped string is fed zero.
           const auto y = string.tick(in[n] * feeding[s]) * string.audibility();
           peak = std::max(peak, std::abs(y));
           sum[n] += y;
@@ -250,9 +250,9 @@ void SympatheticStrings::process(float *left, float *right, int numSamples,
     }
   }
 
-  // Switched off and faded out: whatever the strings still hold cannot be
-  // heard, so they are stopped rather than left to come back if it is
-  // switched on again, and the stage is not there at all until then.
+  // Switched off and faded out: whatever the strings still hold is inaudible,
+  // so they are stopped. Left as they were, they would come back if it is
+  // switched on again. The stage is skipped entirely until then.
   if (!on && std::abs(dryNow - 1.0f) < 1.0e-4f && wetNow < 1.0e-4f) {
     silence();
     dryNow = 1.0f;

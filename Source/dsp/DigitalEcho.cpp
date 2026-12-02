@@ -6,8 +6,8 @@
 namespace ovt {
 
 namespace {
-/// What AGE costs the repeats, at the top of the knob. At the bottom there is
-/// no reduction at all, so a repeat is an exact copy.
+/// What AGE costs the repeats, at the top of the knob. At the bottom the
+/// repeats keep full rate and resolution, so a repeat is an exact copy.
 constexpr int kMaxHold = 8;
 constexpr float kFewestBits = 6.0f;
 constexpr float kMostBits = 16.0f;
@@ -43,8 +43,8 @@ float DigitalEcho::roughen(Side &s, float x, int hold, float levels) noexcept {
   if (hold <= 1 && levels <= 0.0f)
     return x;
 
-  // The rate first, then the depth, as a converter meets them, so a step lands
-  // on the hold rather than being smeared across it.
+  // The rate first, then the depth, as a converter meets them, so each step
+  // lands squarely on a hold.
   if (hold > 1) {
     if (--s.remaining <= 0) {
       s.held = x;
@@ -103,8 +103,8 @@ void DigitalEcho::process(float *outL, float *outR, int numSamples,
   if (smoothedDelay < 0.0f)
     smoothedDelay = targetDelay;
 
-  // Rounded, because a converter runs at a rate rather than between two, and
-  // held at one when there is no wear to speak of so the copy is a copy.
+  // Rounded, because a converter runs at one fixed rate, and
+  // held at one when the wear is negligible, so the copy is exact.
   const auto hold = 1 + (int)std::lround((double)age * (kMaxHold - 1));
 
   const auto bits = kMostBits - age * (kMostBits - kFewestBits);
@@ -132,9 +132,9 @@ void DigitalEcho::process(float *outL, float *outR, int numSamples,
     if (++right.write >= bufferLength)
       right.write = 0;
 
-    // The wear is on the way out and not inside the loop. A quantiser inside a
+    // The wear is on the way out, outside the loop. A quantiser inside a
     // feedback loop has a fixed point at the bottom step, which would leave a
-    // tail that never decays.
+    // tail that holds forever.
     const auto wornL = roughen(left, wetL, hold, levels);
     const auto wornR = roughen(right, wetR, hold, levels);
 

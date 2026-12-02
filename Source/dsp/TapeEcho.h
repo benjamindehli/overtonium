@@ -11,7 +11,7 @@ namespace ovt {
 
 /// A tape echo across the master output.
 ///
-/// The head distance is reached by winding rather than jumping, every pass
+/// The head distance is reached by winding, every pass
 /// loses top end and a little bottom, the motor wanders, and the tape
 /// saturates when driven.
 ///
@@ -19,21 +19,22 @@ namespace ovt {
 /// only itself and comes back on the side it went out on, so a partial's
 /// repeats stay where the mixer put it. The two motors run at slightly
 /// different speeds and depths from different random streams, so the paths
-/// never fall into step. How far they disagree follows AGE.
+/// stay out of step. How far they disagree follows AGE.
 class TapeEcho {
 public:
   /// Longest head distance the buffer has to allow for, plus room for the
   /// motor to wander past it.
   static constexpr float kMaxTimeSeconds = echo::kMaxTimeSeconds;
 
-  /// The least worn the machine is allowed to be. At zero both paths wander by
-  /// nothing and the repeat collapses to mono, so a floor keeps some width.
+  /// The least worn the machine is allowed to be. At zero both paths stand
+  /// still and the repeat collapses to mono, so a floor keeps some width.
   static constexpr float kMinAge = 0.08f;
 
   void prepare(double sampleRate);
   void reset() noexcept;
 
-  /// Processes in place. Runs even with no input, since a tail is still a tail.
+  /// Processes in place. Runs on silent input too, since the tail keeps
+  /// sounding.
   void process(float *outL, float *outR, int numSamples,
                const EchoParams &p) noexcept;
 
@@ -80,8 +81,8 @@ private:
 
   Head left, right;
 
-  /// The head distance is smoothed rather than set, so turning the knob winds
-  /// the tape to its new speed instead of cutting to it.
+  /// The head distance is smoothed, so turning the knob winds the tape to its
+  /// new speed.
   float smoothedDelay = -1.0f;
 
   bool wasEnabled = false;

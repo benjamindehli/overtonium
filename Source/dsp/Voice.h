@@ -15,7 +15,7 @@
 namespace ovt {
 
 /// Fades a partial out as it approaches Nyquist, so high partials of high
-/// notes fade smoothly instead of aliasing.
+/// notes fade smoothly before they can alias.
 inline float nyquistGain(double freq, double sampleRate) noexcept {
   const double fadeStart = sampleRate * 0.42;
   const double fadeEnd = sampleRate * 0.49;
@@ -70,7 +70,8 @@ inline float slideDisplacement(float rest, float now) noexcept {
   const auto from = std::clamp(rest, -1.0f, 1.0f);
   const auto to = std::clamp(now, -1.0f, 1.0f);
 
-  // Between 1 and 2, so never near zero and never in need of a guard.
+  // Between 1 and 2, so it stays well away from zero and is safe to divide by
+  // as it is.
   const auto room = std::max(1.0f - from, from + 1.0f);
 
   return (to - from) / room;
@@ -79,17 +80,17 @@ inline float slideDisplacement(float rest, float now) noexcept {
 /// How far ahead the amplitude reads its shape, in turns. A quarter turns
 /// Sine into a cosine, so a note begins at full level and dips.
 ///
-/// Here rather than in the voice because the engine reads the same shapes
+/// Here, outside the voice, because the engine reads the same shapes
 /// when a channel's modulator is shared, and the two have to agree.
 inline constexpr double kAmpShapeOffset = 0.25;
 
 /// The modulator values every voice on a channel reads, when that channel's
-/// modulator is shared rather than one per note.
+/// modulator is shared by every note.
 ///
 /// Worked out by the engine before any voice runs, since each voice renders
-/// a whole buffer and cannot step a shared phase itself. One value per
-/// control block boundary, so the gain ramp works as it does off a voice's
-/// own modulator. A null pointer means sharing is off. See
+/// a whole buffer, which leaves stepping a shared phase to the engine. One
+/// value per control block boundary, so the gain ramp works as it does off a
+/// voice's own modulator. A null pointer means sharing is off. See
 /// SynthEngine::advanceSharedModulators.
 struct SharedModulation {
   const float *pitch = nullptr;
@@ -107,7 +108,7 @@ struct SharedModulation {
 };
 
 /// What a voice needs to know to glide. The engine keeps a copy so a
-/// note-off, which carries no parameters, can start one too.
+/// note-off can start one too, from these stored values.
 struct GlideSettings {
   std::array<float, kNumHarmonics> seconds{};
   GlideMode mode = GlideMode::Rate;
@@ -127,12 +128,12 @@ struct GlideSettings {
 /// partials.
 class Voice {
 public:
-  /// Where each partial's note sounds, in semitones above 1 Hz. Absolute
-  /// rather than against the note, so a glide can start from a voice playing
+  /// Where each partial's note sounds, in semitones above 1 Hz. Absolute,
+  /// so a glide can start from a voice playing
   /// a different one.
   using Pitches = std::array<double, kNumHarmonics>;
   /// LFOs, envelope-driven gain interpolation and the Nyquist guard update once
-  /// per control block rather than once per sample. 32 frames is ~0.7 ms at
+  /// per control block. 32 frames is ~0.7 ms at
   /// 44.1 kHz.
   static constexpr int kControlBlock = 32;
 
@@ -140,7 +141,7 @@ public:
   void prepare(double newSampleRate, uint32_t seed);
   void reset() noexcept;
 
-  /// Moves the voice to a different render rate without disturbing it. Every
+  /// Moves the voice to a different render rate and keeps it sounding. Every
   /// rate-dependent value is a coefficient recomputed from the stored rate, so
   /// this can happen under a sounding note. Used by the lo-fi rate setting.
   void setRenderRate(double newSampleRate) noexcept;
@@ -157,15 +158,15 @@ public:
   /// @param lift  see Envelope::noteOff.
   void noteOff(float lift = 1.0f) noexcept;
 
-  /// Moves a sounding note to a different key without starting it again, for
+  /// Moves a sounding note to a different key and keeps it going, for
   /// legato. Envelopes, phases and drift carry on. The phrase's first velocity
-  /// is kept, so a legato run does not change timbre.
+  /// is kept, so a legato run keeps its timbre.
   void retune(int channel, int note, double frequency) noexcept;
 
   /// Moves a sounding note to another version of the same key, sliding there
-  /// over the time given, or at once for none. For the adaptive temperament.
-  /// The slide starts where the note is, and the frequency the engine reads
-  /// back is the target. See SynthEngine::settleAdaptive.
+  /// over the time given, or at once for a time of zero. For the adaptive
+  /// temperament. The slide starts where the note is, and the frequency the
+  /// engine reads back is the target. See SynthEngine::settleAdaptive.
   void retuneTo(double frequency, double seconds) noexcept;
   void steal() noexcept; ///< fast fade-out so the voice can be reused
 
@@ -189,12 +190,12 @@ public:
   Pitches notePitches() const noexcept;
 
   /// The same pitch for all of them, for a note gliding from one that has
-  /// finished and left nothing but its frequency behind.
+  /// finished and left only its frequency behind.
   static Pitches uniformPitches(double frequency) noexcept;
 
   /// Sets every partial gliding from where it was to this voice's note, each
   /// over its own channel's time. Call after the note has been set. A channel
-  /// with no glide time sounds at the note.
+  /// with a glide time of zero sounds at the note at once.
   void startGlide(const Pitches &from, const GlideSettings &glide) noexcept;
 
   double getFrequency() const noexcept { return baseFreq; }
@@ -205,7 +206,7 @@ public:
   float getPolyPressure() const noexcept { return polyPressure; }
 
   /// MPE slide for this note, as a displacement from where this note's slide
-  /// began rather than as a position on the controller.
+  /// began.
   ///
   /// Relative because controllers disagree about the rest position. Some rest
   /// at the centre and others at one end, and read absolutely the second kind
@@ -272,8 +273,8 @@ public:
     return partialPitches;
   }
 
-  /// What the VELOCITY row has left of each partial, 0 to 1. Full is a
-  /// partial the velocity has not reduced. Latched at note-on.
+  /// What the VELOCITY row has left of each partial, 0 to 1. Full leaves a
+  /// partial at its own level. Latched at note-on.
   const std::array<float, kNumHarmonics> &
   getPartialVelocities() const noexcept {
     return partialVelocities;
@@ -292,6 +293,14 @@ public:
     return blockPowers;
   }
 
+  /// The same for the noise above the split. The two differ only on Motor and
+  /// Coil, whose noise is weighted by each partial's own pitch, below and
+  /// above the split apart, and then carries the measured level itself.
+  const std::array<float, kMaxPowerBlocks> &
+  getBlockPowersHigh() const noexcept {
+    return blockPowersHigh;
+  }
+
   /// What the AFTERTOUCH row is putting into each partial, 0 to 1, from the
   /// row's amount against the pressure. Unsigned.
   const std::array<float, kNumHarmonics> &getPartialPressures() const noexcept {
@@ -308,7 +317,7 @@ public:
 
   /// What the KEYBOARD row has left of each partial on this note's key, 0 to
   /// 1, following the key while a glide carries the note to a new one. Full
-  /// is a partial the row has not reduced.
+  /// leaves a partial at its own level.
   const std::array<float, kNumHarmonics> &getPartialKeyboards() const noexcept {
     return partialKeyboards;
   }
@@ -342,7 +351,7 @@ private:
   /// @param source  whether a partial follows it, so it writes its ring even
   ///                while unheard
   /// @param ringFrom  the partial whose wave multiplies it, or -1 for none or
-  ///                for a link at no depth. See NoiseParams::amSource.
+  ///                for a link at zero depth. See NoiseParams::amSource.
   /// @param backEnd  how much of that ring a loop keeps out of what it passes
   ///                on, by the end of the block. See Voice::render.
   /// @param foldAliases  on the lo-fi rate, where folding is wanted
@@ -371,7 +380,7 @@ private:
     Lfo ampLfo;
     Envelope env;
     SmoothRandom drift;
-    /// Carried across control blocks so gain never steps.
+    /// Carried across control blocks so gain ramps smoothly.
     float lastGain = 0.0f;
     /// Latched at note-on from this strip's own velocity sensitivity.
     float velGain = 1.0f;
@@ -394,13 +403,13 @@ private:
 
     /// The pitch the lamp has settled at, in semitones off the note, which is
     /// where the Bulb character measures its amplitude error from. Primed on
-    /// the first block of a note so one cannot begin already sagging. See
+    /// the first block of a note so a note begins at its settled pitch. See
     /// Voice::render.
     double bulbSettled = 0.0;
     bool semisPrimed = false;
 
     /// The table this partial was reading last block, so a block that changes
-    /// tables can cross-fade rather than step. Null until it has read one.
+    /// tables can cross-fade. Null until it has read one.
     const Wave *lastWave = nullptr;
 
     /// How far this partial still is from its note, in semitones, and how much
@@ -413,9 +422,30 @@ private:
     /// when a note starts, and only read on Wheel. See wheelShaftHz.
     double shaftTurns = 0.0;
 
+    /// Where this partial's motor is in its turn, three cycles of its note,
+    /// which Motor's tables are read at. Stepped on every character, so it is
+    /// in step whenever Motor is chosen. See cyclesFor.
+    double motorTurn = 0.0;
+
+    /// Where each of its ring modulators is in its cycle, the two that make
+    /// sidebands and the slow one, on Motor and Coil. See PedalRing.
+    std::array<double, 3> ringTurns{};
+
+    /// Whether the table it read last block spans three cycles, so a block
+    /// that cross-fades reads the old table at its own phase.
+    bool lastWaveTurned = false;
+
+    /// On Motor and Coil, the table a change of table is still fading from,
+    /// or a partial whose phase is moved blends from, whether it spans three
+    /// cycles, and how far it has come towards lastWave, 0 to 1. Null when it
+    /// reads lastWave alone. See kPedalFadeSeconds.
+    const Wave *fadeWave = nullptr;
+    bool fadeTurned = false;
+    float fadeMix = 1.0f;
+
     /// How far this partial's oscillator has wandered from its pitch, in
-    /// cents, on VCO. Kept from note to note, since it is the oscillator that
-    /// wanders and not the note. See kVcoWanderCents.
+    /// cents, on VCO. Kept from note to note, since the wander belongs to the
+    /// oscillator. See kVcoWanderCents.
     double wanderCents = 0.0;
 
     /// Its frequency in the last block it played, which a partial it
@@ -423,17 +453,17 @@ private:
     double lastFreq = 0.0;
 
     /// How deep another partial's wave was multiplying this one at the end of
-    /// the last block, so the depth ramps rather than steps.
+    /// the last block, so the depth ramps.
     float lastRingDepth = 0.0f;
 
     /// How much of that ring a loop was keeping out of what this partial
-    /// passes on at the end of the last block, so it ramps rather than steps.
+    /// passes on at the end of the last block, so it ramps.
     /// See Voice::render.
     float lastLoopBack = 0.0f;
 
     /// How far another partial's wave was moving this one's phase at the end
     /// of the last block, in 2^-32 of a turn per unit of the wave, so the
-    /// index ramps rather than steps.
+    /// index ramps.
     float lastPhaseDepth = 0.0f;
 
     /// Its last two samples as a modulator, for a partial that moves its own
@@ -453,7 +483,8 @@ private:
   };
 
   /// The noise channel, with its own envelope and random stream, so each note
-  /// gets its own noise rather than every voice layering the same signal.
+  /// gets its own noise. A shared stream would layer the same signal in every
+  /// voice.
   struct Noise {
     Envelope env;
     KarplusString string;
@@ -476,8 +507,8 @@ private:
     bool gainPrimed = false;
 
     /// The pitch of its string in the last block, which a partial it
-    /// modulates reads for the Nyquist guard, or nothing while the string is
-    /// off, since noise has no pitch to fold out of tune. See
+    /// modulates reads for the Nyquist guard, or zero while the string is
+    /// off, since unpitched noise stays in tune when it folds. See
     /// Partial::lastFreq.
     double lastFreq = 0.0;
 
@@ -508,7 +539,7 @@ private:
   static_assert((kControlBlock & (kControlBlock - 1)) == 0,
                 "the rings wrap with a mask");
 
-  /// Read by the strip lamps, not by anything that makes sound. Each is a
+  /// Read only by the strip lamps, outside the sound path. Each is a
   /// value the render loop already has, so capturing it is only a store.
   std::array<float, kNumHarmonics> partialEnvelopes{};
   std::array<float, kNumHarmonics> partialTremolos{};
@@ -531,6 +562,13 @@ private:
   std::array<Leak, kWheelLeaks.size()> leaks{};
 
   std::array<float, kMaxPowerBlocks> blockPowers{};
+  std::array<float, kMaxPowerBlocks> blockPowersHigh{};
+
+  /// The motor pedal's noise at every MIDI note, below and above the split,
+  /// worked out once from kMotorNoise and kCoilNoise, so a partial looks its
+  /// note up, which saves raising powers every block.
+  std::array<std::array<float, 2>, 128> motorNoise{};
+  std::array<std::array<float, 2>, 128> coilNoise{};
 
   float noisePeak = 0.0f;
   float noiseMeterPeak = 0.0f;
@@ -555,12 +593,16 @@ private:
   Xorshift rng;
 
   /// Where each note's tonewheel shafts start, on a stream of their own so
-  /// that drawing them moves nothing that rng draws for every other character.
+  /// that every other character's draws from rng stay the same.
   Xorshift wheelRng;
 
   /// The VCO's wander, on a stream of its own for the same reason, and only
   /// drawn on VCO.
   Xorshift vcoRng;
+
+  /// Where each note's ring modulators start on Motor and Coil, on a stream
+  /// of its own for the same reason.
+  Xorshift ringRng;
 
   float noteBendSemitones = 0.0f;
   float polyPressure = 0.0f;

@@ -7,33 +7,33 @@
 
 namespace ovt {
 
-/// Strings nobody plays, ringing along with what is, the way the strings of a
-/// piano with its dampers up do, or the understrings of a Hardanger fiddle.
+/// Unplayed strings, ringing along with what is played, the way the strings of
+/// a piano with its dampers up do, or the understrings of a Hardanger fiddle.
 ///
 /// One string for each key of a piano, A0 to C8, each a KarplusString sized
 /// for its own note. The engine decides which are tuned to what and whose
 /// damper is up for each block, since only it knows which keys are held and
 /// where Adaptive has put them. This feeds every string the summed channels,
 /// before the bus drive, and mixes what rings back in with them, so the strings
-/// are part of the instrument rather than a room behind it.
+/// are part of the instrument itself.
 ///
 /// A string whose damper is down rings out over a short damper time and is
-/// then left alone, so with the pedal up only the held keys' strings cost
-/// anything.
+/// then left idle, so with the pedal up only the held keys' strings cost
+/// processing time.
 class SympatheticStrings {
 public:
   static constexpr int kStrings = 88;
   static constexpr int kLowestKey = 21; ///< A0
 
-  /// Which strings sound and how, for one block. A string with no pitch is
-  /// not in use, and is damped like one whose damper is down.
+  /// Which strings sound and how, for one block. A string at zero hertz is
+  /// idle, and is damped like one whose damper is down.
   struct Plan {
     std::array<double, kStrings> hz{};
     std::array<bool, kStrings> free{};
 
-    /// Free only because the pedal is down, rather than because its key is
-    /// held. Fed less, so the pedal blooms under a chord rather than turning
-    /// it up. See kPedalSend.
+    /// Free only because the pedal is down, on a string with no held note on
+    /// it, by key or pedal. Fed less, so the pedal blooms under a chord and
+    /// leaves its loudness about the same. See kPedalSend.
     std::array<bool, kStrings> pedalled{};
 
     /// How far a free string's damper rests on it, from nought, off the string,
@@ -48,14 +48,14 @@ public:
     double stiffness = 0.0;
 
     /// Which side each string rings back on, -1 left to 1 right, after what
-    /// is driving it this block, and whether anything is. A string nothing
-    /// drives keeps the side it had while it rings on. See process.
+    /// is driving it this block, and whether anything is. An undriven
+    /// string keeps the side it had while it rings on. See process.
     std::array<float, kStrings> pan{};
     std::array<bool, kStrings> driven{};
   };
 
   /// How long a string takes to move to a new side, as a time constant. Long
-  /// enough that partials beating against each other do not swing it, short
+  /// enough to ride over partials beating against each other, short
   /// enough to follow a chord change.
   static constexpr double kPanSeconds = 0.05;
 
@@ -84,13 +84,13 @@ public:
   void process(float *left, float *right, int numSamples,
                const ResonatorParams &, const Plan &) noexcept;
 
-  /// How long they ring on once nothing drives them, nought when they are off.
+  /// How long they ring on once their drive stops, nought when they are off.
   static float tailSeconds(const ResonatorParams &p) noexcept {
     return p.mode == ResonatorMode::Off ? 0.0f : p.decaySeconds;
   }
 
   /// How long a string rings once its damper comes down: longest in the
-  /// bass, where a felt on a heavy string cannot stop it at once, and
+  /// bass, where a felt takes longest to stop a heavy string, and
   /// shortest at the top, falling evenly in pitch between the two.
   static double damperSeconds(int string) noexcept;
   static constexpr double kDamperBassSeconds = 0.8;
@@ -145,12 +145,12 @@ private:
   float dryNow = 1.0f, wetNow = 0.0f;
 
   /// Set when everything has just been silenced, so the levels can go
-  /// straight to where they are headed: with nothing sounding there is no
-  /// step to hear. Not set when it stops itself after being switched off, so
+  /// straight to where they are headed: with everything silent, the jump is
+  /// inaudible. Left unset when it stops itself after being switched off, so
   /// switching it on again still slides in.
   bool fresh = true;
 
-  /// Stops every string, without touching the levels.
+  /// Stops every string and leaves the levels as they are.
   void silence() noexcept;
 
   double rate = 48000.0;

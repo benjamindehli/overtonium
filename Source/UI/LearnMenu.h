@@ -91,7 +91,7 @@ inline bool appendItems(juce::PopupMenu &menu, const MidiLearn &map,
   const auto cc = map.controllerFor(parameter);
 
   if (waiting) {
-    // A header saying what to do next, rather than a tick.
+    // A header saying what to do next.
     menu.addSectionHeader("Move a controller to bind it");
     menu.addItem(kCancel, "Stop waiting");
 

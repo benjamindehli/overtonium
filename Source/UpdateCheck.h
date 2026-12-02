@@ -9,15 +9,15 @@ namespace ovt {
 
 /// Whether `candidate` names a release later than `current`.
 ///
-/// Both are dotted numbers, with or without a leading v. Missing components
-/// count as zero. A string that does not parse is never newer.
+/// Both are dotted numbers, with an optional leading v. Missing components
+/// count as zero. When either string fails to parse, the answer is false.
 bool isNewerVersion(const juce::String &candidate, const juce::String &current);
 
 /// Whether the update check may run, and whether the offer to turn it on
 /// has been made.
 ///
-/// Kept machine-wide in a settings file beside the presets, not in the plugin
-/// state, so new instances do not ask again.
+/// Kept machine-wide in a settings file beside the presets, apart from the
+/// plugin state, so a new instance finds the answer already given.
 bool updateCheckAllowed();
 void setUpdateCheckAllowed(bool);
 
@@ -38,21 +38,21 @@ struct ReleaseInfo {
   juce::String url;
 };
 
-/// Where a release's link may lead, and where it goes instead.
+/// Where a release's link may lead, and the page it goes to otherwise.
 inline constexpr const char *kReleasePages =
     "https://github.com/benjamindehli/overtonium/";
 inline constexpr const char *kLatestRelease =
     "https://github.com/benjamindehli/overtonium/releases/latest";
 
 /// Reads a release description out of the JSON the site publishes.
-/// Returns nothing on anything unexpected. A link outside kReleasePages is
-/// replaced by kLatestRelease.
+/// Returns an empty result for anything unexpected. A link outside
+/// kReleasePages is replaced by kLatestRelease.
 std::optional<ReleaseInfo> parseReleaseJson(const juce::String &json);
 
 /// Asks the project page whether there is a newer release.
 ///
-/// Nothing runs and no socket is opened until `start` is called, which the
-/// editor only does when the setting allows it. The request runs on its own
+/// The check runs and opens a socket only once `start` is called, which the
+/// editor does only when the setting allows it. The request runs on its own
 /// thread.
 class UpdateCheck final : private juce::Thread {
 public:
@@ -63,10 +63,10 @@ public:
   /// listener is called on the message thread only if a newer release is found.
   void start(const juce::String &currentVersion);
 
-  /// Asks the fetch to give up, without waiting for it.
+  /// Asks the fetch to give up and returns at once.
   ///
-  /// For an editor closing: waiting on the message thread for a socket that is
-  /// not answering would hang the window. The owner joins the thread later.
+  /// For an editor closing: waiting on the message thread for a silent socket
+  /// would hang the window. The owner joins the thread later.
   void cancel();
 
   /// The newer release, if the last check found one.

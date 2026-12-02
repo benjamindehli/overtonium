@@ -36,81 +36,84 @@ bool SplitLamp::push(const std::array<float, kParts> &brightness) {
   return moved;
 }
 
-void SplitLamp::paint(juce::Graphics &g) {
+juce::Rectangle<float> SplitLamp::screenBounds() const {
   const auto bounds = getLocalBounds().toFloat();
+  const auto height =
+      juce::jmin(bounds.getHeight() - 2.0f * kScreenInset, kScreenHeight);
 
+  return juce::Rectangle<float>(bounds.getWidth() - 2.0f * kScreenInset, height)
+      .withCentre(
+          {bounds.getCentreX(), std::floor(bounds.getCentreY()) + 0.5f});
+}
+
+juce::Rectangle<float> SplitLamp::partBounds(int part) const {
+  // Whole pixels, with the odd ones going to the middle part.
+  const auto screen = screenBounds();
+  const auto side = std::floor(screen.getWidth() / (float)kParts);
+  const float widths[kParts] = {side, screen.getWidth() - 2.0f * side, side};
+
+  auto x = screen.getX();
+  for (int i = 0; i < part; ++i)
+    x += widths[i];
+
+  return {x, screen.getY(), widths[juce::jlimit(0, kParts - 1, part)],
+          screen.getHeight()};
+}
+
+juce::Colour SplitLamp::letterColour(int part) const {
+  const auto lit = (float)stepOf(part) / (float)ActivityLamp::kSteps;
+
+  // Unlit, the same faint grey as an unlit letter on the sidebar's lamps.
+  return colours::textDim.withAlpha(0.55f).interpolatedWith(colour, lit);
+}
+
+void SplitLamp::resized() {
+  const auto font = makeFont(screenBounds().getHeight() * 0.8f, true);
+
+  for (int i = 0; i < kParts; ++i) {
+    juce::GlyphArrangement glyphs;
+    glyphs.addLineOfText(font, kLetters[i], 0.0f, 0.0f);
+
+    auto &outline = letters[(size_t)i];
+    outline.clear();
+    glyphs.createPath(outline);
+
+    // Centred on the outline, which is shorter than the font's full height, and
+    // on whole pixels so the strokes stay sharp.
+    const auto part = partBounds(i);
+    const auto shape = outline.getBounds();
+    outline.applyTransform(juce::AffineTransform::translation(
+        std::round(part.getCentreX() - shape.getCentreX()),
+        std::round(part.getCentreY() - shape.getCentreY())));
+  }
+}
+
+void SplitLamp::paint(juce::Graphics &g) {
   if (isOpaque()) {
     g.setColour(backdrop);
-    g.fillRect(bounds);
+    g.fillRect(getLocalBounds());
   }
 
-  // The same slot as the needle's, the same height as a round lamp, and
-  // standing in for the rule in the same way.
-  const auto midY = std::floor(bounds.getCentreY());
-  const auto height = juce::jmin(bounds.getHeight() - 2.0f, 7.0f);
-  const auto corner = height * 0.35f;
-  const auto slot =
-      juce::Rectangle<float>(bounds.getWidth() - 2.0f * kSlotInset, height)
-          .withCentre({bounds.getCentreX(), midY + 0.5f});
+  // The sidebar lamps' screen, with its wash in the channel's colour rather
+  // than the accent, so each strip's lamp keeps its own colour.
+  const auto screen = screenBounds();
+  const auto corner = screen.getHeight() * 0.3f;
 
-  // Where each part starts and ends, whole pixels so the gaps stay sharp. A
-  // pixel between parts, and the odd pixels to the middle one.
-  constexpr float kGap = 1.0f;
-  const auto inner = slot.getWidth() - kGap * (float)(kParts - 1);
-  const auto side = std::floor(inner / (float)kParts);
-  const float widths[kParts] = {side, inner - 2.0f * side, side};
+  paintRecess(g, screen, corner);
+  paintDisplayGround(g, screen, corner, false, colour);
 
-  std::array<juce::Rectangle<float>, kParts> parts;
-  {
-    auto x = slot.getX();
-    for (size_t i = 0; i < parts.size(); ++i) {
-      parts[i] = {x, slot.getY(), widths[i], slot.getHeight()};
-      x += widths[i] + kGap;
+  for (int i = 0; i < kParts; ++i) {
+    const auto lit = (float)stepOf(i) / (float)ActivityLamp::kSteps;
+    const auto &outline = letters[(size_t)i];
+
+    // The sidebar's half-pixel echo under a lit letter, its bloom.
+    if (lit > 0.0f) {
+      g.setColour(colour.withAlpha(0.35f * lit));
+      g.fillPath(outline, juce::AffineTransform::translation(0.0f, 0.5f));
     }
-  }
 
-  // The glow under every lit part, all of it inside this component, so it is
-  // never cut off where one lamp's bounds would end.
-  for (size_t i = 0; i < parts.size(); ++i) {
-    const auto lit = (float)steps[i] / (float)ActivityLamp::kSteps;
-
-    if (lit <= 0.02f)
-      continue;
-
-    g.setColour(colour.withAlpha(0.10f * lit));
-    g.fillRoundedRectangle(parts[i].expanded(height * 0.30f), corner * 2.0f);
-
-    g.setColour(colour.withAlpha(0.12f * lit));
-    g.fillRoundedRectangle(parts[i].expanded(height * 0.14f), corner * 1.5f);
-  }
-
-  paintRecess(g, slot, corner);
-
-  // The parts, clipped to the slot so the outer two take its rounded ends.
-  juce::Path opening;
-  opening.addRoundedRectangle(slot, corner);
-
-  juce::Graphics::ScopedSaveState keep(g);
-  g.reduceClipRegion(opening);
-
-  std::array<juce::Colour, kParts> fills;
-
-  for (size_t i = 0; i < parts.size(); ++i) {
-    const auto lit = (float)steps[i] / (float)ActivityLamp::kSteps;
-
-    fills[i] = isOpaque()
-                   ? backdrop.interpolatedWith(colour, 0.16f + 0.84f * lit)
-                   : colour.withAlpha(0.16f + 0.84f * lit);
-    g.setColour(fills[i]);
-    g.fillRect(parts[i]);
-  }
-
-  // Each gap is the two parts beside it mixed and taken a little darker, so
-  // it reads as a seam in one lamp rather than a black bar, between two lit
-  // parts as well as two dark ones.
-  for (size_t i = 0; i + 1 < parts.size(); ++i) {
-    g.setColour(fills[i].interpolatedWith(fills[i + 1], 0.5f).darker(0.6f));
-    g.fillRect(parts[i].getRight(), slot.getY(), kGap, slot.getHeight());
+    g.setColour(letterColour(i));
+    g.fillPath(outline);
   }
 }
 
@@ -121,8 +124,8 @@ void ActivityNeedle::setBackdrop(juce::Colour behind) {
 }
 
 bool ActivityNeedle::push(float position) {
-  // Parked rather than centred when there is nothing to show, so an idle
-  // partial does not look in tune.
+  // Parked while the partial is silent, so it reads as idle. A centred needle
+  // would look in tune.
   if (position <= -2.0f) {
     if (column < 0)
       return false;
@@ -142,6 +145,34 @@ bool ActivityNeedle::push(float position) {
 
   column = at;
   return true;
+}
+
+std::unique_ptr<juce::AccessibilityHandler>
+ActivityNeedle::createAccessibilityHandler() {
+  if (valueText == nullptr)
+    return juce::Component::createAccessibilityHandler();
+
+  // Read only, since the needle shows a controller. The value is asked for when
+  // a screen reader reads it, and the needle moves silently, so a moving
+  // controller leaves the screen reader free for everything else.
+  struct Value final : juce::AccessibilityTextValueInterface {
+    explicit Value(const ActivityNeedle &needleIn) : needle(needleIn) {}
+
+    bool isReadOnly() const override { return true; }
+    juce::String getCurrentValueAsString() const override {
+      return needle.valueText != nullptr ? needle.valueText() : juce::String();
+    }
+    void setValueAsString(const juce::String &) override {}
+
+    const ActivityNeedle &needle;
+  };
+
+  // Static text, which a screen reader reads as it is. The nearest JUCE role, a
+  // progress bar, misreads: JUCE hands it the value as bare text, and VoiceOver
+  // reads a progress indicator with an unknown range as "busy".
+  return std::make_unique<juce::AccessibilityHandler>(
+      *this, juce::AccessibilityRole::staticText, juce::AccessibilityActions(),
+      juce::AccessibilityHandler::Interfaces(std::make_unique<Value>(*this)));
 }
 
 void ActivityNeedle::showCentre(bool show) {
@@ -211,12 +242,11 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
                  params::soloSuffix),
       meter(colour), pitchLamp(colour), envLamp(colour), keyOffLamp(colour),
       tremoloLamp(colour), outputLamp(colour) {
-  // The background fills the whole strip, so nothing behind it needs
-  // painting.
+  // The background fills the whole strip, so the strip is opaque.
   setOpaque(true);
 
   // Deep listener, so a pointer resting on a knob is reported by the strip that
-  // owns it rather than being swallowed by the control.
+  // owns it. The control would otherwise swallow it.
   addMouseListener(this, true);
 
   for (juce::Component *lamp :
@@ -245,8 +275,8 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   setUpKnob(glide, Role::Glide, colour);
   setUpKnob(strike, Role::Strike, colour);
 
-  // STRIKE's popup shows the two times it produces on this strip rather than
-  // a percentage. Read when the popup opens, so it follows ATTACK and DELAY.
+  // STRIKE's popup shows the two times it produces on this strip. Read when the
+  // popup opens, so it follows ATTACK and DELAY.
   strike.textFromValueFunction = [this](double amount) {
     return params::strikeRangeText((float)amount, (float)delay.getValue(),
                                    (float)attack.getValue());
@@ -289,7 +319,7 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   setUpKnob(pan, Role::Pan, colour);
 
   // These all run either side of zero, so their arcs read out from twelve
-  // o'clock rather than filling from the left.
+  // o'clock.
   strike.getProperties().set("bipolar", true);
   velocity.getProperties().set("bipolar", true);
   keyboard.getProperties().set("bipolar", true);
@@ -320,8 +350,8 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   learn::tag(muteButton, params::oscParamId(params::muteSuffix, index));
   learn::tag(soloButton, params::oscParamId(params::soloSuffix, index));
 
-  // Readouts rather than controls, so they take no clicks of their own and
-  // the strip underneath goes on reporting which row the pointer is over.
+  // Readouts, so clicks pass through to the strip underneath, which goes on
+  // reporting which row the pointer is over.
   for (auto *d : {&tuneReadout, &levelReadout}) {
     d->setInterceptsMouseClicks(false, false);
     addAndMakeVisible(*d);
@@ -337,7 +367,7 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   updateLevelReadout();
 
   // An octave is the same in equal temperament and just intonation, so on six
-  // channels TUNE does nothing to the sound, and the readout says so. The knob
+  // channels TUNE leaves the sound as it is, and the readout says so. The knob
   // stays live, since nought is still a value and LINK drags cross it.
   const auto cents = juce::String(info.jiCents, 1);
 
@@ -388,14 +418,13 @@ void ChannelStrip::wireUp(LinkableSlider &s, Role role) {
   const auto paramId = params::oscParamId(roleSuffix(role), index);
 
   // The attachment must exist before onValueChange fires, or the first callback
-  // reads a slider whose range has not been set up yet.
+  // reads a slider with its range still unset.
   sliderAttachments.push_back(
       std::make_unique<SliderAttachment>(apvts, paramId, s));
 
   learn::tag(s, paramId);
 
-  // Double-click restores the parameter's own default rather than the range
-  // minimum.
+  // Double-click restores the parameter's own default.
   if (auto *p = apvts.getParameter(paramId))
     s.setDoubleClickReturnValue(
         true, (double)p->convertFrom0to1(p->getDefaultValue()));
@@ -439,15 +468,15 @@ void ChannelStrip::updateTuneReadout() {
   } else if (blend <= 0.0005) {
     text = "Et";
   } else {
-    // Only the minus is shown, since seven bars cannot draw a readable plus. A
-    // sharp partial is the one with no sign.
+    // Only the minus is shown, since a readable plus needs more than seven
+    // bars. A sharp partial shows the bare number.
     text =
         std::abs(cents) < 0.05 ? juce::String("0.0") : juce::String(cents, 1);
   }
 
-  // A channel silenced by a mute or another's solo has nothing sounding to
-  // report, so its cells go dark. One that modulates a channel that is heard
-  // still sets that sound's pitch, so it keeps them.
+  // A channel silenced by a mute or another's solo is silent, so its cells go
+  // dark. One that modulates a channel that is heard still sets that sound's
+  // pitch, so it keeps them.
   tuneReadout.setReading(text, !controlsDark());
 }
 
@@ -461,10 +490,9 @@ void ChannelStrip::silenceChanged() {
 }
 
 void ChannelStrip::mouseDown(const juce::MouseEvent &e) {
-  // The strip listens to its children, so a click on its own background
-  // arrives twice, with everything the same but nothing to tell them apart
-  // except the event time. Both actions below are toggles, so the echo is
-  // dropped.
+  // The strip listens to its children, so a click on its own background arrives
+  // twice, identical in all but the event time. Both actions below are toggles,
+  // so the echo is dropped.
   const bool echoOfTheSameClick = e.eventTime == lastClick;
   lastClick = e.eventTime;
 
@@ -492,8 +520,8 @@ void ChannelStrip::mouseDown(const juce::MouseEvent &e) {
     return;
   }
 
-  // The menu about to open is modal and this strip is never told the pointer
-  // left, so the hover is let go now.
+  // The menu about to open is modal and this strip misses the pointer leaving,
+  // so the hover is let go now.
   clearHover();
 
   // A right-click on a mute or solo button opens that button's own menu
@@ -502,9 +530,16 @@ void ChannelStrip::mouseDown(const juce::MouseEvent &e) {
   if (dynamic_cast<const MuteSoloButton *>(e.originalComponent) != nullptr)
     return;
 
-  // One menu per click, not two stacked.
+  // One menu per click, even when the click arrives twice.
   if (echoOfTheSameClick)
     return;
+
+  // On the channel's number, the menu offers copy and paste for the channel.
+  if (headerCap.getBounds().contains(
+          e.getEventRelativeTo(this).getPosition())) {
+    link.showChannelMenu(index);
+    return;
+  }
 
   link.showLinkMenu(learn::parameterIdAt(e.originalComponent));
 }
@@ -526,7 +561,8 @@ void ChannelStrip::foldSectionUnder(const juce::MouseEvent &e, bool echo) {
     onSectionToggled(section);
 }
 
-// Only a pointer move ends a suppression, not an exit. See clearHover.
+// Only a pointer move ends a suppression. An exit leaves it in place. See
+// clearHover.
 void ChannelStrip::mouseExit(const juce::MouseEvent &e) { reportHover(e); }
 
 /// The row the pointer is on, counting the rules between sections as rows.
@@ -600,16 +636,7 @@ void ChannelStrip::setMacroTint(Role role, juce::Colour tint, float result) {
   macroTint[at] = tint;
   macroResult[at] = result;
 
-  // Read by the look and feel for the ring. See drawRotarySlider.
-  if (tint.isTransparent()) {
-    slider->getProperties().remove("macroColour");
-    slider->getProperties().remove("macroResult");
-  } else {
-    slider->getProperties().set("macroColour", (int)tint.getARGB());
-    slider->getProperties().set("macroResult", (double)result);
-  }
-
-  slider->repaint();
+  applyMacroTint(*slider, tint, result);
 }
 
 void ChannelStrip::setLinkGlow(Role role, float amount, bool accent) {
@@ -718,8 +745,8 @@ void ChannelStrip::setSelected(bool on) {
 }
 
 void ChannelStrip::setLinkReach(float amount) {
-  // Quantised to eight steps, so a sliding curve does not repaint every
-  // header every frame.
+  // Quantised to eight steps, so a sliding curve repaints the headers only when
+  // a step changes.
   const auto step = std::round(juce::jlimit(0.0f, 1.0f, amount) * 8.0f) / 8.0f;
 
   if (std::abs(step - linkReach) < 0.001f)
@@ -736,8 +763,8 @@ void ChannelStrip::resized() {
                                collapsed, scroll);
 
   const auto placeRow = [&](juce::Component &c, Row r, int shrink) {
-    // Hidden rather than left at zero height, since a knob with no height
-    // still takes the mouse. A row is empty when folded or scrolled out.
+    // Hidden, since a knob at zero height still takes the mouse. A row is empty
+    // when folded or scrolled out.
     if (rows[rowIndex(r)].isEmpty()) {
       c.setVisible(false);
       return;
@@ -835,11 +862,10 @@ void ChannelStrip::setActivity(float envelope, float tremolo, float pitch,
   refresh(envLamp, envLamp.push(afterKeyOff ? 0.0f : level));
   refresh(keyOffLamp, keyOffLamp.push(afterKeyOff ? level : 0.0f));
 
-  // The tremolo lamp is gated on the envelope, so it stops when the note does
-  // rather than going on pulsing over silence.
+  // The tremolo lamp is gated on the envelope, so it stops when the note does.
   refresh(tremoloLamp, tremoloLamp.push(level > 0.0f ? tremolo : 0.0f));
 
-  // Parked only when nothing is sounding. kParked is anything past the ends
+  // Parked only during silence. kParked is anything past the ends
   // of the travel.
   constexpr float kParked = -3.0f;
 

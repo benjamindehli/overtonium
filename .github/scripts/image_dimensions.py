@@ -2,15 +2,15 @@
 
 Every `<img>` carries a width and a height so the browser can reserve the
 space before the bytes arrive. Get them wrong and the reservation is wrong,
-which is the layout shift the attributes exist to prevent, and nothing says
-so: the page looks right to whoever is testing it on a fast connection.
+which is the layout shift the attributes exist to prevent, and the fault stays
+hidden: the page looks right to whoever is testing it on a fast connection.
 
 They went wrong exactly that way. The scrollbar that arrived with the
 scrolling parameters made the window ten pixels wider, the renderer went on
 asking for the old size because it was a literal, and the pages went on
-declaring a width the picture had not had for two releases.
+declaring a width the picture had left behind two releases earlier.
 
-Reads the formats itself rather than reaching for Pillow, so this costs a
+Reads the formats itself with the standard library, so this costs a
 checkout and a second like the checks beside it.
 
     python3 .github/scripts/image_dimensions.py --self-test
@@ -201,8 +201,8 @@ def check(root):
             # And every other one has to be the same shape, or the space
             # reserved is right for one of them and wrong for the rest.
             #
-            # Within a percent rather than exactly. Halving 383 gives 191.5
-            # and a file cannot be half a pixel tall, so a legitimately
+            # Within a percent. Halving 383 gives 191.5 and a file's height is
+            # a whole number of pixels, so a legitimately
             # resampled srcset entry is a fraction off its original and
             # always will be. A percent is far tighter than any real mistake:
             # a picture of the wrong shape is out by tens of them.
@@ -215,8 +215,8 @@ def check(root):
                                  % (shown, url, real[0], real[1], said[0],
                                     said[1]))
 
-        # The social cards are never loaded by a browser, so nothing on the
-        # site looks wrong when one is the wrong shape. The link preview does.
+        # Only a link preview loads the social cards, so a card of the wrong
+        # shape shows up there while the site itself looks right.
         card = re.search(r'property="og:image"[^>]*content="([^"]+)"', text)
 
         if card is not None:
@@ -240,8 +240,8 @@ def check(root):
 def self_test():
     """Checks the checker, which has to be able to fail before it can pass.
 
-    A checker that matches nothing reports nothing wrong, which reads exactly
-    like a clean tree. lambda_captures.py was quietly passing everything twice
+    A checker that finds zero matches passes, and that reads exactly like a
+    clean tree. lambda_captures.py was quietly passing everything twice
     for that reason, so the cases below are mostly things that must fail.
     """
     import shutil

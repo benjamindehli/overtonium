@@ -16,8 +16,8 @@ void apply(juce::AudioProcessorValueTreeState &apvts, int index);
 // User presets
 //
 // Stored as one small XML file each, holding plain parameter values and the
-// channels each macro on Selected reaches. Not the whole state tree, so
-// loading a sound does not change the window, zoom or LINK settings.
+// channels each macro on Selected reaches. A preset holds only the sound, so
+// loading one keeps the window, zoom and LINK settings as they are.
 // -----------------------------------------------------------------------------
 
 /// Where user presets live. Created on demand.
@@ -26,8 +26,9 @@ juce::File userDirectory();
 /// The saved presets, sorted by name.
 juce::Array<juce::File> userPresets();
 
-/// Strips what a filename cannot carry and trims what a menu cannot show.
-/// Returns an empty string if nothing usable is left.
+/// Strips the characters some platform refuses in a filename, trims the
+/// whitespace at either end and shortens the name to fit a menu. Returns an
+/// empty string when every character goes.
 juce::String sanitiseName(const juce::String &);
 
 /// The sound as it stands, ready to be written out: every parameter except
@@ -38,15 +39,15 @@ std::unique_ptr<juce::XmlElement>
 capture(juce::AudioProcessorValueTreeState &, const juce::String &name,
         const params::MacroChannels *channels = nullptr);
 
-/// Applies a captured preset. Parameters the document does not mention are
-/// left alone rather than reset, so an older file loads into a newer build,
-/// except those params::valueInOlderFiles names, which take the value every
-/// file from before them was made with.
-/// Session parameters are ignored even when a file names them. A macro on
-/// Selected that the document names no channels for reaches none.
+/// Applies a captured preset. Parameters the document leaves out keep their
+/// current values, so an older file loads into a newer build, except those
+/// params::valueInOlderFiles names, which take the value every file from before
+/// them was made with. Session parameters are ignored even when a file names
+/// them. A macro on Selected reaches only the channels the document names for
+/// it.
 ///
-/// @returns how many parameters it recognised, or -1 if the document is not
-/// one of ours.
+/// @returns how many parameters it recognised, or -1 for a document of
+/// another kind.
 int restore(juce::AudioProcessorValueTreeState &, const juce::XmlElement &,
             params::MacroChannels *channels = nullptr);
 
@@ -61,8 +62,9 @@ bool load(juce::AudioProcessorValueTreeState &, const juce::File &,
 
 /// The state every factory preset starts from, before it sets anything.
 ///
-/// Differs from the parameter defaults: the per-partial levels go to zero
-/// rather than a 1/n spectrum, so a preset states the spectrum it wants.
+/// Differs from the parameter defaults: the per-partial levels go to zero,
+/// where the defaults are a 1/n spectrum, so a preset states the spectrum it
+/// wants.
 void neutralBase(juce::AudioProcessorValueTreeState &);
 
 /// The current state written out as the C++ that would add it to Presets.cpp

@@ -13,35 +13,38 @@
 
 namespace ovt {
 
-/// Which oscillator each partial is, as a circuit rather than as a waveform.
+/// Which oscillator each partial is, described as a circuit.
 ///
 /// Every one is a sine oscillator, and they differ in how each falls short of
 /// a perfect sine. Wheel and everything after it are measured from recordings.
 /// See Measured.h and "Character" in DESIGN.md.
 ///
-/// The index is saved, so a new one goes on the end. Declared here rather than
-/// beside its parameter because the DSP core may not include JUCE.
+/// The index is saved, so a new one goes on the end. Declared here, away from
+/// its parameter, because the DSP core is JUCE-free.
 enum class Character {
-  Pure = 0, ///< the table as sampled. No circuit misses this cleanly.
+  Pure = 0, ///< the table as sampled, cleaner than any circuit.
   Bulb,     ///< a Wien bridge held steady by a lamp, which lags
   Rail,     ///< a phase-shift oscillator grown into its own supply rail
-  Diode,    ///< a triangle bent into a sine by two diodes that do not match
+  Diode,    ///< a triangle bent into a sine by two mismatched diodes
   Valve,    ///< a triode leaning over on one side before the other
-  Opamp,    ///< an amplifier that cannot move as fast as the note asks
+  Opamp,    ///< an amplifier slower than the note asks
   Wheel,    ///< a tonewheel organ's generator, a wheel for every pitch
   Fm,       ///< a frequency modulation synthesizer's operator, alone
   Pd,       ///< a phase distortion synthesizer's oscillator, undistorted
   Sid,      ///< a sine through a 6581's measured converter
   Vco,      ///< an analogue oscillator's sine, through a mixer that clips
   Combo,    ///< a transistor combo organ's filtered square, on its 8' lever
+  Motor,    ///< a spinning motor's coils, picked up by an inductor
+  Coil,     ///< the same coils driven to sing while standing still
   NumCharacters
 };
 
-/// Whether a character comes from a recording instead of a circuit. A
-/// recording is built at one drive where the circuits are built at three.
+/// Whether a character comes from a recording. A recording is built at one
+/// drive where the circuits are built at three.
 inline bool isMeasured(Character c) noexcept {
   return c == Character::Wheel || c == Character::Fm || c == Character::Pd ||
-         c == Character::Sid || c == Character::Vco || c == Character::Combo;
+         c == Character::Sid || c == Character::Vco || c == Character::Combo ||
+         c == Character::Motor || c == Character::Coil;
 }
 
 /// What each one is called on the panel: named for the part that does it, or
@@ -60,6 +63,10 @@ inline const char *characterName(Character c) {
     return "VCO";
   case Character::Combo:
     return "Combo";
+  case Character::Motor:
+    return "Motor";
+  case Character::Coil:
+    return "Coil";
   case Character::Bulb:
     return "Bulb";
   case Character::Rail:
@@ -71,8 +78,8 @@ inline const char *characterName(Character c) {
   case Character::Opamp:
     return "Op-amp";
 
-  // Listed rather than left to a default, so adding a character is a compiler
-  // error here until it has been given a name.
+  // Listed case by case, so adding a character is a compiler error here until
+  // it has been given a name.
   case Character::Pure:
   case Character::NumCharacters:
     break;
@@ -91,10 +98,12 @@ inline bool hasSynthHiss(Character c) noexcept {
   case Character::Sid:
   case Character::Vco:
   case Character::Combo:
+  case Character::Motor:
+  case Character::Coil:
     return true;
 
-  // Listed rather than left to a default, so adding a character is a compiler
-  // error here until it has been decided.
+  // Listed case by case, so adding a character is a compiler error here until
+  // it has been decided.
   case Character::Pure:
   case Character::Bulb:
   case Character::Rail:
@@ -111,12 +120,13 @@ inline bool hasSynthHiss(Character c) noexcept {
 
 /// How hard each unit's circuit is driven, as a multiple of the nominal.
 ///
-/// Three variants rather than one per channel, since the drive is baked into a
-/// table and one table shared by every oscillator is what keeps a character
-/// cheap. The middle one is the nominal drive.
+/// Three variants. A variant per channel would mean a table per channel,
+/// since the drive is baked into a table, and one table shared by every
+/// oscillator is what keeps a character cheap. The middle one is the nominal
+/// drive.
 inline constexpr std::array<double, 3> kDriveVariants{0.85, 1.0, 1.15};
 
-/// Which of those a unit with no opinion uses.
+/// Which of those a unit uses by default.
 inline constexpr int kNominalDrive = 1;
 
 /// How much of that spread each circuit takes. The rate limit takes a third,
@@ -141,8 +151,8 @@ inline int driveCountFor(Character c) noexcept {
 
 /// How far apart thirty-two units built to the same spec end up, after tuning.
 ///
-/// Not DRIFT, which wanders. This is the fixed spread of a rack, which makes
-/// the partials beat against each other and against the character's own
+/// This is the fixed spread of a rack, separate from DRIFT, which wanders. It
+/// makes the partials beat against each other and against the character's own
 /// harmonics. See "Character" in DESIGN.md for the figures.
 struct UnitTolerance {
   float cents = 0.0f;    ///< the most one unit is out by, after tuning
@@ -165,7 +175,7 @@ inline UnitTolerance unitToleranceFor(Character c) noexcept {
   case Character::Diode:
     return {2.0f, 0.4f};
 
-  // A heater in every unit and nothing regulating either end of it.
+  // A heater in every unit, unregulated at either end.
   case Character::Valve:
     return {3.0f, 0.35f};
 
@@ -173,8 +183,8 @@ inline UnitTolerance unitToleranceFor(Character c) noexcept {
   case Character::Opamp:
     return {2.0f, 0.3f};
 
-  // Every wheel is geared to one motor, so no pitch spread. About half the
-  // recorded level spread is used, since part of it is the keyboard wiring.
+  // Every wheel is geared to one motor, so the pitch spread is zero. About half
+  // the recorded level spread is used, since part of it is the keyboard wiring.
   case Character::Wheel:
     return {0.0f, 1.0f};
 
@@ -185,7 +195,7 @@ inline UnitTolerance unitToleranceFor(Character c) noexcept {
     return {};
 
   // A divider organ makes every octave of a note from one oscillator, and its
-  // levels follow a smooth curve, so there is nothing to spread.
+  // levels follow a smooth curve, so its spread is zero.
   case Character::Combo:
     return {};
 
@@ -193,7 +203,14 @@ inline UnitTolerance unitToleranceFor(Character c) noexcept {
   case Character::Vco:
     return {2.0f, 0.3f};
 
-  // Not a circuit, so no spread. Also keeps older patches as they were.
+  // One pedal, set by a clock: every note came out within half a cent, and
+  // its level follows the pitch alone.
+  case Character::Motor:
+  case Character::Coil:
+    return {};
+
+  // A mathematical oscillator, so its spread is zero. That also keeps older
+  // patches as they were.
   case Character::Pure:
   case Character::NumCharacters:
     break;
@@ -212,8 +229,8 @@ public:
   struct Rack {
     std::array<float, kNumHarmonics> cents{}; ///< added to the partial's pitch
     std::array<float, kNumHarmonics> gain{};  ///< linear, 1 being on spec
-    /// Which of kDriveVariants this unit's circuit was built to, so no two
-    /// neighbours distort by quite the same amount.
+    /// Which of kDriveVariants this unit's circuit was built to, so
+    /// neighbours distort by slightly different amounts.
     std::array<int, kNumHarmonics> drive{};
 
     /// How much each tonewheel moves as its shaft turns (zero on every other
@@ -249,10 +266,11 @@ private:
       rack.drive.fill(kNominalDrive);
 
       // The first unit is left exactly on spec, so a note lands on its key and
-      // changing character does not change the level.
+      // changing character keeps the level.
       Xorshift rng((uint32_t)c + 1u);
 
-      // Separate streams, so a unit's drive cannot move its pitch and level.
+      // Separate streams, so the drive draws leave each unit's pitch and level
+      // as they were.
       Xorshift driveRng((uint32_t)c + 0x9e3779b9u);
 
       for (int i = 1; i < kNumHarmonics; ++i) {
@@ -261,14 +279,15 @@ private:
         rack.gain[(size_t)i] =
             std::pow(10.0f, rng.bipolar() * tolerance.decibels / 20.0f);
 
-        // Flat across the three rather than clustered on the nominal.
+        // Spread evenly across the three, the nominal as likely as either
+        // other.
         rack.drive[(size_t)i] =
             std::min((int)(driveRng.unipolar() * (float)kDriveVariants.size()),
                      (int)kDriveVariants.size() - 1);
       }
 
       // The wheels' wobble, on its own stream. Every unit gets it, the first
-      // included, since it is how a wheel turns rather than how it was tuned.
+      // included, since it comes from how a wheel turns.
       if ((Character)c == Character::Wheel) {
         Xorshift wobbleRng((uint32_t)c + 0x632be5abu);
 
@@ -301,16 +320,23 @@ private:
 /// at the partial's pitch. Past the fifth the circuits are below -50 dB.
 inline constexpr int kMaxCharacterHarmonic = 5;
 
-/// The most any character carries, and the size every recipe is held at. The
-/// 6581 needs all of it for its odd-harmonic tail.
-inline constexpr int kMostCharacterHarmonics = 32;
+/// The most components any recipe holds, and the size every recipe is held
+/// at: Motor's 64 harmonics with the two thirds between each pair.
+inline constexpr int kMostCharacterHarmonics = kMotorComponents;
+
+/// The 6581 carries 32, for its odd-harmonic tail.
+inline constexpr int kSidHarmonics = 32;
 
 /// How many harmonics this character carries: five for the circuits and
 /// Wheel, kMeasuredHarmonics for the other recordings, whose upper harmonics
-/// fall away slowly, and all of them for the 6581.
+/// fall away slowly, kSidHarmonics for the 6581 and all of them for the
+/// motor pedal.
 inline int harmonicsFor(Character c) noexcept {
   if (c == Character::Sid)
-    return kMostCharacterHarmonics;
+    return kSidHarmonics;
+
+  if (c == Character::Motor || c == Character::Coil)
+    return kPedalHarmonics;
 
   return c == Character::Fm || c == Character::Pd || c == Character::Vco ||
                  c == Character::Combo
@@ -318,14 +344,19 @@ inline int harmonicsFor(Character c) noexcept {
              : kMaxCharacterHarmonic;
 }
 
-/// Tables per shape, one for each count of harmonics that fits.
-inline int bandsFor(Character c) noexcept { return harmonicsFor(c) - 1; }
+/// How many cycles of the note one of a character's tables spans: three for
+/// Motor, whose motor turns once for every three cycles and adds a tone at
+/// every third of the pitch, and one for every other character. A partial
+/// reads a table at its own pitch divided by this.
+inline int cyclesFor(Character c) noexcept {
+  return c == Character::Motor ? 3 : 1;
+}
 
 /// Where a full-scale sine first asks the amplifier to move faster than it
 /// can, in Hz.
 ///
 /// Slewing depends on frequency, so Op-amp needs a table per band of it. Set
-/// to a kilohertz rather than a real part's figure so the effect falls where
+/// to a kilohertz, below a real part's figure, so the effect falls where
 /// its harmonics still fit under Nyquist and can be heard.
 inline constexpr double kSlewCornerHz = 1000.0;
 
@@ -335,8 +366,8 @@ inline constexpr double kSlewCornerHz = 1000.0;
 inline constexpr std::array<double, 3> kSlewRatios{1.25, 1.6, 2.2};
 
 /// One harmonic of a character's recipe. Characters are held as harmonics
-/// rather than as a shaping function so they can be kept under Nyquist and
-/// cost nothing on the audio thread.
+/// so they can be kept under Nyquist and are worked out ahead of the audio
+/// thread.
 struct Harmonic {
   float sine = 0.0f;   ///< amplitude of sin(2 pi n x)
   float cosine = 0.0f; ///< and of cos(2 pi n x), which carries the phase
@@ -346,7 +377,7 @@ struct Harmonic {
 inline int slewBandFor(double freq) noexcept {
   const double ratio = freq / kSlewCornerHz;
 
-  // Nothing is being limited yet, so it is a plain sine.
+  // Below the first band the amplifier keeps up, so it is a plain sine.
   if (ratio <= kSlewRatios.front())
     return -1;
 
@@ -359,7 +390,7 @@ inline int slewBandFor(double freq) noexcept {
 
 /// Every table an oscillator can read, built once and then only read.
 ///
-/// About 1.9 MB in all, in place of a waveshaper with oversampling in the
+/// About 20 MB in all, in place of a waveshaper with oversampling in the
 /// inner loop. A patch only reads its own character's tables.
 class CharacterTables {
 public:
@@ -371,9 +402,9 @@ public:
   /// The table to read for this character, at this pitch.
   ///
   /// @param freq  the partial's current frequency, which picks the slew band
-  /// for Op-amp and the band for Wheel and Combo.
+  /// for Op-amp and the band for Wheel, Combo, Motor and Coil.
   /// @param highestHarmonic  the highest multiple of that frequency which
-  /// still fits below Nyquist. Below two it is a plain sine.
+  /// still fits below Nyquist. Below fewestHarmonics it is a plain sine.
   /// @param drive  which of kDriveVariants this unit was built to. See
   /// UnitSpread.
   const Wave &table(Character c, double freq, int highestHarmonic,
@@ -381,21 +412,38 @@ public:
     const auto which = (size_t)c;
 
     // No harmonics, or no room for them: read the shared plain sine.
-    if (which >= (size_t)Character::NumCharacters || highestHarmonic < 2 ||
-        !shaped[which])
+    if (which >= (size_t)Character::NumCharacters ||
+        highestHarmonic < fewestHarmonics(c) || !shaped[which])
       return SineTable::instance();
 
     const int shape = c == Character::Opamp   ? slewBandFor(freq)
                       : c == Character::Wheel ? wheelBandFor(freq)
                       : c == Character::Combo ? comboBandFor(freq)
-                                              : 0;
+                      : c == Character::Motor
+                          ? noteBandFor(kMotorBandTops, freq)
+                      : c == Character::Coil ? noteBandFor(kCoilBandTops, freq)
+                                             : 0;
 
     if (shape < 0)
       return SineTable::instance();
 
-    const auto band = std::min(highestHarmonic, harmonicsFor(c)) - 2;
+    return tableForShape(c, shape, highestHarmonic, drive);
+  }
 
-    return tables[(size_t)(base[which] + at(c, drive, shape) + band)];
+  /// The table to read for one of a character's shapes, for a caller that
+  /// has already chosen it. See shapeCount.
+  const Wave &tableForShape(Character c, int shape, int highestHarmonic,
+                            int drive = kNominalDrive) const noexcept {
+    const auto which = (size_t)c;
+
+    if (which >= (size_t)Character::NumCharacters ||
+        highestHarmonic < fewestHarmonics(c) || !shaped[which])
+      return SineTable::instance();
+
+    const auto slot = slotFor(c, std::min(highestHarmonic, harmonicsFor(c)));
+    const auto at = index(c, drive, shape);
+
+    return tables[(size_t)(start[which][(size_t)at] + slot)];
   }
 
   /// A character's recipe, for the tests.
@@ -407,8 +455,7 @@ public:
             int drive = kNominalDrive) const noexcept {
     const auto shape = std::clamp(shapeBand, 0, shapeCount(c) - 1);
 
-    return recipes[(size_t)(recipeBase[(size_t)c] +
-                            at(c, drive, shape) / bandsFor(c))];
+    return recipes[(size_t)(recipeBase[(size_t)c] + index(c, drive, shape))];
   }
 
   /// How many shapes a character has: one per slew ratio for Op-amp, one per
@@ -423,28 +470,117 @@ public:
     if (c == Character::Combo)
       return (int)kComboRecipes.size();
 
+    if (c == Character::Motor)
+      return (int)kMotorRecipes.size();
+
+    if (c == Character::Coil)
+      return (int)kCoilRecipes.size();
+
     return 1;
   }
 
+  /// The counts of harmonics the motor pedal's tables are built at. A table
+  /// for every count up to 64 would take about 30 MB, so a partial reads the
+  /// largest of these that fits under Nyquist. Every other character has a
+  /// table for every count. Only Motor has the first, see fewestHarmonics.
+  static constexpr std::array<int, 16> kPedalCounts{
+      1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64};
+
+  /// The fewest harmonics a character's tables hold. With room for fewer a
+  /// partial reads the plain sine. Motor's one-harmonic table keeps the two
+  /// thirds under the fundamental, which fit wherever the fundamental does.
+  static int fewestHarmonics(Character c) noexcept {
+    return c == Character::Motor ? 1 : 2;
+  }
+
+  /// Where a count of harmonics sits among the tables a character builds:
+  /// the largest built count at or below it.
+  static int slotFor(Character c, int count) noexcept {
+    if (c != Character::Motor && c != Character::Coil)
+      return count - 2;
+
+    const int first = pedalFirst(c);
+    int at = first;
+
+    while (at + 1 < (int)kPedalCounts.size() &&
+           kPedalCounts[(size_t)at + 1] <= count)
+      ++at;
+
+    return at - first;
+  }
+
+  /// And the count a slot holds.
+  static int countAt(Character c, int slot) noexcept {
+    return c == Character::Motor || c == Character::Coil
+               ? kPedalCounts[(size_t)(slot + pedalFirst(c))]
+               : slot + 2;
+  }
+
+  /// Two of a character's tables and how far a partial is from the first to
+  /// the second, 0 to 1. The first is null when it reads the second alone.
+  struct Blend {
+    const Wave *lower = nullptr;
+    const Wave *upper = nullptr;
+    float mix = 1.0f;
+  };
+
+  /// For a Motor or Coil partial whose phase is moved, by feedback or by
+  /// another partial, the two tables either side of `room`, the highest
+  /// multiple of its frequency that fits under Nyquist, with its fraction.
+  ///
+  /// The pedal's tables come at few counts, so as the room shrinks the
+  /// partial fades each count's top harmonics out gradually, across the room
+  /// between that count and the next one up.
+  /// It reads the table for a count in full only with room for the next
+  /// count, so every harmonic it reads fits. Past 64 the next count is taken
+  /// as 80, the same step again.
+  Blend pedalBlend(Character c, int shape, double room,
+                   int drive = kNominalDrive) const noexcept {
+    const Wave &sine = SineTable::instance();
+    const int fewest = fewestHarmonics(c);
+
+    if (!(room >= (double)fewest))
+      return {nullptr, &sine, 1.0f};
+
+    const int count = (int)std::min(room, 1000.0);
+    const int slot = slotFor(c, count);
+    const int at = countAt(c, slot);
+    const int top = (int)kPedalCounts.size() - pedalFirst(c) - 1;
+    const int next =
+        slot < top ? countAt(c, slot + 1) : 2 * at - countAt(c, slot - 1);
+    const auto mix = (float)((room - (double)at) / (double)(next - at));
+    const Wave &upper = tableForShape(c, shape, at, drive);
+
+    if (mix >= 1.0f)
+      return {nullptr, &upper, 1.0f};
+
+    return {slot == 0 ? &sine
+                      : &tableForShape(c, shape, countAt(c, slot - 1), drive),
+            &upper, mix};
+  }
+
 private:
-  /// Where one drive's shapes start, counted in tables from the character's
-  /// own base. Drives outermost, then shapes, then the Nyquist bands.
-  static int at(Character c, int drive, int shape) noexcept {
+  /// Where a character's counts start in kPedalCounts.
+  static int pedalFirst(Character c) noexcept {
+    return fewestHarmonics(c) == kPedalCounts[0] ? 0 : 1;
+  }
+
+  /// Which of a character's shapes this is, counting drives outermost.
+  static int index(Character c, int drive, int shape) noexcept {
     const auto which = std::clamp(drive, 0, driveCountFor(c) - 1);
 
-    return (which * shapeCount(c) + shape) * bandsFor(c);
+    return which * shapeCount(c) + shape;
   }
 
   CharacterTables() {
-    int offset = 0;
-
     for (int c = 0; c < (int)Character::NumCharacters; ++c) {
-      base[(size_t)c] = offset;
+      const auto base = tables.size();
       recipeBase[(size_t)c] = (int)recipes.size();
 
       bool anything = false;
 
-      // Bulb and Pure make no harmonics at any drive and end up with no table.
+      // Bulb and Pure make a plain sine at every drive, so their table count
+      // stays at zero.
       for (int drive = 0; drive < driveCountFor((Character)c); ++drive)
         for (int shape = 0; shape < shapeCount((Character)c); ++shape) {
           const auto recipe =
@@ -455,7 +591,7 @@ private:
           recipes.push_back(recipe);
 
           // Below this a harmonic is quieter than the table's own
-          // interpolation error, so it is not worth a table.
+          // interpolation error, so it is left out.
           constexpr float kAudible = 1.0e-4f;
 
           bool worthIt = false;
@@ -466,18 +602,20 @@ private:
 
           anything |= worthIt;
 
-          // Built for every shape once any is worth it, so the bands keep a
-          // fixed stride.
-          build(recipe, harmonicsFor((Character)c));
-          offset += bandsFor((Character)c);
+          // Built for every shape once any is worth it, so every shape can
+          // be found. Every shape is built at every count, so a partial whose
+          // phase is moved far above its pitch keeps its own shape.
+          start[(size_t)c].push_back((int)tables.size());
+          build(recipe, (Character)c);
         }
 
       shaped[(size_t)c] = anything;
 
-      // Nothing was kept, so nothing was spent.
+      // Every harmonic was dropped, so the space this character took is given
+      // back.
       if (!anything) {
-        tables.resize((size_t)base[(size_t)c]);
-        offset = base[(size_t)c];
+        tables.resize(base);
+        start[(size_t)c].clear();
       }
     }
   }
@@ -487,6 +625,25 @@ private:
                                                                 int shape) {
     if (c == Character::Sid)
       return sid();
+
+    // The motor pedal's recipes hold all their components, as measured.
+    if (c == Character::Motor || c == Character::Coil) {
+      std::array<Harmonic, kMostCharacterHarmonics> out{};
+
+      const auto copy = [&out](const auto &from) {
+        for (size_t n = 0; n < from.size(); ++n)
+          out[n] = {from[n][0], from[n][1]};
+      };
+
+      if (c == Character::Motor)
+        copy(kMotorRecipes[(size_t)std::clamp(shape, 0,
+                                              (int)kMotorRecipes.size() - 1)]);
+      else
+        copy(kCoilRecipes[(size_t)std::clamp(shape, 0,
+                                             (int)kCoilRecipes.size() - 1)]);
+
+      return out;
+    }
 
     const auto &from =
         c == Character::Wheel   ? kWheelRecipes[(size_t)std::clamp(
@@ -498,7 +655,7 @@ private:
                                 : kPdRecipe;
 
     // The by-ear lift on the synthesizers' harmonics. The fundamental stays at
-    // one, so it changes the tone and not the level.
+    // one, so it changes the tone and keeps the level.
     const auto lift =
         c == Character::Wheel || c == Character::Vco || c == Character::Combo
             ? 1.0f
@@ -525,8 +682,8 @@ private:
   ///
   /// A full-scale sine is rounded to the chip's 12-bit codes, each code turned
   /// into the level its bit weights give, and the bow applied. Worked out over
-  /// many more points than a table holds so the converter's steps do not alias
-  /// into the kept harmonics. Fundamental normalised to one, no DC.
+  /// many more points than a table holds so the converter's steps stay out of
+  /// the kept harmonics. Fundamental normalised to one, DC removed.
   static std::array<Harmonic, kMostCharacterHarmonics> sid() {
     constexpr int kFine = 1 << 16;
 
@@ -557,7 +714,7 @@ private:
 
     std::array<Harmonic, kMostCharacterHarmonics> out{};
 
-    for (int n = 1; n <= kMostCharacterHarmonics; ++n) {
+    for (int n = 1; n <= kSidHarmonics; ++n) {
       double sn = 0.0, cs = 0.0;
 
       for (int i = 0; i < kFine; ++i) {
@@ -654,13 +811,15 @@ private:
       return out;
     }
 
-    // Recorded characters are not simulated. See measured().
+    // Recorded characters come from measurements. See measured().
     case Character::Wheel:
     case Character::Fm:
     case Character::Pd:
     case Character::Sid:
     case Character::Vco:
     case Character::Combo:
+    case Character::Motor:
+    case Character::Coil:
     case Character::Pure:
     case Character::Bulb:
     case Character::NumCharacters:
@@ -669,8 +828,8 @@ private:
 
     (void)drive;
 
-    // Bulb is a clean sine here. Its lamp lag is behaviour rather than a
-    // waveform and lives in the voice. See Voice::render.
+    // Bulb is a clean sine here. Its lamp lag is behaviour over time and
+    // lives in the voice. See Voice::render.
     for (int i = 0; i < kPoints; ++i)
       out[(size_t)i] = sine(i);
 
@@ -680,7 +839,7 @@ private:
   /// Reads the harmonics off a cycle a circuit has been run over.
   ///
   /// The fundamental is normalised to a plain sine's amplitude, so a character
-  /// does not change the level. DC is dropped, since 512 oscillators each
+  /// keeps the level. DC is dropped, since 512 oscillators each
   /// carrying an offset would eat headroom.
   static std::array<Harmonic, kMostCharacterHarmonics>
   analyse(const std::vector<double> &cycle) noexcept {
@@ -712,24 +871,52 @@ private:
   }
 
   /// Builds every band of one shape and appends them in order, adding one
-  /// harmonic at a time to a running sum and taking a copy after each.
+  /// component at a time to a running sum and taking a copy at each count of
+  /// harmonics the character keeps. A table spanning three cycles takes a copy
+  /// every third component.
   void build(const std::array<Harmonic, kMostCharacterHarmonics> &recipe,
-             int harmonics) {
+             Character c) {
     std::vector<double> sum((size_t)kPoints, 0.0);
 
-    for (int n = 1; n <= harmonics; ++n) {
+    // The motor pedal's 64 harmonics read one sine through every multiple of
+    // the turn, which is exact and keeps its many tables quick to build.
+    const bool pedal = c == Character::Motor || c == Character::Coil;
+
+    if (pedal && turn.empty()) {
+      turn.resize((size_t)kPoints);
+
+      for (int i = 0; i < kPoints; ++i)
+        turn[(size_t)i] = std::sin(kTwoPi * (double)i / (double)kPoints);
+    }
+
+    int slot = 0;
+    const int cycles = cyclesFor(c);
+
+    for (int n = 1; n <= cycles * harmonicsFor(c); ++n) {
       const auto &h = recipe[(size_t)(n - 1)];
 
-      for (int i = 0; i < kPoints; ++i) {
-        const double turns = (double)i / (double)kPoints;
+      if (pedal) {
+        for (int i = 0; i < kPoints; ++i) {
+          const auto at = (size_t)((n * i) % kPoints);
 
-        sum[(size_t)i] +=
-            (double)h.sine * std::sin(kTwoPi * (double)n * turns) +
-            (double)h.cosine * std::cos(kTwoPi * (double)n * turns);
+          sum[(size_t)i] +=
+              (double)h.sine * turn[at] +
+              (double)h.cosine * turn[(at + (size_t)kPoints / 4) % kPoints];
+        }
+      } else {
+        for (int i = 0; i < kPoints; ++i) {
+          const double turns = (double)i / (double)kPoints;
+
+          sum[(size_t)i] +=
+              (double)h.sine * std::sin(kTwoPi * (double)n * turns) +
+              (double)h.cosine * std::cos(kTwoPi * (double)n * turns);
+        }
       }
 
-      if (n < 2)
+      if (n < cycles * fewestHarmonics(c) || n != cycles * countAt(c, slot))
         continue;
+
+      ++slot;
 
       tables.emplace_back();
       tables.back().fill([&sum](double turns) {
@@ -744,28 +931,31 @@ private:
   /// One turn, at the resolution the tables themselves hold.
   static constexpr int kPoints = Wave::kSize;
 
-  /// A class member rather than a function-local constexpr, because MSVC will
-  /// not read a function-local constexpr inside a lambda without capturing it.
+  /// A class member, because MSVC reads a function-local constexpr inside a
+  /// lambda only once it is captured.
   static constexpr double kTwoPi = 6.283185307179586476;
 
   std::vector<Wave> tables;
   std::vector<std::array<Harmonic, kMostCharacterHarmonics>> recipes;
 
-  /// Where each character's tables and recipes start, and whether it has any
-  /// tables at all.
-  std::array<int, (size_t)Character::NumCharacters> base{};
+  /// One turn of a sine, which the motor pedal's tables are summed from.
+  std::vector<double> turn;
+
+  /// Where each of a character's shapes starts in the tables, where its
+  /// recipes start, and whether it has any tables at all.
+  std::array<std::vector<int>, (size_t)Character::NumCharacters> start{};
   std::array<int, (size_t)Character::NumCharacters> recipeBase{};
   std::array<bool, (size_t)Character::NumCharacters> shaped{};
 };
 
 /// The highest multiple of this frequency that still fits below Nyquist.
 /// Taken from the current pitch, so a partial bent upwards drops its top
-/// harmonic rather than folding it back.
+/// harmonic before it can fold back.
 inline int highestHarmonicUnder(double freq, double sampleRate) noexcept {
   if (freq <= 0.0 || sampleRate <= 0.0)
     return kMostCharacterHarmonics;
 
-  // 0.49 rather than 0.5, matching the fundamental's own fade, so a harmonic
+  // 0.49, matching the fundamental's own fade, so a harmonic
   // exactly on Nyquist is dropped.
   return (int)(0.49 * sampleRate / freq);
 }

@@ -1,10 +1,10 @@
 // Headless integration tests for the plugin layer: parameter wiring, MIDI
 // handling, factory presets, undo, bus layouts and state round-tripping, plus
-// the parts of the editor that can be measured rather than looked at.
+// the parts of the editor that can be measured.
 //
-// It builds an editor for the layout checks but never gives it a window, so it
-// runs on a CI box with no display. Nothing here may open a PopupMenu, which
-// needs one.
+// It builds an editor for the layout checks and keeps it off screen, so it runs
+// on a headless CI box. A PopupMenu needs a display, so every menu here stays
+// closed.
 
 #include <algorithm>
 #include <array>
@@ -21,12 +21,16 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
+#include "ChannelCopy.h"
 #include "PluginEditor.h"
 #include "PluginParameters.h"
 #include "PluginProcessor.h"
 #include "Presets.h"
+#include "Scala.h"
+#include "UI/ChannelMenu.h"
 #include "UI/ChannelStrip.h"
 #include "UI/GlideMenu.h"
 #include "UI/LearnMenu.h"
@@ -89,11 +93,11 @@ Stats renderBlocks(OvertoniumProcessor &p, int blocks, int blockSize,
   return s;
 }
 
-/// A factory preset by name, since the menu is alphabetical and gains entries,
-/// so a position does not stay the same sound.
+/// A factory preset by name. The menu is alphabetical and gains entries, so the
+/// sound at a given position moves.
 ///
-/// A name that is not a preset stops the run. Carrying on would test whatever
-/// preset came first under the name of the one that was renamed.
+/// A name missing from the presets stops the run. Carrying on would test
+/// whatever preset came first under the name of the one that was renamed.
 int presetIndex(const juce::String &name) {
   const auto at = ovt::presets::names().indexOf(name);
 
@@ -143,30 +147,30 @@ juce::MidiBuffer noteOnAt(int note, float velocity, int sample) {
 // -----------------------------------------------------------------------------
 //
 // The tests stay inside the anonymous namespace the helpers opened, since
-// nothing here is called from another translation unit.
+// everything here is called from this translation unit alone.
 
 /// Sizes an editor to its smallest legal height plus extraHeight, read from the
 /// editor's own limits so it stays right when the mixer gains a row. A plain
-/// setSize does not consult the constrainer.
+/// setSize skips the constrainer.
 ///
 /// The width is the caller's, since it decides how much mixer is on screen.
 ///
 /// @param extraHeight  room above the minimum, for a test that wants the fader
-///                     at a comfortable length rather than its shortest.
+///                     at a comfortable length above its shortest.
 void sizeEditor(juce::AudioProcessorEditor &editor, int width,
                 int extraHeight = 0) {
   const auto *limits = editor.getConstrainer();
 
-  // Every editor here sets resize limits in its constructor, so this is a
-  // guard against a future one that forgets rather than a case that happens.
+  // Every editor here sets resize limits in its constructor, so this guards
+  // against a future one that forgets.
   const auto height =
       limits != nullptr ? limits->getMinimumHeight() + extraHeight : 1040;
 
   editor.setSize(width, height);
 }
 
-/// The bar out of an editor. Searched for rather than reached into, since the
-/// depth it sits at is a layout decision.
+/// The bar out of an editor, found by searching its children, since the depth
+/// it sits at is a layout decision.
 ovt::ui::TopBar *findTopBar(juce::Component &c) {
   if (auto *bar = dynamic_cast<ovt::ui::TopBar *>(&c))
     return bar;
@@ -182,8 +186,7 @@ ovt::ui::TopBar *findTopBar(juce::Component &c) {
 ///
 /// A host stores a choice parameter as a value between zero and one, so adding
 /// an entry to a list that has shipped moves every automation lane written
-/// against it. A list that has to grow needs a new parameter beside the old one
-/// instead.
+/// against it. A list that has to grow gets a new parameter beside the old one.
 void testChoiceParameterCounts(OvertoniumProcessor &p) {
   section("Automatable lists");
 
@@ -199,11 +202,12 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
     int entries;
   };
 
-  // Every global one, by hand, because the number is the point. Reading it
-  // from the same constant the parameter is built from would check nothing.
+  // Every global one, by hand, because the number is the point. Reading it from
+  // the same constant the parameter is built from would compare the constant
+  // with itself.
   const List globals[] = {
-      {ovt::params::polyphonyId, 8},    {ovt::params::characterId, 12},
-      {ovt::params::temperamentId, 9},  {ovt::params::tuningRootId, 12},
+      {ovt::params::polyphonyId, 8},    {ovt::params::characterId, 14},
+      {ovt::params::temperamentId, 10}, {ovt::params::tuningRootId, 12},
       {ovt::params::referenceHzId, 11}, {ovt::params::atSourceId, 3},
       {ovt::params::slideDestId, 3},    {ovt::params::lofiRateId, 8},
       {ovt::params::lofiBitsId, 9},     {ovt::params::echoTypeId, 3},
@@ -257,8 +261,8 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
   check(entriesOf(ovt::params::noiseParamId(ovt::params::amShapeSuffix)) == 39,
         "and the noise channel's the 7 shapes and the 32 partials");
 
-  // The amplitude has one shape fewer on purpose, since a unipolar square has
-  // no second direction to go in.
+  // The amplitude has one shape fewer on purpose, since a unipolar square moves
+  // in one direction only.
   check(entriesOf(ovt::params::oscParamId(ovt::params::pmShapeSuffix, 0)) !=
             entriesOf(ovt::params::oscParamId(ovt::params::amShapeSuffix, 0)),
         "the two modulators deliberately do not offer the same list");
@@ -341,7 +345,7 @@ void testTheParameterListIsCurrent(OvertoniumProcessor &p) {
         "Tools/build_site.py");
 
   // Which line, and both versions of it, since a difference that shows on one
-  // platform cannot be found by regenerating the file on another.
+  // platform stays hidden when the file is regenerated on another.
   if (published != live) {
     const auto was = juce::StringArray::fromLines(published);
     const auto is = juce::StringArray::fromLines(live);
@@ -360,7 +364,8 @@ void testTheParameterListIsCurrent(OvertoniumProcessor &p) {
 
 /// That every parameter has text of its own, which is what a host's automation
 /// lane, the panel's value popup and a screen reader all show. A float
-/// parameter with none prints seven decimal places, 4.0000005 for 4.
+/// parameter left on the default text prints seven decimal places, 4.0000005
+/// for 4.
 void testReadoutsAreWrittenAsAPersonWould(OvertoniumProcessor &p) {
   section("Readouts a person would write");
 
@@ -400,16 +405,15 @@ void testReadoutsAreWrittenAsAPersonWould(OvertoniumProcessor &p) {
               c.expected + "\"");
 
   // The centre a hair low, which is where macOS puts it once the range has
-  // snapped the value to its step. It has to print without a minus sign on
-  // every platform.
+  // snapped the value to its step. It has to print unsigned on every platform.
   if (auto *amount = p.apvts.getParameter("macro1_amount"))
     check(amount->getText(0.4999999f, 100) == "0.0 %",
           "a macro amount a hair below its centre reads 0.0 %, and reads " +
               amount->getText(0.4999999f, 100).toStdString());
 
-  // And none of the rest, at either end, the middle or the default, prints
-  // more places than anyone would read: five digits after a point is the
-  // signature of a parameter that has no text function.
+  // And every other value, at either end, the middle and the default, prints at
+  // most as many places as anyone would read. Five digits after a point is the
+  // signature of a parameter left on the default text.
   int long_ = 0, negativeZero = 0;
   juce::String first, firstZero;
 
@@ -435,9 +439,9 @@ void testReadoutsAreWrittenAsAPersonWould(OvertoniumProcessor &p) {
           first = param->getParameterID() + " reads " + text;
       }
 
-      // A minus sign in front of nothing but noughts is a value a hair below
-      // zero printed without rounding first, and whether it is below zero
-      // depends on the platform's float arithmetic.
+      // A minus sign followed only by noughts is a value a hair below zero,
+      // printed unrounded. Whether it is below zero depends on the platform's
+      // float arithmetic.
       if (text.startsWithChar('-') &&
           text.retainCharacters("0123456789").containsOnly("0") &&
           text.containsAnyOf("0123456789")) {
@@ -503,7 +507,7 @@ void testGlideControls(OvertoniumProcessor &p) {
             played.global.glideMode == ovt::GlideMode::Time,
         "and so do the trigger and the mode");
 
-  // The menu, as data, since one cannot be shown here.
+  // The menu, as data, since showing one needs a display.
   set(ovt::params::glideTriggerId, 0.0f);
   set(ovt::params::glideModeId, 0.0f);
 
@@ -556,10 +560,11 @@ void testGlideControls(OvertoniumProcessor &p) {
   p.applyFactoryPreset(presetIndex("Init"));
 }
 
-/// The ATTACK row reaching below its shortest time into where a partial
-/// starts in its cycle. The sound is measured in the DSP suite. This holds the
+/// The ATTACK row reaching below its shortest time into where a partial starts
+/// in its cycle. The sound is measured in the DSP suite. This holds the
 /// parameter to it: what it reads, what typing into it does, that the range
-/// converts both ways without drifting, and what the strike readout says.
+/// converts both ways and lands where it started, and what the strike readout
+/// says.
 void testAttackReachesIntoThePhase(OvertoniumProcessor &p) {
   section("Attack below its shortest time");
 
@@ -669,9 +674,9 @@ void testLegatoSwitch(OvertoniumProcessor &p) {
   legato->setValueNotifyingHost(0.0f);
 }
 
-/// The KEYBOARD row as the host and the panel see it: 33 parameters on the
-/// end, a readout naming the slope and the centre, older files reading as
-/// zero, and a macro that can drive it.
+/// The KEYBOARD row as the host and the panel see it: 33 parameters near the
+/// end, before Follow MTS-ESP, a readout naming the slope and the centre, older
+/// files reading as zero, and a macro that can drive it.
 void testKeyboardRowParameters(OvertoniumProcessor &p) {
   section("The keyboard row");
 
@@ -692,12 +697,13 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
     ids.push_back(oscParamId(keySuffix, i));
   ids.push_back(noiseParamId(keySuffix));
 
-  // On the end of the list, so automation already written keeps its place.
+  // On the end of the list when they came, so automation already written
+  // keeps its place, and only Follow MTS-ESP after them.
   const auto &all = p.getParameters();
   int onTheEnd = 0;
 
   for (size_t i = 0; i < ids.size(); ++i) {
-    const auto at = all.size() - (int)ids.size() + (int)i;
+    const auto at = all.size() - 1 - (int)ids.size() + (int)i;
     auto *ranged = dynamic_cast<juce::RangedAudioParameter *>(all[at]);
 
     if (ranged != nullptr && ranged->paramID == ids[i] &&
@@ -708,13 +714,15 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
       ++onTheEnd;
   }
 
-  check(onTheEnd == 33, "33 keyboard parameters on the end of the list, each "
+  check(onTheEnd == 33, "33 keyboard parameters before the last, each "
                         "from -200% to 200% and starting at zero (" +
                             std::to_string(onTheEnd) + ")");
 
-  check(all[all.size() - 33]->getName(64) == "H1 Keyboard" &&
-            all[all.size() - 1]->getName(64) == "Noise Keyboard",
-        "named after their channels, as the host lists them");
+  check(all[all.size() - 34]->getName(64) == "H1 Keyboard" &&
+            all[all.size() - 2]->getName(64) == "Noise Keyboard" &&
+            all[all.size() - 1]->getName(64) == "Follow MTS-ESP",
+        "named after their channels, as the host lists them, and Follow "
+        "MTS-ESP last");
 
   // The readout.
   const std::pair<float, const char *> readings[] = {
@@ -748,7 +756,7 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
 
   // A session and a preset file from before the row existed are level across
   // the keys, whatever the instance had. A session gets there by the default,
-  // and a preset file, which leaves what it does not name alone, by
+  // and a preset file, which changes only what it names, by
   // params::valueInOlderFiles.
   ovt::presets::apply(p.apvts, presetIndex("Init"));
 
@@ -901,7 +909,7 @@ void testVelocityCurveSwitch(OvertoniumProcessor &p) {
         "every factory preset loads on dB (" + std::to_string(onDecibels) +
             " of " + std::to_string(ovt::presets::names().size()) + ")");
 
-  // A session saved before the switch existed does not name it.
+  // A session saved before the switch existed leaves it out.
   ovt::presets::apply(p.apvts, presetIndex("Init"));
   setDecibels(true);
 
@@ -1102,8 +1110,8 @@ void testVelocityCurveSwitch(OvertoniumProcessor &p) {
 }
 
 /// The help on the row names. Every caption the gutter draws has its own line,
-/// the tooltip finds it from the same layout the captions are drawn with, and
-/// a folded row has none.
+/// the tooltip finds it from the same layout the captions are drawn with, and a
+/// folded section shows help on its heading alone.
 void testRowNameHelp() {
   section("Help on the row names");
 
@@ -1163,8 +1171,8 @@ void testRowNameHelp() {
   check(rowHelp(Row::MuteSolo).contains("-click to mute or solo only one"),
         "the mute and solo caption says how to mute or solo only one");
 
-  // Folded, a section keeps the help on its heading and its rows have none,
-  // wherever the pointer is.
+  // Folded, a section shows help on its heading alone, wherever over its rows
+  // the pointer is.
   const auto folded = sectionBit(Section::Envelope);
   gutter.setCollapsedSections(folded);
 
@@ -1183,7 +1191,7 @@ void testRowNameHelp() {
   check(gutter.tooltipAt(captionAt(Row::Swell, folded)) == rowHelp(Row::Swell),
         "while the rows below move up and keep theirs");
 
-  // The band under LEVEL's caption is the fader, not the caption.
+  // The band under LEVEL's caption belongs to the fader.
   gutter.setCollapsedSections(0);
 
   const auto fader = layoutRows(
@@ -1222,7 +1230,7 @@ void testGlideCaps() {
             glideRow.contains(perNote->getBounds().getCentre()),
         "both stand in the glide row");
   // Where the caption starts: right-aligned eight pixels in, as the gutter
-  // paints it, in the weight it has when nothing is pointing at it.
+  // paints it, in the weight it has at rest with the pointer elsewhere.
   const auto captionLeft = [&rows](Row row) {
     return rows[(size_t)row].getRight() - 8 -
            juce::GlyphArrangement::getStringWidthInt(makeFont(9.5f),
@@ -1313,8 +1321,8 @@ void testGlideCaps() {
 void testParameterWiring(OvertoniumProcessor &p) {
   section("Parameter wiring");
 
-  // 23 per partial, 20 global, 18 for the noise channel, which has no pitch
-  // controls, and 10 for the two master effects.
+  // 23 per partial, 20 global, 18 for the noise channel, which leaves out the
+  // pitch controls, and 10 for the two master effects.
   //
   // Then four for the echo type, the reverb type, the output stage type and
   // whether the output stage may look ahead. Two for glide, one for Legato,
@@ -1323,14 +1331,14 @@ void testParameterWiring(OvertoniumProcessor &p) {
   //
   // And six for each macro: the amount, the row it reaches, the channels it
   // reaches, how it is shared out, the channel a taper leans on, and its
-  // colour. Then the velocity curve, and the keyboard row on every channel and
-  // on noise.
+  // colour. Then the velocity curve, the keyboard row on every channel and on
+  // noise, and Follow MTS-ESP.
   const int expected = ovt::kNumHarmonics * 23 + 20 + 18 + 10 + 4 + 2 + 1 + 1 +
                        1 + 1 + 4 + 4 + ovt::params::kNumMacros * 6 + 1 +
-                       ovt::kNumHarmonics + 1;
+                       ovt::kNumHarmonics + 1 + 1;
 
-  // No stack defaults to on. Asked of the parameter rather than of the tree, so
-  // the answer does not depend on what an earlier test left behind.
+  // No stack defaults to on. Asked of the parameter's default, so the answer
+  // holds whatever an earlier test left in the tree.
   if (auto *v = p.apvts.getParameter(ovt::params::oneVoicePerKeyId))
     check(v->getDefaultValue() > 0.5f, "No stack defaults to on");
   check(p.getParameters().size() == expected,
@@ -1399,7 +1407,7 @@ void testParameterWiring(OvertoniumProcessor &p) {
 
   check(noisePresent, "the noise channel's parameters resolve");
 
-  // The echo age reads across its whole travel even though it never gets below
+  // The echo age reads across its whole travel even though its floor is
   // TapeEcho::kMinAge. Both directions are checked, so 0 % shown can be typed
   // back as 0 %.
   if (auto *age = dynamic_cast<juce::RangedAudioParameter *>(
@@ -1440,7 +1448,8 @@ void testParameterWiring(OvertoniumProcessor &p) {
 
 /// That the speed a key comes up at reaches the tail, and that both ways a
 /// keyboard says "no release velocity" leave the instrument as it was. A zero
-/// must read as no information rather than the softest lift.
+/// must read as missing information. Read as a value, it would be the softest
+/// lift.
 ///
 /// The shape of what it does is in the DSP suite.
 void testReleaseVelocity(OvertoniumProcessor &p) {
@@ -1479,9 +1488,9 @@ void testReleaseVelocity(OvertoniumProcessor &p) {
     buffer.clear();
     p.processBlock(buffer, up);
 
-    // A hundred milliseconds in, not the block the key came up in. That one is
-    // still at the sustain whatever the lift was, since the swell into the
-    // tail takes a few milliseconds and the block is ten.
+    // A hundred milliseconds in. The block the key came up in is still at the
+    // sustain whatever the lift was, since the swell into the tail takes a few
+    // milliseconds and the block is ten.
     renderBlocks(p, 8, 512);
 
     juce::MidiBuffer none;
@@ -1512,7 +1521,7 @@ void testReleaseVelocity(OvertoniumProcessor &p) {
   check(hard / even > 1.85f && hard / even < 2.25f,
         "and a hard one about twice (" + std::to_string(hard / even) + ")");
 
-  // ---- and the two ways of saying nothing ---------------------------------
+  // ---- and the two ways of sending an empty lift --------------------------
 
   const auto zero =
       tailAfter(juce::MidiMessage::noteOff(1, 60, (juce::uint8)0));
@@ -1532,7 +1541,7 @@ void testReleaseVelocity(OvertoniumProcessor &p) {
 }
 
 /// That choosing a character brings its bus stage with it, and that the latency
-/// this costs is told to the host and never moves. What each circuit does to a
+/// this costs is told to the host and stays fixed. What each circuit does to a
 /// signal is measured in the DSP suite.
 void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
   section("The bus stage");
@@ -1565,8 +1574,7 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
     return out;
   };
 
-  // Off by default, which leaves the bus stage's few samples and nothing
-  // else.
+  // Off by default, so the figure is the bus stage's few samples alone.
   auto *ahead = p.apvts.getParameter(ovt::params::lookaheadId);
 
   check(ahead != nullptr && ahead->getDefaultValue() < 0.5f,
@@ -1575,11 +1583,19 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
         "so the plugin reports only the bus stage (" +
             std::to_string(p.getLatencySamples()) + " samples)");
 
+  // Before any host has prepared it, since a host may ask that early.
+  {
+    const auto fresh = std::make_unique<OvertoniumProcessor>();
+    check(fresh->getLatencySamples() == ovt::BusDrive::kLatency,
+          "a new instance reports the bus stage before it is prepared (" +
+              std::to_string(fresh->getLatencySamples()) + " samples)");
+  }
+
   if (ahead == nullptr)
     return;
 
   // With it on, the figure is fixed whatever the patch does, so a preset loads
-  // without the host re-planning its graph.
+  // and the host keeps the graph it planned.
   ahead->setValueNotifyingHost(1.0f);
   p.prepareToPlay(48000.0, 512);
 
@@ -1633,9 +1649,9 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
   clip->setValueNotifyingHost(1.0f);
   p.prepareToPlay(48000.0, 512);
 
-  // The one thing allowed to move it, since it sits in Settings where no preset
-  // and nothing on the bar can reach it. Turning it off gives the output
-  // stage's whole share back.
+  // The one thing allowed to move it, since it sits in Settings, out of reach
+  // of presets and the bar. Turning it off gives the output stage's whole share
+  // back.
   check(ovt::params::isSessionParam(ovt::params::lookaheadId),
         "the lookahead is a session setting, so no preset can move the "
         "latency");
@@ -1707,9 +1723,9 @@ void testRendering(OvertoniumProcessor &p) {
   renderBlocks(p, 400, 512);
 }
 
-/// That a controller can be bound to a control, that binding one does not take
-/// a controller the instrument already uses, and that the map survives saving
-/// and reopening the session.
+/// That a controller can be bound to a control, that the controllers the
+/// instrument already uses stay reserved, and that the map survives saving and
+/// reopening the session.
 ///
 /// The map is reached directly, since that is what the menus call. The menu is
 /// checked by the item it offers.
@@ -1757,7 +1773,7 @@ void testMidiLearnBindsControllers(OvertoniumProcessor &p) {
         "and is what moves that control now (" +
             std::to_string(p.midiLearn.controllerFor(target)) + ")");
 
-  // The message that binds it does not also move the control.
+  // The message that binds it leaves the control where it was.
   const auto afterBinding = target->getValue();
 
   send(20, 127);
@@ -1786,10 +1802,10 @@ void testMidiLearnBindsControllers(OvertoniumProcessor &p) {
         "and the binding comes back with the session (" +
             std::to_string(p.midiLearn.controllerFor(afterLoad)) + ")");
 
-  // ---- and a preset cannot touch it --------------------------------------
+  // ---- and the map stays through a preset --------------------------------
   //
-  // The map describes the controller rather than the sound, so a preset leaves
-  // it alone.
+  // The map describes the controller and a preset describes the sound, so a
+  // preset leaves the map alone.
   p.applyFactoryPreset(presetIndex("Big Saw"));
 
   check(p.midiLearn.controllerFor(afterLoad) == 20,
@@ -1805,8 +1821,8 @@ void testMidiLearnBindsControllers(OvertoniumProcessor &p) {
     mpe->setValueNotifyingHost(1.0f);
     p.prepareToPlay(48000.0, 256);
 
-    // Learned again without forgetting CC 20 first, as the menu's "Bind a
-    // different controller" does. The new one replaces the old.
+    // Learned again with CC 20 still bound, as the menu's "Bind a different
+    // controller" does. The new one replaces the old.
     p.midiLearn.arm(afterLoad);
     send(21, 64);
 
@@ -2003,8 +2019,8 @@ void testMidiLearnBindsControllers(OvertoniumProcessor &p) {
 /// That one automatable parameter moves a whole row, so an edit across all 32
 /// channels can be automated on one lane.
 ///
-/// Read off the snapshot rather than off the sound, since a macro offsets what
-/// the patch says on the way to the engine.
+/// Read off the snapshot, since a macro offsets what the patch says on the way
+/// to the engine.
 void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
   section("Macros");
 
@@ -2022,15 +2038,14 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
     return out;
   };
 
-  // TUNE. One rather than zero, since the list opens with None, which is an
-  // unmade macro.
+  // TUNE is entry one. The list opens with None at zero, which is an unmade
+  // macro.
   const int tuneRow = 1;
 
   const auto resting = snapshot();
 
-  // What the parameters say before anything is asked of them, so that
-  // "the macro wrote nothing" is measured against the patch rather than
-  // against zero.
+  // What the parameters say before anything is asked of them, so that "the
+  // macro wrote nothing" is measured against the patch.
   std::vector<float> before;
   for (int i = 0; i < ovt::kNumHarmonics; ++i)
     before.push_back(
@@ -2043,7 +2058,7 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
   set(ovt::params::macroCurveId(0), 0.0f);
 
   // Downward, because Init leaves TUNE at the top of its range, where pushing
-  // up would clamp on every channel and read as nothing moved.
+  // up would clamp on every channel and read as a row that stayed put.
   set(ovt::params::macroAmountId(0), -0.25f);
 
   const auto moved = snapshot();
@@ -2058,8 +2073,8 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
                                            std::to_string(shifted) +
                                            " of 32 channels)");
 
-  // The parameters it offsets have not moved, so the patch is where it was and
-  // the host has one lane rather than thirty-two.
+  // The parameters it offsets hold their values, so the patch is where it was
+  // and the host has one lane for all thirty-two channels.
   int written = 0;
   for (int i = 0; i < ovt::kNumHarmonics; ++i) {
     auto *q = p.apvts.getParameter(
@@ -2093,9 +2108,9 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
 
   // ---- Selected reaches the channels it was given ------------------------
   //
-  // Harmonics 3, 5, 9 and 12, which no other scope names together. They travel
-  // with the macro's state: into the session, into a user preset, and out again
-  // when a factory preset is chosen.
+  // Harmonics 3, 5, 9 and 12, a set only this scope names. They travel with the
+  // macro's state: into the session, into a user preset, and out again when a
+  // factory preset is chosen.
   {
     const auto given = ovt::params::channelListMask("3,5,9,12");
     p.macroChannels()[0].store(given);
@@ -2173,8 +2188,8 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
 
     check(p.macroChannels()[0].load() == 0, "and redoing it clears them again");
 
-    // Taking new channels with the scope already on Selected moves no
-    // parameter, and is still a step of its own.
+    // Taking new channels with the scope already on Selected leaves every
+    // parameter where it was, and is still a step of its own.
     p.undo().clearUndoHistory();
     p.macroChannels()[0].store(given);
     p.recordEdit("Choose a macro's channels",
@@ -2206,9 +2221,8 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
             std::abs(shiftAt(tapered, 16)) > std::abs(shiftAt(tapered, 31)),
         "a tapered macro moves the fundamental most and the top least");
 
-  // Held to the curve LINK draws, so the two cannot drift into meaning
-  // different things by the same name. A macro anchors at the fundamental,
-  // which is what the 0 is.
+  // Held to the curve LINK draws, so the two keep meaning the same thing by the
+  // same name. A macro anchors at the fundamental, which is what the 0 is.
   int disagreed = 0;
   for (int i = 0; i < ovt::kNumHarmonics; ++i) {
     const auto theirs =
@@ -2222,7 +2236,7 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
   check(disagreed == 0, "and takes the same share LINK would give it (" +
                             std::to_string(disagreed) + " channels differ)");
 
-  // ---- a macro at rest is not in the way ---------------------------------
+  // ---- a macro at rest leaves every channel as it was --------------------
   set(ovt::params::macroAmountId(0), 0.0f);
 
   const auto back = snapshot();
@@ -2235,7 +2249,7 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
 
   check(stillMoved == 0, "and leaves nothing behind when it returns to zero");
 
-  // ---- a macro nobody has made does nothing ------------------------------
+  // ---- an unmade macro is inert ------------------------------------------
   //
   // Which is how one is removed: the row goes back to None and the amount stays
   // wherever the fader was.
@@ -2257,7 +2271,7 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
   // ---- and an interval scope reaches that interval -----------------------
   //
   // The fifth, which is harmonics 3, 6, 12 and 24. Counted against the table,
-  // so this cannot drift from what the mixer calls those channels.
+  // so this stays in step with what the mixer calls those channels.
   set(ovt::params::macroRowId(0), (float)tuneRow);
   set(ovt::params::macroScopeId(0),
       (float)((int)ovt::params::MacroScope::Interval + 7));
@@ -2293,8 +2307,8 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
     check(editor != nullptr, "the editor opens");
 
     if (editor != nullptr) {
-      // The macro's colour is carried beside the control's own rather than
-      // replacing it, so the pointer can stay the channel's.
+      // The macro's colour is carried beside the control's own, so the pointer
+      // can stay the channel's.
       const auto colourOf = [&](int channel) {
         auto *c = ovt::ui::learn::controlFor(
             *editor, ovt::params::oscParamId(ovt::params::tuneSuffix, channel));
@@ -2318,8 +2332,8 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
 
       const auto wanted = ovt::params::macroColour(1);
 
-      // Harmonic 3 is a fifth and harmonic 2 is not, so one takes the colour
-      // and the other keeps its own.
+      // Harmonic 3 is a fifth and harmonic 2 is an octave, so one takes the
+      // colour and the other keeps its own.
       check(colourOf(2) == wanted,
             "a control a macro drives carries the macro's colour");
       check(colourOf(1) != wanted, "and one it does not reach carries none");
@@ -2330,9 +2344,9 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
       check(colourOf(2) == own,
             "and letting go takes the macro's colour off again");
 
-      // ---- and the bar follows the macros, not the tool ------------------
+      // ---- and the bar follows the macros --------------------------------
       //
-      // Making a macro lights the button without the tool menu being touched.
+      // Making a macro lights the button with the tool menu left untouched.
       // Read off the button's name, which carries the count for a screen
       // reader.
       {
@@ -2359,7 +2373,7 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
                                             bar->getTitle().toStdString() +
                                             ")");
 
-          // The macro alone, with nothing touching the tool.
+          // The macro alone, with the tool left as it was.
           set(ovt::params::macroRowId(0), (float)tuneRow);
           editor->followMacroTints();
 
@@ -2378,11 +2392,11 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
       // ---- and the ring shows what the engine is playing ----------------
       //
       // The ring is worked out by the window and the offset by the snapshot,
-      // from the same arithmetic, and they must agree. The decay row rather
-      // than tune, because decay is built by logRange and tune is linear. A
-      // macro that moved a proportion of the units instead of the travel, or a
-      // cached range rebuilt from its two ends, passes on a linear row and is
-      // wrong by orders of magnitude here.
+      // from the same arithmetic, and they must agree. The decay row, because
+      // decay is built by logRange and tune is linear. A macro that scaled the
+      // units where it should scale the travel, or a cached range rebuilt from
+      // its two ends, passes on a linear row and is wrong by orders of
+      // magnitude here.
       const int decayRow = 9;
 
       set(ovt::params::macroRowId(0), (float)decayRow);
@@ -2425,7 +2439,7 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
             "the ring shows the value the engine is playing (" +
                 std::to_string(mismatched) + " channels differ)");
 
-      // ---- and follows the control, not only the macro ------------------
+      // ---- and follows the control as well as the macro -----------------
       //
       // The result is the patch's value plus the macro's offset, so turning a
       // knob moves the ring while every macro stands still.
@@ -2457,10 +2471,162 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
         }
       }
 
+      // ---- the noise strip's knobs, on All channels only ----------------
+      //
+      // Still on decay at -0.4 with a taper. The noise channel takes the whole
+      // amount whatever the curve, and its ring says where that puts it.
+      {
+        auto *noiseDecay = ovt::ui::learn::controlFor(
+            *editor, ovt::params::noiseParamId(ovt::params::decaySuffix));
+        auto *noiseParam = p.apvts.getParameter(
+            ovt::params::noiseParamId(ovt::params::decaySuffix));
+
+        const auto tinted = [noiseDecay] {
+          return noiseDecay != nullptr &&
+                 noiseDecay->getProperties().contains("macroColour");
+        };
+
+        set(ovt::params::macroColourId(0), 1.0f);
+        set(ovt::params::macroScopeId(0),
+            (float)(int)ovt::params::MacroScope::All);
+        editor->followMacroTints();
+        const bool partialsOnly = !tinted();
+
+        set(ovt::params::macroScopeId(0),
+            (float)(int)ovt::params::MacroScope::AllChannels);
+        editor->followMacroTints();
+        const bool everything = tinted();
+
+        const auto ring =
+            noiseDecay != nullptr
+                ? (float)(double)noiseDecay->getProperties().getWithDefault(
+                      "macroResult", -1.0)
+                : -1.0f;
+        const auto expected =
+            noiseParam != nullptr
+                ? juce::jlimit(0.0f, 1.0f, noiseParam->getValue() - 0.4f)
+                : -2.0f;
+
+        check(noiseDecay != nullptr && partialsOnly && everything &&
+                  std::abs(ring - expected) < 1.0e-4f,
+              "the noise strip's knob wears the macro on All channels and not "
+              "on All partials, and its ring takes the full amount (" +
+                  std::to_string(ring) + ", expected " +
+                  std::to_string(expected) + ")");
+
+        set(ovt::params::macroScopeId(0),
+            (float)(int)ovt::params::MacroScope::All);
+        editor->followMacroTints();
+
+        check(!tinted(), "and lets go of it when the scope goes back");
+
+        set(ovt::params::macroColourId(0), 0.0f);
+      }
+
       set(ovt::params::macroAmountId(0), 0.0f);
       set(ovt::params::macroRowId(0), 0.0f);
       set(ovt::params::macroCurveId(0), 0.0f);
     }
+  }
+
+  // ---- All partials and All channels -------------------------------------
+  //
+  // All keeps its stored value under its new name, so a session saved with it
+  // opens the same. All channels is stored after Selected, so Selected keeps
+  // its value too, and it alone reaches the noise channel.
+  check(std::string(ovt::params::macroScopeName(
+            (int)ovt::params::MacroScope::All)) == "All partials" &&
+            std::string(ovt::params::macroScopeName(
+                (int)ovt::params::MacroScope::AllChannels)) == "All channels" &&
+            (int)ovt::params::MacroScope::All == 0 &&
+            (int)ovt::params::MacroScope::Selected == 15 &&
+            (int)ovt::params::MacroScope::AllChannels == 16,
+        "All is named All partials and keeps its stored value, Selected keeps "
+        "its, and All channels comes after them");
+
+  {
+    // Decay, built by logRange, so a macro that moved the noise channel by the
+    // partials' range or by its units would land somewhere else.
+    const int decayRow = 9;
+    const auto noiseRest = snapshot();
+
+    auto *noiseRange =
+        dynamic_cast<juce::RangedAudioParameter *>(p.apvts.getParameter(
+            ovt::params::noiseParamId(ovt::params::decaySuffix)));
+
+    set(ovt::params::macroRowId(0), (float)decayRow);
+    set(ovt::params::macroCurveId(0),
+        (float)(int)ovt::params::MacroCurve::Taper);
+    set(ovt::params::macroAnchorId(0), 16.0f);
+    set(ovt::params::macroAmountId(0), 0.3f);
+
+    set(ovt::params::macroScopeId(0), (float)(int)ovt::params::MacroScope::All);
+    const auto partials = snapshot();
+
+    set(ovt::params::macroScopeId(0),
+        (float)(int)ovt::params::MacroScope::AllChannels);
+    const auto channels = snapshot();
+
+    int partialsMoved = 0, channelsMoved = 0;
+    for (int i = 0; i < ovt::kNumHarmonics; ++i) {
+      const auto rest = noiseRest.osc[(size_t)i].decay;
+      partialsMoved +=
+          std::abs(partials.osc[(size_t)i].decay - rest) > 1.0e-6f ? 1 : 0;
+      channelsMoved +=
+          std::abs(channels.osc[(size_t)i].decay - rest) > 1.0e-6f ? 1 : 0;
+    }
+
+    check(partialsMoved == ovt::kNumHarmonics &&
+              channelsMoved == ovt::kNumHarmonics &&
+              std::abs(partials.noise.decay - noiseRest.noise.decay) < 1.0e-6f,
+          "All partials moves the 32 partials and leaves the noise channel "
+          "alone (" +
+              std::to_string(partialsMoved) + " partials, noise " +
+              std::to_string(noiseRest.noise.decay) + " to " +
+              std::to_string(partials.noise.decay) + ")");
+
+    const auto expected =
+        noiseRange != nullptr
+            ? noiseRange->convertFrom0to1(juce::jlimit(
+                  0.0f, 1.0f,
+                  noiseRange->convertTo0to1(noiseRest.noise.decay) + 0.3f))
+            : -1.0f;
+
+    check(std::abs(channels.noise.decay - expected) <
+              1.0e-4f * std::max(1.0f, expected),
+          "All channels moves the noise channel too, by the full amount across "
+          "its own range though the taper leans on channel 16 (" +
+              std::to_string(channels.noise.decay) + ", expected " +
+              std::to_string(expected) + ")");
+
+    // TUNE, a row only the partials have.
+    set(ovt::params::macroRowId(0), (float)tuneRow);
+    set(ovt::params::macroAmountId(0), -0.25f);
+    const auto tuned = snapshot();
+
+    check(std::abs(tuned.noise.decay - noiseRest.noise.decay) < 1.0e-6f &&
+              std::abs(tuned.noise.attack - noiseRest.noise.attack) < 1.0e-6f &&
+              std::abs(tuned.noise.volume - noiseRest.noise.volume) < 1.0e-6f &&
+              std::abs(tuned.noise.colour - noiseRest.noise.colour) < 1.0e-6f &&
+              ovt::params::noiseMacroParamId(tuneRow).isEmpty(),
+          "a macro on a row the noise channel lacks leaves it alone on All "
+          "channels");
+
+    // The scope travels with the session, past the end of the old list.
+    juce::MemoryBlock state;
+    p.getStateInformation(state);
+    set(ovt::params::macroScopeId(0), (float)(int)ovt::params::MacroScope::Odd);
+    p.setStateInformation(state.getData(), (int)state.getSize());
+
+    auto *scope = dynamic_cast<juce::RangedAudioParameter *>(
+        p.apvts.getParameter(ovt::params::macroScopeId(0)));
+
+    check(scope != nullptr &&
+              (int)std::lround(scope->convertFrom0to1(scope->getValue())) ==
+                  (int)ovt::params::MacroScope::AllChannels,
+          "a session saved on All channels opens on All channels");
+
+    set(ovt::params::macroAnchorId(0), 1.0f);
   }
 
   set(ovt::params::macroRowId(0), 0.0f);
@@ -2477,13 +2643,13 @@ void testPresets(OvertoniumProcessor &p) {
 
   const auto names = ovt::presets::names();
 
-  // Counted rather than spelt. Every name needs a block of its own, found by
-  // the name: a name with no block applies nothing.
+  // The names are counted here. Every name needs a block of its own, found by
+  // the name, since the block is what applies the preset.
   check(names.size() > 0,
         "there are factory presets (" + std::to_string(names.size()) + ")");
 
-  // A value no preset sets, which every block's neutralBase puts back. One
-  // still there after a preset is applied means the preset had no block.
+  // A value only this test sets, which every block's neutralBase puts back. One
+  // still there after a preset is applied means the preset's block is missing.
   {
     auto *probe = p.apvts.getParameter(
         ovt::params::oscParamId(ovt::params::tuneSuffix, 4));
@@ -2532,7 +2698,7 @@ void testPresets(OvertoniumProcessor &p) {
 }
 
 /// Pressure, polyphonic aftertouch and the mod wheel reach the voices according
-/// to Aftertouch from, without eating the pedal or the panic messages.
+/// to Aftertouch from, and the pedal and the panic messages still get through.
 void testAftertouchMidi(OvertoniumProcessor &p) {
   section("Aftertouch over MIDI");
 
@@ -2621,7 +2787,7 @@ void testAftertouchMidi(OvertoniumProcessor &p) {
   pressOn.addEvent(juce::MidiMessage::channelPressureChange(1, 127), 0);
   pressOff.addEvent(juce::MidiMessage::channelPressureChange(1, 0), 0);
 
-  // Set to pressure only, the wheel must do nothing at all.
+  // Set to pressure only, the wheel must leave the sound exactly as it was.
   setSource(ovt::params::AftertouchSource::ChannelPressure);
   const auto ignored = sendCC(127);
   check(ignored.peak < 1.0e-4f,
@@ -2647,7 +2813,7 @@ void testAftertouchMidi(OvertoniumProcessor &p) {
   sendCC(0);
   setSource(ovt::params::AftertouchSource::Either);
 
-  // CC1 must not have eaten the pedal or the panic messages on its way past.
+  // The pedal and the panic messages must have got past CC1 on its way through.
   juce::MidiBuffer pedal;
   pedal.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 0);
   renderBlocks(p, 2, 512, pedal);
@@ -2784,8 +2950,8 @@ void testHalfPedalOverMidi(OvertoniumProcessor &p) {
 
   // ---- under MPE, a value below 64 still holds ------------------------------
   //
-  // The parser holds notes from 64 up. It is told the pedal is down from the
-  // engine's own point instead, so a pedal a quarter down holds.
+  // The parser holds notes from 64 up. So it is told the pedal is down from the
+  // engine's own point, which lets a pedal a quarter down hold.
   setParam(ovt::params::mpeId, 1.0f);
   send({}, 2);
   {
@@ -2962,8 +3128,8 @@ void testSostenutoOverMidi(OvertoniumProcessor &p) {
 /// Notes arriving on a channel each, which is what MPE is.
 ///
 /// Checks the routing: a message on channel N reaches the voice it was meant
-/// for and no other, an ordinary keyboard still plays with the setting on, and
-/// nothing changes with it off. The engine side is in the DSP suite.
+/// for alone, an ordinary keyboard still plays with the setting on, and with it
+/// off every channel plays the same. The engine side is in the DSP suite.
 void testMpe(OvertoniumProcessor &p) {
   section("MPE");
 
@@ -2972,8 +3138,7 @@ void testMpe(OvertoniumProcessor &p) {
       param->setValueNotifyingHost(param->convertTo0to1(plain));
   };
 
-  // One partial, held, with nothing downstream that would blur a pitch
-  // measurement.
+  // One partial, held, on a dry path, so a pitch measurement stays sharp.
   ovt::presets::apply(p.apvts, presetIndex("Init"));
   setParam(ovt::params::echoOnId, 0.0f);
   setParam(ovt::params::reverbOnId, 0.0f);
@@ -3044,7 +3209,7 @@ void testMpe(OvertoniumProcessor &p) {
 
   p.prepareToPlay(48000.0, 512);
 
-  // ---- off: the channel means nothing -------------------------------------
+  // ---- off: every channel is the same -------------------------------------
   {
     setParam(ovt::params::mpeId, 0.0f);
     panic();
@@ -3094,8 +3259,8 @@ void testMpe(OvertoniumProcessor &p) {
 
   // ---- on: an ordinary keyboard still plays -------------------------------
   //
-  // Notes on the master channel are notes of the master channel, so the setting
-  // does not silence a keyboard that knows nothing about it.
+  // Notes on the master channel are notes of the master channel, so a keyboard
+  // unaware of the setting keeps playing.
   {
     juce::MidiBuffer m;
     m.addEvent(juce::MidiMessage::noteOn(1, 69, 1.0f), 0);
@@ -3225,9 +3390,9 @@ void testMpe(OvertoniumProcessor &p) {
 
   // ---- on: the pedal still holds ------------------------------------------
   //
-  // The parser takes CC 64 for itself, so the pool never sees it in this mode,
-  // and the parser has to defer the release. Getting it wrong is a pedal that
-  // does nothing or a note released twice.
+  // The parser takes CC 64 for itself, so in this mode it stays in the parser
+  // and the parser has to defer the release. Getting it wrong is a dead pedal
+  // or a note released twice.
   {
     juce::MidiBuffer m;
     m.addEvent(juce::MidiMessage::noteOn(2, 60, 1.0f), 0);
@@ -3257,10 +3422,11 @@ void testMpe(OvertoniumProcessor &p) {
     panic();
   }
 
-  // ---- switching it off does not leave notes hanging ----------------------
+  // ---- switching it off releases the held notes ---------------------------
   //
-  // The voices sounding were started through entry points the other mode cannot
-  // reach, so without a release on the way through they would hold for ever.
+  // The voices sounding were started through entry points only this mode
+  // reaches, so the switch has to release them on the way through or they would
+  // hold for ever.
   {
     juce::MidiBuffer m;
     m.addEvent(juce::MidiMessage::noteOn(2, 60, 1.0f), 0);
@@ -3297,8 +3463,7 @@ void testMpe(OvertoniumProcessor &p) {
 /// The lamps between the knob groups, and what a frame of them costs.
 ///
 /// Two things keep them cheap and both are checked: the lamps hold still
-/// between steps instead of following their value exactly, and their bands are
-/// merged by row rather than by neighbour.
+/// between steps of their value, and their bands are merged by row.
 void testActivityLamps(OvertoniumProcessor &p) {
   section("Strip lamps");
 
@@ -3327,8 +3492,8 @@ void testActivityLamps(OvertoniumProcessor &p) {
 
     check(thin, "each band is one rule tall and spans the strips it covers");
 
-    // Rows that do not line up are left alone, or a band would swallow a
-    // meter that happened to be passing.
+    // Only rows that line up are merged. Merging any others would let a band
+    // swallow a meter that happened to be passing.
     juce::Array<juce::Rectangle<int>> mixed;
     mixed.add({0, 100, 34, 15});
     mixed.add({38, 101, 34, 15});
@@ -3353,8 +3518,9 @@ void testActivityLamps(OvertoniumProcessor &p) {
           "the pitch modulation maximum matches its own knob (" +
               std::to_string(rangeEnd(ovt::params::pmDepthSuffix)) + ")");
 
-    // The needle is scaled for vibrato rather than for the octave a square can
-    // jump. The other wanderer still must not peg it on its own.
+    // The needle is scaled for vibrato, and a square can jump an octave past
+    // that. The other wanderer on its own still has to stay short of the end
+    // stop.
     check(ovt::params::kPitchNeedleFullScaleCents > ovt::params::kMaxDriftCents,
           "drift alone cannot peg the needle");
     check(ovt::params::kPitchNeedleFullScaleCents <
@@ -3379,13 +3545,13 @@ void testActivityLamps(OvertoniumProcessor &p) {
                    1.0f) < 1.0e-6f,
           "and flat is the mirror of sharp");
 
-    // Nothing past the ends, whatever arrives.
+    // Everything stays inside the ends, whatever arrives.
     check(ovt::exactly(ChannelStrip::needlePosition(10000.0f), 1.0f) &&
               ovt::exactly(ChannelStrip::needlePosition(-10000.0f), -1.0f),
           "and it cannot be driven off the end");
 
-    // A shallow setting has to stay well inside the travel, which is what a
-    // scale normalised to each strip's own depth would not do.
+    // A shallow setting has to stay well inside the travel. A scale normalised
+    // to each strip's own depth would stretch it to the ends.
     const auto shallow = ChannelStrip::needlePosition(5.0f);
     const auto deep = ChannelStrip::needlePosition(200.0f);
 
@@ -3399,8 +3565,8 @@ void testActivityLamps(OvertoniumProcessor &p) {
     check(deep > 0.9f, "and a deep one nearly fills the travel (" +
                            std::to_string(deep) + ")");
 
-    // ...but not so compressed that a shallow setting is invisible. Over
-    // fifteen pixels of travel, a tenth is a pixel and a half.
+    // ...but with enough room that a shallow setting still shows. Over fifteen
+    // pixels of travel, a tenth is a pixel and a half.
     check(shallow > 0.1f, "while still being far enough out to see (" +
                               std::to_string(shallow) + ")");
 
@@ -3445,7 +3611,7 @@ void testActivityLamps(OvertoniumProcessor &p) {
     check(bands.isEmpty(), "and the same values again ask for nothing (" +
                                std::to_string(bands.size()) + " bands)");
 
-    // A move too small to cross a step is a move nobody can see.
+    // A move has to cross a step to be seen.
     bands.clearQuick();
     strip.setActivity(0.5f + 1.0f / (4.0f * ActivityLamp::kSteps), 0.5f, 0.0f,
                       0.0f, 0.0f, 0.0f, bands);
@@ -3459,14 +3625,14 @@ void testActivityLamps(OvertoniumProcessor &p) {
 
     check(!bands.isEmpty(), "a change of a whole step does");
 
-    // ---- the two envelope lamps never both light --------------------------
+    // ---- the two envelope lamps light one at a time -----------------------
     bands.clearQuick();
     strip.setActivity(-0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, bands);
     strip.setActivity(-0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, bands);
 
-    // Reading the lamps back is not possible from here, so this is checked by
-    // the shape of the request instead: flipping the sign has to move both
-    // lamps, one out and one in, and nothing else.
+    // The lamps are out of reach from here, so this is checked by the shape of
+    // the request: flipping the sign has to move both lamps, one out and one
+    // in, and those two alone.
     bands.clearQuick();
     strip.setActivity(0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, bands);
 
@@ -3488,7 +3654,7 @@ void testActivityLamps(OvertoniumProcessor &p) {
     constexpr int kFull = ActivityLamp::kSteps;
 
     // Gated on the note like the rest. The velocity and keyboard parts need it
-    // most: they read full when their rows take nothing, so ungated they would
+    // most: they read full when their rows are at zero, so ungated they would
     // sit lit on every channel of a silent mixer.
     bands.clearQuick();
     strip.setActivity(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, bands);
@@ -3520,11 +3686,75 @@ void testActivityLamps(OvertoniumProcessor &p) {
     check(out.stepOf(0) == 0 && out.stepOf(1) == 0 && out.stepOf(2) == kFull,
           "and the pressure row the right one (" + parts() + ")");
 
-    // It spans the rule, so a glow is never cut where a lamp's bounds end.
+    // Laid out at its real size from here on, so the lamp has bounds to
+    // measure. The checks above read steps, which work at any size.
+    strip.setSize(kStripWidth, preferredStripHeight());
+
+    // It spans the rule, so a glow carries on past where a lamp's bounds end.
     check(out.getWidth() >= strip.getWidth() - 2 * ovt::ui::kStripPadX,
           "the slot runs the width of the strip (" +
               std::to_string(out.getWidth()) + " of " +
               std::to_string(strip.getWidth()) + ")");
+
+    // ---- the letters: V, K and A, lit like the sidebar's lamps -------------
+    //
+    // The right part is fully lit and the other two dark from the last push.
+    const auto screen = out.screenBounds();
+    check(std::string(ovt::ui::SplitLamp::kLetters[0]) == "V" &&
+              std::string(ovt::ui::SplitLamp::kLetters[1]) == "K" &&
+              std::string(ovt::ui::SplitLamp::kLetters[2]) == "A",
+          "the parts are lettered V, K and A in the order of the rows");
+    check(std::abs(screen.getHeight() - ovt::ui::SplitLamp::kScreenHeight) <
+                  0.01f &&
+              out.getLocalBounds().toFloat().contains(screen),
+          "the screen is " +
+              std::to_string((int)ovt::ui::SplitLamp::kScreenHeight) +
+              " px tall and inside the lamp's own bounds (" +
+              std::to_string(screen.getHeight()) + " in " +
+              std::to_string(out.getHeight()) + ")");
+
+    const auto unlit = ovt::ui::colours::textDim.withAlpha(0.55f);
+    const auto lit = out.letterColour(2);
+    check(out.letterColour(0) == unlit && out.letterColour(1) == unlit &&
+              lit != unlit && lit.getAlpha() == 255,
+          "an unlit letter is the sidebar's faint grey and a lit one the "
+          "channel's own colour");
+
+    // Drawn: the lit A shows the channel colour inside its own part, and the
+    // dark V stays clear of it. Taken from the strip over the lamp's bounds, so
+    // the picture's pixels line up with the lamp's own.
+    const auto shot =
+        strip.createComponentSnapshot(out.getBounds(), true, 1.0f);
+    const auto closest = [&shot, lit](juce::Rectangle<float> area) {
+      int best = 1 << 30;
+      const auto r = area.getSmallestIntegerContainer();
+      for (int y = r.getY(); y < r.getBottom(); ++y)
+        for (int x = r.getX(); x < r.getRight(); ++x) {
+          const auto c = shot.getPixelAt(x, y);
+          const int d = std::abs(c.getRed() - lit.getRed()) +
+                        std::abs(c.getGreen() - lit.getGreen()) +
+                        std::abs(c.getBlue() - lit.getBlue());
+          best = std::min(best, d);
+        }
+      return best;
+    };
+    const auto inA = closest(out.partBounds(2));
+    const auto inV = closest(out.partBounds(0));
+    check(inA < 30 && inV > 120,
+          "the lit A is drawn in the channel colour and the dark V is not "
+          "(distance " +
+              std::to_string(inA) + " and " + std::to_string(inV) + ")");
+
+    // Halfway lit is halfway between the two.
+    bands.clearQuick();
+    strip.setActivity(0.8f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, bands);
+    const auto half = out.letterColour(1);
+    check(half == unlit.interpolatedWith(lit,
+                                         (float)out.stepOf(1) / (float)kFull) &&
+              out.stepOf(1) > 0 && out.stepOf(1) < kFull,
+          "a part lit halfway has its letter halfway between grey and the "
+          "channel colour (" +
+              parts() + ")");
   }
 }
 
@@ -3535,7 +3765,7 @@ void testStrikeReadout() {
 
   using namespace ovt;
 
-  // Off: nothing is done to the onset, so the reading is the value alone.
+  // Off: the onset is left as it is, so the reading is the value alone.
   check(params::strikeRangeText(0.0f, 0.0f, 0.005f) == "0 %",
         "at nought the reading is the percentage alone (" +
             params::strikeRangeText(0.0f, 0.0f, 0.005f).toStdString() + ")");
@@ -3548,8 +3778,8 @@ void testStrikeReadout() {
   check(full.contains("2.0 ms") && full.contains("512 ms"),
         "and it names both ends of the onset (" + full.toStdString() + ")");
 
-  // The delay is folded in rather than reported separately, so a strip that
-  // has one reads as the whole wait from key-down to full level.
+  // The delay is folded in, so a strip that has one reads as the whole wait
+  // from key-down to full level.
   const auto delayed = params::strikeRangeText(1.0f, 0.4f, 0.002f);
   std::printf("  the same with a 400 ms delay: %s\n", delayed.toRawUTF8());
 
@@ -3581,7 +3811,7 @@ void testStrikeReadout() {
 
 /// The seven-segment readouts under each channel and elsewhere on the panel.
 ///
-/// A segment display shows an unlit digit for a character it cannot draw, so
+/// A segment display shows an unlit digit for a character outside its set, so
 /// every reading the panel can produce is held against what the display can
 /// draw.
 void testSegmentReadouts(OvertoniumProcessor &p) {
@@ -3591,8 +3821,8 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
 
   // ---- everything asked for can be drawn ----------------------------------
   {
-    // Both readouts, over the whole of both ranges, plus the two things they
-    // say that are not numbers.
+    // Both readouts, over the whole of both ranges, plus the two readings in
+    // letters.
     juce::StringArray readings{"Et", "-inF"};
 
     for (int i = 0; i <= 100; ++i) {
@@ -3638,12 +3868,12 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
 
   // Three on the bar (the two converter readouts and the preset name), four on
   // each of the thirty-two channels (the tuning, the level and the source's
-  // number in each of the two shape screens), the level and the shape screen
-  // on the noise strip, and one per macro in the panel. Then five in the
-  // Playing bar (the voices, the voices in use, bend range, aftertouch and
-  // slide) and sixteen in the Tuning bar (the temperament, root, reference,
-  // the twelve pitch classes and the drift). The macro, bar and source
-  // displays are built whether or not they are in use.
+  // number in each of the two shape screens), the level and the shape screen on
+  // the noise strip, and one per macro in the panel. Then five in the Playing
+  // bar (the voices, the voices in use, bend range, aftertouch and slide) and
+  // sixteen in the Tuning bar (the temperament, root, reference, the twelve
+  // pitch classes and the drift). The macro, bar and source displays are built
+  // whether they are in use or idle.
   check(displays.size() ==
             3 + 4 * ovt::kNumHarmonics + 2 + ovt::params::kNumMacros + 5 + 16,
         "every readout is a segment display now (" +
@@ -3653,7 +3883,7 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   std::string firstBad;
 
   // Against its own cells. The preset name is on a fourteen-bar display, which
-  // spells words a seven-bar one has no forms for.
+  // spells words beyond a seven-bar one's forms.
   for (auto *d : displays)
     for (int i = 0; i < d->getReading().length(); ++i)
       if (!SegmentDisplay::canDraw((char)d->getReading()[i],
@@ -3681,9 +3911,8 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   if (strips.empty())
     return;
 
-  // The readouts are the strip's own children, so they are found by walking
-  // one strip rather than by being handed out. Not the source's number inside
-  // each shape screen.
+  // The readouts are the strip's own children, so they are found by walking one
+  // strip. The source's number inside each shape screen is skipped.
   std::vector<SegmentDisplay *> onFirst;
   for (auto *d : descendantsOf<SegmentDisplay>(*strips.front()))
     if (dynamic_cast<ovt::ui::ShapeButton *>(d->getParentComponent()) ==
@@ -3712,8 +3941,8 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   check(level.getReading() == "-6.0" && level.isActive(),
         "half way is -6.0 dB (" + level.getReading().toStdString() + ")");
 
-  // The readout counts down to the quietest figure the cells can hold rather
-  // than giving up partway.
+  // The readout counts down all the way to the quietest figure the cells can
+  // hold.
   const auto atDb = [&](float db) {
     setVolume(0, juce::Decibels::decibelsToGain(db));
     return level.getReading();
@@ -3731,7 +3960,7 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   check(atDb(-99.9f) == "-99.9", "and the floor itself reads -99.9 (" +
                                      atDb(-99.9f).toStdString() + ")");
 
-  // Below the floor there is no figure that fits, so it says so instead.
+  // Below the floor the cells run out of figures, so it reads -inF.
   check(atDb(-100.5f) == "-inF" && level.isActive(),
         "quieter than the floor reads -inF, lit (" +
             atDb(-100.5f).toStdString() + ")");
@@ -3750,8 +3979,7 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
 
   // ---- where those levels sit on the fader --------------------------------
   //
-  // The travel is spaced by decibels, so the quiet end has room rather than
-  // being crushed into the last few pixels.
+  // The travel is spaced by decibels, so the quiet end has room of its own.
   auto *fader = p.apvts.getParameter(
       ovt::params::oscParamId(ovt::params::volumeSuffix, 0));
 
@@ -3771,7 +3999,7 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   check(travelAt(0.0f) > 0.999f, "unity sits at the top of the travel");
   check(fader->convertTo0to1(0.0f) < 0.001f, "and silence at the bottom");
 
-  // -66 dB sits well up the travel rather than in the bottom few pixels.
+  // -66 dB sits well up the travel, clear of the bottom few pixels.
   check(travelAt(-66.0f) > 0.15f,
         "-66 dB is well clear of the bottom of the fader");
   check(travelAt(-99.9f) < 0.03f && travelAt(-99.9f) > 0.0f,
@@ -3800,8 +4028,7 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   // ---- the cents readout --------------------------------------------------
   //
   // Partial 1 is the fundamental, whose just interval is the note itself, so
-  // there is nothing for its knob to do and the display says so rather than
-  // implying a choice.
+  // its offset is always zero and the display says 0.0 plainly.
   auto &cents = *onFirst.front();
 
   check(cents.getReading() == "0.0" && cents.isActive(),
@@ -3829,8 +4056,8 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
         "a partial left in equal temperament says so (" +
             readingFor(2, 0.0f).toStdString() + ")");
 
-  // No plus sign: seven bars cannot draw one that reads as anything but a
-  // speck, so a sharp partial is the one with no sign at all.
+  // A sharp partial is the unsigned one. Drawn in seven bars, a plus sign reads
+  // as a speck.
   check(readingFor(2, 1.0f) == "2.0",
         "and tuned across to just intonation it reads its offset, unsigned "
         "when sharp (" +
@@ -3842,14 +4069,12 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   // ---- a sign sharing the leading digit's cell -----------------------------
   //
   // A reading that runs to three digits and can be negative has a hundreds
-  // place that is only ever a one or nothing, so the sign shares that cell
-  // rather than taking one of its own. The macro panel's amount is the only
-  // reading that does this.
+  // place that holds a one or stays blank, so the sign shares that cell. The
+  // macro panel's amount is the one reading that does this.
   //
-  // Checked by rendering the same number signed and unsigned: everything but
+  // Checked by rendering the same number signed and unsigned: everything after
   // the first cell has to be identical, or the digits have shifted to make room
-  // for the sign. Counting lit pixels would not do, since the ground is lit
-  // too.
+  // for the sign. Counting lit pixels would fail, since the ground is lit too.
   const auto renderOf = [](const juce::String &reading) {
     ovt::ui::SegmentDisplay d({});
     d.setBounds(0, 0, 92, 30);
@@ -3874,16 +4099,16 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   check(differing > 0, "a sign is drawn in the leading cell (" +
                            std::to_string(differing) + " pixels differ)");
 
-  // And the sign sits in the middle of that cell when nothing shares it,
-  // measured against a lit eight in the same cell, which marks the cell's
-  // extent.
+  // And the sign sits in the middle of that cell when it has the cell to
+  // itself, measured against a lit eight in the same cell, which marks the
+  // cell's extent.
   const auto centreOf = [](const juce::Image &im) {
     int first = -1, last = -1;
 
     // The leading cell only, and inside the recess, whose own lit edge runs
-    // round the perimeter. A cell is a quarter of the run and the run does not
-    // fill the box, so the first cell ends a little past a quarter and short of
-    // three tenths.
+    // round the perimeter. A cell is a quarter of the run and the run is
+    // narrower than the box, so the first cell ends a little past a quarter and
+    // short of three tenths.
     for (int x = 0; x < im.getWidth() * 3 / 10; ++x) {
       bool any = false;
 
@@ -3908,8 +4133,9 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
         "and sits in the middle of it (cell at " + std::to_string(cellCentre) +
             ", sign at " + std::to_string(signCentre) + ")");
 
-  // Nothing past that cell, which is the first of four in a centred run, so
-  // half the box is well clear of it and well short of the second digit.
+  // The change stays inside that cell, which is the first of four in a centred
+  // run, so half the box is well clear of it and well short of the second
+  // digit.
   check(differing > 0 && to < signed_.getWidth() / 2,
         "and nothing beyond it moves to make room (last at " +
             std::to_string(to) + " of " + std::to_string(signed_.getWidth()) +
@@ -3937,9 +4163,9 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
 
 /// That the preset display can spell.
 ///
-/// The name is on a fourteen-bar display, since seven bars cannot spell a name
-/// like Glockenspiel. This holds that a hyphen is drawn as a letter rather than
-/// taken as a sign, and that every character has a shape of its own.
+/// The name is on a fourteen-bar display, since a name like Glockenspiel needs
+/// more than seven bars. This holds that a hyphen is drawn as a letter, and
+/// that every character has a shape of its own.
 void testThePresetDisplaySpells(OvertoniumProcessor &) {
   section("The preset display spells");
 
@@ -3968,8 +4194,8 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
 
   // ---- and fits every one of them to its nine cells ------------------------
   //
-  // Spaces from the right, then vowels, then a cut, and never the first
-  // character. Held against the names the instrument ships, since those are
+  // Spaces from the right, then vowels, then a cut, and the first character
+  // always stays. Held against the names the instrument ships, since those are
   // what anyone will see.
   struct Fitted {
     const char *name;
@@ -3983,16 +4209,18 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
       {"Lo-fi", "LO-FI    "},
       {"Init", "INIT     "},
       {"Pendulum", "PENDULUM "},
+      {"Motorium", "MOTORIUM "},
 
-      // Exactly nine, which is the case that must not be touched.
+      // Exactly nine, which is the case that must come through as it is.
       {"Cathedral", "CATHEDRAL"},
       {"Equal Saw", "EQUAL SAW"},
       {"Soft Trio", "SOFT TRIO"},
 
-      // The space goes and nothing else has to.
+      // The space goes and everything else stays.
       {"Tape Choir", "TAPECHOIR"},
       {"Tape Pluck", "TAPEPLUCK"},
       {"Vibraphone", "VIBRAPHON"},
+      {"Coil Piano", "COILPIANO"},
 
       // The space, then vowels from the right.
       {"Glockenspiel", "GLOCKNSPL"},
@@ -4003,6 +4231,7 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
       {"8-bit Choir", "8-BITCHOR"},
       {"Combo Organ", "COMBOORGN"},
       {"FM Perc Piano", "FMPERCPIN"},
+      {"2MuchModulation", "2MCHMDLTN"},
 
       // And a cut on top of both, which is the longest name there is.
       {"2-bit Fuzz Organ", "2-BTFZZRG"},
@@ -4040,7 +4269,7 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
                           std::to_string(misfits) + " did not)");
 
   // What the squeeze leaves has to be spellable too, since a cut landing
-  // mid-name could expose a character the whole-name check above did not reach.
+  // mid-name could expose a character the whole-name check above skipped.
   int unshowable = 0;
 
   for (const auto &name : names) {
@@ -4110,7 +4339,7 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
 
     if (const auto found = seen.find(print); found != seen.end()) {
       // S and 5 are the same shape on every seven-bar display, so the pair is
-      // allowed by name rather than loosening the rule for everything.
+      // allowed by name and the rule stays strict for everything else.
       const auto both =
           juce::String::charToString((juce::juce_wchar)found->second) +
           juce::String::charToString((juce::juce_wchar)c);
@@ -4132,7 +4361,7 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
                              pair.toStdString() + ")");
 }
 
-/// That a silenced channel loses the light out of its controls and not out of
+/// That a silenced channel loses the light out of its controls and keeps it in
 /// its mute, which has to stay readable since it is usually what silenced the
 /// channel.
 void testSilencedChannel(OvertoniumProcessor &p) {
@@ -4201,7 +4430,8 @@ void testSilencedChannel(OvertoniumProcessor &p) {
 
   check(cut.pairUnlit == 0, "and its mute and solo keep theirs");
 
-  // The strip itself is not dimmed, since that would dim the pair with it.
+  // The strip itself keeps its brightness, since dimming it would dim the pair
+  // with it.
   check(std::abs(strip->getAlpha() - 1.0f) < 0.001f,
         "with nothing washed over the strip as a whole (" +
             std::to_string(strip->getAlpha()) + ")");
@@ -4255,7 +4485,7 @@ void testSilencedChannel(OvertoniumProcessor &p) {
               " silenced, " + std::to_string(after) + " after)");
   }
 
-  // ---- and a macro does not relight it --------------------------------------
+  // ---- and the silence holds under a macro ----------------------------------
   //
   // Read off a render, since the ring is painted in either the macro's colour
   // or the control's own, and the silenced state has to win over both.
@@ -4265,8 +4495,8 @@ void testSilencedChannel(OvertoniumProcessor &p) {
       q->setValueNotifyingHost(q->convertTo0to1(v));
   };
 
-  // Green, which is nowhere on the channel ramp: that runs blue to yellow and
-  // never enters green or cyan, so any green pixel in a strip is the macro's.
+  // Green, which sits off the channel ramp: that runs blue to yellow and stays
+  // clear of green and cyan, so any green pixel in a strip is the macro's.
   constexpr int green = 4;
 
   set(ovt::params::macroRowId(0), 1.0f);
@@ -4313,7 +4543,7 @@ void testSilencedChannel(OvertoniumProcessor &p) {
 
 /// That the mute and the solo share one moulding: the two buttons touch, and
 /// each knows which half of the pair it is. A wrong answer still lays out,
-/// clicks and lights, so nothing else would catch it.
+/// clicks and lights, so this is the one check that would catch it.
 void testMuteSoloGang(OvertoniumProcessor &p) {
   section("The mute and solo gang");
 
@@ -4366,7 +4596,7 @@ void testMuteSoloGang(OvertoniumProcessor &p) {
       ++unganged;
 
     // The caps themselves, where the half wall each gives up has to come out as
-    // one divider rather than an overlap or a gap.
+    // one divider, the two halves meeting edge to edge.
     const auto left =
         LAF::lampCapBounds(mute->getBounds().toFloat(), LAF::LampGang::Left);
     const auto right =
@@ -4427,8 +4657,8 @@ void testChannelHover(OvertoniumProcessor &p) {
   if (strips.empty() || noise.empty())
     return;
 
-  // A pointer event landing on a component at a point of our choosing, which
-  // is the only way to move a pointer with no pointer.
+  // A pointer event landing on a component at a point of our choosing, which is
+  // how a test moves a pointer on a headless box.
   const auto pointAt = [](juce::Component &c, juce::Point<int> local) {
     return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),
                             local.toFloat(), juce::ModifierKeys(), 1.0f, 0.0f,
@@ -4462,7 +4692,7 @@ void testChannelHover(OvertoniumProcessor &p) {
   //
   // Leaving one strip for the next fires the exit before the enter, and the
   // answer has to come out the same in either order, which is why each strip
-  // reads the pointer rather than the order of events.
+  // reads the pointer itself.
   auto &second = *strips[4];
 
   first.mouseExit(pointAt(first, {first.getWidth() + 4, inside.y}));
@@ -4502,8 +4732,8 @@ void testChannelHover(OvertoniumProcessor &p) {
 
   // ---- a right-click lets the hover go ------------------------------------
   //
-  // The menu it opens is modal, so the strip is never told the pointer has
-  // left. The highlight has to go out anyway.
+  // The menu it opens is modal, so the strip misses the pointer leaving. The
+  // highlight has to go out anyway.
   //
   // Driven through a mute button, which returns before any menu is shown. A
   // plain right-click on the strip opens the LINK menu, which needs a screen.
@@ -4551,9 +4781,9 @@ void testChannelHover(OvertoniumProcessor &p) {
             "and the right-click lets it go (" + std::to_string(litCount()) +
                 ")");
 
-      // The button carries its own menu, so the strip must not also open the
-      // LINK menu. Without this the suite would crash rather than fail, since a
-      // modal menu needs a screen.
+      // The button carries its own menu, so the strip leaves the LINK menu
+      // closed. If the strip opened it too, the suite would crash at that
+      // point, since a modal menu needs a screen.
       check(juce::Component::getCurrentlyModalComponent() == nullptr,
             "and the strip opens no menu of its own over the button's");
 
@@ -4577,8 +4807,8 @@ void testChannelHover(OvertoniumProcessor &p) {
       check(litCount() == 0, "and leaving clears it");
     }
 
-    // The noise channel opens no menu of its own, but its buttons do, so it
-    // has to let go the same way.
+    // The noise channel's menus all belong to its buttons, so it has to let go
+    // the same way.
     nz.mouseEnter(pointAt(nz, inNoise));
     check(nz.isHovered(), "the noise channel is lit before its right-click");
 
@@ -4588,9 +4818,8 @@ void testChannelHover(OvertoniumProcessor &p) {
           "and it lets go too (" + std::to_string(litCount()) + ")");
   }
 
-  // A point inside the strip but on a row that has nothing to point at, such
-  // as a section rule, still belongs to that channel: the column says which
-  // channel, not which control.
+  // A point inside the strip on an empty row, such as a section rule, still
+  // belongs to that channel: the column says which channel.
   auto &fourth = *strips[7];
   const auto rules =
       layoutRows(juce::Rectangle<int>(0, 0, kStripWidth, fourth.getHeight())
@@ -4632,7 +4861,7 @@ void testFactoryCodeGenerator(OvertoniumProcessor &p) {
   };
 
   // Everything the generated case would do, read back out of the text it wrote.
-  // Anything it did not say is a parameter left at neutralBase.
+  // Every parameter it left out is at neutralBase.
   //
   // Three forms, since the generator writes a row the whole series shares as
   // one allOsc and a dragged row as one oscTable.
@@ -4652,8 +4881,8 @@ void testFactoryCodeGenerator(OvertoniumProcessor &p) {
       }
     }
 
-    // params::atSuffix and params::keySuffix are the two constants not named
-    // after the id they make.
+    // params::atSuffix and params::keySuffix are the two constants whose names
+    // differ from the id they make.
     const auto suffixOf = [](const juce::String &constant) {
       const auto stem = constant.upToFirstOccurrenceOf("Suffix", false, false);
 
@@ -4742,8 +4971,8 @@ void testFactoryCodeGenerator(OvertoniumProcessor &p) {
     const auto got = snapshot();
 
     for (const auto &pair : wanted) {
-      // The session is the one thing a preset may not carry, so the generator
-      // leaves it alone and it is not expected to come back.
+      // The session stays out of every preset, so the generator leaves it alone
+      // and the check skips it.
       bool session = false;
       for (auto *id : ovt::params::kSessionParamIds)
         session |= pair.first == id;
@@ -4770,12 +4999,13 @@ void testFactoryCodeGenerator(OvertoniumProcessor &p) {
                             ovt::presets::names()[worstPreset].toStdString())
                                .c_str());
 
-  // The generator writes values to four decimal places, so anything under a
-  // thousandth is the printing rather than a parameter going missing.
+  // The generator writes values to four decimal places, so a difference under a
+  // thousandth is the printing. A parameter that went missing would differ by
+  // more.
   check(worstError < 1.0e-3f,
         "a generated factory preset reproduces the patch it came from");
 
-  // ...and it must not carry the session across, such as a temperament set in
+  // ...and it must leave the session behind, such as a temperament set in
   // Settings.
   {
     const auto setSession = [&p](const char *id, float plain) {
@@ -4802,8 +5032,8 @@ void testFactoryCodeGenerator(OvertoniumProcessor &p) {
 ///
 /// A factory preset decides what neutralBase() touches, and a user preset
 /// stores every parameter capture() walks. The two sets have to match, or a
-/// control moves when the other kind of preset loads. The session settings
-/// belong to neither set.
+/// control moves when the other kind of preset loads. The session settings sit
+/// outside both sets.
 void testBothPresetKindsCarryTheSame() {
   section("Both kinds of preset carry the same set");
 
@@ -4849,8 +5079,8 @@ void testBothPresetKindsCarryTheSame() {
       decidedByFactory.insert(pair.first);
   }
 
-  // What a user preset stores, read off the file it writes rather than off
-  // capture()'s source, so the test covers what actually lands on disk.
+  // What a user preset stores, read off the file it writes, so the test covers
+  // what actually lands on disk.
   std::set<std::string> storedByUser;
 
   {
@@ -4900,15 +5130,15 @@ void testBothPresetKindsCarryTheSame() {
 
 /// Blocks bigger than the host promised.
 ///
-/// The block is cut into pieces the scratch already holds rather than growing
-/// it on the audio thread. The same notes at the same sample positions have to
-/// come out the same whether they arrived in one block or several.
+/// The block is cut into pieces the scratch already holds, so the scratch keeps
+/// its size on the audio thread. The same notes at the same sample positions
+/// have to come out the same whether they arrived in one block or several.
 void testOversizedBlocks(OvertoniumProcessor &p) {
   section("Oversized blocks");
 
-  // A sustained patch with nothing random in it. Drift is redrawn once per
-  // control block, and cutting a block moves where control blocks fall, so a
-  // patch with drift cannot be compared sample for sample.
+  // A sustained, fully deterministic patch. Drift is redrawn once per control
+  // block, and cutting a block moves where control blocks fall, so a patch with
+  // drift differs sample for sample.
   ovt::presets::apply(p.apvts, presetIndex("Equal Saw"));
 
   // Renders the same musical passage, telling the plugin one block size and
@@ -4921,8 +5151,8 @@ void testOversizedBlocks(OvertoniumProcessor &p) {
     juce::AudioBuffer<float> buffer(2, actual);
     juce::MidiBuffer midi;
 
-    // Spread across the block, so the pieces have to carry events at the
-    // right offsets rather than all of them landing in the first one.
+    // Spread across the block, so each piece has to carry its events at the
+    // right offsets.
     midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
     midi.addEvent(juce::MidiMessage::noteOn(1, 55, 0.8f), actual / 3);
     midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.7f), actual / 2);
@@ -4941,7 +5171,7 @@ void testOversizedBlocks(OvertoniumProcessor &p) {
     return out;
   };
 
-  // The reference: the host keeps its word, so nothing is cut up.
+  // The reference: the host keeps its word, so the block stays whole.
   const auto honest = render(4096, 4096);
 
   // The same block, from a host that promised far less.
@@ -4960,7 +5190,7 @@ void testOversizedBlocks(OvertoniumProcessor &p) {
   check(worst < 1.0e-6,
         "a block cut into pieces sounds the same as one that was not");
 
-  // And it made sound at all, so the comparison is not two silences.
+  // And it made sound, so the comparison has signal on both sides.
   double loudest = 0.0;
   for (auto v : honest)
     loudest = std::max(loudest, std::abs((double)v));
@@ -4968,8 +5198,8 @@ void testOversizedBlocks(OvertoniumProcessor &p) {
   check(loudest > 0.01,
         "the passage is audible (" + std::to_string(loudest) + ")");
 
-  // A block far larger than the floor the scratch is given, so it really is
-  // cut into many pieces rather than one or two.
+  // A block far larger than the floor the scratch is given, so it really is cut
+  // into many pieces.
   const auto many = render(64, 8192);
   check(many.size() == (size_t)8192 * 2 && std::isfinite(many[0]),
         "and a block many times the promised size still renders");
@@ -4986,8 +5216,8 @@ void testLinkCurves() {
 
   using namespace ovt::ui;
 
-  // Every curve has to leave things exactly where they were at zero delta, or a
-  // drag could not be undone by returning the knob.
+  // Every curve has to leave things exactly where they were at zero delta, so
+  // returning the knob undoes a drag.
   for (int c = 0; c < (int)LinkCurve::NumCurves; ++c) {
     const auto curve = (LinkCurve)c;
     bool exact = true;
@@ -5087,7 +5317,7 @@ void testLinkCurves() {
       linkedValue(LinkCurve::Spread, 0.9f, -0.125f, 1.0f, 1.0f, target);
   check(partly < 0.9f && partly > target, "gathering is gradual, not a snap");
 
-  // Nothing may leave the parameter's range.
+  // Every value stays inside the parameter's range.
   check(linkedValue(LinkCurve::Uniform, 0.9f, 0.5f, 1.0f, 0.0f, 0.5f) <= 1.0f &&
             linkedValue(LinkCurve::Uniform, 0.1f, -0.5f, 1.0f, 0.0f, 0.5f) >=
                 0.0f,
@@ -5166,8 +5396,8 @@ void testRowHover() {
   using namespace ovt::ui;
 
   // The rectangle a strip lays its rows out in, at the height
-  // preferredStripHeight asks for, so a new row cannot push the last one off
-  // the bottom unnoticed.
+  // preferredStripHeight asks for, so a new row that pushes the last one off
+  // the bottom gets caught.
   const auto rows =
       layoutRows(juce::Rectangle<int>(0, 0, kStripWidth, preferredStripHeight())
                      .reduced(kStripPadX, kStripPadY));
@@ -5198,13 +5428,13 @@ void testRowHover() {
             rowAtCentre(Row::FaderText) == Row::Fader,
         "the readouts report the control above them");
 
-  // Off the top and bottom of the laid-out area there is nothing to point at.
+  // Off the top and bottom of the laid-out area a point reports kNoRow.
   check(controlRowAt(rows, {kStripWidth / 2, -20}) == kNoRow &&
             controlRowAt(rows, {kStripWidth / 2, 4000}) == kNoRow,
         "a point outside the rows reports nothing");
 
   // Anything the highlight can land on needs a caption in the gutter, or the
-  // band would light up with nothing at the end of it.
+  // band would light up pointing at an empty gutter.
   bool named = true;
   for (int y = rows[0].getY(); y < rows[kNumRows - 1].getBottom(); ++y) {
     const auto r = controlRowAt(rows, {kStripWidth / 2, y});
@@ -5234,13 +5464,14 @@ void testRowHover() {
   check(!roleForRow(Row::MuteSolo, role),
         "the mute and solo row carries no linkable role");
 
-  // The two rows nobody has to hunt for are left alone.
+  // The fader and the mute and solo buttons are easy to find on sight, so the
+  // highlight leaves them alone.
   check(!rowShowsHighlight(Row::Fader) && !rowShowsHighlight(Row::MuteSolo),
         "the faders and the mute and solo buttons take no highlight");
 
   check(!rowShowsHighlight(kNoRow), "nothing highlights nothing");
 
-  // Suppressing the band must not cost the fader its LINK preview.
+  // The fader keeps its LINK preview with the band suppressed.
   check(roleForRow(Row::Fader, role) && role == Role::Volume,
         "the fader row still reports the role LINK would gang");
 }
@@ -5326,7 +5557,7 @@ void testUserPresets(OvertoniumProcessor &p) {
           "a document that is not ours is refused");
   }
 
-  // ---- a value that is not a number -----------------------------------------
+  // ---- a value that is NaN or infinite --------------------------------------
   {
     // A range clamps an infinity, but a NaN passes through it to the audio.
     for (const char *text : {"nan", "inf", "-inf"}) {
@@ -5493,9 +5724,9 @@ void testMasterEffects(OvertoniumProcessor &p) {
 
   check(tailAfterNote() < 1.0e-5f, "switching them off takes them away");
 
-  // A macro on the release row lengthens every release without writing the
-  // parameters, so the reported tail has to read what the engine gets rather
-  // than the knobs.
+  // A macro on the release row lengthens every release and leaves the
+  // parameters as written, so the reported tail has to read what the engine
+  // gets.
   ovt::presets::apply(p.apvts, presetIndex("Init"));
 
   const auto knobsOnly = p.getTailLengthSeconds();
@@ -5528,7 +5759,7 @@ void testMasterEffects(OvertoniumProcessor &p) {
 }
 
 /// The level meter repaints only the band that changed, and a frame that
-/// reports nothing to repaint really did not change.
+/// reports an empty repaint really is unchanged.
 void testMeterRepaint() {
   section("Meter repaints");
 
@@ -5549,8 +5780,8 @@ void testMeterRepaint() {
   /// The rows that actually differ between two renders, as [first, last).
   ///
   /// Kept as two plain ints: a juce::Range built backwards to mean "empty"
-  /// collapses to (height, height) instead, and then every union with it comes
-  /// back claiming the whole meter changed.
+  /// collapses to (height, height), and then every union with it comes back
+  /// claiming the whole meter changed.
   const auto changedRows = [&meter](const juce::Image &a,
                                     const juce::Image &b) {
     int first = -1, last = -1;
@@ -5584,7 +5815,7 @@ void testMeterRepaint() {
     const auto rows = changedRows(before, after);
 
     if (rows.getStart() >= rows.getEnd())
-      continue; // nothing moved, nothing to cover
+      continue; // the renders match, so skip
 
     const bool ok = !band.isEmpty() && band.getY() <= rows.getStart() &&
                     band.getBottom() >= rows.getEnd();
@@ -5605,8 +5836,8 @@ void testMeterRepaint() {
               "%d\n",
               worstTouched, largestChange, meter.getHeight());
 
-  // The other half of the claim: a frame that reports nothing to repaint must
-  // genuinely have nothing to repaint, or the meter freezes at a stale value.
+  // The other half of the claim: a frame that reports an empty repaint must
+  // genuinely be unchanged, or the meter freezes at a stale value.
   {
     bool honest = true;
     int quiet = 0, total = 0;
@@ -5639,7 +5870,7 @@ void testMeterRepaint() {
   }
 
   // And when a frame does have something to say, it says it about one lamp
-  // rather than about the whole column.
+  // alone.
   {
     meter.push(1.0f);
     meter.push(1.0f);
@@ -5703,13 +5934,13 @@ void testLinkMenu() {
         "all there (" +
             std::to_string(items) + ")");
 
-  // The tool and the two current settings are ticked, and nothing else.
+  // The tool and the two current settings are ticked, and those three alone.
   check(ticked == 3, "three items are ticked");
   check(tickedNames == "Pointer Odd harmonics Taper from the grab ",
         "and they are the current ones: " + tickedNames);
 
-  // Under another tool LINK's lists are shown but greyed, so the menu does
-  // not change shape as the tool changes.
+  // Under another tool LINK's lists are shown but greyed, so the menu keeps its
+  // shape as the tool changes.
   check(enabled == (int)PointerTool::NumTools,
         "under the pointer only the tools can be picked");
 
@@ -5752,7 +5983,8 @@ void testLinkMenu() {
 
   check(roundTrip, "every scope and curve comes back as the one picked");
 
-  // Picking a curve must not disturb the scope, or the two lists would fight.
+  // Picking a curve has to leave the scope where it was, or the two lists would
+  // fight.
   state.scope = LinkScope::SameInterval;
   check(applyLinkMenuChoice(200 + (int)LinkCurve::Spread, state),
         "the last curve's id is still one of ours");
@@ -5792,7 +6024,7 @@ void testLinkMenu() {
 }
 
 /// The top bar's height against the window's width: a sensible minimum, at most
-/// three rows, and never taller as the window grows.
+/// three rows, and a height that holds or shrinks as the window grows.
 void testTopBarLayout() {
   section("Top bar layout");
 
@@ -5812,7 +6044,7 @@ void testTopBarLayout() {
         "and takes no more than three rows there (" + std::to_string(tallest) +
             " px)");
 
-  // Wider windows must never need more rows than narrow ones.
+  // A wider window needs at most as many rows as a narrower one.
   int previous = tallest;
   bool monotonic = true;
 
@@ -5828,7 +6060,7 @@ void testTopBarLayout() {
         "and it is shorter on a wide window than on a narrow one");
 }
 
-/// The preset menu is two submenus and the actions, not one long list.
+/// The preset menu is two submenus and the actions.
 ///
 /// Checks that the top level stays short whatever is saved, that every factory
 /// preset is one level down, and that a folder in the preset directory becomes
@@ -5839,8 +6071,7 @@ void testPresetMenuGroups(OvertoniumProcessor &p) {
   using namespace ovt::ui;
 
   // Real files in the real preset folder, since that is what the menu reads.
-  // Named so nothing anyone has saved could collide with them, and removed at
-  // the end.
+  // Named to stay clear of anything anyone has saved, and removed at the end.
   const auto root = ovt::presets::userDirectory();
   const auto group = root.getChildFile("ZZ Test Group");
   const auto nested = group.getChildFile("Deeper");
@@ -5879,7 +6110,7 @@ void testPresetMenuGroups(OvertoniumProcessor &p) {
     }
 
     // Factory, Saved, and the two actions. The authoring build adds a third,
-    // which is why this is a ceiling rather than an equality.
+    // which is why this is a ceiling.
     check(top.size() <= 5, "the top level stays short (" +
                                std::to_string(top.size()) + " entries)");
     check(!top.empty() && top[0] == "Factory",
@@ -5937,11 +6168,12 @@ void testPresetMenuGroups(OvertoniumProcessor &p) {
         "and the test leaves nothing behind in the preset folder");
 }
 
-/// A new instance is on no preset, whatever number it has to report.
+/// A new instance starts outside every preset, whatever number it has to
+/// report.
 ///
 /// getCurrentProgram answers zero from the start, so a host shows the first
-/// entry as selected on an instance that has never loaded it. Picking that
-/// entry has to load it.
+/// entry as selected on an instance that is yet to load it. Picking that entry
+/// has to load it.
 void testFirstProgramIsReachable() {
   section("The first preset on a new instance");
 
@@ -5966,8 +6198,8 @@ void testFirstProgramIsReachable() {
   check(fresh.presetName() == ovt::presets::names()[0],
         "and the name follows (" + fresh.presetName().toStdString() + ")");
 
-  // And the guard it must not have broken: asking again for the one already
-  // loaded still does nothing, which is what keeps a restored session intact.
+  // And the guard it has to keep: asking again for the one already loaded still
+  // leaves everything as it is, which is what keeps a restored session intact.
   const auto loaded = volume->getValue();
   volume->setValueNotifyingHost(loaded > 0.5f ? 0.1f : 0.9f);
   const auto editedTo = volume->getValue();
@@ -5980,8 +6212,8 @@ void testFirstProgramIsReachable() {
 
 /// That the tool a window was left on is the one the next window opens with.
 ///
-/// The tool is derived from two flags rather than stored, LINK's own switch and
-/// whether drawing is latched, so remembering the tool means writing both.
+/// The tool is derived from two flags, LINK's own switch and whether drawing is
+/// latched, so remembering the tool means writing both.
 void testTheToolOutlivesTheWindow(OvertoniumProcessor &) {
   section("The tool outlives the window");
 
@@ -6078,9 +6310,9 @@ void testTheToolOutlivesTheWindow(OvertoniumProcessor &) {
 
 /// The preset button survives the window being shut.
 ///
-/// The name lives on the processor, since a session restored from disk has no
-/// window and a preset of your own has no program index for the editor to find
-/// it by.
+/// The name lives on the processor, since a session restored from disk starts
+/// windowless and a preset of your own sits outside the program list the editor
+/// finds presets by.
 void testPresetNameOutlivesTheWindow() {
   section("The preset name outlives the window");
 
@@ -6105,7 +6337,7 @@ void testPresetNameOutlivesTheWindow() {
         "a window opened after a preset was loaded shows it (" +
             shownBy(proc).toStdString() + ")");
 
-  // A preset of your own, which has no program index at all.
+  // A preset of your own, which sits outside the program list.
   proc.setLoadedPresetName("Something Of My Own");
   check(shownBy(proc) == "Something Of My Own",
         "and so does one named by a user preset");
@@ -6125,11 +6357,11 @@ void testPresetNameOutlivesTheWindow() {
         "and a window opened on the restored session shows it");
 }
 
-/// The glyph is drawn from the parameter, never from a remembered choice.
+/// The glyph is drawn from the parameter on every paint.
 ///
-/// The repaint is scheduled through a ParameterAttachment and cannot be
-/// observed here, with no peer and no message loop. What this holds is that the
-/// button never caches the shape, so a value moved by a host or a preset is
+/// The repaint is scheduled through a ParameterAttachment and is observable
+/// only with a peer and a message loop. What this holds is that the button
+/// reads the shape afresh each time, so a value moved by a host or a preset is
 /// what it draws.
 void testShapeButtonFollowsTheParameter(OvertoniumProcessor &p) {
   section("The shape glyph follows the parameter");
@@ -6173,7 +6405,8 @@ void testShapeButtonFollowsTheParameter(OvertoniumProcessor &p) {
 
   check(param != nullptr, "the first partial has a pitch shape");
 
-  // Moved the way a host or an automation lane would, not through the button.
+  // Moved the way a host or an automation lane would, straight on the
+  // parameter.
   param->setValueNotifyingHost(param->convertTo0to1(4.0f));
 
   check(shown() != "Sine",
@@ -6187,8 +6420,8 @@ void testShapeButtonFollowsTheParameter(OvertoniumProcessor &p) {
   check(shown() == "Sine", "and loading a preset puts it back to sine (" +
                                shown().toStdString() + ")");
 
-  // On a channel nobody can hear the screen is off: two different shapes
-  // draw the same dark ground, where lit they differ.
+  // On a silent channel the screen is dark: two different shapes draw the same
+  // dark ground, where lit they differ.
   ShapeButton *first = nullptr;
 
   for (auto *b : buttons)
@@ -6224,13 +6457,13 @@ void testShapeButtonFollowsTheParameter(OvertoniumProcessor &p) {
   }
 }
 
-/// A preset tells the host what changed, and nothing else.
+/// A preset tells the host exactly what changed.
 ///
 /// A preset is written as a neutral base plus the rows that differ, which sent
-/// as decided is over a thousand parameter changes, most overwritten or not
-/// changes at all. The applier collects and sends once, skipping anything
-/// already at the value asked for. Held here as a property: no parameter is
-/// written twice, and nothing is reported that did not move.
+/// as decided is over a thousand parameter changes, most overwritten or setting
+/// a value already there. The applier collects and sends once, skipping
+/// anything already at the value asked for. Held here as a property: every
+/// parameter is written at most once, and only what moved is reported.
 void testPresetsTellTheHostOnlyWhatChanged(OvertoniumProcessor &p) {
   section("A preset reports only what it changed");
 
@@ -6283,7 +6516,7 @@ void testPresetsTellTheHostOnlyWhatChanged(OvertoniumProcessor &p) {
         "no preset reports more changes than it made (worst was " +
             std::to_string(worstExtra) + " extra, on " + worstName + ")");
 
-  // The preset already loaded, where nothing should be reported.
+  // The preset already loaded, where the report should be empty.
   p.applyFactoryPreset(names.indexOf("Wurli"));
   counter.changes = 0;
   p.applyFactoryPreset(names.indexOf("Wurli"));
@@ -6295,11 +6528,11 @@ void testPresetsTellTheHostOnlyWhatChanged(OvertoniumProcessor &p) {
   p.removeListener(&counter);
 }
 
-/// Six of the thirty-two channels have nothing for TUNE to move.
+/// On six of the thirty-two channels TUNE sits idle.
 ///
 /// An octave is 1200 cents in equal temperament and in just intonation alike,
-/// so the blend does nothing on partials 1, 2, 4, 8, 16 and 32. The strip says
-/// so on those and gives the cent figure on the rest.
+/// so the blend leaves partials 1, 2, 4, 8, 16 and 32 where they are. The strip
+/// says so on those and gives the cent figure on the rest.
 void testOctaveChannelsSayTuneDoesNothing(OvertoniumProcessor &p) {
   section("The channels TUNE cannot move");
 
@@ -6318,8 +6551,8 @@ void testOctaveChannelsSayTuneDoesNothing(OvertoniumProcessor &p) {
   if (strips.size() != (size_t)ovt::kNumHarmonics)
     return;
 
-  // Asked of the tuning table rather than listed here, so a change to what
-  // counts as an octave cannot leave the two disagreeing.
+  // Asked of the tuning table, so the two keep agreeing on what counts as an
+  // octave.
   int explained = 0, measured = 0, wrong = 0;
 
   for (int i = 0; i < ovt::kNumHarmonics; ++i) {
@@ -6371,8 +6604,8 @@ ovt::ui::SegmentDisplay *sourceDigitsOf(ovt::ui::ShapeButton &button) {
   return nullptr;
 }
 
-/// Whether a knob's ring is lit. A rate a partial source has no use for goes
-/// dark, as a silenced channel's knobs do, rather than being disabled.
+/// Whether a knob's ring is lit. A rate a partial source ignores goes dark, as
+/// a silenced channel's knobs do, and the knob stays enabled.
 bool ringLit(const juce::Slider &knob) {
   return !(bool)knob.getProperties()["unlit"];
 }
@@ -6381,12 +6614,11 @@ bool ringLit(const juce::Slider &knob) {
 ///
 /// A global switch reached from a per-channel menu, so this checks that the
 /// pitch button and the amplitude button reach different switches. Both menus
-/// would still tick and untick if they did not.
+/// would still tick and untick if they shared one.
 /// The two entries in a shape menu that set every channel at once. "Set every
-/// channel to" lists every shape, so a shape can be given to all channels
-/// without choosing it on one channel first, and either entry comes back in one
-/// undo step. Driven through the ids the menu carries, since opening it needs a
-/// window.
+/// channel to" lists every shape, so any shape can go to all channels in one
+/// step, and either entry comes back in one undo step. Driven through the ids
+/// the menu carries, since opening it needs a window.
 void testAmpFromAPartial(OvertoniumProcessor &p) {
   section("A partial as the amplitude source");
 
@@ -6493,7 +6725,7 @@ void testAmpFromAPartial(OvertoniumProcessor &p) {
   check(ringLit(strip.getAmRate()), "the rate is live on a shape");
 
   // A plain click on a shape screen opens its menu, which takes the pointer
-  // away without telling the strip, so the strip lets go of its hover then.
+  // away silently, so the strip lets go of its hover then.
   {
     strip.setBounds(0, 0, ovt::ui::kStripWidth, 600);
     const juce::Point<float> at{10.0f, 10.0f};
@@ -6527,16 +6759,23 @@ void testAmpFromAPartial(OvertoniumProcessor &p) {
                   ovt::ui::intervalColour(ovt::harmonic(4).pitchClass),
           "and its screen shows 5 on seven bars, lit in partial 5's colour");
 
+    // Painted lit first, as the window does, so the button has its lit look
+    // kept when the channel comes back and draws from that. After a solo let
+    // go of once, as the button's lit look then has its "unlit" set false.
     strip.setSilencedByOthers(true);
+    strip.setSilencedByOthers(false);
     button.setSize(36, 18);
     juce::Image canvas(juce::Image::ARGB, 36, 18, true);
     juce::Graphics g(canvas);
+    button.paintEntireComponent(g, false);
+    strip.setSilencedByOthers(true);
     button.paintEntireComponent(g, false);
     check(digits != nullptr && !digits->isActive(),
           "which goes dark on a silenced channel");
     strip.setSilencedByOthers(false);
     button.paintEntireComponent(g, false);
-    check(digits != nullptr && digits->isActive(), "and lights again after");
+    check(digits != nullptr && digits->isActive(),
+          "and lights again after, from the look it kept");
   }
   check(!ringLit(strip.getAmRate()),
         "and darkens the rate, which a partial has no use for");
@@ -6581,7 +6820,7 @@ void testAmpFromAPartial(OvertoniumProcessor &p) {
   check(setThisEnabled && !everyEnabled,
         "and setting every channel to this is offered for a shape only");
 
-  // The entry does nothing even if asked, so no channel follows itself.
+  // The entry is inert even if asked, so a channel follows other channels only.
   button.chooseFromMenu(setThis);
   check(stored() == ovt::params::ampSourceIndex(4) &&
             juce::roundToInt(
@@ -6779,9 +7018,9 @@ void testFeedingHeard(OvertoniumProcessor &p) {
 
   ovt::presets::apply(p.apvts, presetIndex("Init"));
 
-  // Loops, from links written out by hand: 2 and 3 follow each other, 8, 9
-  // and 10 go round, 5 follows 2 without being followed, and the noise
-  // channel and 12 follow each other.
+  // Loops, from links written out by hand: 2 and 3 follow each other, 8, 9 and
+  // 10 go round, 5 follows 2 one way, and the noise channel and 12 follow each
+  // other.
   Cache::Sources links{};
   for (auto &both : links)
     both = {-1, -1};
@@ -6924,7 +7163,7 @@ void testNoiseAsSource(OvertoniumProcessor &p) {
 
   ovt::presets::apply(p.apvts, presetIndex("Init"));
 
-  // The noise channel's own menu offers every partial, and not itself.
+  // The noise channel's own menu offers every partial, and those alone.
   ovt::ui::NoiseStrip noise(p.apvts, hover, popupParent);
   auto &noiseShape = noise.getAmShape();
   int offered = 0, partialOne = 0;
@@ -6973,7 +7212,8 @@ void testSetEveryChannelTo(OvertoniumProcessor &p) {
     return value != nullptr ? juce::roundToInt(value->load()) : -1;
   };
 
-  // Written with no gesture, as automation writes, so none of it is undone.
+  // Written outside a gesture, as automation writes, so it stays out of the
+  // undo history.
   const auto put = [&p](const juce::String &id, int index) {
     if (auto *param = p.apvts.getParameter(id))
       param->setValueNotifyingHost(param->convertTo0to1((float)index));
@@ -7085,8 +7325,8 @@ void testSetEveryChannelTo(OvertoniumProcessor &p) {
             ampIds.size() == (size_t)ovt::kNumHarmonics + 1,
         "pitch reaches the 32 channels and amplitude the noise channel too");
 
-  // The last shape, which channel 1 is not set to, so nothing is chosen on a
-  // channel first.
+  // The last shape, which differs from channel 1's, so the shape comes from the
+  // menu alone.
   spread(pitchIds, pitchCount);
   spread(ampIds, ampCount);
   undo.clearUndoHistory();
@@ -7220,9 +7460,8 @@ void testSettingsMenu(OvertoniumProcessor &p) {
 
   std::vector<std::string> headers, entries;
 
-  // Held in a named menu rather than iterated straight off the call: the
-  // iterator keeps a reference, and a temporary would be gone before the first
-  // step of the loop.
+  // Held in a named menu: the iterator keeps a reference, and a temporary
+  // straight off the call would be gone before the first step of the loop.
   auto menu = bar.buildSettingsMenu();
 
   for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
@@ -7255,8 +7494,9 @@ void testSettingsMenu(OvertoniumProcessor &p) {
     return it == entries.end() ? -1 : (int)(it - entries.begin());
   };
 
-  // Legato is a tick beside the voice count, and the list's old first entry is
-  // not offered: a session that stored it reads as one voice with the tick on.
+  // Legato is a tick beside the voice count, and the menu leaves out the list's
+  // old first entry: a session that stored it reads as one voice with the tick
+  // on.
   check(at("Legato") == at("No stack") + 1 && at("1 voice") >= 0,
         "Legato sits beside No stack, under the voice counts");
   check(std::count(entries.begin(), entries.end(), std::string("Legato")) == 1,
@@ -7285,9 +7525,9 @@ void testSettingsMenu(OvertoniumProcessor &p) {
     check(joined(temperaments) ==
               "Equal / Just (major) / Pythagorean / Quarter-comma meantone / "
               "Werckmeister III / Vallotti / Kirnberger III / Young / "
-              "Adaptive / ",
-          "the Temperament menu lists the fixed ones by age and ends with "
-          "Adaptive (" +
+              "Adaptive /  / Load Scala file... /  / Follow MTS-ESP / ",
+          "the Temperament menu lists the fixed ones by age, then Adaptive, "
+          "then Load Scala file, then Follow MTS-ESP (" +
               joined(temperaments) + ")");
 
     if (auto *t = p.apvts.getParameter(ovt::params::temperamentId)) {
@@ -7302,7 +7542,7 @@ void testSettingsMenu(OvertoniumProcessor &p) {
 
     check(rootLive, "and with Adaptive chosen the Root menu stays live");
 
-    // Retune is about Adaptive and nothing else, so it is live only there.
+    // Retune is about Adaptive alone, so it is live only there.
     const auto liveUnder = [&bar, &p](const juce::String &entry,
                                       int temperament) {
       auto *t = p.apvts.getParameter(ovt::params::temperamentId);
@@ -7342,14 +7582,14 @@ void testSettingsMenu(OvertoniumProcessor &p) {
   check(at("Zoom") == at("Fit all 32 channels") - 1,
         "with the zoom beside the one that undoes a narrowed window");
 
-  // A window size is not a property of the instrument, so nothing else may
-  // follow it into the same group.
+  // A window size is a property of the window, so it sits after everything
+  // about the instrument.
   check(at("Zoom") > at("Safety clip"),
         "below everything that is about the instrument itself");
 
   // It answers the other half of the polyphony question, so it sits with the
-  // voice counts. Bounded by entries rather than headers, since the headers are
-  // collected separately above.
+  // voice counts. Bounded by entries, since the headers are collected
+  // separately above.
   check(at("No stack") > at("16 voices") && at("No stack") < at("0 semitones"),
         "No stack sits with the voice counts (" +
             std::to_string(at("No stack")) + ")");
@@ -7400,8 +7640,8 @@ void testFitAllChannels(OvertoniumProcessor &p) {
         "and as short as it was asked for (" +
             std::to_string(editor->getHeight()) + ")");
 
-  // setSize does not consult the constrainer, so the floor is not checked here.
-  // It is checked in testFittingLandsWhereADragCanReturn.
+  // setSize skips the constrainer, so the floor is checked in
+  // testFittingLandsWhereADragCanReturn.
 
   editor->fitAllChannels();
 
@@ -7438,7 +7678,7 @@ void testMachineMenusFollowTheirParameters(OvertoniumProcessor &p) {
   if (bar == nullptr)
     return;
 
-  /// Whatever is ticked, joined, so two ticks fail as loudly as none.
+  /// Whatever is ticked, joined, so two ticks fail as loudly as zero.
   const auto tickedIn = [](juce::PopupMenu &menu) {
     std::string found;
 
@@ -7476,7 +7716,7 @@ void testMachineMenusFollowTheirParameters(OvertoniumProcessor &p) {
     }
 
     // Switched off with a type still chosen, which is the state that catches a
-    // tick reading one parameter and not the other.
+    // tick reading one of the two parameters alone.
     write(ovt::params::echoOnId, 0.0f);
 
     auto stillDigital = bar->buildEchoMenu();
@@ -7655,12 +7895,12 @@ void testSettingsNamesTheVersion(OvertoniumProcessor &p) {
 
   const auto line = ovt::ui::TopBar::versionLine();
 
-  // Built from the same define the plugin reports to a host, so this cannot
-  // pass against a version that is merely well formed.
+  // Built from the same define the plugin reports to a host, so a merely well
+  // formed version fails.
   check(line == juce::String("Overtonium ") + OVERTONIUM_VERSION,
         "the line names this build (" + line.toStdString() + ")");
 
-  // A number rather than a word, and one with parts to it.
+  // A number, and one with parts to it.
   check(line.contains(".") && line.containsAnyOf("0123456789"),
         "and reads as a version rather than a name");
 
@@ -7680,8 +7920,7 @@ void testSettingsNamesTheVersion(OvertoniumProcessor &p) {
 
   check(items[0].text == line, "and the menu opens with it");
 
-  // A heading rather than an item, since an ordinary item reads as something to
-  // press.
+  // A heading, since an ordinary item reads as something to press.
   check(items[0].isSectionHeader,
         "as a heading rather than as something to click");
 
@@ -7690,14 +7929,15 @@ void testSettingsNamesTheVersion(OvertoniumProcessor &p) {
   check(items[1].text == "Check for new versions",
         "with the update check directly beneath it");
 
-  // Below both. The version does not change while you use the plugin, so it
-  // reads first and the undo pair follows.
+  // Below both. The version stays fixed while you use the plugin, so it reads
+  // first and the undo pair follows.
   check(items[2].text == "Undo" && items[3].text == "Redo",
         "and undo and redo below, not above");
 }
 
-/// A wheel over a knob moves the knob and does not also scroll the mixer
-/// sideways, when the window is narrow enough for the series to scroll.
+/// A wheel over a knob moves the knob alone and leaves the mixer's sideways
+/// scroll where it was, when the window is narrow enough for the series to
+/// scroll.
 void testWheelOverAKnobStaysOnTheKnob(OvertoniumProcessor &p) {
   section("A wheel over a knob does not scroll the mixer");
 
@@ -7708,8 +7948,8 @@ void testWheelOverAKnobStaysOnTheKnob(OvertoniumProcessor &p) {
   if (editor == nullptr)
     return;
 
-  // Narrow enough that the series cannot all be shown at once, which is the
-  // only time there is anything to scroll.
+  // Narrow enough that the series overflows the window, which is when the mixer
+  // scrolls.
   editor->setSize(900, editor->getHeight());
 
   juce::Viewport *viewport = nullptr;
@@ -7726,8 +7966,8 @@ void testWheelOverAKnobStaysOnTheKnob(OvertoniumProcessor &p) {
   if (viewport == nullptr)
     return;
 
-  // Half way along, so a scroll in either direction has somewhere to go and a
-  // move cannot be hidden by hitting a limit.
+  // Half way along, so a scroll in either direction has somewhere to go and
+  // every move stays clear of a limit.
   const auto span =
       viewport->getViewedComponent()->getWidth() - viewport->getViewWidth();
 
@@ -7760,8 +8000,8 @@ void testWheelOverAKnobStaysOnTheKnob(OvertoniumProcessor &p) {
   // component, which is what decides whether anything above it acts on it too.
   juce::MouseWheelDetails wheel{};
   wheel.deltaX = 0.0f;
-  // Downwards, since the first knob found is at the top of its range and a
-  // push upwards would move nothing and prove nothing.
+  // Downwards, since the first knob found is at the top of its range and a push
+  // upwards would clamp at once and leave the check measuring the clamp.
   wheel.deltaY = -0.4f;
   wheel.isReversed = false;
   wheel.isSmooth = false;
@@ -7783,8 +8023,8 @@ void testWheelOverAKnobStaysOnTheKnob(OvertoniumProcessor &p) {
 
   // And then what JUCE does next: every ancestor holding a deep mouse listener
   // is handed the same wheel after the target, whether the target took it or
-  // not. The strip holds one so a pointer on a knob is reported by the strip.
-  // See MouseListenerList::sendMouseEvent.
+  // left it. The strip holds one so a pointer on a knob is reported by the
+  // strip. See MouseListenerList::sendMouseEvent.
   ovt::ui::ChannelStrip *strip = nullptr;
   for (auto *c = knob->getParentComponent(); c != nullptr;
        c = c->getParentComponent())
@@ -7826,9 +8066,9 @@ void testWheelOverAKnobStaysOnTheKnob(OvertoniumProcessor &p) {
 
   // ---- and shift on the strip still scrolls it sideways -------------------
   //
-  // A wheel the strip is handed is not simply swallowed. The plain
-  // wheel moves the parameters, and shift is free because a wheel over a fader
-  // belongs to the fader and never reaches here.
+  // A wheel the strip is handed has a use. The plain wheel moves the
+  // parameters, and shift is free because a wheel over a fader belongs to the
+  // fader and stops there.
   if (strip != nullptr) {
     const auto held = viewport->getViewPositionX();
 
@@ -7858,8 +8098,8 @@ void testWheelOverAKnobStaysOnTheKnob(OvertoniumProcessor &p) {
 }
 
 /// The same for the three bars above the mixer. Each listens deeply for
-/// right-clicks, so it hears every wheel its knobs take as well, and must not
-/// hand those on to the editor to scroll the mixer or the parameters.
+/// right-clicks, so it hears every wheel its knobs take as well, and has to
+/// keep those from the editor, which would scroll the mixer or the parameters.
 void testWheelOverABarKnobStaysOnTheKnob(OvertoniumProcessor &p) {
   section("A wheel over a knob in a bar does not scroll the mixer");
 
@@ -7923,7 +8163,7 @@ void testWheelOverABarKnobStaysOnTheKnob(OvertoniumProcessor &p) {
   setParam(ovt::params::macroRowId(0), 1.0f);
   setParam(ovt::params::temperamentId, (float)ovt::Temperament::Adaptive);
 
-  // Called rather than clicked, since a click needs a window to land in.
+  // Called directly, since a click needs a window to land in.
   playingButton->onClick();
   tuningButton->onClick();
   playing->refresh();
@@ -8014,8 +8254,8 @@ void testWheelOverABarKnobStaysOnTheKnob(OvertoniumProcessor &p) {
       const bool turned = sideways ? wheelOver(*b.bar, -0.4f, 0.0f)
                                    : wheelOver(*b.bar, 0.0f, -0.4f);
 
-      // A row scrolled off the top is hidden rather than moved, so either
-      // counts as the parameters having scrolled.
+      // A row scrolled off the top is hidden, and one further down is moved, so
+      // either counts as the parameters having scrolled.
       const bool rowsStill = marker->isVisible() && marker->getY() == y;
 
       check(turned && viewport->getViewPositionX() == x && rowsStill,
@@ -8052,11 +8292,10 @@ void testWheelOverABarKnobStaysOnTheKnob(OvertoniumProcessor &p) {
 
 /// One right-click opens one LINK menu.
 ///
-/// The strip listens to everything inside it, so a right-click on a knob opens
-/// the LINK menu rather than being swallowed by the control. JUCE hands such a
-/// listener the component's own events too, so a click on the strip's own
-/// background, such as the gap between sections, arrives twice and has to open
-/// one menu.
+/// The strip listens to everything inside it, so a right-click on a knob
+/// reaches the strip and opens the LINK menu. JUCE hands such a listener the
+/// component's own events too, so a click on the strip's own background, such
+/// as the gap between sections, arrives twice and has to open one menu.
 ///
 /// Counted through a stub, since a real PopupMenu needs a window.
 void testOneRightClickOpensOneMenu(OvertoniumProcessor &p) {
@@ -8064,12 +8303,18 @@ void testOneRightClickOpensOneMenu(OvertoniumProcessor &p) {
 
   struct CountingLink final : ovt::ui::LinkTarget {
     int opened = 0;
+    int channelMenus = 0;
+    int channelAsked = -1;
 
     bool isLinkEnabled() const override { return true; }
     void linkDragStarted(ovt::ui::Role, int) override {}
     void linkValueChanged(ovt::ui::Role, int, float) override {}
     void linkDragEnded(ovt::ui::Role, int) override {}
     void showLinkMenu(const juce::String &) override { ++opened; }
+    void showChannelMenu(int channel) override {
+      ++channelMenus;
+      channelAsked = channel;
+    }
     // Nowhere to scroll, so the wheel falls through.
     bool scrollParameters(int) override { return false; }
 
@@ -8145,10 +8390,40 @@ void testOneRightClickOpensOneMenu(OvertoniumProcessor &p) {
                                   std::to_string(link.opened) + ")");
     }
   }
+
+  // ---- and on the channel's number, which offers copy and paste ------------
+  {
+    link.opened = 0;
+
+    ovt::ui::ChannelStrip third(p.apvts, link, hover, popupParent, 2);
+    third.setSize(40, 900);
+
+    const auto when = juce::Time::getCurrentTime() + juce::RelativeTime(2.0);
+    const juce::Point<float> onNumber((float)third.getWidth() / 2.0f, 10.0f);
+    const juce::MouseEvent e(
+        juce::Desktop::getInstance().getMainMouseSource(), onNumber,
+        juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier),
+        juce::MouseInputSource::defaultPressure,
+        juce::MouseInputSource::defaultOrientation,
+        juce::MouseInputSource::defaultRotation,
+        juce::MouseInputSource::defaultTiltX,
+        juce::MouseInputSource::defaultTiltY, &third, &third, when, onNumber,
+        when, 1, false);
+
+    third.mouseDown(e);
+    third.mouseDown(e);
+
+    check(link.channelMenus == 1 && link.channelAsked == 2 && link.opened == 0,
+          "a right-click on channel 3's number opens one channel menu for "
+          "channel 3 (" +
+              std::to_string(link.channelMenus) + " for channel " +
+              std::to_string(link.channelAsked + 1) + ", " +
+              std::to_string(link.opened) + " plain)");
+  }
 }
 
 /// A click on the rule between two sections folds that section, as the gutter's
-/// headings do, so the fold is reachable without leaving the column.
+/// headings do, so the fold is reachable from inside the column.
 void testTheRulesFoldTheirSections(OvertoniumProcessor &p) {
   section("The rules between sections fold them");
 
@@ -8228,8 +8503,8 @@ void testTheRulesFoldTheirSections(OvertoniumProcessor &p) {
 
   // ---- and the pointer on a rule says which row it is on -------------------
   //
-  // The rules are the one part of a strip that can be clicked without carrying
-  // a control, so they light their caption in the gutter like any row.
+  // The rules are the one bare part of a strip that takes a click, so they
+  // light their caption in the gutter like any row.
   {
     for (int i = 0; i < ovt::ui::kNumSections; ++i) {
       const auto want = ovt::ui::sectionHeading((ovt::ui::Section)i);
@@ -8247,7 +8522,7 @@ void testTheRulesFoldTheirSections(OvertoniumProcessor &p) {
                                     ")");
     }
 
-    // And a knob still reports its own row rather than the rule above it.
+    // And a knob still reports its own row.
     const auto knob = rows[(size_t)ovt::ui::Row::PmRate];
     const auto when = juce::Time::getCurrentTime() + juce::RelativeTime(260.0);
 
@@ -8258,7 +8533,7 @@ void testTheRulesFoldTheirSections(OvertoniumProcessor &p) {
           "and a control still reports its own row");
   }
 
-  // ---- and a click that is not on one does nothing -------------------------
+  // ---- and a click on a control row leaves the folds alone -----------------
   {
     folded.clear();
 
@@ -8273,8 +8548,8 @@ void testTheRulesFoldTheirSections(OvertoniumProcessor &p) {
 
   // ---- a right-click on a rule is still the LINK menu ----------------------
   //
-  // The rules have nothing standing on them, so a right-click there reaches the
-  // strip. One button each.
+  // The rules are bare, so a right-click there reaches the strip. One button
+  // each.
   {
     folded.clear();
     link.menus = 0;
@@ -8351,9 +8626,9 @@ void testTheWheelScrollsTheParameters(OvertoniumProcessor &p) {
   if (editor == nullptr)
     return;
 
-  // Short enough that not every row fits, and well above the floor. Set
-  // outright rather than through sizeEditor, whose usual slack would give a
-  // window where nothing scrolls.
+  // Short enough that some rows overflow, and well above the floor. Set
+  // outright, since sizeEditor's usual slack would give a window with every row
+  // in view.
   editor->setSize(1348, 700);
 
   ovt::ui::ChannelStrip *strip = nullptr;
@@ -8371,7 +8646,7 @@ void testTheWheelScrollsTheParameters(OvertoniumProcessor &p) {
     return;
 
   // One named control as the marker. The top of the band is always at the same
-  // height, so the first visible slider never moves however far it scrolls.
+  // height, so the first visible slider stays put however far it scrolls.
   juce::Slider *marker = nullptr;
   for (auto *child : strip->getChildren())
     if (auto *s = dynamic_cast<juce::Slider *>(child))
@@ -8443,7 +8718,7 @@ void testTheWheelScrollsTheParameters(OvertoniumProcessor &p) {
   }
 
   // Back up again, and the top row returns. Scrolling past either end has to be
-  // a no-op rather than a drift.
+  // a no-op.
   juce::MouseWheelDetails up{};
   up.deltaY = 1.0f;
 
@@ -8455,11 +8730,11 @@ void testTheWheelScrollsTheParameters(OvertoniumProcessor &p) {
             std::to_string(marker->getY()) + ")");
 }
 
-/// A sideways gesture moves the mixer, not the parameters.
+/// A sideways gesture moves the mixer.
 ///
 /// A trackpad sends one as deltaX with deltaY near zero, and the vertical
-/// handler must not take it. On a screen too narrow for 32 channels that is the
-/// only way across.
+/// handler has to pass it on. On a screen too narrow for 32 channels that is
+/// the one way across.
 void testASidewaysWheelMovesTheMixer(OvertoniumProcessor &p) {
   section("A sideways wheel moves the mixer");
 
@@ -8471,7 +8746,7 @@ void testASidewaysWheelMovesTheMixer(OvertoniumProcessor &p) {
     return;
 
   // Narrow enough to have somewhere to go sideways, short enough to have
-  // somewhere to go down, so neither axis is tested where it cannot move.
+  // somewhere to go down, so each axis is tested where it can move.
   editor->setSize(900, 700);
 
   juce::Viewport *viewport = nullptr;
@@ -8527,7 +8802,7 @@ void testASidewaysWheelMovesTheMixer(OvertoniumProcessor &p) {
             std::to_string(before) + " to " +
             std::to_string(viewport->getViewPositionX()) + ")");
 
-  // And it must not have scrolled the parameters while it was at it.
+  // And the parameters have to stay where they were.
   juce::Slider *marker = nullptr;
   for (auto *child : strip->getChildren())
     if (auto *s = dynamic_cast<juce::Slider *>(child))
@@ -8584,12 +8859,12 @@ void testTheGutterBorderIsOneLine(OvertoniumProcessor &p) {
 
 /// The three bands lay a column out exactly as one column would.
 ///
-/// At or above the preferred height nothing scrolls, the rows run from the top
-/// of the strip to the bottom without a gap or an overlap, and the fader takes
-/// the slack.
+/// At or above the preferred height everything stays still, the rows run edge
+/// to edge from the top of the strip to the bottom, and the fader takes the
+/// slack.
 ///
-/// Below it the fader keeps its floor and the rows scroll, so the fader is
-/// never pushed off the bottom.
+/// Below it the fader keeps its floor and the rows scroll, so the fader always
+/// stays on screen.
 void testTheBandsLayOutAColumn() {
   section("The bands lay out a column");
 
@@ -8636,8 +8911,8 @@ void testTheBandsLayOutAColumn() {
       ++states;
     }
 
-    // One pixel under, and the rows have to start scrolling rather than the
-    // fader giving way.
+    // One pixel under, and the rows have to start scrolling while the fader
+    // holds.
     const juce::Rectangle<int> tight(0, 0, kStripWidth, preferred - 1);
     const auto bands = layoutBands(tight, mask);
 
@@ -8653,7 +8928,7 @@ void testTheBandsLayOutAColumn() {
             std::to_string(scrolling) + ")");
 
   // The shortest window the bands allow, which the resize limits are built
-  // from. It does not have to fit every row at once.
+  // from. It may leave some rows to scroll.
   const int shortest = minimumStripHeight(0);
   const auto squeezed = layoutBands({0, 0, kStripWidth, shortest}, 0);
 
@@ -8664,7 +8939,7 @@ void testTheBandsLayOutAColumn() {
 
   // ---- what scrolling looks like from the outside -------------------------
   //
-  // Two properties no height or total would catch.
+  // Two properties a height or a total would miss.
   {
     const juce::Rectangle<int> area(0, 0, kStripWidth, 600);
     const auto bands = layoutBands(area, 0);
@@ -8677,7 +8952,7 @@ void testTheBandsLayOutAColumn() {
       const auto rows = layoutRows(area, 0, scroll);
 
       // The rows on screen have to be one unbroken run in layout order, so a
-      // row too tall to fit is not skipped for a shorter one behind it.
+      // shorter row behind a tall one waits its turn.
       bool started = false, ended = false, broken = false;
       int lastBottom = -1;
 
@@ -8700,8 +8975,8 @@ void testTheBandsLayOutAColumn() {
       if (broken)
         ++runs;
 
-      // And the run has to reach the foot of the band rather than stopping
-      // short when the next row is too tall for what is left.
+      // And the run has to reach the foot of the band, even when the next row
+      // is too tall for what is left.
       if (lastBottom < bands.middle.getBottom())
         ++gaps;
 
@@ -8739,12 +9014,12 @@ void testTheBandsLayOutAColumn() {
   }
 }
 
-/// The grain tile must not outlive the windows that use it.
+/// The grain tile lives only as long as the windows that use it.
 ///
 /// A juce::Image on JUCE 9 under Windows is backed by Direct2D, and a static
 /// image is released under the loader lock when a host unloads the binary,
-/// which hangs. So the tile is built again after the last look and feel goes,
-/// rather than surviving it.
+/// which hangs. So the tile goes with the last look and feel and is built again
+/// after it.
 void testTheGrainTileDoesNotOutliveTheWindows() {
   section("The grain tile does not outlive the windows");
 
@@ -8786,7 +9061,7 @@ void testTheGrainTileDoesNotOutliveTheWindows() {
         "and two windows still share one tile between them");
 }
 
-/// A session file the plugin did not write must not be able to poison it.
+/// A session file from elsewhere has to leave the plugin healthy.
 ///
 /// A file that is our XML with nonsense in the values gets through to the
 /// parameters. NaN passes every clamp in JUCE's range handling, since both
@@ -8817,16 +9092,16 @@ void testACorruptStateCannotPoisonTheOutput() {
         ++poisoned;
       }
 
-    // If this reads zero the test is passing on an empty state rather than a
-    // poisoned one.
+    // If this reads zero, the state the test passes on is empty, where it
+    // should be poisoned.
     if (poisoned == 0) {
       check(false, std::string("the state carried values to poison with \"") +
                        poison + "\"");
       continue;
     }
 
-    // Not even for a moment, since the audio thread can render a block while
-    // the host is still restoring the session.
+    // Every value stays finite at every moment, since the audio thread can
+    // render a block while the host is still restoring the session.
     struct Watch : juce::AudioProcessorParameter::Listener {
       int notNumbers = 0;
 
@@ -8868,9 +9143,9 @@ void testACorruptStateCannotPoisonTheOutput() {
 
 /// The instrument plays at every rate a host can ask for.
 ///
-/// Every delay line in the effects sizes itself from the sample rate. Finite
-/// output from a plugin that rendered silence proves nothing, so this also
-/// checks the preset sounds at every rate, at the same level and in tune.
+/// Every delay line in the effects sizes itself from the sample rate. Silence
+/// is finite too, so this also checks the preset sounds at every rate, at the
+/// same level and in tune.
 void testEveryHostRateStaysFinite() {
   section("Every host rate renders");
 
@@ -8902,7 +9177,7 @@ void testEveryHostRateStaysFinite() {
       check(stats.peak > 1.0e-3, "and the instrument actually sounds (" +
                                      std::to_string(stats.peak) + ")");
 
-      // And in tune, which finiteness and loudness cannot see: an engine that
+      // And in tune, which finiteness and loudness are blind to: an engine that
       // assumed 48 kHz would render a good note two octaves down at 192 kHz.
       if (block == 512) {
         const auto toneOwner = std::make_unique<OvertoniumProcessor>();
@@ -8928,8 +9203,8 @@ void testEveryHostRateStaysFinite() {
               "nor two octaves sharp (" + std::to_string(above) + ")");
       }
 
-      // 8 kHz is left out of the level comparison, since most of the series is
-      // above its Nyquist and correctly not there.
+      // 8 kHz sits outside the level comparison, since most of the series is
+      // above its Nyquist and correctly absent.
       if (rate > 20000.0) {
         lowest = std::min(lowest, (double)stats.peak);
         highest = std::max(highest, (double)stats.peak);
@@ -8937,8 +9212,7 @@ void testEveryHostRateStaysFinite() {
     }
   }
 
-  // Measured at 0.457 to 0.462 across 22 kHz to 192 kHz, so a tenth is slack
-  // rather than a target.
+  // Measured at 0.457 to 0.462 across 22 kHz to 192 kHz, so a tenth is slack.
   check(highest < lowest * 1.1,
         "and the same patch is the same loudness at every rate above 20 kHz (" +
             std::to_string(lowest) + " to " + std::to_string(highest) + ")");
@@ -8965,9 +9239,9 @@ void testTheSafetyClipHoldsUnity() {
     };
 
     // Every parameter at its maximum would include the envelope's delay and
-    // attack, and nothing would sound inside the render. The master at +12 dB
-    // over a patch that already sounds, with several notes, is what makes it
-    // loud.
+    // attack, and the render would end before the first note sounds. The master
+    // at +12 dB over a patch that already sounds, with several notes, is what
+    // makes it loud.
     set(ovt::params::masterGainId, 1.0f);
     set(ovt::params::safetyClipId, 1.0f);
 
@@ -9010,14 +9284,14 @@ void testTheSafetyClipHoldsUnity() {
       ++sounded;
   }
 
-  // Without this the two checks above pass on silence.
+  // This check fails on silence, where the two above would pass.
   check(sounded == 3, "and it was driven hard enough to mean it (peak " +
                           std::to_string(worst) + ")");
 }
 
-/// Fit all 32 channels shows every row, with nothing left to scroll, and is
-/// the shortest window that does: a pixel shorter and the rows scroll. Asked
-/// with each combination of the two bars open, since each adds chrome.
+/// Fit all 32 channels shows every row at once, and is the shortest window that
+/// does: a pixel shorter and the rows scroll. Asked with each combination of
+/// the two bars open, since each adds chrome.
 void testFittingShowsEveryRow(OvertoniumProcessor &p) {
   section("Fitting shows every row");
 
@@ -9033,8 +9307,7 @@ void testFittingShowsEveryRow(OvertoniumProcessor &p) {
 
   std::function<void(juce::Component &)> look = [&](juce::Component &c) {
     for (auto *child : c.getChildren()) {
-      // The rows' scrollbar is the vertical one that does not belong to the
-      // mixer's viewport.
+      // The rows' scrollbar is the vertical one outside the mixer's viewport.
       if (auto *s = dynamic_cast<juce::ScrollBar *>(child))
         if (s->isVertical() && dynamic_cast<juce::Viewport *>(&c) == nullptr)
           rowsBar = s;
@@ -9089,10 +9362,10 @@ void testFittingShowsEveryRow(OvertoniumProcessor &p) {
 
 /// Fit all 32 channels lands somewhere a drag can get back to.
 ///
-/// setSize consults no limits, so the fit could put the window below the
-/// shortest one the constrainer allows. The floor follows the width, since the
-/// top bar takes more rows on a narrow window, so a wide window can be dragged
-/// shorter than a narrow one.
+/// setSize skips the limits, so the fit could put the window below the shortest
+/// one the constrainer allows. The floor follows the width, since the top bar
+/// takes more rows on a narrow window, so a wide window can be dragged shorter
+/// than a narrow one.
 void testFittingLandsWhereADragCanReturn(OvertoniumProcessor &p) {
   section("Fitting lands where a drag can return");
 
@@ -9138,8 +9411,8 @@ void testFittingLandsWhereADragCanReturn(OvertoniumProcessor &p) {
   check(editor->getHeight() >= narrowFloor,
         "and takes the window up with it rather than leaving it short");
 
-  // Back out again, and the fit's height is no longer the shortest available,
-  // since the floor follows the width.
+  // Back out again, and the fit's height is above the shortest available, since
+  // the floor follows the width.
   editor->setSize(fittedWidth, editor->getHeight());
 
   check(limits->getMinimumHeight() == wideFloor,
@@ -9151,8 +9424,8 @@ void testFittingLandsWhereADragCanReturn(OvertoniumProcessor &p) {
 /// Folding and unfolding a section puts the window back where it was.
 ///
 /// With the window shrunk so the faders are squeezed, folding a section leaves
-/// the faders their height, and unfolding it again must not make them taller
-/// than they were. The window's height is the rows plus what is left for the
+/// the faders their height, and unfolding it again brings them back to the
+/// height they had. The window's height is the rows plus what is left for the
 /// fader, so a fader that grew means the window grew by more than the rows it
 /// got back.
 void testFoldingAndUnfoldingIsSymmetric(OvertoniumProcessor &p) {
@@ -9180,8 +9453,8 @@ void testFoldingAndUnfoldingIsSymmetric(OvertoniumProcessor &p) {
     return;
 
   // Squeezed down to the shortest the window will go, where the fader has given
-  // up everything it can. Asked of the constrainer, since setSize on its own
-  // does not go through it and a host's drag does.
+  // up everything it can. Asked of the constrainer, since a host's drag goes
+  // through it and setSize on its own skips it.
   auto *limits = editor->getConstrainer();
 
   check(limits != nullptr, "and has resize limits to squeeze it against");
@@ -9262,10 +9535,9 @@ void testFoldingAndUnfoldingIsSymmetric(OvertoniumProcessor &p) {
 
 /// The Playing and Tuning bars, opened from the top bar.
 ///
-/// Both start closed, open and close from their buttons, light the button
-/// while open, come back open in a reopened window, and take their height from
-/// the mixer rather than from the window, unless the window is already as short
-/// as it can be.
+/// Both start closed, open and close from their buttons, light the button while
+/// open, come back open in a reopened window, and take their height from the
+/// mixer, unless the window is already as short as it can be.
 void testOptionBars(OvertoniumProcessor &p) {
   section("The Playing and Tuning bars");
 
@@ -9481,9 +9753,17 @@ void testSharedSettingsChoices(OvertoniumProcessor &p) {
          {st::voices(apvts), st::bendRange(apvts), st::aftertouchFrom(apvts),
           st::slideTo(apvts), st::temperament(apvts), st::root(apvts),
           st::referencePitch(apvts), st::retune(apvts)})
-      for (juce::PopupMenu::MenuItemIterator it(list); it.next();)
-        all &= st::apply(apvts, it.getItem().itemID);
+      for (juce::PopupMenu::MenuItemIterator it(list); it.next();) {
+        const auto id = it.getItem().itemID;
+
+        // Separators are skipped, and loading a Scala file opens a chooser,
+        // which the caller does.
+        if (id != 0 && id != st::kLoadScala)
+          all &= st::apply(apvts, id);
+      }
     check(all, "every item in every shared list is carried out");
+    check(!st::apply(apvts, st::kLoadScala),
+          "and Load Scala file is left to the caller");
   }
 
   // Retune is a time, and its two named settings set it to theirs, each ticked
@@ -9535,7 +9815,7 @@ void testSharedSettingsChoices(OvertoniumProcessor &p) {
               ")");
   }
 
-  // The switches flip, and nothing outside the lists is claimed, so the
+  // The switches flip, and apply claims only what is in the lists, so the
   // Settings menu can hand everything to apply first.
   for (const auto &sw :
        {std::pair<int, const char *>{st::kMpe, ovt::params::mpeId},
@@ -9553,10 +9833,11 @@ void testSharedSettingsChoices(OvertoniumProcessor &p) {
   }
 
   check(!st::apply(apvts, 700) && !st::apply(apvts, 800) &&
-            !st::apply(apvts, 820) && !st::apply(apvts, st::kTemperament + 9) &&
+            !st::apply(apvts, 810) && !st::apply(apvts, 820) &&
+            !st::apply(apvts, st::kTemperament + 10) &&
             !st::apply(apvts, st::kVoices),
-        "undo, zoom, Fit all 32 channels and ids past a list are left to the "
-        "menu");
+        "undo, zoom, custom zoom, Fit all 32 channels and ids past a list are "
+        "left to the menu");
 
   // Legato from the voice list's old entry: one voice and the switch, and
   // unticking keeps the one voice and drops the switch.
@@ -9594,8 +9875,8 @@ void testNoiseString(OvertoniumProcessor &p) {
       param->setValueNotifyingHost(param->convertTo0to1(plain));
   };
 
-  // A burst of noise and nothing else: every partial silent, the noise
-  // channel struck for a few milliseconds and then holding at silence.
+  // A burst of noise alone: every partial silent, the noise channel struck for
+  // a few milliseconds and then holding at silence.
   const auto ringing = [&](float amount, float decay) {
     p.applyFactoryPreset(presetIndex("Init"));
     for (int i = 0; i < ovt::kNumHarmonics; ++i)
@@ -9652,7 +9933,7 @@ void testNoiseString(OvertoniumProcessor &p) {
               ")");
 
   // A preset is a whole sound, so it puts the string back where every patch
-  // without one has it.
+  // that leaves the string out has it.
   setParam(pp::noiseParamId(pp::stringSuffix), 0.7f);
   p.applyFactoryPreset(presetIndex("Init"));
   auto *amount = p.apvts.getParameter(pp::noiseParamId(pp::stringSuffix));
@@ -9716,8 +9997,8 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
   check(wired, "and each turns its own parameter");
   p.applyFactoryPreset(presetIndex("Init"));
 
-  // In order down the block under colour, evenly, each the size every knob
-  // in a row is, none overlapping.
+  // In order down the block under colour, evenly, each the size every knob in a
+  // row is, each clear of the next.
   bool ordered = knobs[0]->getY() >= colourCaption->getBottom();
   std::vector<int> gaps;
   for (size_t i = 1; i < 4; ++i) {
@@ -9729,9 +10010,9 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
         "they stand in order under colour, evenly spaced (" +
             std::to_string(*lo) + " to " + std::to_string(*hi) + " px apart)");
 
-  // Colour and the string are this strip's own, not its share of a row every
-  // channel has, so hovering them lights no row across the mixer, and a row
-  // lit from elsewhere is not drawn over them. Attack is still shared.
+  // Colour and the string belong to this strip alone, so hovering them leaves
+  // the rows across the mixer dark, and a row lit from elsewhere stays off
+  // them. Attack is still shared.
   {
     juce::Slider *colourKnob = nullptr, *attack = nullptr;
     for (auto *c : strip.getChildren())
@@ -9766,7 +10047,7 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
     check(quiet && shared, "hovering colour or the string lights no row "
                            "across the mixer, and attack still does");
 
-    // Drawn the same with a row lit from elsewhere as with none.
+    // Drawn the same whether a row is lit from elsewhere or every row is dark.
     const auto picture = [&](ovt::ui::Row lit, juce::Rectangle<int> area) {
       strip.setHighlightedRow(lit);
       return strip.createComponentSnapshot(area, true, 1.0f);
@@ -9920,8 +10201,8 @@ void testPlayingReadouts(OvertoniumProcessor &p) {
   }
   check(wheelFollows, "WHEEL follows the mod wheel from one end to the other");
 
-  // Pressure is what the keyboard sends, whatever Aftertouch from passes on,
-  // so the wheel moves WHEEL and nothing else.
+  // Pressure is what the keyboard sends, whatever Aftertouch from passes on, so
+  // the wheel moves WHEEL alone.
   bool pressureAlone = true;
   for (const auto source :
        {AftertouchSource::ChannelPressure, AftertouchSource::ModWheel,
@@ -10236,8 +10517,8 @@ void testPlayingBar(OvertoniumProcessor &p) {
               std::to_string(right(pitchMeter)) + ")");
 
     // The pitch wheel rests in the middle and is marked there. The other two
-    // rest at the left and are not, which shows as the middle column of a
-    // needle at the far end matching the column beside it.
+    // rest at the left, unmarked, which shows as the middle column of a needle
+    // at the far end matching the column beside it.
     const auto markedAtMiddle = [](const ovt::ui::ActivityNeedle &n) {
       auto &needle = const_cast<ovt::ui::ActivityNeedle &>(n);
       const auto image =
@@ -10341,8 +10622,8 @@ void testPlayingBar(OvertoniumProcessor &p) {
               std::to_string(fromKnob) + ", " + std::to_string(fromParameter) +
               ")");
 
-    // Blank means nothing on it to read: the same picture wherever the
-    // amount stands, where a made knob moves its pointer.
+    // Blank means an empty knob: the same picture wherever the amount stands,
+    // where a made knob moves its pointer.
     const auto picture = [](juce::Slider &slider, double value) {
       slider.setValue(value, juce::dontSendNotification);
       return slider.createComponentSnapshot(slider.getLocalBounds(), true,
@@ -10372,8 +10653,8 @@ void testPlayingBar(OvertoniumProcessor &p) {
 
   // ---- a narrow window wraps, as the top bar does --------------------------
   //
-  // Nothing is left out. The groups that do not fit across go onto another
-  // row, the bar grows by it, and the mixer gives up the height.
+  // Every group stays. The groups that overflow the width go onto another row,
+  // the bar grows by it, and the mixer gives up the height.
   {
     const auto oneRow = bar->getHeight();
     sizeEditor(*editor, ovt::ui::TopBar::minimumWidth());
@@ -10486,7 +10767,7 @@ void testBarRightClicks(OvertoniumProcessor &p) {
         "nothing else does (" +
             std::to_string(onMade) + ", " + std::to_string(onUnmade) + ")");
 
-  // The menu itself, read as data since a menu cannot be shown here.
+  // The menu itself, read as data since showing a menu needs a display.
   const auto ids = [](const juce::PopupMenu &menu) {
     std::set<int> found;
     for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
@@ -10522,7 +10803,8 @@ void testBarRightClicks(OvertoniumProcessor &p) {
             bar.macroKnob(1).slider.getTooltip().contains("Right-click"),
         "and the tooltips say what a right-click does");
 
-  // Assigning from the knob makes that macro, and only if nobody has.
+  // Assigning from the knob makes that macro, and only while it is still
+  // unmade.
   {
     ovt::ui::MacroPanel panel(p.apvts);
     panel.make(4);
@@ -10693,7 +10975,7 @@ void testTuningBar(OvertoniumProcessor &p) {
   }
   check(!retune->isVisible(), "and no Retune, which only Adaptive has");
 
-  // ---- under equal temperament, the root says nothing ---------------------
+  // ---- under equal temperament, the root is dimmed ------------------------
   pick(st::kTemperament + (int)ovt::Temperament::Equal);
   check(temperament->getReading().trim() == "EQUAL" && !root->isActive(),
         "under Equal the root is dimmed, as its Settings entry is greyed out");
@@ -10838,8 +11120,8 @@ void testTuningBar(OvertoniumProcessor &p) {
   // -----------------------------------------
   //
   // In a narrow window Adaptive's groups need more rows than a fixed
-  // temperament's, and the bar is laid out again as they come and go, not
-  // only when the window moves.
+  // temperament's, and the bar is laid out again as they come and go, as well
+  // as when the window moves.
   {
     sizeEditor(*editor, ovt::ui::TopBar::minimumWidth());
     const auto fixedHeight = bar->getHeight();
@@ -10849,7 +11131,7 @@ void testTuningBar(OvertoniumProcessor &p) {
     const auto fits = bar->getHeight() == bar->heightForWidth(bar->getWidth());
 
     // The twelve are wider together than the narrowest window, so they wrap
-    // onto a second line inside their own frame rather than running off it.
+    // onto a second line inside their own frame.
     bool twelve = true;
     for (int pc = 0; pc < 12; ++pc) {
       const auto &d = bar->scaleDisplay(pc);
@@ -10979,11 +11261,11 @@ void testAdaptiveReadouts(OvertoniumProcessor &p) {
     play({}, {48, 52, 55, 58});
   }
 
-  // ---- a chord that cannot be pure all through ---------------------------
+  // ---- a chord that needs a comma somewhere ------------------------------
   //
-  // C11 cannot be pure all through: pure fifths and pure thirds never meet,
-  // and somewhere in it one interval has to give a comma. Which one is the
-  // solver's to decide, so what is checked is that it is named and a comma.
+  // In C11 pure fifths and pure thirds disagree, so somewhere in it one
+  // interval has to give a comma. Which one is the solver's to decide, so what
+  // is checked is that it is named and a comma.
   {
     const auto r = play({48, 52, 55, 58, 62, 65}, {});
 
@@ -11130,8 +11412,8 @@ void testSegmentCells() {
 
   // ---- the figures keep their size and place --------------------------------
   //
-  // A number stands to the right, so its last two cells are the same whether
-  // a tens digit stands in front of them or not.
+  // A number stands to the right, so its last two cells are the same whether a
+  // tens digit stands in front of them or the cell is blank.
   {
     const auto short_ = render("8.8", true), long_ = render("88.8", true);
     const auto half = short_.getWidth() / 2;
@@ -11157,8 +11439,7 @@ void testSegmentCells() {
                                    std::to_string(d.cellsDrawn()) + ")");
   }
 
-  // ---- off is unlit, not grey
-  // -------------------------------------------------
+  // ---- off is unlit -------------------------------------------------------
   {
     const auto off = render("88.8", false), empty = render({}, true);
     check(differ(off, empty, 0, off.getWidth()) == 0,
@@ -11172,8 +11453,7 @@ void testSegmentCells() {
           "fourteen bars as well as seven");
   }
 
-  // ---- the sharp is a sign, not a letter
-  // -------------------------------------
+  // ---- the sharp is a sign ------------------------------------------------
   {
     const auto withSign = [](const juce::String &reading) {
       SegmentDisplay d({}, SegmentDisplay::Bars::Fourteen, 1);
@@ -11197,13 +11477,13 @@ void testSegmentCells() {
 
   // ---- a middle bar reads as a bar
   //
-  // Each half runs to the centre of the cell, so the middle of an H is a bar
-  // and not two dots. Measured at the size the names are drawn, nine cells in a
-  // bar's height, against the bottom bar, which runs the whole width of a cell:
-  // the middle has to be lit nearly as much.
+  // Each half runs to the centre of the cell, so the middle of an H is one bar.
+  // Measured at the size the names are drawn, nine cells in a bar's height,
+  // against the bottom bar, which runs the whole width of a cell: the middle
+  // has to be lit nearly as much.
   {
-    // How much light a reading adds over the same display with nothing on
-    // it, so the screen's own ground and rim count for nothing.
+    // How much light a reading adds over the same display left blank, so the
+    // screen's own ground and rim cancel out.
     const auto shotOf = [](const juce::String &reading) {
       SegmentDisplay d({}, SegmentDisplay::Bars::Fourteen, 9);
       d.setBounds(0, 0, 108, 24);
@@ -11258,7 +11538,8 @@ void testToolButtonShowsTheTool(OvertoniumProcessor &p) {
   if (editor == nullptr)
     return;
 
-  // Found by having no words on it: it wears the tool's cursor instead.
+  // Found by its empty text and its title, since it wears the tool's cursor in
+  // place of words.
   juce::TextButton *button = nullptr;
   std::function<void(juce::Component &)> look = [&](juce::Component &c) {
     if (auto *b = dynamic_cast<juce::TextButton *>(&c))
@@ -11311,11 +11592,11 @@ void testToolButtonShowsTheTool(OvertoniumProcessor &p) {
 
 /// Picking channels by their numbers, for the Selected scope.
 ///
-/// A command-click on a number picks that channel, and a drag from there
-/// across the numbers picks every channel it crosses. Making a selection
-/// chooses LINK with the Selected scope, and a LINK drag then moves only the
-/// channels picked. Starting on a picked channel takes channels away instead,
-/// the selection is kept with the session, and the menu can clear it.
+/// A command-click on a number picks that channel, and a drag from there across
+/// the numbers picks every channel it crosses. Making a selection chooses LINK
+/// with the Selected scope, and a LINK drag then moves only the channels
+/// picked. Starting on a picked channel takes channels away, the selection is
+/// kept with the session, and the menu can clear it.
 void testSelectingChannels(OvertoniumProcessor &p) {
   section("Selecting channels");
 
@@ -11400,7 +11681,7 @@ void testSelectingChannels(OvertoniumProcessor &p) {
     if (source == nullptr)
       return;
 
-    // A little either way of where it stands, so it cannot meet an end.
+    // A little either way of where it stands, so it stays clear of both ends.
     const auto to = source->convertFrom0to1(
         source->getValue() + (source->getValue() > 0.5f ? -0.1f : 0.1f));
 
@@ -11469,8 +11750,8 @@ void testSelectingChannels(OvertoniumProcessor &p) {
 }
 
 /// LINK comes back the way it was left: its switch, scope and curve all survive
-/// the window being closed and opened. All three are checked so a new setting
-/// cannot be the one forgotten.
+/// the window being closed and opened. All three are checked so a forgotten new
+/// setting gets caught.
 void testLinkSurvivesAReopen(OvertoniumProcessor &p) {
   section("LINK survives a reopen");
 
@@ -11552,9 +11833,8 @@ void testLinkSurvivesAReopen(OvertoniumProcessor &p) {
 /// Holding the modifier draws the faders a drag passes over.
 ///
 /// Held, a drag across the fader area sets each column it crosses from the
-/// pointer's height instead of moving one of them. Unlike LINK, which shares
-/// one relative move out across a scope by a rule, this sets absolute values
-/// freehand.
+/// pointer's height. A plain drag moves one fader. LINK shares one relative
+/// move out across a scope by a rule, and this sets absolute values freehand.
 void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
   section("Drawing the faders");
 
@@ -11597,8 +11877,8 @@ void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
     return;
 
   // The two switches in the caption gutter, found by the words on them. DRAW
-  // latches the tool on without the modifier, since a headless run cannot hold
-  // a key.
+  // latches the tool on as the modifier would, since holding a key needs a
+  // person at the keyboard.
   const auto switchNamed = [&](const juce::String &text) -> juce::TextButton * {
     juce::TextButton *found = nullptr;
 
@@ -11614,8 +11894,8 @@ void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
     return found;
   };
 
-  // One button for the three tools, wearing the cursor rather than a word,
-  // so it is found by what it is called rather than by what it says.
+  // One button for the three tools, wearing the cursor in place of a word, so
+  // it is found by its empty text.
   auto *toolSwitch = switchNamed("");
 
   check(toolSwitch != nullptr, "the gutter carries the tool button");
@@ -11623,8 +11903,8 @@ void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
   if (toolSwitch == nullptr)
     return;
 
-  // Chosen through the editor rather than through the menu the button opens,
-  // since a PopupMenu needs a real window.
+  // Chosen through the editor, since the menu the button opens is a PopupMenu
+  // and needs a real window.
   const auto choose = [editor](ovt::ui::PointerTool which) {
     editor->chooseTool(which);
   };
@@ -11638,8 +11918,8 @@ void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
   // The tick follows the current tool, and LINK's two lists are live when LINK
   // is chosen. Read as data, since a menu needs a window to open in.
   {
-    // Only the three tools. The scope and the curve carry ticks of their
-    // own, which are theirs to carry and say nothing about the tool.
+    // The three tools alone. The scope and the curve carry ticks of their own,
+    // which belong to them and are about them alone.
     const auto toolTickedIn = [](juce::PopupMenu &menu) {
       std::string found;
 
@@ -11689,10 +11969,9 @@ void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
     editor->chooseTool(ovt::ui::PointerTool::Pointer);
   }
 
-  // ---- without the modifier, nothing is taken -----------------------------
+  // ---- a plain drag stays with the fader ----------------------------------
   //
-  // The fader moves itself, as it always has, and the drawing never hears
-  // about the drag.
+  // The fader moves itself and keeps the drag to itself.
   {
     const auto here =
         strips[0]->localPointToGlobal(strips[0]->getLocalBounds().getCentre());
@@ -11710,8 +11989,8 @@ void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
 
     // ---- and the faders light to say where the drawing reaches ------------
     //
-    // The same preview LINK uses, in the accent rather than each channel's own
-    // colour, since every fader is equally drawable.
+    // The same preview LINK uses, in the accent colour, since every fader is
+    // equally drawable.
     {
       const auto faderOf = [](juce::Component &strip) -> juce::Slider * {
         juce::Slider *found = nullptr;
@@ -11771,7 +12050,7 @@ void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
 
     check(allUp, "every channel the line crossed went with it");
 
-    // ---- and the columns between are not skipped -------------------------
+    // ---- and the columns between are drawn too ---------------------------
     //
     // Two events can be several strips apart, and drawing only where they
     // landed leaves holes exactly where the hand moved fastest.
@@ -11779,7 +12058,7 @@ void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
           "including the ones no event landed on");
   }
 
-  // ---- and a channel the line never reached is untouched ------------------
+  // ---- and a channel outside the line keeps its value ---------------------
   {
     check(levelOf(20) < 0.9f, "a channel away from the line is left alone (" +
                                   std::to_string(levelOf(20)) + ")");
@@ -11798,7 +12077,7 @@ void testDrawingAcrossTheFaders(OvertoniumProcessor &p) {
     check(editor->currentTool() == ovt::ui::PointerTool::Pointer,
           "and choosing the plain pointer gives the drag back");
 
-    // Nothing is left lit once the tool is let go, which is the half a
+    // Every highlight goes out once the tool is let go, which is the half a
     // highlight most easily gets wrong.
     juce::Slider *fader = nullptr;
     std::function<void(juce::Component &)> look = [&](juce::Component &c) {
@@ -11842,8 +12121,8 @@ void testZoomTickFollowsTheZoom(OvertoniumProcessor &p) {
 
   // By reference, since the bar is found again when the editor reopens below.
   const auto ticked = [&bar]() {
-    // Named rather than iterated off the call, since the iterator keeps a
-    // reference to it. Whatever is ticked, so two ticks fail as loudly as none.
+    // Named, since the iterator keeps a reference to it. Whatever is ticked, so
+    // two ticks fail as loudly as zero.
     auto menu = bar->buildSettingsMenu();
     std::string found;
 
@@ -11861,6 +12140,25 @@ void testZoomTickFollowsTheZoom(OvertoniumProcessor &p) {
     return found;
   };
 
+  // The text of the custom item, ticked or plain.
+  const auto customItem = [&bar]() {
+    auto menu = bar->buildSettingsMenu();
+    std::string found;
+
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
+      const auto &item = it.getItem();
+
+      if (item.text != "Zoom" || item.subMenu == nullptr)
+        continue;
+
+      for (juce::PopupMenu::MenuItemIterator sub(*item.subMenu); sub.next();)
+        if (sub.getItem().text.startsWith("Custom"))
+          found += sub.getItem().text.toStdString();
+    }
+
+    return found;
+  };
+
   // Every zoom the menu offers, in turn, ending at 100% for whatever runs next.
   for (const auto factor : {1.25f, 0.75f, 2.0f, 1.5f, 1.75f, 1.0f}) {
     const auto reads = std::to_string(juce::roundToInt(factor * 100.0f)) + "%";
@@ -11869,10 +12167,37 @@ void testZoomTickFollowsTheZoom(OvertoniumProcessor &p) {
 
     check(ticked() == reads,
           "the window at " + reads + " ticks " + reads + " (" + ticked() + ")");
+    check(customItem() == "Custom...", "and the custom item at " + reads +
+                                           " reads Custom... (" + customItem() +
+                                           ")");
+  }
+
+  // A typed zoom ticks the custom item alone, which shows the size, and the
+  // window scales by it from the same layout size.
+  {
+    const auto layoutWidth = (float)editor->getWidth();
+    const auto layoutHeight = (float)editor->getHeight();
+
+    for (const auto factor : {0.82f, 0.9f, 0.5f, 1.1f}) {
+      const auto reads =
+          "Custom: " + std::to_string(juce::roundToInt(factor * 100.0f)) + "%";
+
+      bar->onZoomChanged(factor);
+
+      check(ticked() == reads,
+            "a window at " + reads + " ticks only that (" + ticked() + ")");
+      check(std::abs(editor->getWidth() -
+                     juce::roundToInt(layoutWidth * factor)) <= 1 &&
+                std::abs(editor->getHeight() -
+                         juce::roundToInt(layoutHeight * factor)) <= 1,
+            "and the window at " + reads + " is the 100% window scaled");
+    }
+
+    bar->onZoomChanged(1.0f);
   }
 
   // At every zoom the window still goes down to the smallest it goes at 100%,
-  // scaled by the zoom, so a large zoom never leaves it stuck at a size.
+  // scaled by the zoom, so a large zoom keeps it resizable.
   const auto *limits = editor->getConstrainer();
 
   check(limits != nullptr, "the editor has resize limits");
@@ -11920,16 +12245,1313 @@ void testZoomTickFollowsTheZoom(OvertoniumProcessor &p) {
             editor->getHeight() == leftHeight,
         "a window closed at 200% opens again at 200% and the same size");
 
+  // A window left at a typed zoom opens again at that zoom.
+  if (bar != nullptr)
+    bar->onZoomChanged(0.82f);
+
+  base.reset();
+  base = openEditor(p);
+  editor = base.get();
+  bar = editor != nullptr ? findTopBar(*editor) : nullptr;
+
+  check(bar != nullptr && ticked() == "Custom: 82%",
+        "a window closed at 82% opens again at 82% (" +
+            (bar != nullptr ? ticked() : std::string()) + ")");
+
   // Back to 100% for whatever runs next, since the zoom is kept in the state.
   if (bar != nullptr)
     bar->onZoomChanged(1.0f);
 }
 
+/// Scala files: reading them, what they tune, and that the tuning belongs to
+/// the session. See ovt::scala.
+void testScalaFiles(OvertoniumProcessor &p) {
+  section("Scala files");
+
+  using ovt::ScaleTable;
+  using ovt::Temperament;
+  namespace st = ovt::ui::settings;
+
+  // A Scala file of twelve notes in cents, from a table.
+  const auto fileOf = [](const ScaleTable &table, const juce::String &title) {
+    juce::String text = "! " + title + ".scl\n!\n" + title + "\n 12\n!\n";
+
+    for (size_t i = 1; i < 12; ++i)
+      text << " " << juce::String(table.cents[i], 9) << "\n";
+
+    text << " " << juce::String(table.periodCents, 9) << "\n";
+    return text;
+  };
+
+  const auto near = [](double a, double b, double tolerance) {
+    return std::abs(a - b) <= tolerance * std::max(1.0, std::abs(b));
+  };
+
+  // ---- reading -------------------------------------------------------------
+  const auto equalText = juce::String(
+      "! equal.scl\n!\n12 tone equal temperament\n 12\n!\n 100.0\n 200.0\n"
+      " 300.0\n 400.0\n 500.0\n 600.0\n 700.0\n 800.0\n 900.0\n 1000.0\n"
+      " 1100.0\n 2/1\n");
+
+  {
+    const auto reading = ovt::scala::read(equalText);
+    bool equal = reading.table.has_value();
+
+    if (equal)
+      for (size_t i = 0; i < 12; ++i)
+        equal = equal && near(reading.table->cents[i], 100.0 * (double)i, 0.0);
+
+    check(equal && near(reading.table->periodCents, 1200.0, 1.0e-12),
+          "a file of twelve equal steps reads as equal temperament");
+  }
+
+  {
+    const auto reading = ovt::scala::read(
+        "Just major, ratios and comments\n12\n16/15 the semitone\n9/8\n6/5\n"
+        "5/4\n4/3\n45/32\n3/2\n8/5\n5/3\n9/5\n15/8\n2\n");
+
+    check(reading.table.has_value() &&
+              near(reading.table->cents[7], ovt::tuning::kPureFifth, 1.0e-12) &&
+              near(reading.table->cents[4], ovt::tuning::kPureMajorThird,
+                   1.0e-12) &&
+              near(reading.table->periodCents, 1200.0, 1.0e-12),
+          "ratios read as their cents, words after a note are ignored, and a "
+          "whole number is a ratio over one");
+  }
+
+  {
+    // Twelve notes to a tritave, 3/1.
+    juce::String text = "Twelve steps to 3/1\n12\n";
+    for (int i = 1; i < 12; ++i)
+      text << juce::String(1200.0 * std::log2(3.0) * i / 12.0, 6) << "\n";
+    text << "3/1\n";
+
+    const auto reading = ovt::scala::read(text);
+
+    check(reading.table.has_value() &&
+              near(reading.table->periodCents, 1200.0 * std::log2(3.0), 1.0e-9),
+          "a period other than an octave is read as it is");
+
+    if (reading.table.has_value()) {
+      const auto &table = *reading.table;
+      const auto hz = [&table](int key, int root) {
+        return ovt::noteFrequency(key, Temperament::Scala, root, 440.0, &table);
+      };
+
+      check(near(hz(62 + 12, 2) / hz(62, 2), 3.0, 1.0e-12) &&
+                near(hz(62, 2), 440.0 * std::exp2(-7.0 / 12.0), 1.0e-12) &&
+                near(hz(69, 9), 440.0, 1.0e-12),
+            "and repeats there, twelve keys up from the root's key in middle "
+            "C's octave, which keeps its equal-tempered pitch");
+    }
+  }
+
+  for (const auto &[text, why] :
+       std::vector<std::pair<juce::String, std::string>>{
+           {"", "an empty file"},
+           {"Only a description\n", "no count"},
+           {"No notes\n0\n", "no notes"},
+           {"Short\n12\n100.0\n200.0\n", "fewer notes than it says"},
+           {"Bad note\n12\n100.0\nabc\n300.0\n400.0\n500.0\n600.0\n700.0\n"
+            "800.0\n900.0\n1000.0\n1100.0\n2/1\n",
+            "a note that is not a number"},
+           {"Zero ratio\n12\n0/1\n200.0\n300.0\n400.0\n500.0\n600.0\n700.0\n"
+            "800.0\n900.0\n1000.0\n1100.0\n2/1\n",
+            "a ratio of nought"},
+           {"Negative ratio\n12\n-3/2\n200.0\n300.0\n400.0\n500.0\n600.0\n"
+            "700.0\n800.0\n900.0\n1000.0\n1100.0\n2/1\n",
+            "a negative ratio"},
+           {"Falling period\n12\n100.0\n200.0\n300.0\n400.0\n500.0\n600.0\n"
+            "700.0\n800.0\n900.0\n1000.0\n1100.0\n-1200.0\n",
+            "a period below the root"},
+       }) {
+    const auto reading = ovt::scala::read(text);
+    check(!reading.table.has_value() && reading.error.isNotEmpty(),
+          why + " is refused with a reason (" + reading.error.toStdString() +
+              ")");
+  }
+
+  check(
+      ovt::scala::read("Too many\n129\n").error.contains("This file has 129") &&
+          ovt::scala::read("Far too many\n99999999999\n")
+              .error.contains("This file has more"),
+      "and a scale of more than 128 notes is told how many it has");
+
+  // ---- any size ------------------------------------------------------------
+  //
+  // Each key up is the next note, from the root's key in middle C's octave at
+  // its equal-tempered pitch, as Scala's default keyboard mapping lays it out.
+  {
+    const auto equalSteps = [](int steps, const juce::String &period,
+                               double periodCents) {
+      juce::String text = "Equal steps\n" + juce::String(steps) + "\n";
+      for (int i = 1; i < steps; ++i)
+        text << juce::String(periodCents * i / steps, 9) << "\n";
+      return text + period + "\n";
+    };
+
+    const auto layout = [&near](const juce::String &text, int size,
+                                double stepCents) {
+      const auto reading = ovt::scala::read(text);
+      if (!reading.table.has_value() || reading.table->size != size)
+        return false;
+
+      bool even = near(
+          ovt::noteFrequency(60, Temperament::Scala, 0, 440.0, &*reading.table),
+          440.0 * std::exp2(-9.0 / 12.0), 1.0e-12);
+      for (int key = 0; key < 127; ++key)
+        even &= near(ovt::noteFrequency(key + 1, Temperament::Scala, 0, 440.0,
+                                        &*reading.table) /
+                         ovt::noteFrequency(key, Temperament::Scala, 0, 440.0,
+                                            &*reading.table),
+                     std::exp2(stepCents / 1200.0), 1.0e-12);
+      return even;
+    };
+
+    check(layout(equalSteps(19, "2/1", 1200.0), 19, 1200.0 / 19.0),
+          "19 equal steps play 1200/19 cents a key, from middle C on C");
+    check(layout(equalSteps(31, "2/1", 1200.0), 31, 1200.0 / 31.0), "and 31");
+    check(layout("Fifths\n1\n3/2\n", 1, 1200.0 * std::log2(1.5)),
+          "a one-note file climbs by its period every key");
+
+    juce::String most = "Most\n128\n";
+    for (int i = 1; i <= 128; ++i)
+      most << juce::String(10.0 * i, 1) << "\n";
+    check(layout(most, 128, 10.0), "a file of 128 notes, one for every key");
+
+    const auto five =
+        ovt::scala::read("Pentatonic\n5\n200.0\n400.0\n700.0\n900.0\n2/1\n");
+    if (five.table.has_value()) {
+      const auto hz = [&five](int key, int root) {
+        return ovt::noteFrequency(key, Temperament::Scala, root, 440.0,
+                                  &*five.table);
+      };
+
+      check(
+          near(hz(65, 0), 2.0 * hz(60, 0), 1.0e-12) &&
+              near(hz(55, 0), 0.5 * hz(60, 0), 1.0e-12) &&
+              near(hz(63, 0) / hz(60, 0), std::exp2(700.0 / 1200.0), 1.0e-12) &&
+              near(hz(62, 2), 440.0 * std::exp2(-7.0 / 12.0), 1.0e-12) &&
+              near(hz(67, 2), 2.0 * hz(62, 2), 1.0e-12),
+          "a five-note file repeats every five keys, from the root's key");
+    } else {
+      check(false, "a five-note file reads");
+    }
+  }
+
+  // ---- what it tunes ------------------------------------------------------
+  const auto equal = *ovt::scala::read(equalText).table;
+
+  ScaleTable werckmeister;
+  {
+    const auto &offsets = ovt::temperamentOffsets(Temperament::Werckmeister3);
+    for (size_t i = 0; i < 12; ++i)
+      werckmeister.cents[i] = offsets[i] + 100.0 * (double)i;
+  }
+
+  const auto werckText = fileOf(werckmeister, "Werckmeister III");
+  const auto werckRead = ovt::scala::read(werckText);
+
+  check(werckRead.table.has_value(), "a file written from Werckmeister III "
+                                     "reads");
+
+  {
+    bool sameAsEqual = true, sameAsWerck = true;
+
+    for (const auto root : {0, 5, 11})
+      for (const auto reference : {440.0, 432.0})
+        for (int key = 0; key < 128; ++key) {
+          sameAsEqual =
+              sameAsEqual &&
+              near(ovt::noteFrequency(key, Temperament::Scala, root, reference,
+                                      &equal),
+                   ovt::noteFrequency(key, Temperament::Equal, root, reference),
+                   1.0e-12);
+
+          // The built-in keeps A on the reference and the file its first note
+          // on the root's equal-tempered pitch, so the two are the same tuning
+          // a fixed distance apart: the built-in's root from equal.
+          if (werckRead.table.has_value()) {
+            const auto rootKey = 60 + root;
+            const auto shift =
+                ovt::noteFrequency(rootKey, Temperament::Equal, root,
+                                   reference) /
+                ovt::noteFrequency(rootKey, Temperament::Werckmeister3, root,
+                                   reference);
+            sameAsWerck =
+                sameAsWerck &&
+                near(ovt::noteFrequency(key, Temperament::Scala, root,
+                                        reference, &*werckRead.table),
+                     ovt::noteFrequency(key, Temperament::Werckmeister3, root,
+                                        reference) *
+                         shift,
+                     1.0e-9);
+          }
+        }
+
+    check(sameAsEqual, "every key of the equal file plays exactly as Equal, on "
+                       "any root and reference");
+    check(sameAsWerck, "and of the Werckmeister file as the built-in "
+                       "Werckmeister III, moved so its root is on equal");
+
+    check(near(ovt::noteFrequency(60, Temperament::Scala, 0, 440.0),
+               ovt::noteFrequency(60, Temperament::Equal, 0, 440.0), 1.0e-12),
+          "Scala with no file plays equal temperament");
+  }
+
+  // ---- loading, undo and the session --------------------------------------
+  p.applyFactoryPreset(presetIndex("Init"));
+  p.undo().clearUndoHistory();
+
+  auto *temperament = p.apvts.getParameter(ovt::params::temperamentId);
+  const auto chosen = [&] {
+    return st::choiceIndex(p.apvts, ovt::params::temperamentId);
+  };
+
+  temperament->setValueNotifyingHost(
+      temperament->convertTo0to1((float)(int)Temperament::Just));
+  p.undo().clearUndoHistory();
+
+  check(p.loadScale("not a scale", "nothing").isNotEmpty() &&
+            p.scaleName().isEmpty() && chosen() == (int)Temperament::Just,
+        "a file that cannot be read is refused and changes nothing");
+
+  check(p.loadScale(werckText, "werck3").isEmpty() &&
+            p.scaleName() == "werck3" && chosen() == (int)Temperament::Scala,
+        "a file that can is loaded and chosen");
+
+  {
+    ovt::SynthParams snapshot;
+    p.parameters().snapshot(snapshot, 0.5f);
+
+    bool reaches = true;
+    for (size_t i = 0; i < 12; ++i)
+      reaches = reaches && near(snapshot.global.scale.cents[i],
+                                werckmeister.cents[i], 1.0e-9);
+
+    check(reaches && snapshot.global.temperament == Temperament::Scala,
+          "and reaches the engine with the next block");
+  }
+
+  check(p.undo().undo() && chosen() == (int)Temperament::Just &&
+            p.scaleName() == "werck3",
+        "one undo goes back to the temperament before, and the file stays "
+        "loaded");
+
+  check(p.undo().redo() && chosen() == (int)Temperament::Scala,
+        "and redo chooses it again");
+
+  // A preset leaves it alone, on save and on load.
+  {
+    auto doc = ovt::presets::capture(p.apvts, "Scala test");
+    check(!doc->toString().contains("overtoniumScala"),
+          "a preset does not carry the Scala file");
+
+    p.applyFactoryPreset(presetIndex("Init"));
+    check(p.scaleName() == "werck3" && chosen() == (int)Temperament::Scala,
+          "and loading one keeps it and the temperament");
+  }
+
+  // Saved with the session, and cleared by a session without one.
+  {
+    juce::MemoryBlock withFile;
+    p.getStateInformation(withFile);
+
+    auto other = std::make_unique<OvertoniumProcessor>();
+    juce::MemoryBlock without;
+    other->getStateInformation(without);
+
+    other->setStateInformation(withFile.getData(), (int)withFile.getSize());
+
+    const auto table = other->scaleTable();
+    bool same = true;
+    for (size_t i = 0; i < 12; ++i)
+      same = same && near(table.cents[i], werckmeister.cents[i], 1.0e-9);
+
+    check(other->scaleName() == "werck3" && same &&
+              st::choiceIndex(other->apvts, ovt::params::temperamentId) ==
+                  (int)Temperament::Scala,
+          "a session brings the file back, with no file on disk");
+
+    other->setStateInformation(without.getData(), (int)without.getSize());
+
+    check(other->scaleName().isEmpty() &&
+              near(other->scaleTable().cents[4], 400.0, 1.0e-12),
+          "and a session without one leaves none");
+  }
+
+  // ---- the menus, as data
+  // ----------------------------------------------------
+  {
+    const auto tail = [&](const juce::String &name, bool canLoad) {
+      const auto menu = st::temperament(p.apvts, name, canLoad);
+      std::vector<std::string> items;
+
+      for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
+        const auto &item = it.getItem();
+        if (item.itemID != 0 && item.itemID != st::kFollowMts &&
+            item.itemID != st::kMtsMaster)
+          items.push_back(item.text.toStdString() +
+                          (item.isTicked ? " (ticked)" : "") +
+                          (item.isEnabled ? "" : " (off)"));
+      }
+
+      return items.size() >= 2 ? items[items.size() - 2] + " / " + items.back()
+                               : std::string();
+    };
+
+    check(tail("werck3", true) == "Scala: werck3 (ticked) / Load Scala file...",
+          "the list names the file, ticked while it plays (" +
+              tail("werck3", true) + ")");
+
+    check(tail({}, false) == "Scala (no file loaded) (ticked) (off) / Load "
+                             "Scala file... (off)",
+          "and says when Scala plays with no file (" + tail({}, false) + ")");
+
+    temperament->setValueNotifyingHost(
+        temperament->convertTo0to1((float)(int)Temperament::Equal));
+
+    check(tail({}, true) == "Adaptive / Load Scala file...",
+          "with no file and another temperament, only loading is offered (" +
+              tail({}, true) + ")");
+  }
+
+  // ---- in the editor --------------------------------------------------------
+  {
+    auto base = openEditor(p);
+    auto *editor = base.get();
+
+    check(editor != nullptr, "the editor opens");
+    if (editor == nullptr)
+      return;
+
+    ovt::ui::TuningBar *bar = nullptr;
+    std::function<void(juce::Component &)> look = [&](juce::Component &c) {
+      for (auto *child : c.getChildren()) {
+        if (auto *b = dynamic_cast<ovt::ui::TuningBar *>(child))
+          bar = b;
+        look(*child);
+      }
+    };
+    look(*editor);
+
+    check(bar != nullptr, "there is a Tuning bar");
+    if (bar == nullptr)
+      return;
+
+    // What the twelve readouts and the temperament display say.
+    const auto readouts = [bar] {
+      std::string out;
+      for (auto *child : bar->getChildren())
+        if (auto *d = dynamic_cast<ovt::ui::SegmentDisplay *>(child))
+          if (d->getTitle().contains("cents from equal") ||
+              d->getTitle().startsWith("Temperament:"))
+            out += d->getTitle().toStdString() + "; ";
+      return out;
+    };
+
+    temperament->setValueNotifyingHost(
+        temperament->convertTo0to1((float)(int)Temperament::Werckmeister3));
+    bar->refresh();
+
+    // The twelve readouts as numbers.
+    const auto cents = [bar] {
+      std::array<double, 12> out{};
+      for (int pc = 0; pc < 12; ++pc)
+        out[(size_t)pc] =
+            bar->scaleDisplay(pc).getReading().trim().getDoubleValue();
+      return out;
+    };
+
+    const auto builtIn = cents();
+
+    const auto folder =
+        juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("overtonium-scala-test");
+    folder.createDirectory();
+
+    const auto good = folder.getChildFile("My Werckmeister.scl");
+    good.replaceWithText(werckText);
+
+    check(editor->loadScaleFile(good).isEmpty() &&
+              p.scaleName() == "My Werckmeister",
+          "a file loads by its name, without the extension");
+
+    // The same tuning as the built-in, moved so the root is on equal, since
+    // the file puts its first note there and the built-in keeps A on the
+    // reference. Each reading is rounded to a tenth, so two of them can be a
+    // tenth apart.
+    const auto fromFile = cents();
+    const auto rootClass = st::choiceIndex(p.apvts, ovt::params::tuningRootId);
+    bool moved = true;
+    for (size_t pc = 0; pc < 12; ++pc)
+      moved &= std::abs(fromFile[pc] -
+                        (builtIn[pc] - builtIn[(size_t)rootClass])) < 0.11;
+
+    check(moved &&
+              readouts().find("Temperament: Scala file, My Werckmeister") !=
+                  std::string::npos,
+          "the Tuning bar shows it by name, with the built-in Werckmeister "
+          "III's cents moved so the root is on equal (" +
+              readouts() + ")");
+
+    // A list of measured notes spanning more than an octave, read as Scala
+    // reads it, with the last as the period. Far from equal, so the cells drop
+    // the tenth when it overflows them and say over range only past a thousand,
+    // while screen readers keep the tenth.
+    const auto wide = folder.getChildFile("Wide.scl");
+    wide.replaceWithText("Wide\n 12\n 202.0\n 412.0\n 532.0\n 769.0\n "
+                         "859.0\n 1024.0\n 1213.0\n 1419.0\n 1629.0\n "
+                         "1734.0\n 1967.0\n 2080.0\n");
+    auto *tuningRoot = p.apvts.getParameter(ovt::params::tuningRootId);
+    tuningRoot->setValueNotifyingHost(tuningRoot->convertTo0to1(0.0f));
+
+    check(editor->loadScaleFile(wide).isEmpty(), "a wide file loads");
+
+    const auto &c = bar->scaleDisplay(0), &a = bar->scaleDisplay(9),
+               &as = bar->scaleDisplay(10), &b = bar->scaleDisplay(11);
+    // On C, what an MTS-ESP master playing the same file shows.
+    check(c.getReading().trim() == "0.0" && a.getReading().trim() == "729.0" &&
+              as.getReading().trim() == "734.0" &&
+              b.getReading().trim() == "867.0",
+          "on C the first note is on middle C, as an MTS-ESP master puts it "
+          "(" +
+              a.getReading().toStdString() + ", " +
+              b.getReading().toStdString() + ")");
+
+    tuningRoot->setValueNotifyingHost(tuningRoot->convertTo0to1(9.0f));
+    bar->refresh();
+
+    check(c.getReading().trim() == "-648" && a.getReading().trim() == "0.0" &&
+              as.getReading().trim() == "102.0" &&
+              c.getTitle().contains("-648.0 cents"),
+          "on A, cents too wide for the tenth show whole, and screen readers "
+          "keep it (" +
+              c.getReading().toStdString() + ", " +
+              as.getReading().toStdString() + ")");
+
+    tuningRoot->setValueNotifyingHost(tuningRoot->convertTo0to1(0.0f));
+
+    // 19 equal steps on C: each key from middle C another 1200/19 cents, so
+    // every display reads 36.8 cents a step further below equal.
+    const auto nineteen = folder.getChildFile("Nineteen.scl");
+    {
+      juce::String text = "Nineteen\n19\n";
+      for (int i = 1; i < 19; ++i)
+        text << juce::String(1200.0 * i / 19.0, 9) << "\n";
+      nineteen.replaceWithText(text + "2/1\n");
+    }
+
+    check(editor->loadScaleFile(nineteen).isEmpty(), "a 19-note file loads");
+
+    {
+      bool step = true;
+      for (int pc = 0; pc < 12; ++pc)
+        step &= std::abs(
+                    bar->scaleDisplay(pc).getReading().trim().getDoubleValue() -
+                    (1200.0 / 19.0 - 100.0) * pc) < 0.51;
+
+      ovt::SynthParams played;
+      p.parameters().snapshot(played, 0.0f);
+
+      auto other = std::make_unique<OvertoniumProcessor>();
+      juce::MemoryBlock saved;
+      p.getStateInformation(saved);
+      other->setStateInformation(saved.getData(), (int)saved.getSize());
+
+      check(step && played.global.scale.size == 19 &&
+                other->scaleTable().size == 19 &&
+                std::abs(other->scaleTable().cents[18] - 1200.0 * 18 / 19.0) <
+                    1.0e-6,
+            "the Tuning bar reads its keys, the engine gets all 19 notes, and "
+            "a session brings them back");
+    }
+
+    check(editor->loadScaleFile(good).isEmpty(), "the first file loads again");
+
+    const auto missing = folder.getChildFile("missing.scl");
+    const auto huge = folder.getChildFile("huge.scl");
+    huge.replaceWithText(juce::String::repeatedString(
+        "! a long comment line\n", (int)(ovt::scala::kMaxFileBytes / 10)));
+
+    check(editor->loadScaleFile(missing).isNotEmpty() &&
+              editor->loadScaleFile(huge).contains("too large") &&
+              p.scaleName() == "My Werckmeister",
+          "a missing or oversized file is refused and the loaded one kept");
+
+    folder.deleteRecursively();
+  }
+
+  // Back to Equal with the file cleared, for whatever runs next.
+  {
+    auto fresh = std::make_unique<OvertoniumProcessor>();
+    juce::MemoryBlock state;
+    fresh->getStateInformation(state);
+    p.setStateInformation(state.getData(), (int)state.getSize());
+  }
+
+  p.applyFactoryPreset(presetIndex("Init"));
+  p.undo().clearUndoHistory();
+}
+
+/// That every parameter reads back the text it writes, so a value typed into a
+/// host's parameter field, or a CLAP host's text conversion, lands where the
+/// readout said. And typed with the unit left off.
+void testParameterTextReadsBack(OvertoniumProcessor &p) {
+  section("Parameter text reads back");
+
+  int checked = 0;
+  std::string broken;
+
+  for (auto *raw : p.getParameters()) {
+    auto *param = dynamic_cast<juce::RangedAudioParameter *>(raw);
+    if (param == nullptr)
+      continue;
+
+    ++checked;
+
+    for (int step = 0; step <= 40; ++step) {
+      const auto v = (float)step / 40.0f;
+      const auto text = param->getText(v, 1024);
+      const auto again = param->getText(param->getValueForText(text), 1024);
+
+      if (again != text) {
+        if (broken.size() < 600)
+          broken += param->getName(64).toStdString() + " (" +
+                    text.toStdString() + " reads back as " +
+                    again.toStdString() + ") ";
+        break;
+      }
+    }
+  }
+
+  check(checked == p.getParameters().size() && broken.empty(),
+        "every one of the " + std::to_string(checked) +
+            " parameters reads back its own text at 41 points across its "
+            "range " +
+            broken);
+
+  // Typed values, by the name the host shows.
+  const auto named = [&p](const juce::String &name) {
+    for (auto *raw : p.getParameters())
+      if (auto *param = dynamic_cast<juce::RangedAudioParameter *>(raw))
+        if (param->getName(64) == name)
+          return param;
+    return static_cast<juce::RangedAudioParameter *>(nullptr);
+  };
+
+  const auto typed = [&named](const juce::String &name,
+                              const juce::String &text) {
+    auto *param = named(name);
+    return param != nullptr
+               ? param->convertFrom0to1(param->getValueForText(text))
+               : -999.0f;
+  };
+
+  const auto near = [](float a, float b) {
+    return std::abs(a - b) <= 1.0e-4f * std::max(1.0f, std::abs(b));
+  };
+
+  check(near(typed("H1 Amp Mod Depth", "25 %"), 0.25f) &&
+            near(typed("H1 Amp Mod Depth", "25"), 0.25f) &&
+            near(typed("H1 Amp Mod Depth", "999 %"), 1.0f),
+        "a percentage, with or without %, and past the top lands on it");
+
+  check(near(typed("H1 Release", "250 ms"), 0.25f) &&
+            near(typed("H1 Release", "250"), 0.25f) &&
+            near(typed("H1 Release", "1.5 s"), 1.5f),
+        "a time in milliseconds, also without the unit, or in seconds");
+
+  check(near(typed("H1 Glide", "Off"), 0.0f) &&
+            near(typed("H1 Glide", "120 ms"), 0.12f),
+        "a glide, off or a time");
+
+  check(
+      near(typed("H1 Level", "-6 dB"), juce::Decibels::decibelsToGain(-6.0f)) &&
+          near(typed("H1 Level", "-6"),
+               juce::Decibels::decibelsToGain(-6.0f)) &&
+          near(typed("H1 Level", "-inf dB"), 0.0f),
+      "a level in decibels, also without the unit, and silence");
+
+  check(near(typed("H1 Pan", "L30"), -0.3f) &&
+            near(typed("H1 Pan", "R30"), 0.3f) &&
+            near(typed("H1 Pan", "Centre"), 0.0f) &&
+            near(typed("H1 Pan", "-30"), -0.3f),
+        "a pan as a side and a distance, or a signed percent");
+
+  check(near(typed("H1 Tune", "Just"), 1.0f) &&
+            near(typed("H1 Tune", "Equal temp."), 0.0f) &&
+            near(typed("H1 Tune", "40% just"), 0.4f) &&
+            near(typed("H1 Tune", "40"), 0.4f),
+        "TUNE by its names or as a percentage");
+
+  check(near(typed("H1 Velocity", "-50 %"), -0.5f) &&
+            near(typed("H1 Velocity", "+50 %"), 0.5f),
+        "a signed percentage keeps its sign");
+}
+
+/// MTS-ESP, with a stand-in for the master, since a real master is out of reach
+/// where the tests run: the keys play the master's tuning under any temperament
+/// and follow it when it changes, the temperament plays again when the master
+/// leaves or Follow MTS-ESP is turned off, and the menus and the Tuning bar say
+/// which is playing. See ovt::mts.
+void testMtsEsp(OvertoniumProcessor &p) {
+  section("MTS-ESP");
+
+  using ovt::Temperament;
+  namespace st = ovt::ui::settings;
+
+  struct StandIn final : ovt::mts::Connection {
+    bool library = false, master = false;
+    juce::String name;
+    std::array<double, 128> hz{};
+
+    bool libraryFound() const override { return library; }
+    bool hasMaster() const override { return master; }
+    double frequency(int note) const override {
+      return hz[(size_t)juce::jlimit(0, 127, note)];
+    }
+    juce::String scaleName() const override { return name; }
+  };
+
+  auto owned = std::make_unique<StandIn>();
+  auto &master = *owned;
+  p.useMtsConnection(std::move(owned));
+
+  // Each pitch class a different number of cents from equal on 440 Hz.
+  const std::array<double, 12> offsets{0.0,   15.0, -10.0, 20.0, -5.0, 30.0,
+                                       -25.0, 10.0, -15.0, 0.0,  5.0,  -20.0};
+  for (int n = 0; n < 128; ++n)
+    master.hz[(size_t)n] =
+        440.0 *
+        std::exp2(((double)(n - 69) + offsets[(size_t)(n % 12)] / 100.0) /
+                  12.0);
+  master.name = "Test tuning";
+
+  p.applyFactoryPreset(presetIndex("Init"));
+
+  auto *follow = p.apvts.getParameter(ovt::params::mtsFollowId);
+  auto *temperament = p.apvts.getParameter(ovt::params::temperamentId);
+
+  check(follow != nullptr && follow->getDefaultValue() > 0.5f &&
+            ovt::params::isSessionParam(ovt::params::mtsFollowId),
+        "Follow MTS-ESP is a session setting, on by default");
+
+  if (follow == nullptr || temperament == nullptr)
+    return;
+
+  // Root on C and A on 440 Hz, whatever an earlier test left, since a preset
+  // leaves them alone.
+  if (auto *root = p.apvts.getParameter(ovt::params::tuningRootId))
+    root->setValueNotifyingHost(root->convertTo0to1(0.0f));
+
+  if (auto *reference = p.apvts.getParameter(ovt::params::referenceHzId))
+    for (size_t i = 0; i < ovt::params::kReferenceHzChoices.size(); ++i)
+      if (ovt::params::kReferenceHzChoices[i] == 440)
+        reference->setValueNotifyingHost(reference->convertTo0to1((float)i));
+
+  temperament->setValueNotifyingHost(
+      temperament->convertTo0to1((float)(int)Temperament::Werckmeister3));
+
+  // Where a key sounds once struck, and after it is let go.
+  const auto strike = [&p](int note) {
+    juce::MidiBuffer on;
+    on.addEvent(juce::MidiMessage::noteOn(1, note, 0.8f), 0);
+    renderBlocks(p, 2, 256, on);
+    const auto hz = p.frequencyOfNote(note);
+
+    juce::MidiBuffer off;
+    off.addEvent(juce::MidiMessage::noteOff(1, note), 0);
+    renderBlocks(p, 2, 256, off);
+    return hz;
+  };
+
+  const auto werckmeister = [](int note) {
+    return ovt::noteFrequency(note, Temperament::Werckmeister3, 0, 440.0);
+  };
+
+  const auto close = [](double a, double b) {
+    return b > 0.0 && std::abs(a / b - 1.0) < 1.0e-9;
+  };
+
+  // The temperament list's last items, as text with their state.
+  const auto ending = [&p, &master] {
+    st::MtsStatus status;
+    status.libraryFound = master.library;
+    status.following = p.followingMts();
+    status.scaleName = p.mtsScaleName();
+
+    const auto menu = st::temperament(p.apvts, {}, true, status);
+    std::vector<std::string> items;
+
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
+      const auto &item = it.getItem();
+      if (item.itemID != 0)
+        items.push_back(item.text.toStdString() +
+                        (item.isTicked ? " (ticked)" : "") +
+                        (item.isEnabled ? "" : " (off)"));
+    }
+
+    std::string out;
+    for (const auto &item : items)
+      if (item.find("Werckmeister") != std::string::npos ||
+          item.find("MTS-ESP") != std::string::npos)
+        out += item + " / ";
+    return out;
+  };
+
+  // ---- no library, then a library and no master
+  // -------------------------------
+  check(!p.followingMts() && close(strike(64), werckmeister(64)) &&
+            ending() == "Werckmeister III (ticked) / Follow MTS-ESP (ticked) "
+                        "(off) / ",
+        "without the library the temperament plays and Follow MTS-ESP is "
+        "greyed out (" +
+            ending() + ")");
+
+  master.library = true;
+
+  check(!p.followingMts() && close(strike(64), werckmeister(64)) &&
+            ending() ==
+                "Werckmeister III (ticked) / Follow MTS-ESP (ticked) / ",
+        "with the library and no master, the same, and the switch can be "
+        "used (" +
+            ending() + ")");
+
+  // ---- a master -------------------------------------------------------------
+  master.master = true;
+
+  bool every = true;
+  for (const auto note : {21, 60, 61, 64, 66, 69, 70, 108})
+    every &= close(strike(note), master.hz[(size_t)note]);
+
+  check(p.followingMts() && every &&
+            st::choiceIndex(p.apvts, ovt::params::temperamentId) ==
+                (int)Temperament::Werckmeister3,
+        "with a master every key plays its tuning, and the temperament is left "
+        "as it was");
+
+  check(ending() == "Werckmeister III / MTS-ESP: Test tuning (ticked) (off) / "
+                    "Follow MTS-ESP (ticked) / ",
+        "the list ticks the master in place of the temperament (" + ending() +
+            ")");
+
+  temperament->setValueNotifyingHost(
+      temperament->convertTo0to1((float)(int)Temperament::Adaptive));
+
+  check(close(strike(64), master.hz[64]),
+        "under Adaptive too, which has nothing to settle");
+
+  temperament->setValueNotifyingHost(
+      temperament->convertTo0to1((float)(int)Temperament::Werckmeister3));
+
+  master.hz[64] *= std::exp2(10.0 / 1200.0);
+  check(close(strike(64), master.hz[64]),
+        "a key struck after the master retunes takes the new tuning");
+
+  // ---- Follow off, and the master leaving
+  // -------------------------------------
+  follow->setValueNotifyingHost(0.0f);
+
+  check(!p.followingMts() && close(strike(64), werckmeister(64)) &&
+            ending() == "Werckmeister III (ticked) / Follow MTS-ESP / ",
+        "with Follow MTS-ESP off the temperament plays beside a master (" +
+            ending() + ")");
+
+  follow->setValueNotifyingHost(1.0f);
+  check(close(strike(64), master.hz[64]), "and on again, the master");
+
+  master.master = false;
+  check(!p.followingMts() && close(strike(64), werckmeister(64)),
+        "when the master leaves, the temperament plays again");
+
+  // ---- the Tuning bar -------------------------------------------------------
+  {
+    auto base = openEditor(p);
+    auto *editor = base.get();
+
+    ovt::ui::TuningBar *bar = nullptr;
+    std::function<void(juce::Component &)> look = [&](juce::Component &c) {
+      for (auto *child : c.getChildren()) {
+        if (auto *b = dynamic_cast<ovt::ui::TuningBar *>(child))
+          bar = b;
+        look(*child);
+      }
+    };
+
+    if (editor != nullptr)
+      look(*editor);
+
+    check(bar != nullptr, "there is a Tuning bar");
+    if (bar == nullptr)
+      return;
+
+    const auto titled = [bar](const juce::String &start) {
+      for (auto *child : bar->getChildren())
+        if (auto *d = dynamic_cast<ovt::ui::SegmentDisplay *>(child))
+          if (d->getTitle().startsWith(start))
+            return d;
+      return static_cast<ovt::ui::SegmentDisplay *>(nullptr);
+    };
+
+    master.master = true;
+    bar->refresh();
+
+    const auto *shown = titled("Temperament:");
+    const auto *reference = titled("Reference pitch:");
+
+    bool cents = true;
+    for (int pc = 0; pc < 12; ++pc)
+      cents &=
+          std::abs(bar->scaleDisplay(pc).getReading().trim().getDoubleValue() -
+                   offsets[(size_t)pc] - (pc == 4 ? 10.0 : 0.0)) < 0.051;
+
+    check(shown != nullptr && shown->getReading().trim() == "MTS-ESP" &&
+              shown->getTitle() == "Temperament: MTS-ESP, Test tuning" &&
+              reference != nullptr && !reference->isActive() && cents,
+          "while following, the bar says MTS-ESP, darkens the reference and "
+          "shows the master's cents");
+
+    master.master = false;
+    bar->refresh();
+
+    check(shown != nullptr && shown->getReading().trim() == "WERCKIII" &&
+              reference != nullptr && reference->isActive(),
+          "and goes back with it");
+
+    check(editor->mtsStatus().libraryFound && !editor->mtsStatus().following,
+          "the editor reports the library and no master");
+  }
+
+  p.useMtsConnection(ovt::mts::connect());
+  temperament->setValueNotifyingHost(
+      temperament->convertTo0to1((float)(int)Temperament::Equal));
+  p.applyFactoryPreset(presetIndex("Init"));
+  p.undo().clearUndoHistory();
+}
+
+/// That a screen reader can read the values of PITCH, WHEEL and PRESSURE as
+/// well as find them: each gives its value, read only, and the needles on the
+/// strips stay valueless.
+void testPlayingMetersReadAloud(OvertoniumProcessor &p) {
+  section("The Playing bar's meters read aloud");
+
+  using ovt::ui::PlayingBar;
+
+  // ---- the words -----------------------------------------------------------
+  for (const auto &[bend, range, words] :
+       std::vector<std::tuple<float, int, std::string>>{
+           {0.0f, 2, "0 semitones"},
+           {0.5f, 2, "+1 semitone"},
+           {-0.5f, 2, "-1 semitone"},
+           {1.0f, 2, "+2 semitones"},
+           {0.37f, 12, "+4.4 semitones"},
+           {-1.0f, 24, "-24 semitones"},
+           {0.001f, 2, "0 semitones"},
+           {3.0f, 2, "+2 semitones"}})
+    check(PlayingBar::bendText(bend, range).toStdString() == words,
+          std::to_string(bend) + " of a " + std::to_string(range) +
+              " semitone range reads \"" + words + "\" (" +
+              PlayingBar::bendText(bend, range).toStdString() + ")");
+
+  for (const auto &[amount, words] : std::vector<std::pair<float, std::string>>{
+           {0.0f, "0%"}, {0.25f, "25%"}, {0.996f, "100%"}, {1.5f, "100%"}})
+    check(PlayingBar::percentText(amount).toStdString() == words,
+          std::to_string(amount) + " reads \"" + words + "\"");
+
+  // ---- on the bar ----------------------------------------------------------
+  p.applyFactoryPreset(presetIndex("Init"));
+
+  auto *range = p.apvts.getParameter(ovt::params::bendRangeId);
+  range->setValueNotifyingHost(range->convertTo0to1(12.0f));
+
+  auto base = openEditor(p);
+  auto *editor = base.get();
+
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  PlayingBar *bar = nullptr;
+  std::function<void(juce::Component &)> look = [&](juce::Component &c) {
+    for (auto *child : c.getChildren()) {
+      if (auto *b = dynamic_cast<PlayingBar *>(child))
+        bar = b;
+      look(*child);
+    }
+  };
+  look(*editor);
+
+  check(bar != nullptr, "there is a Playing bar");
+  if (bar == nullptr)
+    return;
+
+  ovt::ui::PlayingActivity activity;
+  activity.bend = 0.25f;
+  activity.wheel = 0.5f;
+  activity.pressure = 0.1f;
+  bar->showActivity(activity);
+
+  // Made here, since JUCE hands out a component's handler only once it is in a
+  // window.
+  const auto readOf = [](const ovt::ui::ActivityNeedle &needle) {
+    const auto handler = const_cast<ovt::ui::ActivityNeedle &>(needle)
+                             .createAccessibilityHandler();
+    auto *value = handler != nullptr ? handler->getValueInterface() : nullptr;
+
+    if (value == nullptr ||
+        handler->getRole() != juce::AccessibilityRole::staticText ||
+        !value->isReadOnly())
+      return std::string("(no read-only value)");
+
+    return handler->getTitle().toStdString() + ": " +
+           value->getCurrentValueAsString().toStdString();
+  };
+
+  const auto pitch = readOf(bar->bendMeter());
+  const auto wheel = readOf(bar->wheelMeter());
+  const auto pressure = readOf(bar->pressureMeter());
+
+  std::printf("  %s, %s, %s\n", pitch.c_str(), wheel.c_str(), pressure.c_str());
+
+  check(pitch == "Pitch bend: +3 semitones",
+        "PITCH reads a quarter of a 12 semitone bend as +3 (" + pitch + ")");
+  check(wheel == "Mod wheel: 50%" && pressure == "Pressure: 10%",
+        "WHEEL and PRESSURE read in percent (" + wheel + ", " + pressure + ")");
+
+  // Asked for when read, so it follows the controller and the range.
+  activity.bend = -1.0f;
+  bar->showActivity(activity);
+  range->setValueNotifyingHost(range->convertTo0to1(2.0f));
+
+  check(readOf(bar->bendMeter()) == "Pitch bend: -2 semitones",
+        "and reads again after the bend and the range change (" +
+            readOf(bar->bendMeter()) + ")");
+
+  // The needles on the strips stay valueless to a screen reader.
+  bool stripsQuiet = false;
+  std::function<void(juce::Component &)> findStrip = [&](juce::Component &c) {
+    for (auto *child : c.getChildren()) {
+      if (auto *strip = dynamic_cast<ovt::ui::ChannelStrip *>(child)) {
+        std::function<void(juce::Component &)> needles =
+            [&](juce::Component &inside) {
+              for (auto *n : inside.getChildren()) {
+                if (auto *needle = dynamic_cast<ovt::ui::ActivityNeedle *>(n)) {
+                  const auto handler = needle->createAccessibilityHandler();
+                  stripsQuiet = handler != nullptr &&
+                                handler->getValueInterface() == nullptr;
+                }
+                needles(*n);
+              }
+            };
+        needles(*strip);
+        return;
+      }
+      findStrip(*child);
+    }
+  };
+  findStrip(*editor);
+
+  check(stripsQuiet, "and the pitch needles on the strips have none");
+
+  bar->showActivity({});
+  p.applyFactoryPreset(presetIndex("Init"));
+}
+
+/// Copy and paste a channel: what a copy holds, the text it travels as, what a
+/// paste changes, and that a paste is one undo step. Driven below the
+/// clipboard, which needs a display. See ovt::channelcopy.
+void testChannelCopyAndPaste(OvertoniumProcessor &p) {
+  section("Copy and paste a channel");
+
+  namespace cc = ovt::channelcopy;
+  auto &apvts = p.apvts;
+  auto &undo = p.undo();
+
+  const auto normalised = [&apvts](const juce::String &suffix, int channel) {
+    auto *param = apvts.getParameter(
+        ovt::params::oscParamId(suffix.toRawUTF8(), channel));
+    return param != nullptr ? param->getValue() : -1.0f;
+  };
+
+  // ---- which parameters a copy holds ---------------------------------------
+  {
+    juce::String suffix;
+
+    check(cc::isCopied("h01_attack", suffix) && suffix == "attack" &&
+              cc::isCopied("h32_pan", suffix) && suffix == "pan",
+          "a partial's own settings are copied");
+    check(!cc::isCopied("h01_mute", suffix) &&
+              !cc::isCopied("h01_solo", suffix),
+          "its mute and solo are not");
+    check(!cc::isCopied("noise_attack", suffix) &&
+              !cc::isCopied("macro1_amount", suffix) &&
+              !cc::isCopied("hx1_attack", suffix) &&
+              !cc::isCopied("h01", suffix),
+          "nor is anything that is not a partial's");
+  }
+
+  ovt::presets::apply(apvts, presetIndex("Init"));
+  undo.clearUndoHistory();
+
+  // Every setting of channel 3 moved off its default, each to its own value.
+  int onChannel = 0;
+  int step = 0;
+
+  for (auto *base : p.getParameters()) {
+    auto *param = dynamic_cast<juce::RangedAudioParameter *>(base);
+    juce::String suffix;
+
+    if (param == nullptr || !param->getParameterID().startsWith("h03_"))
+      continue;
+
+    ++onChannel;
+
+    if (!cc::isCopied(param->getParameterID(), suffix))
+      continue;
+
+    const auto value = std::fmod(0.13f + 0.37f * (float)++step, 1.0f);
+    param->setValueNotifyingHost(value);
+  }
+
+  if (auto *mute = apvts.getParameter("h03_mute"))
+    mute->setValueNotifyingHost(1.0f);
+
+  // The pitch shape a plain shape, and the amplitude shape following the
+  // channel itself, which is feedback. The partials follow the shapes in the
+  // list and the noise channel follows them.
+  auto *pitchShape = apvts.getParameter("h03_pmShape");
+  auto *ampShape = apvts.getParameter("h03_amShape");
+  const auto lastOf = [](juce::RangedAudioParameter *param) {
+    return juce::roundToInt(param->getNormalisableRange().end);
+  };
+  const auto selfOn = [&lastOf](juce::RangedAudioParameter *param,
+                                int channel) {
+    return lastOf(param) - (ovt::kNumHarmonics - channel);
+  };
+
+  pitchShape->setValueNotifyingHost(pitchShape->convertTo0to1(1.0f));
+  ampShape->setValueNotifyingHost(
+      ampShape->convertTo0to1((float)selfOn(ampShape, 2)));
+
+  check(ovt::params::ampSourcePartial(juce::roundToInt(
+            ampShape->convertFrom0to1(ampShape->getValue()))) == 2,
+        "channel 3's amplitude shape follows channel 3");
+
+  undo.clearUndoHistory();
+
+  const auto copied = cc::read(apvts, 2);
+
+  check((int)copied.size() == onChannel - 2 && copied.count("mute") == 0 &&
+            copied.count("solo") == 0,
+        "a copy holds every setting of the channel but mute and solo (" +
+            std::to_string(copied.size()) + " of " + std::to_string(onChannel) +
+            ")");
+
+  // ---- the text it travels as ----------------------------------------------
+  const auto text = cc::toText(copied);
+  const auto read = cc::fromText(text);
+
+  bool same = read.has_value() && read->size() == copied.size();
+
+  if (same)
+    for (const auto &[suffix, value] : copied)
+      same = same && read->count(suffix) == 1 &&
+             std::abs(read->at(suffix) - value) <= 0.0f;
+
+  check(same, "the text reads back to exactly the same values");
+
+  check(copied.count("amShape") == 1 && copied.at("amShape") < 0.0f &&
+            copied.count("pmShape") == 1 && copied.at("pmShape") > 0.5f,
+        "following itself is copied as itself, and a plain shape as itself");
+
+  check(!text.containsChar(',') && !text.containsChar('\n'),
+        "on one line, with points and not commas for decimals");
+
+  for (const auto *bad :
+       {"", "hello", "<Other attack=\"1\"/>", "<OvertoniumChannel/>",
+        "<OvertoniumChannel attack=\"abc\"/>",
+        "<OvertoniumChannel attack=\"1\""})
+    check(!cc::fromText(bad).has_value(),
+          std::string("\"") + bad + "\" is not a copy");
+
+  // ---- a paste --------------------------------------------------------------
+  auto base = openEditor(p);
+  auto *editor = base.get();
+
+  check(editor != nullptr, "the editor opens to paste with");
+  if (editor == nullptr)
+    return;
+
+  // Every setting the same as channel 3's, and the amplitude shape following
+  // the channel itself, as channel 3's follows channel 3.
+  const auto matches = [&](int channel) {
+    for (const auto &[suffix, value] : copied)
+      if (suffix != "amShape" && std::abs(normalised(suffix, channel) -
+                                          normalised(suffix, 2)) > 1.0e-6f)
+        return false;
+
+    auto *shape = apvts.getParameter(
+        ovt::params::oscParamId(ovt::params::amShapeSuffix, channel));
+
+    return juce::roundToInt(shape->convertFrom0to1(shape->getValue())) ==
+           selfOn(shape, channel);
+  };
+
+  auto fresh = std::make_unique<OvertoniumProcessor>();
+  ovt::presets::apply(fresh->apvts, presetIndex("Init"));
+
+  const auto atInit = [&](int channel) {
+    for (const auto &[suffix, value] : copied) {
+      auto *param = fresh->apvts.getParameter(
+          ovt::params::oscParamId(suffix.toRawUTF8(), channel));
+
+      if (param == nullptr ||
+          std::abs(normalised(suffix, channel) - param->getValue()) > 1.0e-6f)
+        return false;
+    }
+
+    return true;
+  };
+
+  check(!matches(5) && atInit(5), "channel 6 starts out different");
+
+  editor->pasteChannel(*read, 5, false);
+
+  check(matches(5), "pasting sets channel 6 to channel 3");
+  check(normalised("mute", 5) < 0.5f, "and leaves its mute as it was");
+  check(atInit(4) && atInit(6), "and does not touch the channels beside it");
+
+  check(undo.undo() && atInit(5), "one undo takes the whole paste back");
+  check(!undo.canUndo(), "which was one step");
+
+  // Pasting onto a channel that already matches leaves the undo history as it
+  // was.
+  editor->pasteChannel(*read, 5, false);
+  editor->pasteChannel(*read, 5, false);
+
+  check(undo.undo() && atInit(5) && !undo.canUndo(),
+        "pasting the same copy twice is one step");
+
+  // ---- to the selected channels -------------------------------------------
+  auto *target = dynamic_cast<ovt::ui::LinkTarget *>(editor);
+
+  check(target != nullptr, "the editor takes selections");
+  if (target == nullptr)
+    return;
+
+  for (const auto channel : {10, 12}) {
+    target->selectionStarted(channel, {});
+    target->selectionEnded();
+  }
+
+  editor->pasteChannel(*read, 0, true);
+
+  check(matches(10) && matches(12), "pasting to the selection sets both");
+  check(atInit(11) && atInit(0),
+        "and neither the channel between them nor the one clicked");
+  check(undo.undo() && atInit(10) && atInit(12) && !undo.canUndo(),
+        "and one undo takes both back");
+
+  // Unpicked again, for whatever runs next.
+  for (const auto channel : {10, 12}) {
+    target->selectionStarted(channel, {});
+    target->selectionEnded();
+  }
+
+  // ---- a copy from another version ----------------------------------------
+  {
+    auto *attack = apvts.getParameter(
+        ovt::params::oscParamId(ovt::params::attackSuffix, 7));
+    const auto top = attack->getNormalisableRange().end;
+
+    const cc::Settings odd{
+        {"attack", top * 1000.0f}, {"mute", 1.0f}, {"somethingNew", 3.0f}};
+    const auto moves = cc::movesFor(apvts, odd, 7);
+
+    check(moves.size() == 1 && moves[0].first == attack &&
+              moves[0].second >= 1.0f - 1.0e-6f,
+          "a copy sets only the settings it holds and the channel has, past "
+          "the range set to its end, and never mute");
+  }
+
+  // ---- the menu, as data ---------------------------------------------------
+  {
+    namespace cm = ovt::ui::channelmenu;
+
+    const auto items = [](const cm::Offer &offer) {
+      juce::PopupMenu menu;
+      cm::appendItems(menu, offer);
+      std::string out;
+
+      for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
+        const auto &item = it.getItem();
+
+        if (item.itemID != 0)
+          out += item.text.toStdString() +
+                 (item.isEnabled ? " (on); " : " (off); ");
+      }
+
+      return out;
+    };
+
+    cm::Offer nothing;
+    nothing.channel = 4;
+    nothing.hasSelection = true;
+
+    check(items(nothing) == "Copy channel 5 (on); Paste to channel 5 (off); "
+                            "Paste to selected channels (off); ",
+          "with nothing copied, only Copy is offered (" + items(nothing) + ")");
+
+    cm::Offer copiedOne;
+    copiedOne.channel = 4;
+    copiedOne.canPaste = true;
+
+    check(items(copiedOne) == "Copy channel 5 (on); Paste to channel 5 (on); "
+                              "Paste to selected channels (off); ",
+          "with a copy and no selection, paste to the channel only (" +
+              items(copiedOne) + ")");
+  }
+
+  ovt::presets::apply(apvts, presetIndex("Init"));
+  undo.clearUndoHistory();
+}
+
+/// What the Custom zoom box makes of what is typed into it.
+void testZoomFromText() {
+  section("The custom zoom reads what is typed");
+
+  using ovt::ui::TopBar;
+
+  for (const auto &[text, percent] :
+       std::vector<std::pair<const char *, int>>{{"82", 82},
+                                                 {"90%", 90},
+                                                 {" 82 % ", 82},
+                                                 {"82.6", 83},
+                                                 {"82,4", 82},
+                                                 {"50", 50},
+                                                 {"200", 200},
+                                                 {"30", 50},
+                                                 {"250", 200},
+                                                 {"0", 50},
+                                                 {"100000", 200}}) {
+    const auto factor = TopBar::zoomFromText(text);
+
+    check(factor.has_value() && juce::roundToInt(*factor * 100.0f) == percent,
+          std::string("\"") + text + "\" reads as " + std::to_string(percent) +
+              "%");
+  }
+
+  for (const auto *text : {"", " ", "%", "abc", "82x", "8.2.1", ".", "-82"})
+    check(!TopBar::zoomFromText(text).has_value(),
+          std::string("\"") + text + "\" leaves the zoom as it is");
+}
+
 /// That every word the bar has to say fits in the button that says it.
 ///
 /// The bar picks its font from its own height, so the widest name a control can
-/// show decides how wide it has to be. Measured, since a name that does not fit
-/// is drawn with the middle taken out and nothing says so.
+/// show decides how wide it has to be. Measured, since a name that overflows is
+/// drawn with the middle taken out, silently.
 void testBarButtonsFitTheirWords(OvertoniumProcessor &p) {
   section("Words on the bar");
 
@@ -12011,8 +13633,8 @@ void testBarButtonsFitTheirWords(OvertoniumProcessor &p) {
 
   // ---- the clipper's switch, which is the shortest button on the bar -------
   //
-  // At 16 px tall it picks a 9 px font for itself rather than the 13 the taller
-  // buttons get, so it is measured at that.
+  // At 16 px tall it picks a 9 px font for itself, where the taller buttons get
+  // 13, so it is measured at that.
   {
     const auto shortFont =
         makeFont(juce::jlimit(8.0f, 13.0f, 16.0f * 0.58f), true);
@@ -12120,9 +13742,8 @@ void testBarComesOntoOneRow(OvertoniumProcessor &p) {
                               std::to_string(onOneRow) + ")");
 }
 
-/// A knob carries its caption underneath, so its dial does not sit in the
-/// middle of the row. Checks that the bar's controls line up with the knobs'
-/// dials rather than with the middle of the row.
+/// A knob carries its caption underneath, so its dial sits above the middle of
+/// the row. Checks that the bar's controls line up with the knobs' dials.
 void testTopBarAlignment(OvertoniumProcessor &p) {
   section("Top bar alignment");
 
@@ -12137,32 +13758,30 @@ void testTopBarAlignment(OvertoniumProcessor &p) {
     std::vector<int> centres;
 
     for (auto *child : bar.getChildren()) {
-      // A group that did not fit was parked rather than placed.
+      // A group that overflowed the bar was parked with empty bounds.
       if (child->getBounds().isEmpty())
         continue;
 
-      // The converter readouts belong in the caption band under the meter
-      // rather than on the line with the controls, which is checked separately
-      // below.
+      // The converter readouts belong in the caption band under the meter, and
+      // are checked separately below.
       if (dynamic_cast<SegmentDisplay *>(child) != nullptr)
         continue;
 
-      // Nor does the master fader, which is aligned to the lamps it lies over
-      // rather than to the row. It is checked against the meter below.
+      // The master fader is skipped too. It is aligned to the lamps it lies
+      // over, and checked against the meter below.
       if (auto *slider = dynamic_cast<juce::Slider *>(child))
         if (slider->getSliderStyle() == juce::Slider::LinearHorizontal)
           continue;
 
-      // Nor the clipper's switch, which stands in the caption band beside the
-      // readouts rather than on the line with the other buttons. Checked with
-      // them below, for the same reason they are.
+      // So is the clipper's switch, which stands in the caption band beside the
+      // readouts. Checked with them below, for the same reason they are.
       if (auto *button = dynamic_cast<juce::TextButton *>(child))
         if (button->getButtonText() == TopBar::kClipName)
           continue;
 
-      // Nor the four buttons that open something, which stand two by two and
-      // fill the row's height rather than lining up with the dials. Their own
-      // two lines are checked in testOptionBars.
+      // So are the four buttons that open something, which stand two by two and
+      // fill the row's height. Their own two lines are checked in
+      // testOptionBars.
       if (auto *button = dynamic_cast<juce::TextButton *>(child)) {
         const auto word = button->getButtonText();
         if (word == "SETTINGS" || word == "MACROS" || word == "PLAYING" ||
@@ -12170,8 +13789,8 @@ void testTopBarAlignment(OvertoniumProcessor &p) {
           continue;
       }
 
-      // A knob's line is its dial, not the control, which reaches further down
-      // to hold the caption.
+      // A knob's line is its dial. The control reaches further down to hold the
+      // caption.
       if (auto *knob = dynamic_cast<LabelledKnob *>(child))
         centres.push_back(knob->getY() + knob->slider.getBounds().getCentreY());
       else
@@ -12181,8 +13800,8 @@ void testTopBarAlignment(OvertoniumProcessor &p) {
     return centres;
   };
 
-  // The fader has to stand on the lamps rather than on the whole meter, which
-  // keeps its decibel marks in a strip under the bars.
+  // The fader has to stand on the lamps, inside the meter, which keeps its
+  // decibel marks in a strip under the bars.
   {
     bar.setSize(1412, TopBar::heightForWidth(1412));
 
@@ -12253,8 +13872,8 @@ void testTopBarAlignment(OvertoniumProcessor &p) {
         meterBounds = child->getBounds();
 
       // The converter readouts, which count. The preset name is a display on
-      // this bar too and does not sit under the meter, and it is told apart
-      // by having the cells to spell with.
+      // this bar too, away from the meter, and it is told apart by having the
+      // cells to spell with.
       if (auto *d = dynamic_cast<ovt::ui::SegmentDisplay *>(child))
         if (d->howManyBars() == SegmentDisplay::Bars::Seven)
           under.add(child->getBounds());
@@ -12277,7 +13896,7 @@ void testTopBarAlignment(OvertoniumProcessor &p) {
     check(below,
           "and all three sit under the meter without leaving the bar" + at);
 
-    // Side by side rather than stacked or overlapping.
+    // Side by side, each clear of the other.
     bool apart = true;
     for (int i = 0; i < under.size(); ++i)
       for (int j = i + 1; j < under.size(); ++j)
@@ -12298,15 +13917,15 @@ void testTopBarAlignment(OvertoniumProcessor &p) {
     bar.setSize(width, TopBar::heightForWidth(width));
 
     // A window this wide can hold the whole bar on one line. Anything wider
-    // cannot need fewer rows than this, so it is the comparison to make.
+    // needs one row too, so it is the comparison to make.
     check(TopBar::heightForWidth(width) == TopBar::heightForWidth(2400),
           "the bar lays out in one row at the width the window opens at (" +
               std::to_string(width) + " px)");
 
     int named = 0;
 
-    // The two that have a unit to name. The preset display is the third on
-    // this bar and has none: a name is not measured in anything.
+    // The two that have a unit to name. The preset display is the third on this
+    // bar and is unitless: a name is a word.
     for (auto *child : bar.getChildren())
       if (auto *d = dynamic_cast<ovt::ui::SegmentDisplay *>(child))
         if (d->howManyBars() == SegmentDisplay::Bars::Seven)
@@ -12318,8 +13937,8 @@ void testTopBarAlignment(OvertoniumProcessor &p) {
 
 /// A factory preset gives the same instrument whatever was loaded before it.
 ///
-/// Checked against every parameter rather than a list, so it catches a new
-/// global that a preset forgets to reset.
+/// Checked against every parameter, so it catches a new global that a preset
+/// forgets to reset.
 void testPresetsAreReproducible(OvertoniumProcessor &p) {
   section("Presets start from a known state");
 
@@ -12337,8 +13956,8 @@ void testPresetsAreReproducible(OvertoniumProcessor &p) {
     return out;
   };
 
-  // Something has to be left in a state no preset would produce, or the test
-  // proves nothing.
+  // Something has to be left in a state outside every preset for the test to
+  // prove anything.
   const auto makeAMess = [&p] {
     const auto put = [&p](const juce::String &id, float plain) {
       if (auto *param = p.apvts.getParameter(id))
@@ -12348,8 +13967,8 @@ void testPresetsAreReproducible(OvertoniumProcessor &p) {
     put(ovt::params::stretchId, 700.0f);
     put(ovt::params::trackId, 9.0f);
 
-    // The character is in here too. A preset that says nothing about it asks
-    // for Pure rather than whatever the last patch had.
+    // The character is in here too. A preset that leaves it out asks for Pure,
+    // whatever the last patch had.
     put(ovt::params::characterId, (float)(int)ovt::Character::Opamp);
 
     put(ovt::params::lofiRateId, 5.0f); // 8 kHz
@@ -12402,8 +14021,8 @@ void testPresetsAreReproducible(OvertoniumProcessor &p) {
     std::printf("  parameters left over from the previous patch: %s\n",
                 drifted.joinIntoString(", ").toRawUTF8());
 
-  // What a preset is not allowed to touch has to still be there afterwards,
-  // which the comparison above does not check.
+  // What a preset has to leave alone has to still be there afterwards. The
+  // comparison above skips it.
   const auto set = [&p](const char *id, float plain) {
     if (auto *param = p.apvts.getParameter(id))
       param->setValueNotifyingHost(param->convertTo0to1(plain));
@@ -12419,8 +14038,8 @@ void testPresetsAreReproducible(OvertoniumProcessor &p) {
   set(ovt::params::referenceHzId, 0.0f); // A = 415
   set(ovt::params::polyphonyId, 6.0f);   // 16 voices
 
-  // Away from its default, so that a preset quietly restoring the default
-  // would read as a change rather than as agreement.
+  // Away from its default, so that a preset quietly restoring the default would
+  // read as a change.
   set(ovt::params::oneVoicePerKeyId, 0.0f);
 
   for (int i = 0; i < names.size(); ++i)
@@ -12458,12 +14077,12 @@ void testKnobSizes(OvertoniumProcessor &p) {
   if (editor == nullptr)
     return;
 
-  // Tall enough that nothing scrolls, since a knob scrolled out of the band is
-  // not drawn at all.
+  // Tall enough that every row is in view, since a knob scrolled out of the
+  // band is skipped when drawing.
   sizeEditor(*editor, 1348, 1010);
 
-  // The diameter the look and feel will draw, which is what the eye sees,
-  // rather than the bounds, which nobody sees.
+  // The diameter the look and feel will draw, which is what the eye sees. The
+  // bounds are invisible.
   const auto dialOf = [](const juce::Slider &s) {
     const auto b = s.getBounds().reduced(1);
     return juce::jmin(b.getWidth(), b.getHeight());
@@ -12519,7 +14138,8 @@ void testKnobSizes(OvertoniumProcessor &p) {
         "and the noise strip uses exactly the same two (" + list(noise) + ")");
 }
 
-/// No parameter has travel at the bottom of its knob that does nothing.
+/// Every parameter responds across the whole of its knob's travel, bottom
+/// included.
 ///
 /// A power curve fitted through a midpoint across several decades, such as
 /// setSkewForCentre gives, leaves its low end with a slope of exactly zero. So
@@ -12531,9 +14151,9 @@ void testNoDeadTravel(OvertoniumProcessor &p) {
     return (double)param.getNormalisableRange().convertFrom0to1(t);
   };
 
-  // How the knob's resolution at the bottom compares with its resolution at
-  // the top. A power curve through a distant midpoint gives exactly zero here,
-  // whatever its exponent. Anything else gives a small number, never nought.
+  // How the knob's resolution at the bottom compares with its resolution at the
+  // top. A power curve through a distant midpoint gives exactly zero here,
+  // whatever its exponent. Anything else gives a small number above nought.
   const auto slopeRatio = [&](const juce::RangedAudioParameter &param) {
     const auto step = 0.005f;
 
@@ -12564,7 +14184,7 @@ void testNoDeadTravel(OvertoniumProcessor &p) {
   for (auto *raw : p.getParameters()) {
     auto *param = dynamic_cast<juce::RangedAudioParameter *>(raw);
 
-    // Choices and switches step, so travel means nothing for them.
+    // Choices and switches step, so this measure of travel skips them.
     if (param == nullptr || param->getNumSteps() < 100)
       continue;
 
@@ -12605,8 +14225,8 @@ void testNoDeadTravel(OvertoniumProcessor &p) {
         "no knob goes flat at the bottom (" + slopeId.toStdString() +
             " is at " + std::to_string(worstSlope) + " of its top slope)");
 
-  // Where a ratio means something, the bottom of the knob should be usable
-  // rather than merely non-flat.
+  // Where a ratio means something, the bottom of the knob should be usable,
+  // which asks more than a slope above zero.
   check(worstDead < 2.0f,
         "and a knob that starts above zero moves as soon as you turn it (" +
             deadId.toStdString() + " at " + std::to_string(worstDead) + "%)");
@@ -12614,7 +14234,7 @@ void testNoDeadTravel(OvertoniumProcessor &p) {
   // ---- every default survives being set --------------------------------
   //
   // A host sets a parameter to its default and reads it straight back, and
-  // auval reports a parameter that does not hold it. Exact equality on purpose,
+  // auval reports a parameter that drifts from it. Exact equality on purpose,
   // since the discrepancy a float conversion gives is a single bit.
   int inexact = 0;
   juce::String worstDefault;
@@ -12626,7 +14246,7 @@ void testNoDeadTravel(OvertoniumProcessor &p) {
 
     const auto def = ranged->getDefaultValue();
 
-    // juce::exactlyEqual rather than ==, which is the same comparison with the
+    // juce::exactlyEqual, which is the same comparison as == with the
     // float-equality warning suppressed, and says that the exactness is meant.
     if (!juce::exactlyEqual(ranged->convertTo0to1(ranged->convertFrom0to1(def)),
                             def)) {
@@ -12642,7 +14262,8 @@ void testNoDeadTravel(OvertoniumProcessor &p) {
 
   // And the shortest attack time really is 0.2 ms. On a partial it is where the
   // phase region meets the times, so it has to convert there and back exactly.
-  // The noise channel has no cycle to start in, so its range begins there.
+  // Noise runs free of any cycle to start in, so the noise channel's range
+  // begins there.
   const auto attackId = ovt::params::oscParamId(ovt::params::attackSuffix, 0);
 
   if (auto *param = p.apvts.getParameter(attackId)) {
@@ -12660,12 +14281,13 @@ void testNoDeadTravel(OvertoniumProcessor &p) {
           "and the noise channel's attack starts at 0.2 ms");
 }
 
-/// The undo history, which holds what a person did and nothing else, and brings
-/// a LINK drag across 32 channels back in one step.
+/// The undo history, which holds only what a person did, and brings a LINK drag
+/// across 32 channels back in one step.
 ///
 /// A control opens a gesture around whatever it writes, which is what the
-/// processor listens for, and automation writes with no gesture. So these drive
-/// the parameters the way a control does, and the next test does the opposite.
+/// processor listens for, and automation writes outside any gesture. So these
+/// drive the parameters the way a control does, and the next test does the
+/// opposite.
 void testUndo(OvertoniumProcessor &p) {
   section("Undo");
 
@@ -12717,7 +14339,7 @@ void testUndo(OvertoniumProcessor &p) {
   check(std::abs(tuneOf(0) - to) < 1.0e-4f, "and moves it forward again");
 
   // The one that matters: a gesture that moves every channel has to come back
-  // as a single step, not as 32.
+  // as a single step.
   undo.clearUndoHistory();
 
   std::array<float, ovt::kNumHarmonics> baseline{};
@@ -12766,7 +14388,7 @@ void testUndo(OvertoniumProcessor &p) {
 
   // ---- a window closed mid-drag ------------------------------------------
   //
-  // The gesture never ends, so the processor has to close it when the window
+  // The gesture stays open, so the processor has to close it when the window
   // goes, or every later edit would be left out of the history.
   {
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
@@ -12782,14 +14404,15 @@ void testUndo(OvertoniumProcessor &p) {
 
   check(undo.canUndo(), "and the edits after it are recorded");
 
-  // The host's own end of the gesture, arriving late, changes nothing.
+  // The host's own end of the gesture, arriving late, leaves the history as it
+  // was.
   tuneParam(0)->endChangeGesture();
 
   undo.clearUndoHistory();
 }
 
-/// What a host does, which is the same writes with no gesture around them.
-/// Automation playback is not an edit and leaves no history.
+/// What a host does, which is the same writes outside any gesture. Automation
+/// playback is playback, so it stays out of the history.
 void testAutomationLeavesNoHistory(OvertoniumProcessor &p) {
   section("Automation is not an edit");
 
@@ -12806,7 +14429,7 @@ void testAutomationLeavesNoHistory(OvertoniumProcessor &p) {
   undo.clearUndoHistory();
 
   // A lane sweeping the control, which is what a host does: set the value and
-  // say nothing about gestures.
+  // stay silent about gestures.
   for (int step = 0; step <= 40; ++step)
     param->setValueNotifyingHost((float)step / 40.0f);
 
@@ -12814,7 +14437,7 @@ void testAutomationLeavesNoHistory(OvertoniumProcessor &p) {
         "the automation moved the parameter");
 
   // Parameter values reach the value tree on a timer. Flushed by hand here, so
-  // this cannot pass by asking before anything was written.
+  // the check reads the tree after the writes have landed.
   p.apvts.copyState();
 
   check(!undo.canUndo(),
@@ -12822,8 +14445,8 @@ void testAutomationLeavesNoHistory(OvertoniumProcessor &p) {
             std::to_string(undo.getNumActionsInCurrentTransaction()) +
             " actions)");
 
-  // Nor does a preset arriving over MIDI, which is the player playing rather
-  // than the player editing.
+  // A preset arriving over MIDI leaves the history alone too, since that is the
+  // player playing, and the history is for edits.
   juce::AudioBuffer<float> buffer(2, 64);
   juce::MidiBuffer midi;
   midi.addEvent(juce::MidiMessage::programChange(1, presetIndex("Wurli")), 0);
@@ -12839,7 +14462,7 @@ void testAutomationLeavesNoHistory(OvertoniumProcessor &p) {
   check(!undo.canUndo(), "and left the history alone as well");
 
   // Where the same load asked for from the menu is a step, because the editor
-  // asks for it through recordEdit and a clip does not.
+  // asks for it through recordEdit and a clip skips recordEdit.
   p.recordEdit("Load preset",
                [&p] { p.applyFactoryPreset(presetIndex("Cathedral")); });
 
@@ -12907,7 +14530,7 @@ void testUndoGrouping(OvertoniumProcessor &p) {
   check(undo.undo() && std::abs(knob->getValue() - start) < 1.0e-4f,
         "and the first one is still behind it");
 
-  // A gesture that ends where it began is not an edit at all.
+  // A gesture that ends where it began leaves the history as it was.
   knob->beginChangeGesture();
   knob->setValueNotifyingHost(start + 6.0f * notch);
   knob->setValueNotifyingHost(start);
@@ -12919,8 +14542,8 @@ void testUndoGrouping(OvertoniumProcessor &p) {
   undo.clearUndoHistory();
 }
 
-/// The bus layouts the plugin offers: one output bus, stereo or mono, no
-/// inputs, MIDI in and none out.
+/// The bus layouts the plugin offers: a single output bus, stereo or mono, and
+/// MIDI in, with zero audio inputs and zero MIDI out.
 void testBusLayouts(OvertoniumProcessor &p) {
   section("Bus layouts");
 
@@ -12950,8 +14573,8 @@ void testBusLayouts(OvertoniumProcessor &p) {
 
 /// A buffer narrower than the layout claims.
 ///
-/// Not every host hands over a channel for every enabled bus, so nothing may
-/// reach outside the buffer it was given, whatever the layout says.
+/// Some hosts hand over fewer channels than the enabled buses have, so every
+/// access stays inside the buffer it was given, whatever the layout says.
 void testUndersizedBuffer() {
   section("Undersized buffers");
 
@@ -12976,7 +14599,7 @@ void testUndersizedBuffer() {
                     " channel buffer against a stereo layout survives");
   }
 
-  // And the ordinary case still works, so the guard did not simply silence it.
+  // And the ordinary case still sounds, so the guard is more than a mute.
   juce::AudioBuffer<float> full(2, 512);
   juce::MidiBuffer midi;
   midi.addEvent(juce::MidiMessage::noteOn(1, 45, 0.9f), 0);
@@ -12995,8 +14618,8 @@ void testUndersizedBuffer() {
   check(loudest > 1.0e-4f, "and a full-width buffer still gets audio");
 }
 
-/// A host that took the mono layout gets the mix folded down, not half of it.
-/// Mono is the only output that runs a sum.
+/// A host that took the mono layout gets the whole mix folded down. Mono is the
+/// one output that runs a sum.
 void testMonoOutput() {
   section("Mono output");
 
@@ -13025,7 +14648,7 @@ void testMonoOutput() {
       midi.clear();
 
       // The first blocks are the attack climbing, so the level is taken once
-      // the note is up rather than from the ramp.
+      // the note is up.
       if (b >= 10)
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
           peak = std::max(peak, buffer.getMagnitude(ch, 0, 512));
@@ -13053,7 +14676,7 @@ void testMonoOutput() {
 ///
 /// Run ordinarily this proves little, since the window in which the two threads
 /// collide is a few instructions wide. Its value is under the thread sanitiser,
-/// which reports a race from the accesses rather than from a collision.
+/// which reports a race from the accesses alone, with or without a collision.
 ///
 /// Both guarded paths are exercised: the background thread saves, and this one
 /// restores between editor actions.
@@ -13095,8 +14718,8 @@ void testTheSessionSurvivesAHostSavingUnderIt() {
         continue;
       }
 
-      // A save that came back without the parameters is a save that would
-      // have restored an empty instrument.
+      // A save that came back missing the parameters is a save that would have
+      // restored an empty instrument.
       if (juce::ValueTree::fromXml(*xml).getNumChildren() == 0)
         ++incomplete;
 
@@ -13119,8 +14742,8 @@ void testTheSessionSurvivesAHostSavingUnderIt() {
 
     sizeEditor(*editor, 1200 + (round % 8) * 20);
 
-    // The other guarded path, from this thread, since one restore racing
-    // another is not something a host does.
+    // The other guarded path, from this thread, since a host runs one restore
+    // at a time.
     if (round % 50 == 0) {
       juce::MemoryBlock carried;
       proc.getStateInformation(carried);
@@ -13160,7 +14783,7 @@ void testTheSessionSurvivesAHostSavingUnderIt() {
 }
 
 /// The state round trip: parameters survive being saved and restored, and a
-/// chunk that is not ours changes nothing.
+/// foreign chunk leaves the state as it was.
 void testStateRoundTrip(OvertoniumProcessor &p) {
   section("State round trip");
 
@@ -13190,7 +14813,7 @@ void testStateRoundTrip(OvertoniumProcessor &p) {
                  0.25f) < 0.005f,
         "per-partial tuning survives a state round trip");
 
-  // Garbage in must not crash or wipe the state.
+  // Garbage in has to leave the plugin running and the state intact.
   const char junk[] = "not a valid chunk";
   p.setStateInformation(junk, (int)sizeof(junk));
   check(
@@ -13202,16 +14825,16 @@ void testStateRoundTrip(OvertoniumProcessor &p) {
 /// The factory presets as the host sees them.
 ///
 /// A VST3 session restore sets every parameter, the program among them, so
-/// reopening a session built on a preset has to come back with the edits, not
-/// with the preset.
+/// reopening a session built on a preset has to come back with the edits in
+/// place.
 void testPrograms(OvertoniumProcessor &p) {
   section("Programs");
 
   const auto names = ovt::presets::names();
 
   // Programs are the Audio Unit's alone. Everything else reports one, so the
-  // VST3 wrapper publishes no Program parameter. This harness is a console app,
-  // so the wrapper type is undefined and the count is the collapsed one.
+  // VST3 wrapper leaves the Program parameter out. This harness is a console
+  // app, so the wrapper type is undefined and the count is the collapsed one.
   check(p.wrapperType != juce::AudioProcessor::wrapperType_AudioUnit,
         "the test harness is not the Audio Unit");
   check(p.getNumPrograms() == 1,
@@ -13232,9 +14855,9 @@ void testPrograms(OvertoniumProcessor &p) {
   const int chosen = names.indexOf("Wurli");
   check(chosen > 0, "the preset the rest of this test uses exists");
 
-  // The plugin's own menu reaches every preset whatever the program count
-  // says. Guarding this path with getNumPrograms would leave a VST3 able to
-  // load nothing but the first one.
+  // The plugin's own menu reaches every preset whatever the program count says.
+  // Guarding this path with getNumPrograms would leave a VST3 able to load the
+  // first one alone.
   p.applyFactoryPreset(chosen);
   check(p.getCurrentProgram() == chosen,
         "the plugin's own menu reaches a preset past the program count");
@@ -13249,8 +14872,8 @@ void testPrograms(OvertoniumProcessor &p) {
   p.applyFactoryPreset(chosen);
 
   // A parameter the presets set, so the value read below is the preset's.
-  // Anything a preset left alone would survive the reload and pass without
-  // proving anything.
+  // Anything a preset left alone would survive the reload and pass for the
+  // wrong reason.
   auto *volume = p.apvts.getParameter(
       ovt::params::oscParamId(ovt::params::volumeSuffix, 0));
 
@@ -13267,8 +14890,7 @@ void testPrograms(OvertoniumProcessor &p) {
   juce::MemoryBlock saved;
   p.getStateInformation(saved);
 
-  // Somewhere else entirely, so a restore that quietly does nothing fails
-  // rather than passes.
+  // Somewhere else entirely, so a restore that quietly skips its work fails.
   p.applyFactoryPreset(names.indexOf("Cathedral"));
 
   p.setStateInformation(saved.getData(), (int)saved.getSize());
@@ -13326,7 +14948,7 @@ void testPrograms(OvertoniumProcessor &p) {
     check(false, "the session state could be reread");
   }
 
-  // A name that is not a factory preset is a user preset or an edited patch, so
+  // A name outside the factory presets is a user preset or an edited patch, so
   // the index is all there is to go on.
   if (auto xml = juce::AudioProcessor::getXmlFromBinary(
           session.getData(), (int)session.getSize())) {
@@ -13344,7 +14966,7 @@ void testPrograms(OvertoniumProcessor &p) {
     check(false, "the user-preset state could be reread");
   }
 
-  // A state from before either property existed has neither to go on.
+  // A state from before either property existed is missing both.
   const int before = p.getCurrentProgram();
   p.applyFactoryPreset(names.indexOf("Big Saw"));
   juce::MemoryBlock legacy;
@@ -13373,8 +14995,8 @@ void testPrograms(OvertoniumProcessor &p) {
 /// Presets chosen over MIDI.
 ///
 /// The audio thread only writes the number down, and the timer that reads it
-/// needs a message loop this harness does not run, so the message-thread half
-/// is called by hand.
+/// needs a message loop, which this harness leaves out, so the message-thread
+/// half is called by hand.
 void testProgramChangeMidi(OvertoniumProcessor &p) {
   section("Program change over MIDI");
 
@@ -13420,15 +15042,15 @@ void testProgramChangeMidi(OvertoniumProcessor &p) {
   check(p.getCurrentProgram() == wurli,
         "a tick with nothing waiting loads nothing");
 
-  // A program change can name any of 128 programs, which is more than there
-  // are presets, so most of what it can say names nothing.
+  // A program change can name any of 128 programs, which is more than there are
+  // presets, so most of what it can say names an empty slot.
   play(programChange(1, 127));
   p.applyPendingProgramChange();
 
   check(p.getCurrentProgram() == wurli,
         "a program past the last preset leaves what is loaded alone");
 
-  // Two in one block is a clip whose first event was never meant to be heard.
+  // Two in one block is a clip whose first event is meant to pass unheard.
   p.applyFactoryPreset(wurli);
   juce::MidiBuffer several;
   several.addEvent(juce::MidiMessage::programChange(1, cathedral), 0);
@@ -13441,7 +15063,7 @@ void testProgramChangeMidi(OvertoniumProcessor &p) {
         "several in one block leave the last one loaded");
 
   // What a program change does on an instrument with a panel: the preset it
-  // names is loaded whether or not it is the one already showing.
+  // names is loaded even when it is the one already showing.
   auto *volume = p.apvts.getParameter(
       ovt::params::oscParamId(ovt::params::volumeSuffix, 0));
 
@@ -13480,7 +15102,7 @@ void testStandaloneWindow(OvertoniumProcessor &p) {
   section("The standalone window");
 
   // JUCE's own title bar, which is what the standalone gets: a grey-green bar
-  // with a red cross and a yellow dash on it unless something says otherwise.
+  // with a red cross and a yellow dash on it by default.
   juce::DocumentWindow window("Overtonium", juce::Colour(0xff323e44),
                               juce::DocumentWindow::minimiseButton |
                                   juce::DocumentWindow::closeButton);
@@ -13509,8 +15131,8 @@ void testStandaloneWindow(OvertoniumProcessor &p) {
               std::to_string(editor->getWidth()) + " px)");
 
     // Handed to a window the way the standalone hands it over. A document
-    // window is 128 px square until told otherwise, and the editor must not be
-    // squashed into that during the handover.
+    // window starts 128 px square, and the editor has to keep its size through
+    // the handover.
     juce::DocumentWindow host("Overtonium", juce::Colour(0xff323e44),
                               juce::DocumentWindow::closeButton);
 
@@ -13576,7 +15198,8 @@ void testCharacterControl(OvertoniumProcessor &p) {
         "what the instrument sounds like");
 
   // Every name the panel can show has to come from the same list the engine
-  // switches on, or a menu entry could select a character that is not there.
+  // switches on, or a menu entry could select a character missing from the
+  // engine.
   check(ovt::params::characterChoices().size() ==
             (int)ovt::Character::NumCharacters,
         "the menu offers every character and no more");
@@ -13609,15 +15232,15 @@ void testCharacterControl(OvertoniumProcessor &p) {
 
   // ---- a factory preset decides it too -------------------------------------
   //
-  // Init says nothing about the character, which means the plain oscillator,
-  // set by the neutral base.
+  // Init leaves the character out, which means the plain oscillator, set by the
+  // neutral base.
   p.applyFactoryPreset(presetIndex("Init"));
 
   check(current() == ovt::Character::Pure,
         "a factory preset that says nothing puts it back to Pure");
 
   // The pair the site plays against each other to show what TUNE does. They
-  // differ in that one control only, so neither has a character.
+  // differ in that one control only, so both use the plain oscillator.
   for (auto *name : {"Just Saw", "Equal Saw"}) {
     set(ovt::Character::Valve);
     p.applyFactoryPreset(presetIndex(name));
@@ -13674,16 +15297,15 @@ void testCharacterControl(OvertoniumProcessor &p) {
             "which reads back what is set (" +
                 bar->getCharacterName().toStdString() + ")");
 
-      // The button is written from the parameter rather than when someone
-      // picks from its menu, so a preset changing it underneath has to show.
+      // The button is written from the parameter, so a preset changing it
+      // underneath has to show.
       set(ovt::Character::Bulb);
       bar->updatePanelReadouts(48000.0);
 
       check(bar->getCharacterName() == "BULB",
             "and follows a change it did not make");
 
-      // Lit in the character's own colour, and not lit at all on the one that
-      // adds nothing.
+      // Lit in the character's own colour, and dark on the plain oscillator.
       check(bar->isCharacterLit(), "a character lights the button");
 
       check(bar->getCharacterColour() ==
@@ -13703,8 +15325,8 @@ void testCharacterControl(OvertoniumProcessor &p) {
     }
   }
 
-  // The three measured from a synthesizer or a chip light in their
-  // instrument's colour instead.
+  // The three measured from a synthesizer or a chip light in their instrument's
+  // colour.
   check(ovt::ui::characterColour(ovt::Character::Sid) ==
                 juce::Colour(0xff867ade) &&
             ovt::ui::characterColour(ovt::Character::Pd) ==
@@ -13729,8 +15351,8 @@ void testCharacterControl(OvertoniumProcessor &p) {
     }
   }
 
-  // The machines likewise, within each set, and the echo and the reverb
-  // beside each other never on the same colour.
+  // The machines likewise, within each set, and the echo and the reverb beside
+  // each other always on different colours.
   {
     const auto distinct = [](const std::vector<juce::Colour> &colours) {
       for (size_t i = 0; i < colours.size(); ++i)
@@ -13770,8 +15392,8 @@ void testCharacterControl(OvertoniumProcessor &p) {
 /// Folding a section away.
 ///
 /// Everything in the mixer lays itself out from one RowBounds, so this mostly
-/// tests layoutRows: a folded section takes no height, its heading stays to be
-/// clicked, and the rows below close up.
+/// tests layoutRows: a folded section takes zero height, its heading stays to
+/// be clicked, and the rows below close up.
 void testCollapsibleSections() {
   section("Collapsible sections");
 
@@ -13795,7 +15417,7 @@ void testCollapsibleSections() {
   check(open[(size_t)Row::Delay].getHeight() > 0,
         "and takes height again when the section is open");
 
-  // Only that section, not a neighbour with it.
+  // That section alone.
   for (auto r : {Row::PmRate, Row::Swell, Row::AmRate, Row::Velocity})
     check(folded[(size_t)r].getHeight() == open[(size_t)r].getHeight(),
           std::string("folding the envelope leaves ") + rowLabel(r) + " alone");
@@ -13812,13 +15434,12 @@ void testCollapsibleSections() {
   check(preferredStripHeight(envMask) ==
             preferredStripHeight() - collapsedRowsHeight(envMask),
         "the strip wants exactly that much less room");
-  // The shortest it will go does not depend on folding: what does not fit
-  // scrolls, so the floor is the pinned header and the band's own minimum.
+  // The shortest it will go is the same folded or open: what overflows scrolls,
+  // so the floor is the pinned header and the band's own minimum.
   check(minimumStripHeight(envMask) == minimumStripHeight(),
         "and the shortest window no longer depends on what is folded");
 
-  // The rows below close up rather than leaving a hole, and the fader keeps
-  // the height it had rather than stretching into it.
+  // The rows below close up, and the fader keeps the height it had.
   check(folded[(size_t)Row::KeyOffHeading].getY() <
             open[(size_t)Row::KeyOffHeading].getY(),
         "what was below the folded section moves up");
@@ -13845,7 +15466,7 @@ void testCollapsibleSections() {
           std::string(rowLabel(r) == nullptr ? "the fader" : rowLabel(r)) +
               " survives every section being folded");
 
-  // Clicking. The heading is the target and nothing else is.
+  // Clicking. The heading is the one target.
   check(headingSectionAt(open, open[(size_t)Row::EnvHeading].getCentre()) ==
             Section::Envelope,
         "a click on the envelope heading names the envelope");
@@ -13859,9 +15480,9 @@ void testCollapsibleSections() {
 
 /// Deciding whether a release is newer, and reading the feed that says so.
 ///
-/// The fetch needs a network and is not exercised here. A comparison that comes
-/// out backwards nags every user, and one that is too eager treats a malformed
-/// feed as an upgrade.
+/// The fetch needs a network, so the tests skip it. A comparison that comes out
+/// backwards nags every user, and one that is too eager treats a malformed feed
+/// as an upgrade.
 void testUpdateCheck() {
   section("Update check");
 
@@ -13885,7 +15506,7 @@ void testUpdateCheck() {
   check(isNewerVersion("1.1", "1.0.9"), "a missing component counts as zero");
   check(!isNewerVersion("1.1", "1.1.0"), "so 1.1 and 1.1.0 are one release");
 
-  // Nothing that fails to parse may read as an upgrade.
+  // Everything that fails to parse has to read as up to date.
   for (const char *junk : {"", "  ", "latest", "1.0.0-beta", "v", "1..0",
                            "<!doctype html>", "1.0.0a"})
     check(!isNewerVersion(junk, "1.0.0"),
@@ -13930,11 +15551,11 @@ void testUpdateCheck() {
           std::string("a feed of \"") + bad + "\" yields nothing");
 }
 
-/// Opening editors must not turn the update check on, or ask anything.
+/// Opening editors keeps the update check as it was set and stays silent.
 ///
 /// A host scanning its plugins makes instances and opens editors many times
-/// with nobody there to answer. The preference is machine-wide and not asserted
-/// to any value, only that none of this changes it.
+/// with the screen unattended. The preference is machine-wide, so the check
+/// holds that it stays as found, whatever its value.
 void testUpdateCheckIsQuiet(OvertoniumProcessor &p) {
   section("Update check stays quiet");
 
@@ -13968,8 +15589,8 @@ void testUpdateCheckIsQuiet(OvertoniumProcessor &p) {
 /// The update check asks in the window, once, and says when a release is out.
 ///
 /// Run against the machine's own settings, as the tests above are, so each
-/// value is put back as it was found. "Check for updates" is never pressed,
-/// since that would reach the network.
+/// value is put back as it was found. "Check for updates" stays unpressed,
+/// since pressing it would reach the network.
 void testUpdateDialogs(OvertoniumProcessor &p) {
   section("Update dialogs");
 
@@ -14095,11 +15716,12 @@ void testThePreferenceOutlivesItsWriter() {
         "and the machine is left as it was found");
 }
 
-/// The fetch belongs to the instance, not to the window.
+/// The fetch belongs to the instance.
 ///
-/// So a closing window never joins a network thread on the message thread.
-/// Nothing here reaches the network, so what is pinned is the ownership: a
-/// check that stays put across nine windows cannot be joined by any of them.
+/// So a closing window leaves any network thread to the instance, and the
+/// message thread stays free. The tests here stay off the network, so what is
+/// pinned is the ownership: a check that stays put across nine windows is out
+/// of reach of all of them.
 void testUpdateCheckOutlivesEditors(OvertoniumProcessor &p) {
   section("Update check outlives its editors");
 
@@ -14113,7 +15735,7 @@ void testUpdateCheckOutlivesEditors(OvertoniumProcessor &p) {
   check(&p.updates() == first,
         "nine windows come and go and the fetch is the same one throughout");
 
-  // Both of the things a closing editor does, on a check that never started,
+  // Both of the things a closing editor does, on a check that is still idle,
   // which is the ordinary case since the offer to switch the check on is
   // declined by default.
   p.updates().cancel();
@@ -14169,23 +15791,23 @@ void testEveryControlIsNamed(OvertoniumProcessor &p) {
   check(nameless.empty(), "every slider has a name (" +
                               std::to_string(nameless.size()) + " without)");
 
-  // A name that repeats is a name that does not identify anything. Two
-  // harmonics both called "attack" would leave a listener no better off.
+  // Each name has to be unique to identify anything. Two harmonics both called
+  // "attack" would leave a listener guessing.
   check((int)names.size() == sliders,
         "and no two sliders share one (" + std::to_string(sliders) +
             " sliders, " + std::to_string(names.size()) + " names)");
 
-  // Spot checks, so the shape of a name is fixed rather than merely non-empty.
+  // Spot checks, so the shape of a name is fixed, beyond its being present.
   check(names.count("Harmonic 1 attack") == 1, "a partial names its harmonic");
   check(names.count("Noise attack") == 1, "the noise channel names itself");
   check(names.count("Echo mix") == 1 && names.count("Reverb mix") == 1,
         "and the two mix knobs are told apart by their group");
 
-  // ---- the controls that are not sliders -----------------------------------
+  // ---- the controls besides sliders ----------------------------------------
   //
-  // A button is named by the word on it, but two of them carry a value instead,
-  // which needs a name saying what it is of. So do the converter readouts,
-  // whose digits are drawn rather than written.
+  // A button is named by the word on it, but two of them carry a value, which
+  // needs a name saying what it is of. So do the converter readouts, whose
+  // digits are drawn as a picture.
   std::map<std::string, std::string> titled;
 
   std::function<void(juce::Component &)> walkAll = [&](juce::Component &c) {
@@ -14207,8 +15829,8 @@ void testEveryControlIsNamed(OvertoniumProcessor &p) {
     return std::string{};
   };
 
-  // The shape rather than the reading, since what is loaded by the time this
-  // runs depends on whatever the test before it was doing.
+  // The shape, since what is loaded by the time this runs depends on whatever
+  // the test before it was doing.
   const auto saysBoth = [&named](const std::string &label) {
     const auto title = named(label);
     return title.size() > label.size();
@@ -14228,8 +15850,8 @@ void testEveryControlIsNamed(OvertoniumProcessor &p) {
 
 /// MPE slide, both places it can go.
 ///
-/// Driven through the real MIDI path rather than by poking the voice, since the
-/// wiring is most of what could be wrong.
+/// Driven through the real MIDI path, since the wiring is most of what could be
+/// wrong.
 void testMpeSlide() {
   section("MPE slide");
 
@@ -14284,9 +15906,8 @@ void testMpeSlide() {
     int n = 0;
 
     for (int b = 0; b < 40; ++b) {
-      // Built per block rather than cleared as it goes: the note and the rest
-      // arrive together, and the move lands a block later, which is what a
-      // finger does.
+      // Built fresh per block: the note and the rest arrive together, and the
+      // move lands a block later, which is what a finger does.
       juce::MidiBuffer midi;
 
       if (b == 0) {
@@ -14299,8 +15920,8 @@ void testMpeSlide() {
       buffer.clear();
       p.processBlock(buffer, midi);
 
-      // The first blocks are the attack, which says nothing about the
-      // steady-state spectrum.
+      // The first blocks are the attack, and the steady-state spectrum comes
+      // after it.
       if (b < 20)
         continue;
 
@@ -14318,24 +15939,24 @@ void testMpeSlide() {
 
   // A controller that rests near the centre.
   //
-  // 63 rather than 64 on purpose. JUCE hands a new note the centre of the
-  // timbre axis and calls back only when a value differs, so a rest of exactly
-  // 64 would pass unnoticed.
+  // 63 on purpose. JUCE hands a new note the centre of the timbre axis and
+  // calls back only when a value differs, so a rest of exactly 64 would pass
+  // unnoticed.
   const auto back = rms(63, 0);
   const auto centre = rms(63, 63);
   const auto forward = rms(63, 127);
 
   check(back > 1.0e-5 && forward > 1.0e-5, "the note sounds at both ends");
 
-  // Three points rather than two, so the direction and the middle are both
-  // pinned. Forward takes tracking away and brightens, back adds more and
-  // darkens, and the rest position leaves the patch alone.
+  // Three points, so the direction and the middle are both pinned. Forward
+  // takes tracking away and brightens, back adds more and darkens, and the rest
+  // position leaves the patch alone.
   check(forward > centre * 1.1 && centre > back * 1.1,
         "brightness rises across the travel (" + std::to_string(back) + ", " +
             std::to_string(centre) + ", " + std::to_string(forward) + ")");
 
   // The rest position has to be the patch untouched, or every note from a
-  // controller that never moves would sound wrong.
+  // controller held still would sound wrong.
   setParam(ovt::params::slideDestId, (float)ovt::SlideDestination::Off);
   const auto untouched = rms(63, 63);
 
@@ -14379,7 +16000,7 @@ void testMpeSlide() {
             std::to_string(pressedOn) + " against " + std::to_string(forward) +
             ")");
 
-  // Aimed at tuning it moves pitch rather than level, so both ends still
+  // Aimed at tuning it moves pitch and leaves the level, so both ends still
   // sound. Which pitches is the tuning table's business, tested elsewhere.
   setParam(ovt::params::slideDestId, (float)ovt::SlideDestination::Tuning);
 
@@ -14390,7 +16011,7 @@ void testMpeSlide() {
 /// Option-click on M or S, and the matching menu entry, mute or solo only that
 /// channel. Every other channel's switch goes off, the noise channel's
 /// included, in one undo step, and the same click on a channel that is already
-/// alone puts it back to none.
+/// alone puts every switch back off.
 void testOnlyThisChannel(OvertoniumProcessor &p) {
   section("Muting or soloing only one channel");
 
@@ -14409,7 +16030,8 @@ void testOnlyThisChannel(OvertoniumProcessor &p) {
     return param != nullptr && param->getValue() > 0.5f;
   };
 
-  // Written with no gesture, as automation writes, so none of it is undone.
+  // Written outside a gesture, as automation writes, so it stays out of the
+  // undo history.
   const auto set = [&p](const juce::String &id, bool state) {
     if (auto *param = p.apvts.getParameter(id))
       param->setValueNotifyingHost(state ? 1.0f : 0.0f);
@@ -14564,8 +16186,8 @@ void testClearMuteAndSolo(OvertoniumProcessor &p) {
   check(on(ovt::params::muteSuffix) == 0 && on(ovt::params::soloSuffix) == 0,
         "nothing is muted or soloed to begin with");
 
-  // Scattered rather than contiguous, and the noise channel among them, since
-  // it carries the same two switches and sits outside the series.
+  // Scattered, and the noise channel among them, since it carries the same two
+  // switches and sits outside the series.
   for (int i : {0, 7, 19, 31})
     set(ovt::params::oscParamId(ovt::params::muteSuffix, i), true);
 
@@ -14612,8 +16234,7 @@ void testClearMuteAndSolo(OvertoniumProcessor &p) {
   ovt::params::clearChannelSwitch(p.apvts, ovt::params::muteSuffix);
   check(on(ovt::params::muteSuffix) == 0, "and then the mutes go too");
 
-  // Nothing to clear is not an error, and the entries say so rather than
-  // disappearing.
+  // With every switch already off, the entries stay in the menu and say so.
   {
     MuteSoloButton button(p.apvts, "S",
                           ovt::params::oscParamId(ovt::params::soloSuffix, 1),
@@ -14722,7 +16343,7 @@ void testANoticeCanReplaceItself() {
 
 int main(int argc, char **argv) {
   // See the same line in dsp_test: unbuffered, so a crash keeps whatever it
-  // printed before it, and not _IOLBF, which the Windows CRT ignores.
+  // printed before it. The Windows CRT ignores _IOLBF.
   std::setvbuf(stdout, nullptr, _IONBF, 0);
 
   juce::ScopedJuceInitialiser_GUI juceInit;
@@ -14730,8 +16351,8 @@ int main(int argc, char **argv) {
   const auto processorOwner = std::make_unique<OvertoniumProcessor>();
   auto &processor = *processorOwner;
 
-  // Writes docs/parameters.json from the layout and stops, rather than
-  // testing. The check further down then holds the file to it.
+  // Writes docs/parameters.json from the layout and stops there. The check
+  // further down then holds the file to it.
   if (argc == 2 && std::strcmp(argv[1], "--write-parameters") == 0) {
     const auto file = parameterReferenceFile();
     const bool written =
@@ -14782,6 +16403,7 @@ int main(int argc, char **argv) {
   testSettingsMenu(processor);
   testFitAllChannels(processor);
   testZoomTickFollowsTheZoom(processor);
+  testZoomFromText();
   testDrawingAcrossTheFaders(processor);
   testSelectingChannels(processor);
   testToolButtonShowsTheTool(processor);
@@ -14794,6 +16416,10 @@ int main(int argc, char **argv) {
   testNoiseStringKnobs(processor);
   testPlayingReadouts(processor);
   testPlayingBar(processor);
+  testPlayingMetersReadAloud(processor);
+  testParameterTextReadsBack(processor);
+  testScalaFiles(processor);
+  testMtsEsp(processor);
   testBarRightClicks(processor);
   testTuningBar(processor);
   testAdaptiveReadouts(processor);
@@ -14835,6 +16461,7 @@ int main(int argc, char **argv) {
   testUndo(processor);
   testAutomationLeavesNoHistory(processor);
   testUndoGrouping(processor);
+  testChannelCopyAndPaste(processor);
   testCharacterControl(processor);
   testStandaloneWindow(processor);
   testBusLayouts(processor);

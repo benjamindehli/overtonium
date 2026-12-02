@@ -26,7 +26,7 @@ namespace ovt {
 ///
 /// A release velocity of 64 is neutral, 127 leaves twice the level and 1 half
 /// of it, geometrically. Zero is neutral too, since many keyboards send zero
-/// or a note-on of velocity zero when they cannot sense release.
+/// or a note-on of velocity zero when their keys sense only the press.
 inline float liftFromVelocity(int velocity) noexcept {
   if (velocity <= 0)
     return 1.0f;
@@ -40,7 +40,7 @@ inline float liftFromVelocity(int velocity) noexcept {
 ///
 /// The pool is larger than the maximum user-selectable polyphony, so a
 /// stolen voice can finish its 4 ms fade from the surplus and stealing
-/// never clicks.
+/// stays click-free.
 class SynthEngine {
 public:
   /// The most voices a player can ask for, and the pool behind them with
@@ -54,7 +54,7 @@ public:
   /// The held chord as Adaptive last settled it, for the Tuning bar. Copies it
   /// into @p out and returns true if it has been settled again since the last
   /// call, or returns false and leaves @p out alone. Call from one thread
-  /// only, not the audio thread, which writes it.
+  /// only, other than the audio thread, which writes it.
   bool readAdaptiveSnapshot(AdaptiveSnapshot &out) noexcept {
     return adaptiveSnapshots.read(out);
   }
@@ -73,8 +73,8 @@ public:
   void setLegato(bool on) noexcept;
 
   /// How far apart two key presses can be and still count as one chord, in
-  /// seconds. A key struck with others and landing under the top note is a
-  /// chord note, never the melody stepping down.
+  /// seconds. A key struck with others and landing under the top note is always
+  /// a chord note.
   static constexpr double kChordWindowSeconds = 0.04;
 
   /// How far below the top note a key can land and still be read as the
@@ -83,10 +83,10 @@ public:
   static constexpr int kStepDown = 4;
 
   /// How quickly a note that has handed its phrase on goes once its key is up,
-  /// in seconds. Short enough not to smear, long enough not to click.
+  /// in seconds. Short enough to stay clean, long enough to stay click-free.
   static constexpr double kHandoffFadeSeconds = 0.02;
 
-  /// Ordinary keyboard notes, which belong to no channel. A lift is the
+  /// Ordinary keyboard notes, which use channel 0. A lift is the
   /// release velocity as a gain. See liftFromVelocity.
   void noteOn(int note, float velocity, const SynthParams &p) noexcept;
   void noteOff(int note, float lift = 1.0f) noexcept;
@@ -128,9 +128,9 @@ public:
   }
 
   /// The middle pedal of a piano. Going down, it catches the keys that are down
-  /// at that moment, not the ones only the sustain pedal is holding, and holds
-  /// those notes once their keys come up, until it comes up itself. Keys
-  /// pressed after it went down are not caught.
+  /// at that moment, leaving out the ones only the sustain pedal is holding,
+  /// and holds those notes once their keys come up, until it comes up
+  /// itself. Keys pressed after it went down play as usual.
   ///
   /// When it comes up, a note it was holding passes to the sustain pedal if
   /// that is down. Under MPE the parser keeps the sustain pedal, one for each
@@ -151,10 +151,10 @@ public:
   //
   // For MPE, where every note has its own MIDI channel. The channel is part of
   // the note's identity, so the same key can sound twice on two channels.
-  // These sit alongside the ordinary entry points, and voices started by one
-  // kind are never found by the other.
+  // These sit alongside the ordinary entry points, and each kind finds only the
+  // voices it started.
 
-  /// @param channel  1 to 16, and never 0, which is what an ordinary note uses.
+  /// @param channel  1 to 16. 0 is what an ordinary note uses.
   void noteOnPerNote(int channel, int note, float velocity,
                      const SynthParams &p) noexcept;
   void noteOffPerNote(int channel, int note, float lift = 1.0f) noexcept;
@@ -210,7 +210,7 @@ public:
 
   /// How close in cents a partial has to come to a string's mode to count
   /// as feeding it at half weight. Wider than a mode is at a long DECAY, so
-  /// drift and vibrato do not make the side flicker.
+  /// the side stays steady under drift and vibrato.
   static constexpr double kPanWidthCents = 5.0;
 
   /// The string modes a partial is matched against, from the fundamental up.
@@ -224,7 +224,7 @@ public:
   static constexpr int kFifthsOctaves = 4;
 
   /// Loudest instance of each partial across the sounding voices, 0..1. The
-  /// loudest rather than the sum, so a chord does not pin the display.
+  /// loudest, so a chord keeps the display in range. A sum would pin it.
   float getPartialLevel(int index0) const noexcept {
     return partialLevels[(size_t)index0].load(std::memory_order_relaxed);
   }
@@ -328,11 +328,11 @@ private:
   Voice *findFreeVoice() noexcept;
   /// The oldest sounding voice other than `spare`, which is the top line when
   /// there is one, since stealing the melody is always heard. `spare` goes
-  /// only when nothing else can.
+  /// last.
   Voice *findOldestSounding(int spare = -1) noexcept;
 
-  /// The voice it costs least to take outright, for when the pool has nothing
-  /// free and the new note cannot wait for a fade.
+  /// The voice it costs least to take outright, for when the pool is
+  /// full and the new note needs a voice at once.
   Voice *findQuietestExpendable() noexcept;
   int countSounding() const noexcept;
 
@@ -355,8 +355,8 @@ private:
     std::array<float, kNumHarmonics> keyboards{};
 
     /// Whether any voice has reported this partial yet in this pass. A partial
-    /// can sound at a peak of zero, so a peak above zero cannot stand in for
-    /// this.
+    /// can sound at a peak of zero, so this flag is needed alongside the
+    /// peak.
     std::array<bool, kNumHarmonics> claimed{};
     bool noiseClaimed = false;
 
@@ -385,7 +385,7 @@ private:
   /// Combo), one source for the whole
   /// instrument and sized from every voice rendered in this chunk at once.
   /// Part of it follows the sum of the notes' powers, and a fixed share
-  /// follows only the loudest note, so the hiss does not build up as keys are
+  /// follows only the loudest note, so that share stays the same as keys are
   /// added. See kFmFixedHiss.
   void renderHiss(float *left, float *right, int numFrames,
                   const SynthParams &p,
@@ -405,7 +405,8 @@ private:
   /// Stores what a render pass gathered into the atomics the editor reads.
   void publish(const Activity &) noexcept;
 
-  /// Moves the whole pool to a new render rate, if it is not there already.
+  /// Moves the whole pool to a new render rate, when it differs from the
+  /// current one.
   void setRenderRate(double rate) noexcept;
 
   /// The render rate the settings ask for, clamped to something the host can
@@ -420,8 +421,8 @@ private:
   std::array<bool, kPoolSize> caughtBySostenuto{};
   std::array<bool, kPoolSize> heldBySostenuto{};
 
-  /// Held by either pedal rather than by a key. Such a note does not count as
-  /// a key that is down, for a glide or the top line.
+  /// Held by either pedal, with its key up. For a glide or the top line, such
+  /// a note counts as a key that is up.
   bool heldByPedal(size_t i) const noexcept {
     return heldBySustain[i] || heldBySostenuto[i];
   }
@@ -463,7 +464,7 @@ private:
   std::array<float, kPoolSize> heldLift{};
 
   /// How much of a block the reduced-rate path takes at a time. Fixed, so the
-  /// scratch is a member and the audio thread never allocates.
+  /// scratch is a member and the audio thread stays allocation free.
   static constexpr int kLofiChunk = 512;
 
   /// Where the pool is rendered when the converter is running, before the
@@ -472,15 +473,15 @@ private:
   std::array<float, kLofiChunk> lofiScratchR{};
 
   /// How much of a block the shared modulators are worked out at a time.
-  /// Fixed so the table is a member and the audio thread never allocates, and
-  /// large enough that a usual host buffer takes one pass.
+  /// Fixed so the table is a member and the audio thread stays allocation free,
+  /// and large enough that a usual host buffer takes one pass.
   static constexpr int kModChunk = 2048;
   static constexpr int kModBoundaries = kModChunk / Voice::kControlBlock + 1;
   static_assert(Voice::kMaxPowerBlocks >= kModBoundaries,
                 "a voice keeps a power for every block of the longest chunk");
 
   /// One channel's worth after another, the noise channel last, which is why
-  /// there are 33 of them and not 32.
+  /// there are 33 of them.
   std::array<float, (kNumHarmonics + 1) * kModBoundaries> sharedPitch{};
   std::array<float, (kNumHarmonics + 1) * kModBoundaries> sharedAmp{};
 
@@ -499,16 +500,18 @@ private:
   double motorTurns = 0.0;
 
   /// The synthesizers' noise: its own stream, the gain each band reached at
-  /// the end of the last block, and the low band's two filter stages.
+  /// the end of the last block, the low band's two filter stages, and the
+  /// pole that rounds off the motor pedal's top band.
   static constexpr std::uint32_t kHissSeed = 0x7f4a7c15u;
   Xorshift hissRandom{kHissSeed};
   float hissLowGain = 0.0f;
   float hissHighGain = 0.0f;
   float hissFirst = 0.0f;
   float hissLowState = 0.0f;
+  float hissTopState = 0.0f;
 
   /// Where the reduced rate has got to between host samples, carried across
-  /// blocks so the hold pattern does not restart every buffer.
+  /// blocks so the hold pattern runs on across buffers.
   double resamplePhase = 1.0;
   float heldL = 0.0f, heldR = 0.0f;
 
@@ -522,27 +525,31 @@ private:
 
   /// The keys that are down in legato, oldest first, so releasing the one
   /// sounding can fall back to whichever is still held. A fixed array so the
-  /// audio thread never allocates.
+  /// audio thread stays allocation free.
   std::array<int, 128> legatoHeld{};
   int legatoDepth = 0;
 
-  /// The tuning the phrase started under, since a note-off carries no
-  /// parameters.
+  /// The tuning the phrase started under, since a note-off carries only the
+  /// note and its lift.
   Temperament legatoTemperament = Temperament::Equal;
   int legatoRoot = 0;
+  ScaleTable legatoScale;
+  KeyTable legatoKeys;
   double legatoReferenceHz = 440.0;
 
-  /// Where a key is tuned. A fixed temperament is a table. Adaptive settles it
-  /// with the held chord. See settleAdaptive.
+  /// Where a key is tuned. An MTS-ESP master's table, when active, decides it.
+  /// Otherwise a fixed temperament is a table, and Adaptive settles it with
+  /// the held chord. See settleAdaptive.
   ///
   /// @param self  the voice this key is going to, left out of what it is tuned
   ///              against, since it may still be sounding its old note.
   double frequencyFor(int note, Temperament temperament, int root,
-                      double referenceHz, const Voice *self) noexcept;
+                      double referenceHz, const ScaleTable &scale,
+                      const KeyTable &keys, const Voice *self) noexcept;
 
   /// Which of its five versions each pitch class took last, -2 to 2 commas
   /// from its place in just major on the root. A key with nothing to tune
-  /// against takes this, which keeps a progression from drifting a comma at
+  /// against takes this, which stops a progression drifting a comma at
   /// a time. Cleared on reset.
   std::array<int, 12> adaptiveVersion{};
 
@@ -576,21 +583,22 @@ private:
                 "room for every voice and the key going down");
 
   /// The tuning the held chord was last settled under and how fast it moves,
-  /// kept for a key coming up, which carries no parameters.
+  /// kept for a key coming up, which carries only the note and its lift.
   bool adaptiveOn = false;
   double adaptiveRetune = 0.03;
   bool harmonicSevenths = true;
   bool adaptiveHome = false;
 
-  /// Drops a key from the stack. Does nothing if it was not in it.
+  /// Drops a key from the stack, if it is there.
   void legatoRelease(int note) noexcept;
 
   /// The glide settings as of the last render or note, for a legato phrase
-  /// falling back to a held key, which arrives without parameters.
+  /// falling back to a held key, which happens on a note-off carrying only the
+  /// note and its lift.
   GlideSettings glide;
 
   /// The last note started, for a glide whose voice has already finished and
-  /// left nothing to start from but where it was. Zero before the first note.
+  /// left only where it was to start from. Zero before the first note.
   double lastNoteFrequency = 0.0;
   uint64_t ageCounter = 0;
   bool sustainDown = false;
@@ -628,7 +636,7 @@ private:
   }
 
   /// How far down the sustain pedal is for each MIDI channel's notes: nought
-  /// for an ordinary keyboard's, which belong to no channel, and one to
+  /// for an ordinary keyboard's, on channel 0, and one to
   /// sixteen for MPE notes, set from their zone's pedal.
   std::array<float, 17> sustainDepth{};
   float depthFor(const Voice &v) const noexcept {
@@ -654,10 +662,9 @@ private:
   float smoothedMasterGain = -1.0f;
 
   // The master effects. They sit after the voices and before the master fader,
-  // so moving the fader cannot change the wet to dry balance.
+  // so moving the fader keeps the wet to dry balance.
   //
-  // Wobble is first, so the echo repeats what the wobble did rather than
-  // wobbling on its own.
+  // Wobble is first, so the echo repeats what the wobble did.
   Wobble wobble;
   BusDrive busDrive;
 

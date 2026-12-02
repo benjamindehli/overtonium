@@ -27,8 +27,8 @@ struct Applier {
     pending[id] = plainValue;
   }
 
-  /// Sends only the values that actually differ, once each, so a host is not
-  /// told about changes that did not happen.
+  /// Sends only the values that actually differ, once each, so a host hears
+  /// only of real changes.
   void flush() const {
     for (const auto &wanted : pending) {
       auto *p = apvts.getParameter(wanted.first);
@@ -129,12 +129,13 @@ struct Applier {
     // Every factory preset is voiced on the dB velocity curve.
     set(params::velocityCurveId, (float)VelocityCurve::Decibels);
 
-    // Everything global that is part of the sound rather than the setup.
-    // Nothing here may write a session parameter, see kSessionParamIds.
+    // Everything global that belongs to the sound. Session parameters belong to
+    // the setup and stay out of this, see kSessionParamIds.
     set(params::stretchId, 0.0f);
     set(params::trackId, 0.0f);
 
-    // The oscillator character. A patch that says nothing gets the plain sine.
+    // The oscillator character. A patch that leaves it unset gets the plain
+    // sine.
     set(params::characterId, (float)(int)Character::Pure);
 
     // Each modulator runs per note unless a patch shares it.
@@ -170,8 +171,8 @@ struct Applier {
     // settings go back to the panel defaults either way.
     set(params::echoOnId, 0.0f);
 
-    // The echo machine, set even when the echo is off so nothing carries over
-    // from the session. Tape by default.
+    // The echo machine, set even when the echo is off so every setting comes
+    // from the preset and the session's are replaced. Tape by default.
     set(params::echoTypeId, (float)(int)EchoType::Tape);
     set(params::reverbTypeId, (float)(int)ReverbType::Room);
     set(params::echoMixId, 0.25f);
@@ -185,7 +186,7 @@ struct Applier {
     set(params::reverbDampId, 0.5f);
     set(params::reverbPreDelayId, 0.0f);
 
-    // No resonator unless a preset asks for it, settings back to defaults.
+    // The resonator off until a preset asks for it, settings back to defaults.
     set(params::resonatorModeId, (float)(int)ResonatorMode::Off);
     set(params::resonatorMixId, 0.5f);
     set(params::resonatorDecayId, params::kResonatorDecayDefault);
@@ -210,8 +211,8 @@ struct Applier {
     }
   }
 
-  /// Switches the reverb on. The machine is named rather than numbered so the
-  /// case says what it sounds like. Room by default.
+  /// Switches the reverb on. The machine is named, so the case says what it
+  /// sounds like. Room by default.
   void reverb(float mix, float decay, float damping,
               ReverbType type = ReverbType::Room) const {
     set(params::reverbOnId, 1.0f);
@@ -221,8 +222,8 @@ struct Applier {
     set(params::reverbDampId, damping);
   }
 
-  /// Which oscillator the partials are, by name rather than by number. The
-  /// generator writes the number, which a test checks is equivalent.
+  /// Which oscillator the partials are, by name. The generator writes the
+  /// number, which a test checks is equivalent.
   void character(Character c) const { set(params::characterId, (float)(int)c); }
 
   /// What the series is made of, before anything is done to it.
@@ -252,6 +253,7 @@ struct Applier {
 // this list line by line.
 const char *const kNames[] = {
     "2-bit Fuzz Organ",
+    "2MuchModulation",
     "60s Organ",
     "6581 Pulse",
     "6581 Sawtooth",
@@ -260,6 +262,7 @@ const char *const kNames[] = {
     "Big Saw",
     "Cathedral",
     "Chapel",
+    "Coil Piano",
     "Combo Organ",
     "DigiLog",
     "Dire Dire EP",
@@ -279,6 +282,7 @@ const char *const kNames[] = {
     "KarplusStrong",
     "Lo-fi",
     "Metallic Piano",
+    "Motorium",
     "Music Box",
     "Nylon EP",
     "Odd Harmonics",
@@ -334,8 +338,9 @@ juce::File userDirectory() {
 }
 
 juce::Array<juce::File> userPresets() {
-  // Recursive, since a folder in the preset directory is a group in the
-  // menu. Symlinks are not followed, so a loop cannot recurse forever.
+  // Recursive, since a folder in the preset directory is a group in the menu.
+  // The search stays out of symlinked folders, so a symlink loop leaves it
+  // finite.
   auto found = userDirectory().findChildFiles(juce::File::findFiles, true,
                                               juce::String("*") + kExtension,
                                               juce::File::FollowSymlinks::no);
@@ -347,7 +352,7 @@ juce::Array<juce::File> userPresets() {
 }
 
 juce::String sanitiseName(const juce::String &raw) {
-  // Everything a filename cannot carry on some platform, plus leading and
+  // Every character some platform refuses in a filename, plus leading and
   // trailing whitespace.
   auto name = raw.removeCharacters("\\/:*?\"<>|").trim();
 
@@ -373,13 +378,13 @@ capture(APVTS &apvts, const juce::String &name,
     auto *entry = doc->createNewChildElement(kParamTag);
     entry->setAttribute("id", ranged->paramID);
 
-    // Plain rather than normalised, so widening a range later does not move
-    // saved presets.
+    // Plain values, so saved presets keep their sound when a range widens
+    // later.
     entry->setAttribute("value",
                         (double)ranged->convertFrom0to1(ranged->getValue()));
   }
 
-  // The one thing in a preset that is not a parameter. Numbered from one, as
+  // The one thing in a preset outside the parameters. Numbered from one, as
   // on the panel and in the parameter ids.
   if (channels != nullptr) {
     for (int m = 0; m < params::kNumMacros; ++m) {
@@ -441,7 +446,7 @@ int restore(APVTS &apvts, const juce::XmlElement &doc,
     }
   }
 
-  // A file saved before a parameter existed does not name it, and the
+  // A file saved before a parameter existed leaves it out, and the
   // parameter would otherwise keep whatever the last patch left. See
   // params::valueInOlderFiles.
   for (auto *p : apvts.processor.getParameters()) {
@@ -512,8 +517,8 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
   const auto number = [](float v) {
     auto text = juce::String(v, 4).trimCharactersAtEnd("0");
 
-    // A float literal needs a digit after the point: 5.0f compiles and 5f does
-    // not.
+    // A float literal needs a digit after the point: 5.0f compiles and 5f
+    // fails.
     if (text.endsWithChar('.'))
       text += "0";
 
@@ -524,9 +529,9 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
     return r->convertFrom0to1(r->getValue());
   };
 
-  // The baseline is what neutralBase leaves, not the parameter defaults,
-  // which differ for the per-partial levels. So the patch is put aside,
-  // neutralBase is run and read, and the patch is put back.
+  // The baseline is what neutralBase leaves. It differs from the parameter
+  // defaults in the per-partial levels. So the patch is put aside, neutralBase
+  // is run and read, and the patch is put back.
   const auto patch = capture(apvts, name);
 
   ap.neutralBase();
@@ -548,7 +553,7 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
     if (ranged == nullptr)
       continue;
 
-    // A preset may not touch the session parameters.
+    // A preset leaves the session parameters alone.
     if (params::isSessionParam(ranged->paramID))
       continue;
 
@@ -605,8 +610,8 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
       values.push_back(found->second);
     }
 
-    // Only when every strip moved, so a neutral value is never written as if
-    // chosen.
+    // Only when every strip moved, so every value written is one the preset
+    // chose.
     if ((int)values.size() != kNumHarmonics)
       continue;
 
@@ -621,7 +626,7 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
     const juce::String constant = juce::String("params::") + row.constant;
 
     if (uniform) {
-      // Without the f, since allOsc takes a double and narrows it once.
+      // A double literal, since allOsc takes a double and narrows it once.
       lines.add("    ap.allOsc(" + constant + ", [](int) { return " +
                 number(values.front()).dropLastCharacters(1) + "; });");
       continue;
@@ -652,7 +657,7 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
     lines.add(line);
   }
 
-  // Whatever the rows above did not cover, strips first and globals after.
+  // Whatever the rows above left, strips first and globals after.
   for (bool strips : {true, false})
     for (const auto &entry : changed)
       if (entry.first.startsWithChar('h') == strips)
@@ -668,7 +673,7 @@ juce::String factoryCode(APVTS &apvts, const juce::String &name) {
 namespace {
 /// Queues the factory preset of that name on `ap`.
 ///
-/// @return false when there is no preset of that name.
+/// @return false for an unknown name.
 bool build(const Applier &ap, const juce::String &name) {
   // clang-format off
   //
@@ -729,10 +734,124 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.set("wobble", 0.0762f);
     return true;
   }
+  if (name == "2MuchModulation") {
+    ap.neutralBase();
+
+    // Every partial on VCO moves the next one's phase at an index of 3 and has
+    // its level moved by the one before it, both round the whole series, so
+    // all 32 modulate each other at once. Each is struck and dies away over
+    // nearly three seconds with nothing held. The outer partials come in
+    // first and the middle ones last, up to 2.4 s late, and the middle ones
+    // glide the longest. Panned hard left and right in turn, through 10 bits,
+    // the resonator on Open, the echo and the modulated plate. The mod wheel
+    // brings in the noise channel and its string.
+
+    ap.oscTable(params::glideSuffix,
+                {0.0643f, 0.0709f, 0.0778f, 0.0852f, 0.0931f, 0.1014f, 0.1103f,
+                 0.1198f, 0.1298f, 0.1406f, 0.1519f, 0.1641f, 0.1769f, 0.1907f,
+                 0.2052f, 0.2208f, 0.2052f, 0.1907f, 0.1769f, 0.1641f, 0.1519f,
+                 0.1406f, 0.1298f, 0.1198f, 0.1103f, 0.1014f, 0.0931f, 0.0852f,
+                 0.0778f, 0.0709f, 0.0643f, 0.0582f});
+    ap.oscTable(params::pmShapeSuffix,
+                {9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f, 16.0f, 17.0f,
+                 18.0f, 19.0f, 20.0f, 21.0f, 22.0f, 23.0f, 24.0f, 25.0f, 26.0f,
+                 27.0f, 28.0f, 29.0f, 30.0f, 31.0f, 32.0f, 33.0f, 34.0f, 35.0f,
+                 36.0f, 37.0f, 38.0f, 39.0f, 8.0f});
+    ap.allOsc(params::pmDepthSuffix, [](int) { return 299.7088; });
+    ap.allOsc(params::driftSuffix, [](int) { return 2.0522; });
+    ap.allOsc(params::strikeSuffix, [](int) { return 1.0; });
+    ap.allOsc(params::attackSuffix, [](int) { return 0.005; });
+    ap.allOsc(params::decaySuffix, [](int) { return 2.7844; });
+    ap.allOsc(params::sustainSuffix, [](int) { return 0.0; });
+    ap.oscTable(params::releaseSuffix,
+                {0.5595f, 0.3864f, 0.2669f, 0.1843f, 0.1273f, 0.0879f, 0.0607f,
+                 0.0419f, 0.029f, 0.02f, 0.0138f, 0.0095f, 0.0066f, 0.0045f,
+                 0.0031f, 0.0022f, 0.0031f, 0.0045f, 0.0066f, 0.0095f, 0.0138f,
+                 0.02f, 0.029f, 0.0419f, 0.0607f, 0.0879f, 0.1273f, 0.1843f,
+                 0.2669f, 0.3864f, 0.5595f, 0.8102f});
+    ap.oscTable(params::amShapeSuffix,
+                {38.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f,
+                 15.0f, 16.0f, 17.0f, 18.0f, 19.0f, 20.0f, 21.0f, 22.0f, 23.0f,
+                 24.0f, 25.0f, 26.0f, 27.0f, 28.0f, 29.0f, 30.0f, 31.0f, 32.0f,
+                 33.0f, 34.0f, 35.0f, 36.0f, 37.0f});
+    ap.allOsc(params::amRateSuffix, [](int) { return 0.01; });
+    ap.allOsc(params::amDepthSuffix, [](int) { return 0.4987; });
+    ap.allOsc(params::velSuffix, [](int) { return 0.265; });
+    ap.allOsc(params::volumeSuffix, [](int) { return 1.0; });
+    ap.oscTable(params::panSuffix,
+                {-1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f,
+                 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f,
+                 -1.0f, 0.9369f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f,
+                 1.0f, -1.0f, 0.9244f, -1.0f, 1.0f});
+    ap.set("h01_delay", 0.0037f);
+    ap.set("h02_delay", 0.0089f);
+    ap.set("h03_delay", 0.0163f);
+    ap.set("h04_delay", 0.0269f);
+    ap.set("h05_delay", 0.0419f);
+    ap.set("h06_delay", 0.0633f);
+    ap.set("h07_delay", 0.0937f);
+    ap.set("h08_delay", 0.1369f);
+    ap.set("h09_delay", 0.1983f);
+    ap.set("h10_delay", 0.2857f);
+    ap.set("h11_delay", 0.4101f);
+    ap.set("h12_delay", 0.5869f);
+    ap.set("h13_delay", 0.8383f);
+    ap.set("h14_delay", 1.196f);
+    ap.set("h15_delay", 1.7046f);
+    ap.set("h16_delay", 2.428f);
+    ap.set("h17_delay", 1.7046f);
+    ap.set("h18_delay", 1.196f);
+    ap.set("h19_delay", 0.8383f);
+    ap.set("h20_delay", 0.5869f);
+    ap.set("h21_delay", 0.4101f);
+    ap.set("h22_delay", 0.2857f);
+    ap.set("h23_delay", 0.1983f);
+    ap.set("h24_delay", 0.1369f);
+    ap.set("h25_delay", 0.0937f);
+    ap.set("h26_delay", 0.0633f);
+    ap.set("h27_delay", 0.0419f);
+    ap.set("h28_delay", 0.0269f);
+    ap.set("h29_delay", 0.0163f);
+    ap.set("h30_delay", 0.0089f);
+    ap.set("h31_delay", 0.0037f);
+    ap.set("character", 10.0f);
+    ap.set("echoAge", 0.3878f);
+    ap.set("echoFeedback", 0.7661f);
+    ap.set("echoMix", 0.2977f);
+    ap.set("echoOn", 1.0f);
+    ap.set("echoTime", 0.2415f);
+    ap.set("glideTrigger", 1.0f);
+    ap.set("lofiBits", 3.0f); // 10 bits
+    ap.set("masterGain", -13.0f);
+    ap.set("noise_aftertouch", 1.0f);
+    ap.set("noise_amDepth", 1.0f);
+    ap.set("noise_amRate", 21.401f);
+    ap.set("noise_amShape", 5.0f);
+    ap.set("noise_attack", 0.1511f);
+    ap.set("noise_colour", 0.2092f);
+    ap.set("noise_string", 0.069f);
+    ap.set("noise_stringDamp", 0.7154f);
+    ap.set("noise_stringDecay", 5.5012f);
+    ap.set("noise_stringPoint", 0.1948f);
+    ap.set("noise_vel", 0.0f);
+    ap.set("resonatorDamp", 0.017f);
+    ap.set("resonatorDecay", 1.1993f);
+    ap.set("resonatorMix", 0.4038f);
+    ap.set("resonatorMode", 2.0f); // Open
+    ap.set("reverbDamp", 0.2047f);
+    ap.set("reverbDecay", 4.0121f);
+    ap.set("reverbMix", 0.1979f);
+    ap.set("reverbOn", 1.0f);
+    ap.set("reverbPreDelay", 0.0162f);
+    ap.set("reverbType", 1.0f); // Modulated Plate
+    ap.set("track", 3.8f);
+    ap.set("wobble", 0.0595f);
+    return true;
+  }
   if (name == "60s Organ") {
     ap.neutralBase();
 
-    // A combo organ that has not been serviced: detuned partials that beat, a
+    // A combo organ overdue for a service: detuned partials that beat, a
     // noise key click, Diode, and a driven bucket brigade echo into a spring.
 
     ap.oscTable(params::releaseSuffix,
@@ -1236,13 +1355,14 @@ bool build(const Applier &ap, const juce::String &name) {
     // A small pipe organ in a chapel, on the PD character. The fundamental
     // carries it, with a quiet principal chorus of octaves and fifths that
     // holds under it. The rest of the series falls back quickly to a low
-    // sustain and drifts, so it mostly colours the start of a note. Velocity
-    // does nothing, as on an organ, and aftertouch brings the chorus up.
-    // Every partial above the fundamental wavers on a slow random tremolo, as
-    // the wind into small pipes does, and is panned hard to one side, as
-    // pipes stand across a case. The noise channel gives each note a breath
-    // and a short chiff through its string. A short digital echo, the room
-    // and the resonator's open strings make the small stone room around it.
+    // sustain and drifts, so it mostly colours the start of a note. Every note
+    // plays at the same level whatever the velocity, as on an organ, and
+    // aftertouch brings the chorus up. Every partial above the fundamental
+    // wavers on a slow random tremolo, as the wind into small pipes does, and
+    // is panned hard to one side, as pipes stand across a case. The noise
+    // channel gives each note a breath and a short chiff through its string. A
+    // short digital echo, the room and the resonator's open strings make the
+    // small stone room around it.
 
     ap.allOsc(params::strikeSuffix, [](int) { return 0.0943; });
     ap.oscTable(params::attackSuffix,
@@ -1397,6 +1517,148 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.set("reverbOn", 1.0f);
     ap.set("reverbPreDelay", 0.0402f);
     ap.set("track", 3.5f);
+    return true;
+  }
+  if (name == "Coil Piano") {
+    ap.neutralBase();
+
+    // An electric piano on Coil. The fundamental leads, with the other
+    // partials a quarter of its level and panned left and right in pairs.
+    // Each is struck and dies away with nothing held, the higher ones sooner.
+    // The higher ones follow velocity more, so hard notes are brighter. The vibrato and the
+    // drift grow up the series, the series is stretched a little, and every
+    // partial wavers in level together. The mod wheel brightens it and
+    // brings in the noise channel's struck string as an attack. Through the
+    // resonator on Piano, the echo, the room and the cassette.
+
+    ap.oscTable(params::pmRateSuffix,
+                {4.934f, 5.1067f, 5.291f, 5.4822f, 5.6802f, 5.8854f, 6.098f,
+                 6.3184f, 6.5465f, 6.7831f, 7.028f, 7.2819f, 7.5451f, 7.8175f,
+                 8.1f, 8.3924f, 8.6959f, 9.0098f, 9.3354f, 9.6725f, 10.022f,
+                 10.3841f, 10.7591f, 11.1479f, 11.5503f, 11.9677f, 12.4001f,
+                 12.8481f, 13.312f, 13.7931f, 14.291f, 14.8075f});
+    ap.oscTable(params::pmDepthSuffix,
+                {0.0015f, 0.0504f, 0.1055f, 0.1657f, 0.2315f, 0.3034f, 0.3819f,
+                 0.4678f, 0.5616f, 0.6641f, 0.7761f, 0.8985f, 1.0323f, 1.1785f,
+                 1.3382f, 1.5128f, 1.7035f, 1.9119f, 2.1397f, 2.3886f, 2.6606f,
+                 2.9578f, 3.2826f, 3.6375f, 4.0254f, 4.4492f, 4.9124f, 5.4185f,
+                 5.9715f, 6.5759f, 7.2363f, 7.9579f});
+    ap.oscTable(params::driftSuffix,
+                {1.0192f, 1.1499f, 1.2851f, 1.425f, 1.5698f, 1.7195f, 1.8743f,
+                 2.0346f, 2.2003f, 2.3718f, 2.5492f, 2.7327f, 2.9225f, 3.1189f,
+                 3.3221f, 3.5323f, 3.7497f, 3.9746f, 4.2073f, 4.448f, 4.6971f,
+                 4.9547f, 5.2212f, 5.4969f, 5.7821f, 6.0772f, 6.3824f, 6.6982f,
+                 7.0248f, 7.3628f, 7.7123f, 8.0626f});
+    ap.allOsc(params::strikeSuffix, [](int) { return 0.5672; });
+    ap.allOsc(params::attackSuffix, [](int) { return 0.0002; });
+    ap.oscTable(params::decaySuffix,
+                {3.0288f, 2.606f, 2.2424f, 1.9294f, 1.6602f, 1.4285f, 1.2291f,
+                 1.0575f, 0.91f, 0.783f, 0.6737f, 0.5797f, 0.4988f, 0.4292f,
+                 0.3693f, 0.3178f, 0.2734f, 0.2352f, 0.2024f, 0.1742f, 0.1499f,
+                 0.1289f, 0.111f, 0.0955f, 0.0821f, 0.0707f, 0.0608f, 0.0523f,
+                 0.045f, 0.0387f, 0.0333f, 0.0288f});
+    ap.allOsc(params::sustainSuffix, [](int) { return 0.0; });
+    ap.oscTable(params::releaseSuffix,
+                {0.5174f, 0.4523f, 0.3954f, 0.3456f, 0.3021f, 0.2641f, 0.2309f,
+                 0.2018f, 0.1764f, 0.1542f, 0.1348f, 0.1178f, 0.103f, 0.09f,
+                 0.0787f, 0.0688f, 0.0602f, 0.0526f, 0.046f, 0.0402f, 0.0351f,
+                 0.0307f, 0.0268f, 0.0235f, 0.0205f, 0.0179f, 0.0157f, 0.0137f,
+                 0.012f, 0.0105f, 0.0092f, 0.008f});
+    ap.allOsc(params::amRateSuffix, [](int) { return 5.4516; });
+    ap.allOsc(params::amDepthSuffix, [](int) { return 0.4811; });
+    ap.oscTable(params::velSuffix,
+                {0.0474f, 0.2947f, 0.3255f, 0.3563f, 0.3871f, 0.4179f, 0.4487f,
+                 0.4795f, 0.5103f, 0.5411f, 0.5719f, 0.6027f, 0.6336f, 0.6644f,
+                 0.6952f, 0.726f, 0.7568f, 0.7876f, 0.8184f, 0.8492f, 0.88f,
+                 0.9109f, 0.9416f, 0.9725f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                 1.0f, 1.0f});
+    ap.oscTable(params::atSuffix,
+                {0.1126f, 0.119f, 0.1256f, 0.1321f, 0.1386f, 0.1451f, 0.1516f,
+                 0.1581f, 0.1646f, 0.1712f, 0.1777f, 0.1842f, 0.1907f, 0.1972f,
+                 0.2037f, 0.2103f, 0.2168f, 0.2233f, 0.2298f, 0.2363f, 0.2428f,
+                 0.2494f, 0.2559f, 0.2624f, 0.2689f, 0.2754f, 0.2819f, 0.2884f,
+                 0.295f, 0.3015f, 0.308f, 0.3145f});
+    ap.oscTable(params::keySuffix,
+                {0.0006f, 0.0205f, 0.041f, 0.0615f, 0.0819f, 0.1024f, 0.1229f,
+                 0.1434f, 0.1639f, 0.1844f, 0.2049f, 0.2254f, 0.2459f, 0.2663f,
+                 0.2868f, 0.3073f, 0.3278f, 0.3483f, 0.3688f, 0.3893f, 0.4098f,
+                 0.4303f, 0.4507f, 0.4712f, 0.4917f, 0.5122f, 0.5327f, 0.5532f,
+                 0.5737f, 0.5942f, 0.6146f, 0.6351f});
+    ap.oscTable(params::volumeSuffix,
+                {1.0f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f,
+                 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f,
+                 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f,
+                 0.25f, 0.25f, 0.25f, 0.25f, 0.25f});
+    ap.set("h02_pan", -1.0f);
+    ap.set("h03_pan", 1.0f);
+    ap.set("h04_pan", 1.0f);
+    ap.set("h05_pan", -1.0f);
+    ap.set("h06_pan", -1.0f);
+    ap.set("h07_pan", 1.0f);
+    ap.set("h08_pan", 0.9158f);
+    ap.set("h09_pan", -1.0f);
+    ap.set("h10_pan", -1.0f);
+    ap.set("h11_pan", 1.0f);
+    ap.set("h12_pan", 1.0f);
+    ap.set("h13_pan", -1.0f);
+    ap.set("h14_pan", -1.0f);
+    ap.set("h15_pan", 1.0f);
+    ap.set("h16_pan", 1.0f);
+    ap.set("h17_pan", -1.0f);
+    ap.set("h18_pan", -1.0f);
+    ap.set("h19_pan", 1.0f);
+    ap.set("h20_pan", 1.0f);
+    ap.set("h21_pan", -1.0f);
+    ap.set("h22_pan", -1.0f);
+    ap.set("h23_pan", 1.0f);
+    ap.set("h24_pan", 1.0f);
+    ap.set("h25_pan", -1.0f);
+    ap.set("h26_pan", -1.0f);
+    ap.set("h27_pan", 1.0f);
+    ap.set("h28_pan", 1.0f);
+    ap.set("h29_pan", -1.0f);
+    ap.set("h30_pan", -1.0f);
+    ap.set("h31_pan", 1.0f);
+    ap.set("amInPhase", 1.0f);
+    ap.set("character", 13.0f);
+    ap.set("clipType", 6.0f); // Cassette
+    ap.set("echoAge", 0.552f);
+    ap.set("echoFeedback", 0.7157f);
+    ap.set("echoMix", 0.1178f);
+    ap.set("echoOn", 1.0f);
+    ap.set("echoTime", 0.1338f);
+    ap.set("macro1_row", 15.0f);
+    ap.set("macro1_scope", 16.0f);
+    ap.set("macro2_colour", 6.0f);
+    ap.set("macro2_row", 4.0f);
+    ap.set("macro3_row", 5.0f);
+    ap.set("masterGain", -6.0f);
+    ap.set("noise_aftertouch", 0.5154f);
+    ap.set("noise_amDepth", 0.6426f);
+    ap.set("noise_amRate", 5.4455f);
+    ap.set("noise_attack", 0.0002f);
+    ap.set("noise_colour", 0.338f);
+    ap.set("noise_decay", 0.0281f);
+    ap.set("noise_keyboard", 0.7031f);
+    ap.set("noise_strike", 0.6855f);
+    ap.set("noise_string", 1.0f);
+    ap.set("noise_stringDamp", 0.2561f);
+    ap.set("noise_stringDecay", 4.9042f);
+    ap.set("noise_stringPoint", 1.0f);
+    ap.set("noise_sustain", 0.0f);
+    ap.set("noise_vel", 1.0f);
+    ap.set("resonatorDamp", 0.0908f);
+    ap.set("resonatorDecay", 6.514f);
+    ap.set("resonatorMix", 0.449f);
+    ap.set("resonatorMode", 1.0f); // Piano
+    ap.set("reverbDamp", 0.0898f);
+    ap.set("reverbDecay", 1.7382f);
+    ap.set("reverbMix", 0.1626f);
+    ap.set("reverbOn", 1.0f);
+    ap.set("reverbPreDelay", 0.009f);
+    ap.set("stretch", 9.3951f);
+    ap.set("track", 1.7f);
+    ap.set("wobble", 0.085f);
     return true;
   }
   if (name == "Combo Organ") {
@@ -3032,7 +3294,7 @@ bool build(const Applier &ap, const juce::String &name) {
   if (name == "Glockenspiel") {
     ap.neutralBase();
 
-    // A struck bar. Nothing sustains, the 4th and 11th partials carry the
+    // A struck bar. Every partial decays, the 4th and 11th partials carry the
     // tone, and STRETCH pulls the series in.
 
     ap.oscTable(params::driftSuffix,
@@ -3180,7 +3442,7 @@ bool build(const Applier &ap, const juce::String &name) {
   if (name == "Init") {
     ap.neutralBase();
 
-    // The neutral starting point: the first three partials and nothing else.
+    // The neutral starting point: the first three partials alone.
     ap.allOsc(params::attackSuffix, [](int) { return 0.0008; });
     ap.allOsc(params::releaseSuffix, [](int) { return 0.008; });
     ap.oscTable(params::volumeSuffix,
@@ -3460,6 +3722,102 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.set("track", 9.0f);
     return true;
   }
+  if (name == "Motorium") {
+    ap.neutralBase();
+
+    // The fundamental on Motor, close to the pedal it was recorded from, with
+    // a short glide between notes, a few cents of drift and vibrato, and a
+    // quick random waver in every partial's level. The noise channel ticks at
+    // the start of a note and again when the key comes up. The mod wheel
+    // brings in the second, third, fourth, sixth and eighth partials, each
+    // with its own vibrato and panned apart from the fundamental, so the
+    // sound grows brighter and fuller. Through the bucket brigade echo, the
+    // room and the cassette.
+
+    ap.oscTable(params::glideSuffix,
+                {0.0131f, 0.0132f, 0.0203f, 0.0138f, 0.0122f, 0.0127f, 0.0131f,
+                 0.0134f, 0.0132f, 0.0129f, 0.0125f, 0.0129f, 0.0122f, 0.0125f,
+                 0.013f, 0.0135f, 0.0138f, 0.0112f, 0.0121f, 0.0124f, 0.0131f,
+                 0.014f, 0.0122f, 0.0138f, 0.0122f, 0.0126f, 0.0126f, 0.0134f,
+                 0.0136f, 0.013f, 0.0122f, 0.0126f});
+    ap.allOsc(params::attackSuffix, [](int) { return 0.0002; });
+    ap.allOsc(params::decaySuffix, [](int) { return 0.002; });
+    ap.allOsc(params::sustainSuffix, [](int) { return 0.8723; });
+    ap.allOsc(params::releaseSuffix, [](int) { return 0.001; });
+    ap.allOsc(params::amShapeSuffix, [](int) { return 6.0; });
+    ap.oscTable(params::amRateSuffix,
+                {6.556f, 7.3599f, 15.7196f, 8.8998f, 6.7343f, 10.4298f, 9.9556f,
+                 17.4992f, 7.1541f, 7.1513f, 6.7017f, 6.6762f, 6.6864f, 7.684f,
+                 7.4912f, 6.7901f, 8.0745f, 6.5992f, 7.4625f, 8.053f, 6.746f,
+                 7.0561f, 6.5913f, 6.581f, 6.669f, 6.7197f, 7.9821f, 6.7962f,
+                 7.3016f, 6.5775f, 7.673f, 7.0579f});
+    ap.oscTable(params::amDepthSuffix,
+                {0.1187f, 0.2509f, 0.252f, 0.2499f, 0.2479f, 0.2479f, 0.2479f,
+                 0.2499f, 0.2479f, 0.2479f, 0.2479f, 0.2479f, 0.2479f, 0.2479f,
+                 0.2479f, 0.2479f, 0.2479f, 0.2479f, 0.2479f, 0.2479f, 0.2479f,
+                 0.2479f, 0.2479f, 0.2479f, 0.2479f, 0.2479f, 0.2479f, 0.2479f,
+                 0.2479f, 0.2479f, 0.2479f, 0.2479f});
+    ap.set("h01_drift", 2.9868f);
+    ap.set("h01_pmDepth", 1.1933f);
+    ap.set("h01_vel", 0.0f);
+    ap.set("h01_volume", 1.0f);
+    ap.set("h02_aftertouch", 0.7967f);
+    ap.set("h02_drift", 3.038f);
+    ap.set("h02_pmDepth", 4.0695f);
+    ap.set("h02_pmRate", 4.4349f);
+    ap.set("h02_vel", 0.0f);
+    ap.set("h03_aftertouch", 0.2525f);
+    ap.set("h03_drift", 3.0159f);
+    ap.set("h03_pan", 1.0f);
+    ap.set("h03_pmDepth", 5.0446f);
+    ap.set("h03_pmRate", 5.1171f);
+    ap.set("h03_vel", 0.0f);
+    ap.set("h04_aftertouch", 0.3996f);
+    ap.set("h04_drift", 3.0174f);
+    ap.set("h04_pan", -1.0f);
+    ap.set("h04_pmDepth", 6.0301f);
+    ap.set("h04_pmRate", 6.002f);
+    ap.set("h06_aftertouch", 0.0762f);
+    ap.set("h06_drift", 2.9927f);
+    ap.set("h06_pan", -1.0f);
+    ap.set("h06_pmDepth", 6.7654f);
+    ap.set("h06_pmRate", 7.5354f);
+    ap.set("h08_aftertouch", 0.1822f);
+    ap.set("h08_drift", 2.9816f);
+    ap.set("h08_pan", 1.0f);
+    ap.set("h08_pmDepth", 6.9321f);
+    ap.set("h08_pmRate", 10.1504f);
+    ap.set("character", 12.0f);
+    ap.set("clipType", 6.0f); // Cassette
+    ap.set("echoAge", 0.7061f);
+    ap.set("echoFeedback", 0.1367f);
+    ap.set("echoMix", 0.1412f);
+    ap.set("echoOn", 1.0f);
+    ap.set("echoTime", 0.0947f);
+    ap.set("echoType", 1.0f); // Bucket brigade
+    ap.set("masterGain", -10.5f);
+    ap.set("noise_aftertouch", 1.0f);
+    ap.set("noise_amDepth", 0.8163f);
+    ap.set("noise_amRate", 30.0f);
+    ap.set("noise_amShape", 6.0f);
+    ap.set("noise_attack", 0.0002f);
+    ap.set("noise_colour", 0.075f);
+    ap.set("noise_decay", 0.0207f);
+    ap.set("noise_offLevel", 0.5711f);
+    ap.set("noise_release", 0.0126f);
+    ap.set("noise_sustain", 0.0f);
+    ap.set("noise_swell", 0.0008f);
+    ap.set("noise_vel", -0.0039f);
+    ap.set("noise_volume", 1.0f);
+    ap.set("reverbDamp", 0.1605f);
+    ap.set("reverbDecay", 0.4721f);
+    ap.set("reverbMix", 0.1374f);
+    ap.set("reverbOn", 1.0f);
+    ap.set("reverbPreDelay", 0.0074f);
+    ap.set("track", 1.3f);
+    ap.set("wobble", 0.0217f);
+    return true;
+  }
   if (name == "Music Box") {
     ap.neutralBase();
 
@@ -3576,8 +3934,8 @@ bool build(const Applier &ap, const juce::String &name) {
   if (name == "Nylon EP") {
     ap.neutralBase();
 
-    // A very round electric piano on PD, with almost nothing above the low
-    // partials.
+    // A very round electric piano on PD, with the low partials carrying almost
+    // all of it.
 
     ap.oscTable(params::pmRateSuffix,
                 {0.1924f, 0.6835f, 0.1908f, 2.0106f, 1.2654f, 0.2465f, 2.4615f,
@@ -3747,7 +4105,7 @@ bool build(const Applier &ap, const juce::String &name) {
                  0.0f, 0.0526f, 0.0f, 0.0476f, 0.0f, 0.0435f, 0.0f, 0.04f,
                  0.0f, 0.037f, 0.0f, 0.0345f, 0.0f, 0.0323f, 0.0f});
 
-    // Rail clips both halves alike, so it adds no even harmonics.
+    // Rail clips both halves alike, so it adds only odd harmonics.
     ap.character(Character::Rail);
     ap.set("masterGain", -10.0f);
     return true;
@@ -3948,7 +4306,7 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.allOsc(params::delaySuffix, [](int n) { return 0.04 * (n - 1); });
     ap.allOsc(params::attackSuffix, [](int) { return 1.5; });
     ap.allOsc(params::releaseSuffix, [](int) { return 4.0; });
-    // Every partial breathes at its own rate, so the spectrum never repeats.
+    // Every partial breathes at its own rate, so the spectrum keeps changing.
     ap.allOsc(params::amDepthSuffix, [](int) { return 0.5; });
     ap.allOsc(params::amRateSuffix, [](int n) { return 0.15 + 0.05 * n; });
     ap.allOsc(params::pmDepthSuffix, [](int) { return 4.0; });
@@ -4702,7 +5060,7 @@ bool build(const Applier &ap, const juce::String &name) {
   if (name == "Stepped") {
     ap.neutralBase();
 
-    // A slow pad that will not hold still: partials trill on squares set to
+    // A slow pad in constant motion: partials trill on squares set to
     // fifths and octaves, two slide down a fifth, the top three take their
     // level from sample and hold.
 

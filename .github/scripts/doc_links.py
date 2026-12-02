@@ -3,16 +3,16 @@
 Walks the site in docs/ (HTML, CSS, the Markdown copies, llms.txt,
 llms-full.txt, the sitemap and the JSON files) and the Markdown in the
 repository, collects every link, and resolves each one to a file. Exits 1
-listing anything that does not exist.
+listing every link whose target is missing.
 
 Three kinds of link are checked. Relative links resolve against the file they
 are in, and a folder such as ../tuning/ is served by its index.html. Links
 starting /overtonium/ resolve against the site, which 404.html relies on.
 Full URLs on the published site are checked wherever they appear, which covers
 the canonical links, the share cards, the JSON-LD, the sitemap, the llms files,
-the readme and the release notes. Other sites are not fetched, so this stays
-offline and fast. It catches a renamed page, section, clip or picture, not a
-dead link somewhere else on the web.
+the readme and the release notes. Links to other sites are left alone, so this
+stays offline and fast. It catches a renamed page, section, clip or picture in
+this repository and its site.
 
 A #section is checked whenever a link lands on an HTML page. The site's pages
 link into each other's sections a great deal, and renaming an id breaks a link
@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 SITE_URL = "https://benjamindehli.github.io/overtonium/"
 SITE_PREFIX = "/overtonium/"
 
-# Folders with nothing of ours to check: installed tooling, build output and
+# Folders left out of the walk: installed tooling, build output and
 # local working folders.
 SKIP_DIRS = {"node_modules", "build", "build-werror", "temp", "archives", ".git"}
 
@@ -52,7 +52,7 @@ MD_LINK = re.compile(r'!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')
 # stop or comma at its end belongs to the sentence it sits in.
 SITE_LINK = re.compile(re.escape(SITE_URL) + r"[^\s\"'<>)\]`]*[^\s\"'<>)\]`.,;:]")
 # A JSON-LD "@id" names a thing in the structured data. It looks like a URL
-# but is not a link, so it is taken out before searching.
+# and is a name, so it is taken out before searching.
 JSONLD_ID = re.compile(r'"@id"\s*:\s*"[^"]*"')
 # An element's id. The lookbehind keeps this off data-id and the like.
 ID = re.compile(r'(?<![-\w])id="([^"]+)"')
@@ -241,8 +241,8 @@ SELF_TEST = [
 
 
 def self_test():
-    """Runs the real check over each case, so the test cannot agree with a
-    second copy of the reasoning and prove nothing."""
+    """Runs the real check over each case, so the test proves the code CI runs.
+    A second copy of the reasoning would only agree with itself."""
     wrong = 0
 
     for name, tree, want in SELF_TEST:

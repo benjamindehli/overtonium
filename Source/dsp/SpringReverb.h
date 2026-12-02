@@ -15,8 +15,8 @@ namespace ovt {
 ///
 /// Each of three springs is a delay of its own transit time with a chain of
 /// first-order allpasses inside the loop, which delays each frequency by a
-/// different amount. The springs are different lengths so their chirps never
-/// line up, and the two channels are different weightings of the three.
+/// different amount. The springs are different lengths so their chirps fall at
+/// different times, and the two channels are different weightings of the three.
 ///
 /// The band is limited to roughly 80 Hz to 5 kHz by a pickup outside the loop.
 /// DECAY is the loop gain, DAMP the spring's own top-end loss inside the loop,
@@ -28,7 +28,7 @@ public:
   void prepare(double sampleRate);
   void reset() noexcept;
 
-  /// Processes in place. Does not allocate.
+  /// Processes in place and is allocation free.
   void process(float *outL, float *outR, int numSamples,
                const ReverbParams &p) noexcept;
 
@@ -37,9 +37,9 @@ public:
   float tailSeconds(const ReverbParams &) const noexcept;
 
 private:
-  /// A first-order allpass: unity at every frequency, and a delay that is not.
-  /// A negative coefficient holds the bottom back, so the sweep descends as a
-  /// spring's does.
+  /// A first-order allpass: unity gain at every frequency, and a delay that
+  /// varies with frequency. A negative coefficient holds the bottom back, so
+  /// the sweep descends as a spring's does.
   struct Allpass {
     float a = -0.78f;
     float state = 0.0f;
@@ -62,7 +62,7 @@ private:
     std::vector<Allpass> dispersion;
 
     /// What the spring itself loses on each pass: its top end, which is what
-    /// DAMP sets, and its bottom, which a helix has none of either way.
+    /// DAMP sets, and its bottom, which a helix loses at every DAMP setting.
     float dark = 0.0f, rumble = 0.0f;
 
     /// What came back last sample, which is what goes round again.

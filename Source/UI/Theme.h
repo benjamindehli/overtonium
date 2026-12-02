@@ -57,10 +57,9 @@ using OvertoniumLookAndFeel = dm::ui::LookAndFeel;
 /// they read easily against the dark channels.
 inline const juce::Colour captionText{0xff9aa2aa};
 
-/// The noise channel's colour: a warm white, like an incandescent bulb,
-/// outside the interval palette since noise is not part of the harmonic
-/// series. Kept pale enough that it is not taken for one of the partials'
-/// oranges or yellows.
+/// The noise channel's colour: a warm white, like an incandescent bulb, outside
+/// the interval palette since noise stands apart from the harmonic series. Kept
+/// pale enough to stand apart from the partials' oranges and yellows.
 inline const juce::Colour noiseColour{0xffc2b8a6};
 
 /// Colour for an interval class, so the eye can group octaves, fifths and
@@ -72,7 +71,7 @@ juce::Colour intervalColour(int pitchClass);
 /// yellow end.
 juce::Colour bandColour(float t);
 
-/// The colour each oscillator character lights in. Pure does not light.
+/// The colour each oscillator character lights in. Pure stays dark.
 juce::Colour characterColour(Character);
 
 /// The colour each machine of the resonator, the echo, the reverb and the
@@ -84,8 +83,8 @@ juce::Colour clipColour(dm::ClipType);
 
 enum class PointerTool : int;
 
-/// The icons the bar and the gutter wear, drawn rather than loaded so
-/// they take the colour they are given and stay sharp at any zoom.
+/// The icons the bar and the gutter wear, drawn in code so they take the colour
+/// they are given and stay sharp at any zoom.
 void drawGearIcon(juce::Graphics &, juce::Rectangle<float>, juce::Colour);
 void drawMacroIcon(juce::Graphics &, juce::Rectangle<float>, juce::Colour);
 /// A few keys of a keyboard and a tuning fork, for the two buttons that open
@@ -101,8 +100,8 @@ void drawNoiseTrace(juce::Graphics &, juce::Rectangle<float> area, juce::Colour,
                     float stroke);
 
 /// The arrow, alone for the plain pointer and with a mark beside it for the
-/// other two. Drawn rather than taken from the cursor images, whose offsets
-/// from their hotspots differ.
+/// other two. Drawn here, since the cursor images have differing offsets from
+/// their hotspots.
 void drawToolIcon(juce::Graphics &, juce::Rectangle<float>, juce::Colour,
                   PointerTool);
 
@@ -148,7 +147,8 @@ inline constexpr int kStripWidth = 38;
 inline constexpr int kGutterWidth = 78;
 
 /// The scrollbar beyond the noise channel, whose width the window reserves
-/// whether or not it is showing. The window's opening width is built from it.
+/// whether it is showing or hidden. The window's opening width is built from
+/// it.
 inline constexpr int kScrollBarThickness = 10;
 
 /// The inset every column lays its rows inside. The gutter and every strip
@@ -165,7 +165,7 @@ using RowBounds = std::array<juce::Rectangle<int>, kNumRows>;
 /// The groups of rows that can be folded away to get the mixer's height down.
 ///
 /// Each is named by its heading row, which stays shown when folded so it can
-/// be clicked to unfold. The tuning rows and the fader rows are never folded.
+/// be clicked to unfold. The tuning rows and the fader rows always show.
 enum class Section {
   PitchMod = 0,
   Envelope,
@@ -196,7 +196,7 @@ bool isHeadingRow(Row);
 Row sectionHeading(Section);
 
 /// The section a row is folded away with, or NumSections for a row that always
-/// shows. A heading belongs to its own section but never hides with it.
+/// shows. A heading belongs to its own section but stays shown when it folds.
 Section sectionOf(Row);
 
 /// Whether this row is hidden under the given mask.
@@ -221,8 +221,8 @@ struct Bands {
   /// How far the middle can be scrolled, which is zero when it all fits.
   int maxScroll = 0;
 
-  /// The fader's height, which is its ideal until everything fits and the
-  /// slack has nowhere else to go.
+  /// The fader's height, which is its ideal until everything fits, and from
+  /// then on takes the slack.
   int faderHeight = 0;
 };
 
@@ -240,8 +240,8 @@ RowBounds layoutRows(juce::Rectangle<int> area, SectionMask collapsed = 0,
 /// section rules. The two readouts answer with the control above them.
 Row controlRowAt(const RowBounds &, juce::Point<int>);
 
-/// Whether a row takes the pointer highlight. The faders and the mute and
-/// solo buttons do not, though the fader still reports its hover to LINK.
+/// Whether a row takes the pointer highlight. All rows do except the faders and
+/// the mute and solo buttons, and the fader still reports its hover to LINK.
 bool rowShowsHighlight(Row);
 
 /// Repaints the band a row highlights, if it highlights one at all.
@@ -261,8 +261,7 @@ void mergeIntoRows(juce::Array<juce::Rectangle<int>> &regions);
 /// many, and one merged rectangle is nearly the whole mixer.
 void coalesceRegions(juce::Array<juce::Rectangle<int>> &regions, int limit);
 
-/// The height the folded rows are no longer taking, which the fader gets
-/// instead.
+/// The height the folded rows give up, which goes to the fader.
 int collapsedRowsHeight(SectionMask collapsed);
 
 /// Total height a strip needs before the fader starts being squeezed,
@@ -272,11 +271,11 @@ int preferredStripHeight(SectionMask collapsed = 0);
 /// Height below which the fader would be unusably short.
 int minimumStripHeight(SectionMask collapsed = 0);
 
-/// Left-gutter caption for a row, or nullptr for rows that need no caption.
+/// Left-gutter caption for a row, or nullptr for an uncaptioned row.
 const char *rowLabel(Row r);
 
-/// What the tooltip on a row's caption says, or empty for a row with no
-/// caption. Written from the manual's own description of each row.
+/// What the tooltip on a row's caption says, or empty for an uncaptioned row.
+/// Written from the manual's own description of each row.
 juce::String rowHelp(Row r);
 
 /// The per-strip controls that the LINK switch ganged across all 32 channels.
@@ -316,8 +315,8 @@ const char *roleSuffix(Role r);
 /// same amount.
 int wheelPixels(const juce::MouseWheelDetails &);
 
-/// What a control is called for a screen reader. Unlike rowLabel, which can
-/// repeat itself, every name here is distinct.
+/// What a control is called for a screen reader. Every name here is distinct,
+/// where rowLabel can repeat itself.
 const char *roleLabel(Role r);
 
 /// The role a parameter suffix belongs to, or NumRoles if none does. Lets the
@@ -326,8 +325,8 @@ Role roleForSuffix(const char *suffix);
 
 /// The role a row carries, if it carries one at all.
 ///
-/// @returns false for the mute and solo row, which holds buttons rather than a
-/// value LINK could gang, and for every row with no control on it.
+/// @returns false for the mute and solo row, whose buttons sit outside what
+/// LINK gangs, and for every empty row.
 bool roleForRow(Row, Role &out);
 
 /// Which channels a LINK drag reaches.
@@ -351,8 +350,8 @@ enum class LinkCurve {
 const char *linkScopeName(LinkScope);
 const char *linkCurveName(LinkCurve);
 
-/// The curve as a saved state writes it. A name rather than an index, so the
-/// list can change without breaking saved states.
+/// The curve as a saved state writes it. A name, so saved states survive
+/// changes to the list.
 const char *linkCurveId(LinkCurve);
 
 /// Reads the curve back from a saved state.
@@ -383,30 +382,29 @@ struct LinkSettings {
 };
 
 /// The tool menu: which of the three, and under a separator the settings
-/// belonging to whichever is chosen. Built here so tests can check it without
-/// a window.
+/// belonging to whichever is chosen. Built here so tests can check it headless.
 juce::PopupMenu buildToolMenu(PointerTool, const LinkSettings &);
 
-/// @return true when the id was a tool rather than one of LINK's settings,
-///         in which case `tool` has been moved.
+/// @return true when the id was a tool, false for one of LINK's settings.
+///         On true, `tool` has been moved.
 bool applyToolMenuChoice(int id, PointerTool &tool);
 
 /// Applies what the menu came back with.
 ///
-/// @returns false when the id was not one of ours, which includes the 0 that
+/// @returns false for an id from outside this menu, including the 0 that
 /// means the menu was dismissed.
 bool applyLinkMenuChoice(int id, LinkSettings &);
 
 /// Whether the menu came back asking for the selection to be cleared. That is
-/// not one of LINK's settings but an action on the channels, so it is asked
-/// about separately rather than folded into applyLinkMenuChoice.
+/// an action on the channels, separate from LINK's settings, so it has a
+/// function of its own beside applyLinkMenuChoice.
 bool isClearSelectionChoice(int id);
 
 /// Weight applied to a strip's share of a LINK drag.
 ///
 /// The dragged strip always gets exactly 1, so the knob under the mouse
 /// follows the mouse. Taper falls off with distance from the dragged strip,
-/// down to nothing thirty-one channels away.
+/// down to zero thirty-one channels away.
 float linkCurveWeight(LinkCurve, int index0, int sourceIndex);
 
 /// Where one linked strip lands partway through a LINK drag.
@@ -426,8 +424,8 @@ float linkedValue(LinkCurve, float baseline, float delta, float weight,
                   float jitter, float target, float low = 0.0f,
                   float high = 1.0f);
 
-/// Whether a drag on this row should be shared out in decibels rather than
-/// across the knob's travel.
+/// Whether a drag on this row should be shared out in decibels. Otherwise it is
+/// shared across the knob's travel.
 ///
 /// True of the faders under Uniform and Taper, because the fader's travel is
 /// square-law into gain. Spread stays in the travel.
@@ -449,8 +447,8 @@ struct HoverTarget {
   virtual void columnHoverChanged() {}
 };
 
-/// An opaque lid over a column's pinned header, so a control scrolled under
-/// it is neither seen nor clickable.
+/// An opaque lid over a column's pinned header, so it hides and blocks a
+/// control scrolled under it.
 class HeaderCap final : public juce::Component {
 public:
   /// What to draw. Given the column's own coordinates, since the cap sits at
@@ -478,27 +476,38 @@ struct LinkTarget {
 
   /// Pops the LINK menu under the pointer, for a right-click in the mixer.
   ///
-  /// @param parameterId  what the click landed on, empty if it landed on
-  ///                     nothing a controller could move. The menu grows its
-  ///                     MIDI Learn items from this. See ui::learn.
+  /// @param parameterId  what the click landed on, empty when it landed
+  ///                     outside every parameter a controller could move. The
+  ///                     menu grows its MIDI Learn items from this. See
+  ///                     ui::learn.
   virtual void showLinkMenu(const juce::String &parameterId) = 0;
+
+  /// Pops the same menu for a right-click on a channel's number, with the
+  /// channel's copy and paste at the top. Those items appear only where
+  /// something offers copy and paste.
+  ///
+  /// @param channel  0 to kNumHarmonics - 1
+  virtual void showChannelMenu(int channel) {
+    juce::ignoreUnused(channel);
+    showLinkMenu({});
+  }
 
   /// A wheel over a column, which scrolls the parameters. Through the editor
   /// because every column and the gutter must scroll together.
   ///
   /// @param delta  pixels to move by, positive downward. Snapped to a row
-  ///               boundary by the layout, so the caller need not.
-  /// @returns whether it was taken. False means there is nothing to scroll,
-  ///          and the wheel falls through to the viewport to move sideways.
+  ///               boundary by the layout, so the caller passes the raw amount.
+  /// @returns whether it was taken. False means the rows all fit, and the
+  ///          wheel falls through to the viewport to move sideways.
   virtual bool scrollParameters(int delta) = 0;
 
-  /// A drag held with a modifier, which draws the faders it passes over
-  /// instead of moving one. Through the editor because the pointer stays with
-  /// the strip the drag began on.
+  /// A drag held with a modifier, which draws the faders it passes over.
+  /// Through the editor because the pointer stays with the strip the drag began
+  /// on.
   ///
   /// @param onScreen  where the pointer is, in screen coordinates
   /// @returns whether the drag was taken. False leaves the fader to move
-  ///          itself, which is what happens when the modifier is not held.
+  ///          itself, as it does with the modifier released.
   virtual bool drawStarted(juce::Point<int> onScreen) = 0;
   virtual void drawMovedTo(juce::Point<int> onScreen) = 0;
   virtual void drawEnded() = 0;

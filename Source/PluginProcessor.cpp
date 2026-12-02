@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "Presets.h"
+#include "Scala.h"
 
 #include <utility>
 #include <vector>
@@ -23,8 +24,8 @@ public:
       : moved(std::move(movedIn)), name(std::move(nameIn)),
         channels(channelsIn), masksBefore(beforeIn), masksAfter(afterIn) {}
 
-  /// Nothing the first time, since a step is pushed after its change has
-  /// already happened. A redo writes the values.
+  /// Returns at once the first time, since a step is pushed after its change
+  /// has already happened. A redo writes the values.
   bool perform() override {
     if (std::exchange(pushed, true)) {
       setMasks(masksAfter);
@@ -84,12 +85,17 @@ OvertoniumProcessor::OvertoniumProcessor()
   paramCache.connect(apvts);
   mpeInstrument.addListener(this);
 
+  // The bus stage's latency, which is the same at every rate, known before the
+  // host prepares the plugin. A host that asks before it activates the plugin
+  // gets the right answer too. prepareToPlay adds the lookahead when it is on.
+  setLatencySamples(ovt::BusDrive::kLatency);
+
   // Listens to itself to tell a person's edits from automation. See
   // audioProcessorParameterChangeGestureBegin.
   addListener(this);
 
-  // Only carries housekeeping, so it can run slowly and keeps running with no
-  // window open. See timerCallback.
+  // Only carries housekeeping, so it can run slowly and keeps running while
+  // every window is closed. See timerCallback.
   startTimerHz(20);
 }
 
@@ -102,7 +108,7 @@ OvertoniumProcessor::~OvertoniumProcessor() {
 }
 
 // -----------------------------------------------------------------------------
-// The undo history: what a person did, and nothing else.
+// The undo history: only what a person did.
 
 void OvertoniumProcessor::beginEdit() {
   editBaseline.clear();
@@ -128,9 +134,9 @@ void OvertoniumProcessor::endEdit(const juce::String &name) {
     const auto before = editBaseline[(size_t)i];
     const auto after = params[i]->getValue();
 
-    // Exactly, not within a tolerance: these are stored values, so a parameter
-    // moved and moved back holds its original bits. Two comparisons so a
-    // float-equality warning does not fire.
+    // Exactly: these are stored values, so a parameter moved and moved back
+    // holds its original bits. Two comparisons keep the float-equality warning
+    // quiet.
     if (!(before < after) && !(after < before))
       continue;
 
@@ -207,16 +213,16 @@ void OvertoniumProcessor::prepareToPlay(double sampleRate,
                                         int maximumExpectedSamplesPerBlock) {
   engine.prepare(sampleRate);
 
-  // Two stages add latency: the bus stage's oversampling filters and the
-  // output stage's limiter lookahead. Both delay by the same amount whatever
-  // the patch, so choosing a preset does not change the reported latency.
-  // Only the Settings lookahead switch does. See BusDrive::kLatency,
+  // Two stages add latency: the bus stage's oversampling filters and the output
+  // stage's limiter lookahead. Both delay by the same amount whatever the
+  // patch, so the reported latency stays the same across presets. The Settings
+  // lookahead switch alone changes it. See BusDrive::kLatency,
   // dm::OutputStage::kLookaheadSeconds and reportLatency.
   hostRate = sampleRate;
   setLatencySamples(latencyAtThisRate());
 
-  // A floor under the host's block size, so a host that sends a larger block
-  // than promised is not cut into many pieces.
+  // A floor under the host's block size, so a block larger than the host
+  // promised is rendered in few pieces.
   scratch.setSize(2, juce::jmax(512, maximumExpectedSamplesPerBlock), false,
                   true, true);
   pitchBendNormalised = 0.0f;
@@ -233,7 +239,7 @@ bool OvertoniumProcessor::mpeIsOn() const noexcept {
 void OvertoniumProcessor::setMpeEnabled(bool on) {
   mpeWasOn = on;
 
-  // Notes started by the other set of entry points can no longer be reached
+  // Notes started by the other set of entry points are out of reach from here
   // and would hang.
   mpeInstrument.releaseAllNotes();
   engine.allNotesOff();
@@ -275,9 +281,10 @@ void OvertoniumProcessor::noteAdded(juce::MPENote note) {
   notePitchbendChanged(note);
   notePressureChanged(note);
 
-  // The slide is not applied here. Before any CC74 the timbre is JUCE's
-  // centre value, not the controller's, and using it as the rest position
-  // would make a controller that rests at one end lurch. See Voice::setSlide.
+  // The slide waits for the first CC74. Before any CC74 the timbre is JUCE's
+  // centre value, which may differ from the controller's, and using it as the
+  // rest position would make a controller that rests at one end lurch. See
+  // Voice::setSlide.
 }
 
 void OvertoniumProcessor::notePressureChanged(juce::MPENote note) {
@@ -338,9 +345,9 @@ double OvertoniumProcessor::getTailLengthSeconds() const {
   ovt::SynthParams now;
   paramCache.snapshot(now, 0.0f);
 
-  // The longest release currently dialled in rather than the worst case the
-  // ranges allow, so offline bounces are not padded with silence. The key-off
-  // swell runs before the release.
+  // The longest release currently dialled in, so offline bounces end close to
+  // the last sound. The worst case the ranges allow would pad them with
+  // silence. The key-off swell runs before the release.
   float longest = 0.0f;
 
   for (const auto &osc : now.osc)
@@ -389,10 +396,10 @@ void OvertoniumProcessor::handleMidiMessage(const juce::MidiMessage &m) {
   followPedal(m);
 
   if (mpeWasOn) {
-    // The sostenuto pedal goes to the engine rather than the parser, which
-    // keeps one state for both pedals, so lifting either would let go of
-    // what the other holds. On a zone's master channel, as the parser takes
-    // the sustain pedal, and ignored on a member channel, as that is.
+    // The sostenuto pedal goes to the engine. The parser keeps one state for
+    // both pedals, so lifting either would let go of what the other holds. On a
+    // zone's master channel, as the parser takes the sustain pedal, and ignored
+    // on a member channel, as that is.
     if (m.isController() && m.getControllerNumber() == 66) {
       if (mpeInstrument.isMasterChannel(m.getChannel()))
         engine.setSostenutoPedal(m.isSostenutoPedalOn(),
@@ -402,9 +409,9 @@ void OvertoniumProcessor::handleMidiMessage(const juce::MidiMessage &m) {
 
     // A zone's sustain pedal. The engine is told how far down it is, so the
     // notes it holds fade as far as it is up, and the parser is told only
-    // whether it is down at all, at the engine's own point rather than at 64.
-    // Notes the sostenuto pedal handed to the sustain pedal are the engine's
-    // to let go of, since the parser released them long ago.
+    // whether it is down at all, at the engine's own point, where the parser's
+    // own is 64. Notes the sostenuto pedal handed to the sustain pedal are the
+    // engine's to let go of, since the parser released them long ago.
     if (m.isController() && m.getControllerNumber() == 64 &&
         mpeInstrument.isMasterChannel(m.getChannel())) {
       const auto channel = m.getChannel();
@@ -464,8 +471,8 @@ void OvertoniumProcessor::followPedal(const juce::MidiMessage &m) noexcept {
 }
 
 void OvertoniumProcessor::publishPedal() noexcept {
-  // The engine reads the pedal for the strings' dampers, and under MPE would
-  // otherwise never hear it. The dampers follow the pedal furthest down.
+  // The engine reads the pedal for the strings' dampers, and under MPE hears it
+  // only through this. The dampers follow the pedal furthest down.
   currentParams.pedalDown = pedalChannels != 0;
   currentParams.pedalDepth =
       *std::max_element(pedalDepths.begin(), pedalDepths.end());
@@ -532,15 +539,15 @@ void OvertoniumProcessor::handleOrdinaryMidiMessage(
     channelPressure = (float)m.getChannelPressureValue() / 127.0f;
     updateAftertouch();
   } else if (m.isController() && m.getControllerNumber() == 1) {
-    // Checked by number so it cannot catch the sustain pedal or the panic
-    // messages, which are controllers too.
+    // Checked by number so it catches this controller alone, apart from the
+    // sustain pedal and the panic messages, which are controllers too.
     modWheel = (float)m.getControllerValue() / 127.0f;
     updateAftertouch();
   } else if (m.isAftertouch()) {
     engine.setPolyPressure(m.getNoteNumber(),
                            (float)m.getAfterTouchValue() / 127.0f);
   } else if (m.isController() && m.getControllerNumber() == 64) {
-    // How far down, rather than only whether, for half-pedalling.
+    // How far down, for half-pedalling.
     engine.setSustainDepth(
         ovt::SynthEngine::sustainDepthFor(m.getControllerValue()));
   } else if (m.isSostenutoPedalOn()) {
@@ -555,8 +562,8 @@ void OvertoniumProcessor::handleOrdinaryMidiMessage(
     channelPressure = 0.0f;
     updateAftertouch();
   } else if (m.isProgramChange()) {
-    // Stored for the timer to load, since the audio thread must not load a
-    // preset. Range checked where the preset list is read.
+    // Stored for the timer to load, since loading a preset belongs on the
+    // message thread. Range checked where the preset list is read.
     pendingProgram.store(m.getProgramChangeNumber(), std::memory_order_relaxed);
   }
 }
@@ -577,9 +584,9 @@ int OvertoniumProcessor::latencyAtThisRate() const {
 }
 
 void OvertoniumProcessor::reportLatency() {
-  // Polled on the timer rather than from a parameter listener, which could
-  // fire on the audio thread, and telling a host its latency changed from there
-  // can deadlock it. setLatencySamples only notifies the host on a change.
+  // Polled on the timer. A parameter listener could fire on the audio thread,
+  // and telling a host its latency changed from there can deadlock it.
+  // setLatencySamples only notifies the host on a change.
   const auto wanted = latencyAtThisRate();
 
   if (wanted != getLatencySamples())
@@ -592,9 +599,9 @@ void OvertoniumProcessor::applyPendingProgramChange() {
   if (index < 0)
     return;
 
-  // Through applyFactoryPreset rather than setCurrentProgram, so a program
-  // change reloads the preset even when it is already current, and the host's
-  // preset menu follows.
+  // Through applyFactoryPreset, so a program change reloads the preset even
+  // when it is already current, and the host's preset menu follows.
+  // setCurrentProgram skips a preset that is already current.
   applyFactoryPreset(index);
 }
 
@@ -620,13 +627,14 @@ void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,
     setMpeEnabled(on);
 
   paramCache.snapshot(currentParams, pitchBendNormalised);
+  followMtsMaster();
   publishPedal();
   updateAftertouch();
   engine.setPolyphony(paramCache.polyphonyValue());
   engine.setLegato(paramCache.legatoValue());
 
   // A host may send a bigger block than promised. Growing the scratch would
-  // allocate on the audio thread, so the block is rendered in pieces instead.
+  // allocate on the audio thread, so the block is rendered in pieces.
   const auto capacity = juce::jmax(1, scratch.getNumSamples());
 
   auto event = midi.begin();
@@ -649,8 +657,8 @@ void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,
       if (at >= chunkEnd && !lastChunk)
         break;
 
-      // Clamped against `position` so out-of-order timestamps never render
-      // backwards.
+      // Clamped against `position` so out-of-order timestamps always render
+      // forwards.
       const auto eventTime = juce::jlimit(position, chunkEnd, at);
 
       renderSegment(position - done, eventTime - position);
@@ -664,9 +672,8 @@ void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,
 
     // ---- write the mix out --------------------------------------------------
     //
-    // Channel indices are bounds-checked here rather than taken from
-    // getBusBuffer, which can point past the end of a buffer a host made too
-    // short.
+    // Channel indices are bounds-checked here. getBusBuffer can point past the
+    // end of a buffer a host made too short.
     const int available = buffer.getNumChannels();
     const auto *left = scratch.getReadPointer(0);
     const auto *right = scratch.getReadPointer(1);
@@ -711,16 +718,15 @@ int OvertoniumProcessor::getNumPrograms() {
 const juce::String OvertoniumProcessor::getProgramName(int index) {
   const auto all = ovt::presets::names();
 
-  // A host may ask about a cached index that no longer exists.
+  // A host may ask about a stale cached index.
   return juce::isPositiveAndBelow(index, all.size()) ? all[index]
                                                      : juce::String();
 }
 
 void OvertoniumProcessor::setCurrentProgram(int index) {
-  // Hosts call this on their own, including while restoring a session with
-  // the user's edits to that preset, so the same index does nothing. The
-  // exception is a new instance, which reports program 0 but has not loaded
-  // it.
+  // Hosts call this on their own, including while restoring a session with the
+  // user's edits to that preset, so the same index is ignored. The exception is
+  // a new instance, which reports program 0 before loading it.
   if (index == currentProgram && programApplied)
     return;
 
@@ -728,8 +734,7 @@ void OvertoniumProcessor::setCurrentProgram(int index) {
 }
 
 void OvertoniumProcessor::applyFactoryPreset(int index) {
-  // Against the number of presets rather than getNumPrograms, which is 1
-  // outside the Audio Unit.
+  // Against the number of presets. getNumPrograms is 1 outside the Audio Unit.
   if (!juce::isPositiveAndBelow(index, ovt::presets::names().size()))
     return;
 
@@ -737,7 +742,7 @@ void OvertoniumProcessor::applyFactoryPreset(int index) {
   programApplied = true;
 
   {
-    // Scoped tightly so the lock is not held across the preset load. See
+    // Scoped tightly so the lock is released before the preset load. See
     // stateLock.
     const juce::ScopedLock sl(sessionLock);
     loadedPresetName = ovt::presets::names()[index];
@@ -745,7 +750,8 @@ void OvertoniumProcessor::applyFactoryPreset(int index) {
 
   ovt::presets::apply(apvts, index);
 
-  // A factory preset puts no macro on Selected, so their channels are cleared.
+  // Factory presets keep every macro off Selected, so their channels are
+  // cleared.
   for (auto &mask : paramCache.macroChannels)
     mask.store(0);
 
@@ -760,16 +766,16 @@ void OvertoniumProcessor::setLoadedPresetName(const juce::String &name) {
     loadedPresetName = name;
   }
 
-  // A user preset is not a factory program, so a repeat program change from
-  // the host must not replace it.
+  // A user preset sits outside the factory programs, so a repeat program change
+  // from the host has to leave it in place.
   programApplied = true;
 }
 
-/// The property the current program travels under, named so it cannot
-/// collide with a parameter id in the same tree.
+/// The property the current program travels under, named to stay clear of every
+/// parameter id in the same tree.
 static const juce::Identifier kCurrentProgramProperty{"overtoniumProgram"};
 
-/// The loaded preset's name, saved separately since a user preset has no
+/// The loaded preset's name, saved separately since only factory presets have a
 /// program index.
 static const juce::Identifier kPresetNameProperty{"overtoniumPresetName"};
 
@@ -778,6 +784,84 @@ static const juce::Identifier kPresetNameProperty{"overtoniumPresetName"};
 static juce::Identifier macroChannelsProperty(int macro) {
   return juce::Identifier("overtoniumMacro" + juce::String(macro + 1) +
                           "Channels");
+}
+
+juce::String OvertoniumProcessor::loadScale(const juce::String &text,
+                                            const juce::String &name) {
+  const auto reading = ovt::scala::read(text);
+
+  if (!reading.table.has_value())
+    return reading.error;
+
+  {
+    const juce::ScopedLock sl(sessionLock);
+    scaleText = text;
+    scaleNameHeld = name.isNotEmpty() ? name : juce::String("Scala file");
+  }
+
+  paramCache.publishScale(*reading.table);
+
+  // The switch is the undoable part. The file stays loaded, as a temperament
+  // stays chosen in the list, so undo goes back to the temperament before it.
+  recordEdit("Load Scala file", [this] {
+    auto *temperament = apvts.getParameter(ovt::params::temperamentId);
+    ovt::params::setAsOneStep(
+        temperament,
+        temperament->convertTo0to1((float)(int)ovt::Temperament::Scala));
+  });
+
+  return {};
+}
+
+ovt::ScaleTable OvertoniumProcessor::scaleTable() const {
+  ovt::ScaleTable table;
+
+  for (size_t i = 0; i < table.cents.size(); ++i)
+    table.cents[i] = paramCache.scaleCents[i].load();
+  table.periodCents = paramCache.scalePeriod.load();
+  table.size =
+      juce::jlimit(1, ovt::ScaleTable::kMaxNotes, paramCache.scaleSize.load());
+
+  return table;
+}
+
+bool OvertoniumProcessor::mtsLibraryFound() const {
+  return mts != nullptr && mts->libraryFound();
+}
+
+bool OvertoniumProcessor::followingMts() const {
+  return mts != nullptr && paramCache.mtsFollowValue() && mts->hasMaster();
+}
+
+juce::String OvertoniumProcessor::mtsScaleName() const {
+  return mts != nullptr ? mts->scaleName() : juce::String();
+}
+
+double OvertoniumProcessor::mtsFrequency(int midiNote) const {
+  return mts != nullptr && mts->hasMaster() ? mts->frequency(midiNote) : 0.0;
+}
+
+void OvertoniumProcessor::useMtsConnection(
+    std::unique_ptr<ovt::mts::Connection> connection) {
+  mts = std::move(connection);
+}
+
+void OvertoniumProcessor::followMtsMaster() noexcept {
+  auto &keys = currentParams.global.keys;
+  keys.active = followingMts();
+
+  if (!keys.active)
+    return;
+
+  // Read every block, so a note struck after the master changes its tuning
+  // takes the new one. A key the master gives an unusable pitch plays as equal
+  // temperament on 440 Hz, which is what MTS-ESP measures from.
+  for (int note = 0; note < 128; ++note) {
+    const auto hz = mts->frequency(note);
+    keys.hz[(size_t)note] = std::isfinite(hz) && hz > 0.0
+                                ? hz
+                                : 440.0 * std::exp2((double)(note - 69) / 12.0);
+  }
 }
 
 void OvertoniumProcessor::getStateInformation(juce::MemoryBlock &destData) {
@@ -790,6 +874,16 @@ void OvertoniumProcessor::getStateInformation(juce::MemoryBlock &destData) {
     auto copy = apvts.copyState();
     copy.setProperty(kCurrentProgramProperty, currentProgram.load(), nullptr);
     copy.setProperty(kPresetNameProperty, loadedPresetName, nullptr);
+
+    // Cleared when there is none, since a restored tree may still carry one.
+    if (scaleText.isNotEmpty()) {
+      copy.setProperty(ovt::scala::kTextProperty, scaleText, nullptr);
+      copy.setProperty(ovt::scala::kNameProperty, scaleNameHeld, nullptr);
+    } else {
+      copy.removeProperty(ovt::scala::kTextProperty, nullptr);
+      copy.removeProperty(ovt::scala::kNameProperty, nullptr);
+    }
+
     return copy;
   }();
 
@@ -804,8 +898,8 @@ void OvertoniumProcessor::getStateInformation(juce::MemoryBlock &destData) {
       state.removeProperty(macroChannelsProperty(m), nullptr);
   }
 
-  // MIDI Learn bindings are saved with the session, not with a preset, since
-  // they describe the user's hardware.
+  // MIDI Learn bindings are saved with the session, since they describe the
+  // user's hardware and belong to the setup.
   state.removeChild(state.getChildWithName(ovt::MidiLearn::kTreeType), nullptr);
   state.appendChild(midiLearn.toTree(), nullptr);
 
@@ -819,7 +913,7 @@ void OvertoniumProcessor::setStateInformation(const void *data,
     if (xml->hasTagName(apvts.state.getType())) {
       auto tree = juce::ValueTree::fromXml(*xml);
 
-      // A value that is not a number, from a corrupted or hand edited file, is
+      // A NaN value, from a corrupted or hand edited file, is
       // put back to the default before anything reads it. NaN is the one value
       // the range clamps let through, and replaceState hands it straight to
       // the parameters, where a block rendered in between would carry it into
@@ -833,11 +927,11 @@ void OvertoniumProcessor::setStateInformation(const void *data,
                 "value", ranged->convertFrom0to1(ranged->getDefaultValue()),
                 nullptr);
 
-      // Read before replaceState, so the host's own program restore is a no-op.
-      // Defaults to the first preset when absent.
+      // Read before replaceState, so the host's own program restore finds the
+      // program already set. Defaults to the first preset when absent.
       const int saved = tree.getProperty(kCurrentProgramProperty, 0);
 
-      // The parameters this state does not name, found before replaceState,
+      // The parameters missing from this state, found before replaceState,
       // which adds an entry for each of them to this same tree. See
       // params::valueInOlderFiles.
       std::vector<std::pair<juce::RangedAudioParameter *, float>> older;
@@ -858,9 +952,18 @@ void OvertoniumProcessor::setStateInformation(const void *data,
         loadedPresetName =
             tree.getProperty(kPresetNameProperty, juce::String());
 
+        // A session from before Scala files, or one saved with no file loaded,
+        // restores to an empty one.
+        scaleText = tree.getProperty(ovt::scala::kTextProperty).toString();
+        scaleNameHeld =
+            scaleText.isNotEmpty()
+                ? tree.getProperty(ovt::scala::kNameProperty).toString()
+                : juce::String();
+        paramCache.publishScale(ovt::scala::tableIn(tree));
+
         // The program is found by name first, since adding a factory preset
-        // shifts the indices of the ones after it. A name that is not a factory
-        // preset keeps the saved index.
+        // shifts the indices of the ones after it. Any other name keeps the
+        // saved index.
         const auto known = ovt::presets::names().indexOf(loadedPresetName);
 
         currentProgram =
@@ -869,8 +972,8 @@ void OvertoniumProcessor::setStateInformation(const void *data,
                 ? saved
                 : 0;
 
-        // Whatever was restored, a host program change to the same index must
-        // not load a preset over it.
+        // Whatever was restored, a host program change to the same index leaves
+        // it in place.
         programApplied = true;
 
         apvts.replaceState(tree);
@@ -881,20 +984,20 @@ void OvertoniumProcessor::setStateInformation(const void *data,
       midiLearn.fromTree(tree.getChildWithName(ovt::MidiLearn::kTreeType),
                          *this);
 
-      // A macro with no saved channels reaches none.
+      // A macro reaches only its saved channels.
       for (int m = 0; m < ovt::params::kNumMacros; ++m)
         paramCache.macroChannels[(size_t)m].store(ovt::params::channelListMask(
             tree.getProperty(macroChannelsProperty(m)).toString()));
 
       // A session saved before a parameter existed gets the value it was made
-      // with, where that is not the parameter's default.
+      // with, where that differs from the parameter's default.
       for (const auto &entry : older)
         entry.first->setValueNotifyingHost(
             entry.first->convertTo0to1(entry.second));
 
       // The history belongs to the patch that was just replaced. The undo
-      // manager is not thread safe, so a restore on another thread leaves it
-      // to the timer.
+      // manager is single-threaded, so a restore on another thread leaves it to
+      // the timer.
       if (juce::MessageManager::existsAndIsCurrentThread())
         forgetEdits();
       else

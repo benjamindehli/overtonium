@@ -2,9 +2,11 @@
 #include "UI/LearnMenu.h"
 #include "UI/SettingsMenus.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Presets.h"
+#include "Scala.h"
 #include "UI/Theme.h"
 #include "UpdateCheck.h"
 
@@ -24,8 +26,8 @@ constexpr int kToolButtonHeight = 22;
 constexpr int kPlayingBar = 1;
 constexpr int kTuningBar = 2;
 
-/// The narrowest window, in logical pixels: a usable stretch of mixer, and
-/// never narrower than the top bar can lay itself out in.
+/// The narrowest window, in logical pixels: a usable stretch of mixer, and at
+/// least as wide as the top bar needs to lay itself out.
 int minimumLogicalWidth() {
   return juce::jmax(kGutterWidth + kStripWidth + kMasterGap + 6 * kStripWidth +
                         kScrollBarThickness,
@@ -341,7 +343,7 @@ void RowGutter::paintHeaderBand(juce::Graphics &g) {
   paintChannelBackground(*this, g, getLocalBounds(),
                          colours::panel.darker(0.37f));
 
-  // The right-edge divider too, so the cap does not cover the top of it.
+  // The right-edge divider too, drawn here so it runs on through the cap.
   g.setColour(colours::outline);
   g.fillRect(getWidth() - 1, 0, 1, getHeight());
 }
@@ -369,7 +371,7 @@ void RowGutter::paint(juce::Graphics &g) {
     if (row == Row::Fader)
       area = area.removeFromTop(16);
 
-    // A folded row has no height, so its caption would overlap the heading.
+    // A folded row has zero height, so its caption would overlap the heading.
     if (rowIsCollapsed(row, collapsed))
       continue;
 
@@ -427,7 +429,7 @@ void RowGutter::paint(juce::Graphics &g) {
   const auto height = juce::roundToInt((float)width * art.getHeight() /
                                        juce::jmax(1.0f, art.getWidth()));
 
-  // Not drawn at all when there is no room.
+  // Drawn only when there is room.
   if (foot.getHeight() < height + 12)
     return;
 
@@ -533,6 +535,16 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   };
 
   topBar.onZoomChanged = [this](float z) { setZoom(z); };
+
+  // The Scala file the session holds, for both temperament lists, the Tuning
+  // bar's readouts, and loading another.
+  topBar.scaleName = [this] { return plugin().scaleName(); };
+  tuningBar.scaleName = [this] { return plugin().scaleName(); };
+  tuningBar.scaleTable = [this] { return plugin().scaleTable(); };
+  topBar.onLoadScale = [this] { chooseScaleFile(); };
+  tuningBar.onLoadScale = [this] { chooseScaleFile(); };
+  topBar.mtsStatus = [this] { return mtsStatus(); };
+  tuningBar.mtsStatus = [this] { return mtsStatus(); };
   topBar.onFitAllChannels = [this] { fitAllChannels(); };
 
   topBar.onUndo = [this] { stepHistory(false); };
@@ -617,7 +629,7 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   // Over everything including the bar, and hidden until asked for.
   addChildComponent(macroPanel);
 
-  // Above even MACROS, so a waiting question is never hidden.
+  // Above even MACROS, so a waiting question stays on top.
   addChildComponent(notice);
 
   macroPanel.channels = &plugin().macroChannels();
@@ -706,14 +718,14 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   gutter.onPitchInPhaseClicked = [flip] { flip(ovt::params::pmInPhaseId); };
   gutter.onAmpInPhaseClicked = [flip] { flip(ovt::params::amInPhaseId); };
 
-  // Not a plain flip: every channel's amount is converted with it.
+  // More than a flip: every channel's amount is converted with it.
   gutter.onVelocityCurveClicked = [this] {
     ovt::params::switchVelocityCurve(plugin().apvts);
     syncSharedModulators();
   };
 
-  // Index -1, as for the noise channel, so a caption cannot arm a LINK
-  // preview on a channel.
+  // Index -1, as for the noise channel, so LINK previews arm only from the
+  // partials' strips.
   gutter.onHoverChanged = [this](Row row) { hoverChanged(-1, row); };
   noiseStrip.onSectionToggled = [this](Section s) { toggleSection(s); };
 
@@ -731,7 +743,7 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   setSize(juce::roundToInt((float)savedWidth * zoom),
           juce::roundToInt((float)savedHeight * zoom));
 
-  // Before the first paint, rather than on the first housekeeping tick.
+  // Before the first paint, ahead of the first housekeeping tick.
   syncSharedModulators();
 
   startTimerHz(30);
@@ -740,14 +752,14 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   // placeholder.
   topBar.setPresetName(plugin().presetName());
 
-  // Last, so a prompt cannot appear over a half-built window.
+  // Last, so a prompt appears only over a finished window.
   offerUpdateCheck();
 }
 
 void OvertoniumEditor::parentHierarchyChanged() {
   // Deferred, since this runs while the window is taking the editor as its
-  // content and is not yet its final size. Restyling now would lay the editor
-  // out at the window's initial size. Safe if the editor closes first.
+  // content and is still at its initial size. Restyling now would lay the
+  // editor out at that size. Safe if the editor closes first.
   juce::MessageManager::callAsync([safe = SafePointer<OvertoniumEditor>(this)] {
     if (safe != nullptr)
       safe->dressStandaloneWindow();
@@ -758,8 +770,8 @@ void OvertoniumEditor::dressStandaloneWindow() {
   if (plugin().wrapperType != juce::AudioProcessor::wrapperType_Standalone)
     return;
 
-  // Not in the constructor, since the standalone makes the editor its
-  // content only afterwards.
+  // After the constructor, since the standalone makes the editor its content
+  // only afterwards.
   if (auto *window =
           dynamic_cast<juce::DocumentWindow *>(getTopLevelComponent()))
     dressWindow(*window);
@@ -825,13 +837,13 @@ OvertoniumEditor::~OvertoniumEditor() {
   if (auto *window = standaloneWindow.getComponent())
     window->removeComponentListener(this);
 
-  // Asked to stop, never waited for: waiting on the message thread could
-  // hang the window.
+  // Asked to stop and left to finish: waiting on the message thread could hang
+  // the window.
   plugin().updates().cancel();
   plugin().updates().setListener(nullptr);
 
-  // Before the controls go, since a control being dragged does not end its
-  // gesture when it is destroyed.
+  // Before the controls go, since a control being dragged leaves its gesture
+  // open when it is destroyed.
   plugin().windowClosing();
 
   setLookAndFeel(nullptr);
@@ -845,9 +857,9 @@ void OvertoniumEditor::paint(juce::Graphics &g) {
       colours::background.darker(0.35f), r.getRight(), r.getBottom(), false));
   g.fillRect(r);
 
-  // No grain or vignette, since the opaque strips cover almost the whole
-  // window and a vignette would need paintOverChildren, which runs for every
-  // meter repaint.
+  // A plain fill, since the opaque strips cover almost the whole window and
+  // would hide grain and a vignette. A vignette would also need
+  // paintOverChildren, which runs for every meter repaint.
 }
 
 void OvertoniumEditor::resized() {
@@ -868,8 +880,8 @@ void OvertoniumEditor::resized() {
       return;
   }
 
-  // Over the whole window and unzoomed, since the macro panel and notices
-  // are not part of the instrument's scale.
+  // Over the whole window and unzoomed, since the macro panel and notices sit
+  // outside the instrument's scale.
   macroPanel.setBounds(getLocalBounds());
   notice.setBounds(getLocalBounds());
 
@@ -888,11 +900,12 @@ void OvertoniumEditor::resized() {
           static_cast<ovt::ui::OptionBar *>(bar)->heightForWidth(
               logicalWidth)));
 
-  // No inset. The vertical breathing room is kStripPadY inside each column.
+  // Flush with the edges. The vertical breathing room is kStripPadY inside each
+  // column.
   const auto gutterArea = area.removeFromLeft(kGutterWidth);
 
-  // The scroll bar width is always reserved, so the channels do not shift
-  // sideways when it appears.
+  // The scroll bar width is always reserved, so the channels stay put when it
+  // appears.
   const auto parameterBarArea = area.removeFromRight(kScrollBarThickness);
 
   // Noise is pinned on the far right, outside the scrolling series.
@@ -922,7 +935,7 @@ void OvertoniumEditor::resized() {
 
   scrollY = juce::jlimit(0, scrollRange, scrollY);
 
-  // The full height of the mixer, not just the band it scrolls.
+  // The full height of the mixer, which reaches past the band it scrolls.
   parameterBar.setVisible(scrollRange > 0);
   parameterBar.setBounds(parameterBarArea);
 
@@ -954,12 +967,11 @@ void OvertoniumEditor::resized() {
 }
 
 juce::Rectangle<int> OvertoniumEditor::standardSize() const {
-  // Wide enough for all 32 strips, and tall enough for whatever is not
-  // folded away.
+  // Wide enough for all 32 strips, and tall enough for every open section.
   const int width = kGutterWidth + kStripWidth + kMasterGap +
                     kNumHarmonics * kStripWidth + kScrollBarThickness;
 
-  // At this width there is no sideways scroll bar, so its room goes to the
+  // At this width the sideways scroll bar is hidden, so its room goes to the
   // strips.
   return {width, chromeHeight(width) - kScrollBarThickness +
                      preferredStripHeight(collapsedSections)};
@@ -968,8 +980,8 @@ juce::Rectangle<int> OvertoniumEditor::standardSize() const {
 void OvertoniumEditor::fitAllChannels() {
   const auto standard = standardSize();
 
-  // The limits first, for the width about to be set, since setSize does not
-  // consult them.
+  // The limits first, for the width about to be set, since setSize ignores
+  // them.
   applyResizeLimits(standard.getWidth());
 
   setSize(juce::roundToInt((float)standard.getWidth() * zoom),
@@ -985,7 +997,7 @@ void OvertoniumEditor::applyResizeLimits(int forLogicalWidth) {
   const int minWidth = minimumLogicalWidth();
 
   // The height floor follows the width, since the top bar takes more rows
-  // as the window narrows. Never computed below minWidth, which covers an
+  // as the window narrows. Computed from at least minWidth, which covers an
   // unset size during construction.
   const int width = juce::jmax(minWidth, forLogicalWidth);
   const int chrome = chromeHeight(width);
@@ -1031,8 +1043,8 @@ void OvertoniumEditor::scrollBarMoved(juce::ScrollBar *bar, double newStart) {
   if (bar != &parameterBar)
     return;
 
-  // Through scrollParameters, as the wheel is. Guarded so the bar is not
-  // moved back under the pointer while it is being dragged.
+  // Through scrollParameters, as the wheel is. Guarded so the bar stays under
+  // the pointer while it is being dragged.
   const juce::ScopedValueSetter<bool> dragging(barIsDriving, true);
 
   scrollParameters(juce::roundToInt(newStart) - scrollY);
@@ -1045,8 +1057,8 @@ bool OvertoniumEditor::scrollParameters(int delta) {
   // Straight to the pixel asked for. The header cap hides a part row.
   const int wanted = juce::jlimit(0, scrollRange, scrollY + delta);
 
-  // Consumed even at either end, so the wheel never falls through and
-  // scrolls the mixer sideways.
+  // Consumed even at either end, so the wheel stays with the rows, where it
+  // would otherwise fall through and scroll the mixer sideways.
   if (wanted == scrollY)
     return true;
 
@@ -1071,8 +1083,8 @@ bool OvertoniumEditor::scrollParameters(int delta) {
 }
 
 void OvertoniumEditor::syncScrollBar() {
-  // The wheel moves the rows without resized(), so the bar is told here.
-  // Silently, so it does not call back.
+  // The wheel moves the rows directly, skipping resized(), so the bar is told
+  // here. Silently, to avoid a call back.
   parameterBar.setCurrentRange(
       juce::Range<double>((double)scrollY,
                           (double)(scrollY + scrollBandHeight)),
@@ -1113,7 +1125,7 @@ int OvertoniumEditor::chromeHeight(int logicalWidth) const {
 void OvertoniumEditor::toggleBar(int bar) {
   openBars ^= bar;
 
-  // Refreshed before it shows, so it never opens on stale values.
+  // Refreshed before it shows, so it always opens on current values.
   playingBar.refresh();
   tuningBar.refresh();
 
@@ -1178,9 +1190,9 @@ void OvertoniumEditor::offerUpdateCheck() {
   if (ovt::updateCheckOffered())
     return;
 
-  // Shown inside the window, so a host scanning plugins is not held up, and
-  // marked only when answered, so an unattended editor does not use up the
-  // one time it is asked.
+  // Shown inside the window, so a host scanning plugins carries on, and marked
+  // only when answered, so the one time it is asked waits for a person to
+  // answer.
   notice.show(
       "UPDATES",
       "Overtonium can check for a new version when its window opens. "
@@ -1220,9 +1232,71 @@ void OvertoniumEditor::announceRelease(const juce::String &version,
 
 void OvertoniumEditor::applyPreset(int index) {
   // Through the processor so the host's program follows. Recorded for undo,
-  // since a person chose it. A program change from MIDI is not recorded.
+  // since a person chose it. A program change from MIDI stays out of the
+  // history.
   plugin().recordEdit("Load preset",
                       [this, index] { plugin().applyFactoryPreset(index); });
+}
+
+void OvertoniumEditor::chooseScaleFile() {
+  scaleChooser = std::make_unique<juce::FileChooser>("Load a Scala file",
+                                                     juce::File(), "*.scl");
+
+  // A SafePointer, since the window can close while the chooser is open.
+  juce::Component::SafePointer<OvertoniumEditor> self(this);
+
+  scaleChooser->launchAsync(juce::FileBrowserComponent::openMode |
+                                juce::FileBrowserComponent::canSelectFiles,
+                            [self](const juce::FileChooser &chooser) {
+                              if (self == nullptr)
+                                return;
+
+                              const auto file = chooser.getResult();
+
+                              if (file == juce::File())
+                                return;
+
+                              const auto error = self->loadScaleFile(file);
+
+                              if (error.isNotEmpty())
+                                self->complain("Could not load that Scala file",
+                                               error);
+                            });
+}
+
+ovt::ui::settings::MtsStatus OvertoniumEditor::mtsStatus() const {
+  ovt::ui::settings::MtsStatus status;
+  const auto &p = plugin();
+
+  status.libraryFound = p.mtsLibraryFound();
+  status.following = p.followingMts();
+
+  if (status.following) {
+    status.scaleName = p.mtsScaleName();
+
+    for (int pc = 0; pc < 12; ++pc)
+      status.hz[(size_t)pc] = p.mtsFrequency(60 + pc);
+  }
+
+  return status;
+}
+
+juce::String OvertoniumEditor::loadScaleFile(const juce::File &file) {
+  if (!file.existsAsFile())
+    return file.getFileName() + " cannot be found.";
+
+  if (file.getSize() > ovt::scala::kMaxFileBytes)
+    return file.getFileName() + " is too large to be a Scala file.";
+
+  const auto error = plugin().loadScale(file.loadFileAsString(),
+                                        file.getFileNameWithoutExtension());
+
+  // Whatever the temperament did, the table moved, so the readouts are worked
+  // out again.
+  if (error.isEmpty())
+    tuningBar.refresh();
+
+  return error;
 }
 
 void OvertoniumEditor::complain(const juce::String &title,
@@ -1257,7 +1331,7 @@ bool OvertoniumEditor::drawStarted(juce::Point<int> onScreen) {
     return false;
 
   // One gesture for the whole drawn line, opened on every fader it could
-  // reach. Faders that never move add nothing to the undo step.
+  // reach. Only the faders that move add to the undo step.
   for (auto *param : faderParameters())
     if (param != nullptr)
       param->beginChangeGesture();
@@ -1274,8 +1348,8 @@ void OvertoniumEditor::drawMovedTo(juce::Point<int> onScreen) {
   if (!drawingNow)
     return;
 
-  // Every column between the last point and this one, so a fast drag leaves
-  // no gaps.
+  // Every column between the last point and this one, so a fast drag draws a
+  // continuous line.
   const auto from = lastDrawn;
   const auto steps = juce::jmax(1, std::abs(onScreen.x - from.x));
 
@@ -1425,8 +1499,8 @@ void OvertoniumEditor::applyDrawAt(juce::Point<int> onScreen) {
 }
 
 void OvertoniumEditor::pollDrawModifier() {
-  // Polled, since a Slider under the pointer swallows modifier changes and
-  // the editor would never hear them.
+  // Polled, since a Slider under the pointer swallows modifier changes before
+  // they reach the editor.
   const auto held = juce::ModifierKeys::getCurrentModifiers().isShiftDown();
 
   if (held == shiftHeld)
@@ -1462,7 +1536,7 @@ void OvertoniumEditor::syncLinkUi() {
   // the pencil shows while the modifier is held.
   gutter.setTool(currentTool(), topBar.getLinkCurve());
 
-  // The preview follows at once, without waiting for the pointer to move.
+  // The preview follows at once, before the pointer moves.
   updateLinkGlow();
   updateLinkCursor();
 }
@@ -1486,7 +1560,7 @@ void OvertoniumEditor::chooseTool(ovt::ui::PointerTool which) {
   // Saved so the next window opens on this tool.
   rememberTool();
 
-  // refreshDrawArmed, since the modifier itself has not changed.
+  // refreshDrawArmed is called here, since the modifier itself stayed the same.
   refreshDrawArmed();
   syncLinkUi();
 }
@@ -1496,9 +1570,9 @@ void OvertoniumEditor::followMacroTints() {
     return ovt::ui::settings::choiceIndex(plugin().apvts, id);
   };
 
-  // The eight macros read once rather than per control. Not skipped when no
-  // macro moved, since the result also depends on the knob, and the strips
-  // only repaint on a change.
+  // The eight macros read once for all controls. Run on every tick, even when
+  // the macros are still, since the result also depends on the knob, and the
+  // strips only repaint on a change.
   struct Reach {
     int row = 0;
     int scope = 0;
@@ -1562,7 +1636,7 @@ void OvertoniumEditor::followMacroTints() {
         if (!ovt::params::macroReaches(reach.scope, i, reach.selected))
           continue;
 
-        // A macro wearing None drives the control without colouring it.
+        // A macro wearing None drives the control and leaves its colour.
         wearing = reach.colour;
 
         // Where the engine will put it, by the snapshot's arithmetic. See
@@ -1576,6 +1650,34 @@ void OvertoniumEditor::followMacroTints() {
 
       strips[(size_t)i]->setMacroTint((Role)r, wearing, result);
     }
+  }
+
+  // The noise channel, which only All channels reaches, and with the full
+  // amount, so its knobs show what the engine plays.
+  for (int r = 0; r < kNumRoles; ++r) {
+    if (noiseStrip.sliderForRole((Role)r) == nullptr)
+      continue;
+
+    auto *q =
+        plugin().apvts.getParameter(ovt::params::noiseMacroParamId(r + 1));
+
+    if (q == nullptr)
+      continue;
+
+    juce::Colour wearing;
+    auto result = q->getValue();
+
+    for (const auto &reach : macros) {
+      if (reach.row == 0 || reach.row - 1 != r ||
+          !ovt::params::macroReachesNoise(reach.scope))
+        continue;
+
+      wearing = reach.colour;
+      result = juce::jlimit(0.0f, 1.0f, q->getValue() + reach.amount);
+      break;
+    }
+
+    noiseStrip.setMacroTint((Role)r, wearing, result);
   }
 }
 
@@ -1617,8 +1719,8 @@ void OvertoniumEditor::showLearnMenu(const juce::String &parameterId) {
                      .getScreenPosition()
                      .roundToInt();
 
-  // A SafePointer, since a menu with no target component outlives the window,
-  // and closing the window dismisses it with a call to this.
+  // A SafePointer, since a menu with a null target component outlives the
+  // window, and closing the window dismisses it with a call to this.
   juce::Component::SafePointer<OvertoniumEditor> self(this);
 
   m.showMenuAsync(juce::PopupMenu::Options()
@@ -1691,10 +1793,71 @@ void OvertoniumEditor::showLinkMenu(const juce::String &parameterId) {
   topBar.showLinkMenu(nullptr, parameterId, &plugin().midiLearn, currentTool());
 }
 
+void OvertoniumEditor::showChannelMenu(int channel) {
+  ui::channelmenu::Offer offer;
+  offer.channel = channel;
+  offer.canPaste =
+      channelcopy::fromText(juce::SystemClipboard::getTextFromClipboard())
+          .has_value();
+  offer.hasSelection =
+      std::find(selection.begin(), selection.end(), true) != selection.end();
+
+  // A SafePointer, since the menu can outlive the window.
+  juce::Component::SafePointer<OvertoniumEditor> self(this);
+
+  offer.choose = [self, channel](int choice) {
+    if (self != nullptr)
+      self->chooseChannelItem(channel, choice);
+  };
+
+  topBar.showLinkMenu(nullptr, {}, &plugin().midiLearn, currentTool(), &offer);
+}
+
+void OvertoniumEditor::chooseChannelItem(int channel, int choice) {
+  auto &apvts = plugin().apvts;
+
+  if (choice == ui::channelmenu::kCopy) {
+    juce::SystemClipboard::copyTextToClipboard(
+        channelcopy::toText(channelcopy::read(apvts, channel)));
+    return;
+  }
+
+  // Read again here, since the clipboard may have changed while the menu was
+  // open.
+  const auto copied =
+      channelcopy::fromText(juce::SystemClipboard::getTextFromClipboard());
+
+  if (copied.has_value())
+    pasteChannel(*copied, channel, choice == ui::channelmenu::kPasteSelected);
+}
+
+void OvertoniumEditor::pasteChannel(const channelcopy::Settings &copied,
+                                    int channel, bool toSelection) {
+  auto &apvts = plugin().apvts;
+  std::vector<params::Move> moves;
+
+  for (int i = 0; i < kNumHarmonics; ++i) {
+    if (toSelection ? !selection[(size_t)i] : i != channel)
+      continue;
+
+    for (const auto &move : channelcopy::movesFor(apvts, copied, i))
+      moves.push_back(move);
+  }
+
+  if (moves.empty())
+    return;
+
+  const auto name = toSelection
+                        ? juce::String("Paste to selected channels")
+                        : "Paste to channel " + juce::String(channel + 1);
+
+  plugin().recordEdit(name, [&moves] { params::moveAsOneStep(moves); });
+}
+
 void OvertoniumEditor::updateLinkCursor() {
   // Set on the holder, since the strips and knobs take their parent's
   // pointer. A pencil while drawing is armed, the LINK cursor while LINK is
-  // on. The noise channel is outside the holder, as LINK never reaches it.
+  // on. The noise channel is outside the holder, as LINK stops at the partials.
   stripsHolder.setMouseCursor(drawArmed ? drawCursor()
                               : topBar.isLinkEnabled()
                                   ? linkCursor(topBar.getLinkCurve())
@@ -1743,8 +1906,8 @@ void OvertoniumEditor::gatherLinkWeights(
 void OvertoniumEditor::linkDragStarted(Role role, int sourceIndex) {
   hoverLocked = true;
 
-  // LINK's state is latched at drag start, so toggling it mid-drag cannot
-  // leave gestures open.
+  // LINK's state is latched at drag start, so every gesture a drag opens is
+  // closed, even when LINK is toggled mid-drag.
   if (!isLinkEnabled())
     return;
 
@@ -1783,8 +1946,8 @@ void OvertoniumEditor::linkValueChanged(Role role, int sourceIndex,
 
   const juce::ScopedValueSetter<bool> guard(propagatingLink, true);
 
-  // The faders are shared out in decibels rather than across their travel,
-  // since their travel is shaped for the hand. See linkIsDecibels.
+  // The faders are shared out in decibels, since their travel is shaped for the
+  // hand. See linkIsDecibels.
   if (linkIsDecibels(role, gesture.curve)) {
     const auto decibelsAt = [](const juce::RangedAudioParameter *p,
                                float normalised) {
@@ -1874,7 +2037,7 @@ void OvertoniumEditor::hoverChanged(int stripIndex, Row row) {
 }
 
 void OvertoniumEditor::updateLinkGlow() {
-  // Armed, every fader lights and nothing else, through the same glow as
+  // Armed, the faders alone light, through the same glow as
   // LINK's preview.
   if (drawArmed) {
     for (auto &strip : strips)
@@ -1898,8 +2061,8 @@ void OvertoniumEditor::updateLinkGlow() {
     weight = linkGesture.weight;
   } else if (isLinkEnabled() && !drawArmed && hoverStrip >= 0 &&
              roleForRow(hoverRow, role)) {
-    // Nothing grabbed yet, so preview what the knob under the pointer would
-    // take with it.
+    // Before a grab, preview what the knob under the pointer would take with
+    // it.
     gatherLinkWeights(hoverStrip, topBar.getLinkScope(), topBar.getLinkCurve(),
                       weight);
   }
@@ -1919,7 +2082,7 @@ void OvertoniumEditor::updateLinkGlow() {
     strips[(size_t)i]->setLinkGlow(role, glow);
 
     // The channel number takes the same reading on every scope, All included,
-    // so an unlit mixer always means nothing is armed.
+    // so anything armed always lights the mixer.
     strips[(size_t)i]->setLinkReach(glow);
   }
 }
@@ -1944,8 +2107,8 @@ bool OvertoniumEditor::keyPressed(const juce::KeyPress &key) {
 }
 
 void OvertoniumEditor::syncSharedModulators() {
-  // Read back from the cached atomics every tick, since a preset or a menu
-  // can change these. The gutter ignores calls that change nothing.
+  // Read back from the cached atomics every tick, since a preset or a menu can
+  // change these. The gutter acts only on calls that change something.
   const auto &cache = plugin().parameters();
 
   const auto on = [](const std::atomic<float> *p) {
@@ -2059,8 +2222,8 @@ void OvertoniumEditor::timerCallback() {
 
   syncSharedModulators();
 
-  // A MIDI program change can load a preset without telling the window, so
-  // the button is compared with what is loaded and set only on a difference.
+  // A MIDI program change can load a preset silently, so the button is compared
+  // with what is loaded and set only on a difference.
   if (const auto loaded = plugin().presetName();
       loaded != topBar.getPresetName())
     topBar.setPresetName(loaded);

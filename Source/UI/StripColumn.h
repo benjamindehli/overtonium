@@ -14,6 +14,13 @@ namespace ovt::ui {
 /// elsewhere turns off.
 class StripColumn : public juce::Component, public juce::SettableTooltipClient {
 public:
+  /// Colours a knob's ring for the macro driving it and marks where the macro
+  /// puts it, or clears both for a transparent @p tint. Read by the look and
+  /// feel. See drawRotarySlider.
+  /// @param result  where the macro puts the control, 0 to 1 of its travel.
+  /// @returns true when anything changed and the knob was repainted.
+  static bool applyMacroTint(juce::Slider &, juce::Colour tint, float result);
+
   /// Which groups of rows are folded away. Set by the editor on every column
   /// at once, since the rows are shared across the whole mixer.
   void setCollapsedSections(SectionMask);
@@ -28,8 +35,8 @@ public:
   /// line up with the gutter's headings and do the same thing.
   std::function<void(Section)> onSectionToggled;
 
-  /// Sets this column's fader from a height, for a drag that is drawing
-  /// across the mixer rather than moving one fader.
+  /// Sets this column's fader from a height, for a drag that is drawing across
+  /// the mixer.
   ///
   /// @p y is in this column's own coordinates. Read through the slider, whose
   /// range is skewed to match the parameter's.
@@ -79,17 +86,17 @@ protected:
   /// own mouse events and for those of every control on it.
   void reportHover(const juce::MouseEvent &);
 
-  /// Lets go of the hover without a mouse event to say so, for when a modal
-  /// menu is about to take the pointer away.
+  /// Lets go of the hover ahead of any mouse event, for when a modal menu is
+  /// about to take the pointer away.
   void clearHover();
 
   /// The colour of the column's background at a height, for a meter or a
   /// lamp that paints an opaque backdrop.
   juce::Colour backdropAt(int y) const;
 
-  /// Turns a knob's lights off while its setting has no effect, the way a
-  /// silenced channel's are. Unlike a disabled knob, it stays at full
-  /// strength and can still be turned.
+  /// Turns a knob's lights off while its setting is idle, the way a silenced
+  /// channel's are. The knob stays at full strength and can still be turned,
+  /// where a disabled knob would grey out.
   void setIdle(juce::Slider &, bool idle);
 
   /// The level a fader's gain reads as, -inF at the bottom.
@@ -102,8 +109,8 @@ protected:
   /// The fader a drawn line sets.
   virtual juce::Slider &fader() = 0;
 
-  /// A row that holds this column's own controls rather than what the gutter
-  /// names, which takes no part in the row highlight.
+  /// A row that holds this column's own controls, apart from what the gutter
+  /// names. It stays out of the row highlight.
   virtual bool isOwnRow(Row) const { return false; }
 
   /// Called once the lights have been turned off or on again, for anything

@@ -70,7 +70,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-11-17",
+                "dateModified": "2026-12-02",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/releases/#breadcrumb"
                 }
@@ -125,6 +125,7 @@
                             <a href="../releases/" aria-current="page">Releases</a>
                             <nav class="contents" aria-label="On this page">
                                 <ul>
+                                    <li><a href="#v1-19-0">1.19.0</a></li>
                                     <li><a href="#v1-18-0">1.18.0</a></li>
                                     <li><a href="#v1-17-0">1.17.0</a></li>
                                     <li><a href="#v1-16-0">1.16.0</a></li>
@@ -164,6 +165,44 @@
                     What changed in each version, newest first. Each one links to its full notes, which say more and carry the installing and
                     upgrading detail as well.
                 </p>
+
+                <section id="v1-19-0">
+                    <h2>1.19.0, 2 December 2026</h2>
+
+                    <p>
+                        <strong>Motor and Coil (#190).</strong> Two new characters from my pedal synthesizer, whose sound comes from an electric
+                        motor's coils. Both were recorded on every semitone, and each partial takes the tone of its own place on the key played. Motor
+                        carries tones at a third and two thirds of its pitch, and Coil is a rounded square.
+                    </p>
+
+                    <p>
+                        <strong>Tuning from outside (#170, #172).</strong> "Load Scala file..." in the temperament menu plays a Scala file of up to
+                        128 notes, saved with the session. "Follow MTS-ESP" takes every key's tuning from an MTS-ESP master in the same host.
+                    </p>
+
+                    <p>
+                        <strong>On the panel.</strong> Right-click a channel's number to copy and paste it (#166). A macro can reach the noise channel
+                        with All channels (#186). The Zoom submenu takes any size from 50 to 200% (#162). The Playing bar's meters give a screen
+                        reader their value (#168), and the output lamp is marked V, K and A (#184).
+                    </p>
+
+                    <p>
+                        <strong>A CLAP and three new presets.</strong> The installers and zips carry a CLAP (#182). 2MuchModulation, Coil Piano and
+                        Motorium make fifty presets.
+                    </p>
+
+                    <p>
+                        <strong>Fixes.</strong> Turning feedback up changes the tone smoothly all the way to the noise (#196). The Linux build loads
+                        on systems with glibc 2.35 or newer again (#163). Typed values in a host's parameter field read back right (#180). A source's
+                        number lights straight after a solo is let go (#188). Built on JUCE 9.0.6.
+                    </p>
+
+                    <p>
+                        <strong>Before upgrading.</strong> Feedback between its old held point and 2 sounds brighter, and FM Perc Piano with it. The
+                        character, temperament and macro scope lists grow, so automation drawn on them before can land on a different entry. MIDI
+                        program changes from 1 up land later. 885 parameters.
+                    </p>
+                </section>
 
                 <section id="v1-18-0">
                     <h2>1.18.0, 17 November 2026</h2>

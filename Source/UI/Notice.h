@@ -8,9 +8,9 @@ namespace ovt::ui {
 
 /// A question with two answers, as a card over the dimmed mixer.
 ///
-/// Drawn in the window rather than as a modal dialog, which a plugin cannot
-/// run and which would stall a host scanning plugins. Answered only by its
-/// buttons, not by a click beside the card.
+/// Drawn in the window. A modal dialog is unavailable to a plugin and would
+/// stall a host scanning plugins. Answered only by its buttons. A click beside
+/// the card is ignored.
 class Notice final : public juce::Component {
 public:
   Notice();

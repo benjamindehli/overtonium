@@ -8,8 +8,8 @@
 namespace ovt {
 
 namespace {
-/// Splits a dotted version into its numbers. An empty result means the string
-/// was not a version.
+/// Splits a dotted version into its numbers. An empty result marks a string
+/// that fails to parse as a version.
 juce::Array<int> parts(const juce::String &raw) {
   juce::Array<int> out;
   auto text = raw.trim();
@@ -62,8 +62,8 @@ std::optional<ReleaseInfo> parseReleaseJson(const juce::String &json) {
     return std::nullopt;
 
   // The link is opened in a browser, so it may only lead to this project's
-  // pages on GitHub, and a ".." could climb out of them. Anything else, or
-  // none, falls back to the releases page.
+  // pages on GitHub, and a ".." could climb out of them. Any other link, or a
+  // missing one, falls back to the releases page.
   if (!info.url.startsWith(kReleasePages) || info.url.contains(".."))
     info.url = kLatestRelease;
 
@@ -71,13 +71,13 @@ std::optional<ReleaseInfo> parseReleaseJson(const juce::String &json) {
 }
 
 namespace {
-/// Where the settings file is, rather than the file itself.
+/// Where the settings file is. Callers open the file themselves.
 ///
 /// Each caller builds a PropertiesFile, uses it and lets it go. A
 /// PropertiesFile is a juce::Timer, and holding one in a static deadlocks the
-/// host when the binary unloads. A plugin keeps nothing in a static, since
-/// the host destroys statics when it unloads the binary, not when the last
-/// instance goes.
+/// host when the binary unloads. A plugin keeps all its state in its instances,
+/// since the host destroys statics when it unloads the binary, which can be
+/// long after the last instance goes.
 juce::PropertiesFile::Options settingsOptions() {
   juce::PropertiesFile::Options o;
   o.applicationName = "Overtonium";
@@ -91,7 +91,7 @@ const char *const kAllowed = "updateCheckAllowed";
 const char *const kOffered = "updateCheckOffered";
 const char *const kAnnounced = "announcedVersion";
 
-/// Reads one flag, with the file open for no longer than that.
+/// Reads one flag, with the file open only for that read.
 bool flag(const char *key) {
   juce::PropertiesFile file(settingsOptions());
   return file.getBoolValue(key, false);

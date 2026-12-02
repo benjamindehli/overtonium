@@ -8,12 +8,13 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "MidiLearn.h"
+#include "MtsEsp.h"
 #include "PluginParameters.h"
 #include "UpdateCheck.h"
 #include "dsp/SynthEngine.h"
 
-// juce_add_plugin defines this for the plugin targets. The headless
-// integration test builds the same sources as a console app without it.
+// juce_add_plugin defines this for the plugin targets. The headless integration
+// test builds the same sources as a console app, where it is undefined.
 #ifndef JucePlugin_Name
 #define JucePlugin_Name "Overtonium"
 #endif
@@ -34,7 +35,7 @@ public:
                     juce::MidiBuffer &midi) override;
 
   /// Keeps the base overloads visible, so a double-precision call reaches the
-  /// base class rather than being hidden.
+  /// base class. A derived overload would otherwise hide it.
   using juce::AudioProcessor::processBlock;
 
   /// Defined in PluginEditor.cpp so this translation unit stays free of GUI
@@ -54,7 +55,7 @@ public:
   double getTailLengthSeconds() const override;
 
   // The factory presets, exposed to the host's own preset menu. Names are
-  // fixed, so changeProgramName does nothing.
+  // fixed, so changeProgramName ignores the call.
   int getNumPrograms() override;
   int getCurrentProgram() override { return currentProgram.load(); }
   void setCurrentProgram(int index) override;
@@ -66,8 +67,8 @@ public:
   void applyFactoryPreset(int index);
 
   /// Loads whatever a MIDI program change has asked for since the last call.
-  /// Driven by this class's timer, and public so a test can call it without a
-  /// message loop.
+  /// Driven by this class's timer, and public so a test can call it directly,
+  /// outside a message loop.
   void applyPendingProgramChange();
 
   void getStateInformation(juce::MemoryBlock &destData) override;
@@ -85,8 +86,8 @@ public:
   /// How far down the sustain pedal furthest down is, nought to one.
   float getSustainDepth() const noexcept { return sustainDepthShown.load(); }
 
-  /// Whether the sostenuto pedal is down, on any channel without MPE and on a
-  /// zone's master channel with it.
+  /// Whether the sostenuto pedal is down, on any channel when MPE is off and on
+  /// a zone's master channel when it is on.
   bool isSostenutoDown() const noexcept { return sostenutoShown.load(); }
 
   /// The pitch wheel, or the widest bend on any key held under MPE, from -1 to
@@ -97,8 +98,8 @@ public:
   float getWheelPosition() const noexcept { return wheelShown.load(); }
 
   /// Channel pressure, or the strongest pressure on any held key, whichever is
-  /// higher, 0 to 1. What the keyboard sends, not what Aftertouch from passes
-  /// on.
+  /// higher, 0 to 1. What the keyboard sends, whatever Aftertouch from is set
+  /// to.
   float getPressurePosition() const noexcept { return pressureShown.load(); }
 
   /// Polled by the editor to drive the per-channel meters.
@@ -125,6 +126,13 @@ public:
   /// only.
   bool readAdaptiveSnapshot(ovt::AdaptiveSnapshot &out) noexcept {
     return engine.readAdaptiveSnapshot(out);
+  }
+
+  /// Where a note held by its key or a pedal is sounding, before any bend or
+  /// glide, or zero once it is released. For the tests, from the thread that
+  /// renders.
+  double frequencyOfNote(int note) const noexcept {
+    return engine.frequencyOfNote(note);
   }
 
   float getPartialPitch(int index0) const noexcept {
@@ -161,9 +169,9 @@ public:
 
   /// The edit history. Declared before the APVTS, which is built beside it.
   ///
-  /// Not given to the value tree, since a tree with an undo manager records
-  /// every write, automation included. Only what a person did goes in here.
-  /// See recordEdit.
+  /// Kept apart from the value tree, since a tree with an undo manager records
+  /// every write, automation included. Only what a person did goes in here. See
+  /// recordEdit.
   juce::UndoManager undoManager{30 * 1024 * 1024};
 
   juce::AudioProcessorValueTreeState apvts;
@@ -172,30 +180,29 @@ public:
 
   /// Runs `change` and puts whatever it moved into the history as one step.
   ///
-  /// For edits that are not one gesture on one control, such as loading a
-  /// preset. Gestures are recorded without this, see
-  /// audioProcessorParameterChangeGestureBegin. A program change from MIDI does
-  /// not go through here, so it is not recorded.
+  /// For edits larger than one gesture on one control, such as loading a
+  /// preset. Gestures are recorded on their own, see
+  /// audioProcessorParameterChangeGestureBegin. A program change from MIDI
+  /// bypasses this, so it stays out of the history.
   void recordEdit(const juce::String &name,
                   const std::function<void()> &change);
 
-  /// Called by the window as it closes. A window closed in the middle of a
-  /// drag never ends the gesture, which would leave every later edit out of
-  /// the history, so this closes it and keeps what the drag had moved as its
-  /// step.
+  /// Called by the window as it closes. A window closed in the middle of a drag
+  /// leaves its gesture open, which would keep every later edit out of the
+  /// history, so this closes it and keeps what the drag had moved as its step.
   void windowClosing();
 
-  /// The update check. Owned here rather than by the editor so a closing
-  /// window only asks the fetch to stop and never waits on the network.
+  /// The update check. Owned here so a closing window only asks the fetch to
+  /// stop and returns at once. An editor that owned it would wait on the
+  /// network.
   ovt::UpdateCheck &updates() noexcept { return updateCheck; }
 
   /// Which controller moves which control. Edited from the editor's menus and
   /// used here as messages arrive. See ovt::MidiLearn for the thread rules.
   ovt::MidiLearn midiLearn;
 
-  /// The name of what is loaded, for the editor to show and the state to
-  /// carry. Held here so it outlives the editor. Empty when nothing has been
-  /// loaded.
+  /// The name of what is loaded, for the editor to show and the state to carry.
+  /// Held here so it outlives the editor. Empty until something is loaded.
   juce::String presetName() const {
     // By value, under the lock, since a host thread restoring a session may
     // write this while the window reads it.
@@ -203,25 +210,65 @@ public:
     return loadedPresetName;
   }
 
-  /// For a preset of your own, which has no program index to be found by.
+  /// For a preset of your own, which is found by name, since only factory
+  /// presets have a program index.
   void setLoadedPresetName(const juce::String &name);
+
+  /// Reads a Scala file's text and makes it the tuning Temperament::Scala
+  /// plays, then switches the temperament to it as one undo step. The tuning
+  /// belongs to the session, like the temperament, so presets leave it out of
+  /// what they save and load. Message thread.
+  ///
+  /// @param name  what the menus call it, usually the file's name
+  /// @returns why the text is unusable, or empty when it was loaded
+  juce::String loadScale(const juce::String &text, const juce::String &name);
+
+  /// The name of the Scala file the session holds, empty when none.
+  juce::String scaleName() const {
+    const juce::ScopedLock sl(sessionLock);
+    return scaleNameHeld;
+  }
+
+  /// The tuning Temperament::Scala plays: the session's Scala file, or equal
+  /// temperament when it holds none.
+  ovt::ScaleTable scaleTable() const;
+
+  /// Whether the MTS-ESP library is on this computer.
+  bool mtsLibraryFound() const;
+
+  /// Whether an MTS-ESP master is tuning the keys now: Follow MTS-ESP is on
+  /// and a master is in the project. The temperament is left as it was, and
+  /// plays again when this stops being true.
+  bool followingMts() const;
+
+  /// The name the master gives its tuning, which may be empty. Message thread.
+  juce::String mtsScaleName() const;
+
+  /// The master's frequency for a MIDI key, in Hz, or 0 when no master is
+  /// there.
+  double mtsFrequency(int midiNote) const;
+
+  /// Replaces the MTS-ESP connection with a stand-in, for the tests. Only while
+  /// audio is stopped.
+  void useMtsConnection(std::unique_ptr<ovt::mts::Connection>);
 
   /// What every direct write to apvts.state has to hold, and what the host's
   /// state calls hold while they read or replace it.
   ///
   /// The editor writes non-parameter properties onto the tree from the message
   /// thread, and a host may call getStateInformation from any thread.
-  /// juce::ValueTree is not thread safe, and the APVTS lock does not cover
-  /// setProperty from outside. Not used by the audio thread.
+  /// juce::ValueTree is single-threaded, and the APVTS lock guards only the
+  /// APVTS's own access, so setProperty from outside needs this one. Message
+  /// thread and host state calls only, the audio thread leaves it alone.
   juce::CriticalSection &stateLock() noexcept { return sessionLock; }
 
   /// The same cached atomics the audio thread reads, so the editor can poll
-  /// values without the string lookup the parameter map needs.
+  /// values directly and skip the string lookup the parameter map needs.
   const ovt::params::Cache &parameters() const noexcept { return paramCache; }
 
-  /// The channels each macro on Selected reaches. Not in the parameter tree.
-  /// Written by the macro panel and by a user preset, saved with the session,
-  /// and cleared by a factory preset.
+  /// The channels each macro on Selected reaches. Held outside the parameter
+  /// tree. Written by the macro panel and by a user preset, saved with the
+  /// session, and cleared by a factory preset.
   ovt::params::MacroChannels &macroChannels() noexcept {
     return paramCache.macroChannels;
   }
@@ -233,15 +280,15 @@ private:
 
   void handleMidiMessage(const juce::MidiMessage &m);
 
-  /// MIDI handling shared by MPE and ordinary controllers: notes without a
-  /// channel of their own, the wheel, the pedal, the panics.
+  /// MIDI handling shared by MPE and ordinary controllers: notes that share one
+  /// channel, the wheel, the pedal, the panics.
   void handleOrdinaryMidiMessage(const juce::MidiMessage &m);
 
   bool mpeIsOn() const noexcept;
 
   /// Points the MPE parser at a fresh lower zone, or takes it out of use.
   /// Called only when the setting changes, so a controller's own bend range
-  /// announcements are not overwritten.
+  /// announcements stay in place.
   void setMpeEnabled(bool on);
 
   // ---- MPEInstrument::Listener ----------------------------------------------
@@ -256,9 +303,9 @@ private:
   /// per-channel AT amounts read, as the setting says.
   void updateAftertouch();
 
-  /// Handles what the audio thread cannot: program changes from MIDI, keeping
-  /// the reported latency in step with the lookahead switch, and emptying the
-  /// history after a restore made on another thread.
+  /// Handles the work the audio thread hands off: program changes from MIDI,
+  /// keeping the reported latency in step with the lookahead switch, and
+  /// emptying the history after a restore made on another thread.
   void timerCallback() override;
 
   /// The latency the host should be told at the current rate and settings.
@@ -272,25 +319,26 @@ private:
 
   // ---- juce::AudioProcessorListener ----
   //
-  // Listening to itself tells a person's edits from automation: a control
-  // opens a gesture before it writes and closes one after, automation does not.
+  // Listening to itself tells a person's edits from automation: a control opens
+  // a gesture before it writes and closes one after, while automation just
+  // writes.
   void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor *,
                                                  int index) override;
   void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor *,
                                                int index) override;
 
-  /// Deliberately nothing. A parameter change does not say who moved it, and
-  /// automation must stay out of the history.
+  /// Deliberately empty. A parameter change arrives the same from a person and
+  /// from automation, and automation must stay out of the history.
   void audioProcessorParameterChanged(juce::AudioProcessor *, int,
                                       float) override {}
 
-  /// Likewise. Programs and latency are not edits.
+  /// Likewise empty. Programs and latency sit outside the edit history.
   void audioProcessorChanged(
       juce::AudioProcessor *,
       const juce::AudioProcessorListener::ChangeDetails &) override {}
 
   /// Normalised values in parameter order when the edit being recorded began.
-  /// Empty when nothing is being recorded.
+  /// Empty between recordings.
   std::vector<float> editBaseline;
 
   /// Where the channels of the macros on Selected stood, likewise.
@@ -300,16 +348,17 @@ private:
   /// writes the step, so a LINK drag is one step.
   int openGestures = 0;
 
-  /// Set while recordEdit runs its change, so a gesture inside it does not
-  /// start a second recording.
+  /// Set while recordEdit runs its change, so a gesture inside it joins the
+  /// recording already running.
   bool recording = false;
 
   void beginEdit();
   void endEdit(const juce::String &name);
 
   /// Empties the history and closes any gesture left open. A restored session
-  /// is not the patch the history was recorded against, so undoing into it
-  /// would write values from before the restore. Message thread only.
+  /// is a different patch from the one the history was recorded against, so
+  /// undoing into it would write values from before the restore. Message thread
+  /// only.
   void forgetEdits();
 
   /// Set by a restore on another thread, for the timer to act on.
@@ -338,12 +387,12 @@ private:
   float pitchBendNormalised = 0.0f;
   float channelPressure = 0.0f;
 
-  /// CC1, held as a position rather than consumed as an event.
+  /// CC1, held as a position for the engine to read.
   float modWheel = 0.0f;
   std::atomic<int> activeVoices{0};
 
   /// One bit per MIDI channel whose sustain pedal is down. Tracked here because
-  /// with MPE on the parser takes the pedal and the engine never sees it.
+  /// with MPE on the parser takes the pedal and keeps it from the engine.
   uint32_t pedalChannels = 0;
 
   /// How far down each channel's sustain pedal is, nought to one.
@@ -365,17 +414,17 @@ private:
   std::atomic<float> bendShown{0.0f}, wheelShown{0.0f}, pressureShown{0.0f};
 
   /// The factory preset the host believes is loaded. Saved with the state so
-  /// restoring a session does not look like a program change.
+  /// restoring a session keeps the program the host already shows.
   ///
   /// Atomic because a host may save state on one thread while restoring on
   /// another.
   std::atomic<int> currentProgram{0};
 
-  /// The factory preset a MIDI program change asked for and nobody has loaded
-  /// yet, or -1.
+  /// The factory preset a MIDI program change asked for that is still waiting
+  /// to load, or -1.
   ///
   /// Written by the audio thread and read by the timer, since loading a preset
-  /// allocates and locks and must not happen on the audio thread. A newer
+  /// allocates and locks and so has to happen on the message thread. A newer
   /// program change replaces an unread one.
   std::atomic<int> pendingProgram{-1};
 
@@ -384,12 +433,24 @@ private:
   /// must still load it. See setCurrentProgram.
   std::atomic<bool> programApplied{false};
 
-  /// The name shown on the preset button. Guarded by stateLock, since a
-  /// juce::String cannot be atomic.
+  /// The name shown on the preset button. Guarded by stateLock, since
+  /// std::atomic needs a trivially copyable type and juce::String has its own
+  /// storage.
   juce::String loadedPresetName;
 
   /// See stateLock. Mutable so presetName can take it.
   mutable juce::CriticalSection sessionLock;
+
+  /// The session's Scala file and its name, empty when it holds none. Under
+  /// sessionLock. Written into the state when the host asks for it.
+  juce::String scaleText, scaleNameHeld;
+
+  /// Registered with MTS-ESP for as long as the instance lives.
+  std::unique_ptr<ovt::mts::Connection> mts = ovt::mts::connect();
+
+  /// Fills the block's key table from an MTS-ESP master when Follow MTS-ESP
+  /// is on and one is there, and turns it off when not. Audio thread.
+  void followMtsMaster() noexcept;
 
   /// Last, so it is destroyed first and its network thread is joined before
   /// the rest of the instance is torn down.
