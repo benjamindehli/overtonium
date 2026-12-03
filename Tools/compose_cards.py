@@ -1,4 +1,4 @@
-"""Composes the seven social cards from the layered artwork.
+"""Composes the eight social cards from the layered artwork.
 
 The cards are the `og:image` files, so only a link preview loads them, and the
 site itself looks the same when they go stale. They have, twice. This is here
@@ -13,13 +13,13 @@ captions.
 Four were lifted off the cards as they stood in 1.8.0. The face is DejaVu Sans
 at 30 px, centred on 600 with its baseline at 430: rendered that way, all four
 come back within one level in 255 of the lifted ones, so a new caption is
-rendered with Pillow to the same numbers and saved beside them, as Effects and
-Playing were. `--check` composes from `background.png`, the older master the
-1.8.0 cards were made from.
+rendered with Pillow to the same numbers and saved beside them, as Effects,
+Playing and Releases were. `--check` composes from `background.png`, the older
+master the 1.8.0 cards were made from.
 
 Needs Pillow and NumPy. Run it from anywhere:
 
-    python3 Tools/compose_cards.py            # writes the seven cards
+    python3 Tools/compose_cards.py            # writes the eight cards
     python3 Tools/compose_cards.py --check d  # against the set in d
 """
 
@@ -58,7 +58,7 @@ PAGE_MARK_Y = 197
 # The site's --text, which is what the captions were set in.
 CAPTION_COLOUR = np.array([217.0, 223.0, 231.0])
 
-PAGES = ["controls", "effects", "playing", "tuning", "presets", "install"]
+PAGES = ["controls", "effects", "playing", "tuning", "presets", "install", "releases"]
 
 
 def background(master):
@@ -100,7 +100,7 @@ def with_caption(bg, matte):
 
 
 def build(master):
-    """The seven cards, by the name each one is written under."""
+    """The eight cards, by the name each one is written under."""
     bg = background(master)
 
     cards = {"overtonium-card.jpg": with_mark(bg, FRONT_MARK_W, FRONT_MARK_Y)}
@@ -148,6 +148,11 @@ if __name__ == "__main__":
         was = sys.argv[at]
 
         for name, arr in build(os.path.join(ART, "background.png")).items():
+            # A card added after that set was made has nothing to match.
+            if not os.path.exists(os.path.join(was, name)):
+                print("  %-32s not in %s" % (name, was))
+                continue
+
             print("  %-32s %.2f" % (name, difference(arr, os.path.join(was, name))))
 
         sys.exit(0)
