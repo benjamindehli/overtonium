@@ -160,10 +160,12 @@ VIDEOS["6scfdVeF3D8"] = {
     ],
 }
 
-# Shown on the front page and read by search engines as an FAQPage. The answer
-# is HTML, with links relative to the front page, and the structured copy is
-# the same words with the markup taken out, so the two always say the same
-# thing.
+# The questions at the foot of a page, read by search engines as an FAQPage.
+# The answer is HTML, with links relative to the page it is on, and the
+# structured copy is the same words with the markup taken out, so the two
+# always say the same thing. These are the front page's, and the two below are
+# the questions people bring to the install and presets pages, each answered
+# in short with a link to the section that answers it in full.
 QUESTIONS = [
     (
         "Which hosts does Overtonium run in?",
@@ -216,6 +218,49 @@ QUESTIONS = [
     ),
 ]
 
+INSTALL_QUESTIONS = [
+    (
+        "Does Overtonium run on Apple Silicon?",
+        "Yes. The macOS download is a universal binary, so one download covers Apple Silicon and Intel, and it is signed and notarised. "
+        'It needs macOS 11.0 on Apple Silicon and macOS 10.13 on Intel. <a href="#macos">macOS</a> above has the details.',
+    ),
+    (
+        "Why does Windows say the publisher is unknown?",
+        'The Windows installer is unsigned, so SmartScreen shows that warning. Choose "More info" and then "Run anyway". The Windows zip '
+        'holds the same plugins without an installer, and you can also <a href="#building">build it from source</a>.',
+    ),
+    (
+        "Which Linux distributions does Overtonium run on?",
+        "Any with glibc 2.35 or newer, which includes Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and every later version of them. "
+        "Put the VST3 folder in <code>~/.vst3</code>, the LV2 folder in <code>~/.lv2</code> and the CLAP file in <code>~/.clap</code>.",
+    ),
+    (
+        "Why is Overtonium missing from my host after installing it?",
+        "Logic and GarageBand look for new Audio Units only when they start, so quit and reopen them. In other hosts, check that the format "
+        "the host uses was installed. Logic uses the Audio Unit and most other hosts the VST3, and the macOS installer lets you choose the "
+        'formats one by one. <a href="#troubleshooting">When it is missing from a host</a> has more to try.',
+    ),
+]
+
+PRESET_QUESTIONS = [
+    (
+        "Where does Overtonium save my presets?",
+        "In <code>~/Library/Application Support/Dehli Musikk/Overtonium/Presets</code> on macOS, "
+        "<code>%APPDATA%\\Dehli Musikk\\Overtonium\\Presets</code> on Windows and <code>~/.config/Dehli Musikk/Overtonium/Presets</code> on "
+        "Linux. Each preset is one small XML file, so you can copy, share and edit them, and a folder in there becomes a group in the menu.",
+    ),
+    (
+        "Does loading a preset change my tuning?",
+        "No. A preset holds the patch alone. Your temperament, reference pitch, polyphony, MPE setting and the rest of the Settings menu stay as "
+        'you set them. <a href="#what-a-preset-carries">What a preset carries</a> lists what is kept.',
+    ),
+    (
+        "Can I change presets with a MIDI program change?",
+        "Yes. A program change loads a factory preset by its place in the alphabetical Factory list, counting from zero. Your own presets have "
+        'no numbers, because their folder can change at any time. <a href="#program-change">Switching them over MIDI</a> has the details.',
+    ),
+]
+
 FOOTER_LINKS = [
     ("https://github.com/benjamindehli/overtonium", "Source"),
     ("https://github.com/benjamindehli/overtonium/blob/main/DESIGN.md", "Design notes"),
@@ -242,6 +287,7 @@ FOOTER_LINKS = [
 #                gets a WebPage block tying it to the site and the product.
 #   card         its card under "Where to go next" on the front page
 #   card_404     its card on the page-not-found page, which lists them all
+#   questions    the questions in its <dl class="qa">, with "faq" in jsonld
 #   feed         True to name the releases feed in the <head>, left out otherwise
 #   llms         its line in llms.txt, which may carry Markdown links
 #   priority     its priority in the sitemap
@@ -262,6 +308,7 @@ PAGES = [
         "videos": ["6scfdVeF3D8"],
         "card": None,
         "card_404": "What Overtonium is, what it sounds like, and where it came from.",
+        "questions": QUESTIONS,
         "feed": True,
         "llms": 'what the instrument is, what TUNE does, a video of [eight of the {presets} factory presets played on a keyboard](https://www.youtube.com/watch?v=6scfdVeF3D8), showing the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials, common questions, and the three sample instruments that came before it.',
         "priority": "1.0",
@@ -335,7 +382,8 @@ PAGES = [
         "image": "overtonium-card-presets.jpg",
         "image_alt": "The Overtonium wordmark over the plugin window, captioned Presets.",
         "scripts": ["video.js", "contents.js"],
-        "jsonld": ["breadcrumbs"],
+        "jsonld": ["faq", "breadcrumbs"],
+        "questions": PRESET_QUESTIONS,
         "videos": ["6scfdVeF3D8", "L1oYdPxGlGA"],
         "card": "The {presets} that ship, what a preset carries, and where your own are kept on each platform.",
         "card_404": "The {presets} that ship, and where your own are kept.",
@@ -351,7 +399,8 @@ PAGES = [
         "image": "overtonium-card-install.jpg",
         "image_alt": "The Overtonium wordmark over the plugin window, captioned Install.",
         "scripts": ["contents.js"],
-        "jsonld": ["product", "breadcrumbs"],
+        "jsonld": ["product", "faq", "breadcrumbs"],
+        "questions": INSTALL_QUESTIONS,
         "card": "Installers for macOS and Windows, a zip for Linux, what to do when it is missing from a host, and building from source.",
         "card_404": "Downloads for macOS, Windows and Linux, and what to do when it is missing from a host.",
         "llms": 'which download to take on each platform, what to do when the plugin is missing from a host, what it costs in CPU at one, eight and sixteen voices, the opt-in update check, and building from source.',

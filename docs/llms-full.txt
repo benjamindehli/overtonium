@@ -926,7 +926,7 @@ Two things to expect. A control jumps to the controller's current position, so a
 
 Page: Overtonium presets: the fifty that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-12-01
+Last changed: 2026-12-03
 
 # Overtonium presets
 
@@ -1215,11 +1215,25 @@ They are small XML files of parameter values, plus the channels of any macro set
 
 **Folders become groups.** Make a folder in the preset folder and it appears in the menu as a submenu with everything inside it, nested as deeply as you nest the folders. The folders are the whole setup. The folders are the groups, so to move a preset between groups you move the file. Groups are listed before the loose presets, and the loaded preset has a tick wherever it is.
 
+## Questions
+
+**Where does Overtonium save my presets?**
+
+In `~/Library/Application Support/Dehli Musikk/Overtonium/Presets` on macOS, `%APPDATA%\Dehli Musikk\Overtonium\Presets` on Windows and `~/.config/Dehli Musikk/Overtonium/Presets` on Linux. Each preset is one small XML file, so you can copy, share and edit them, and a folder in there becomes a group in the menu.
+
+**Does loading a preset change my tuning?**
+
+No. A preset holds the patch alone. Your temperament, reference pitch, polyphony, MPE setting and the rest of the Settings menu stay as you set them. [What a preset carries](https://benjamindehli.github.io/overtonium/presets/#what-a-preset-carries) lists what is kept.
+
+**Can I change presets with a MIDI program change?**
+
+Yes. A program change loads a factory preset by its place in the alphabetical Factory list, counting from zero. Your own presets have no numbers, because their folder can change at any time. [Switching them over MIDI](https://benjamindehli.github.io/overtonium/presets/#program-change) has the details.
+
 ---
 
 Page: Installing Overtonium on macOS, Windows and Linux
 URL: https://benjamindehli.github.io/overtonium/install/
-Last changed: 2026-12-02
+Last changed: 2026-12-03
 
 # Installing Overtonium
 
@@ -1319,6 +1333,24 @@ The plugins are copied into your user plugin folders as part of the build. Pass 
 The build treats warnings as errors, the same as the project's own checks. If your compiler is one the project is untested with, add `-DOVERTONIUM_WARNINGS_AS_ERRORS=OFF` to the first cmake command and it builds anyway.
 
 Overtonium is free software under the AGPLv3, which follows from JUCE. The whole source, including the tests and the packaging, is in the [repository](https://github.com/benjamindehli/overtonium).
+
+## Questions
+
+**Does Overtonium run on Apple Silicon?**
+
+Yes. The macOS download is a universal binary, so one download covers Apple Silicon and Intel, and it is signed and notarised. It needs macOS 11.0 on Apple Silicon and macOS 10.13 on Intel. [macOS](https://benjamindehli.github.io/overtonium/install/#macos) above has the details.
+
+**Why does Windows say the publisher is unknown?**
+
+The Windows installer is unsigned, so SmartScreen shows that warning. Choose "More info" and then "Run anyway". The Windows zip holds the same plugins without an installer, and you can also [build it from source](https://benjamindehli.github.io/overtonium/install/#building).
+
+**Which Linux distributions does Overtonium run on?**
+
+Any with glibc 2.35 or newer, which includes Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and every later version of them. Put the VST3 folder in `~/.vst3`, the LV2 folder in `~/.lv2` and the CLAP file in `~/.clap`.
+
+**Why is Overtonium missing from my host after installing it?**
+
+Logic and GarageBand look for new Audio Units only when they start, so quit and reopen them. In other hosts, check that the format the host uses was installed. Logic uses the Audio Unit and most other hosts the VST3, and the macOS installer lets you choose the formats one by one. [When it is missing from a host](https://benjamindehli.github.io/overtonium/install/#troubleshooting) has more to try.
 
 ---
 

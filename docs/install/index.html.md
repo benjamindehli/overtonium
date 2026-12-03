@@ -1,6 +1,6 @@
 Page: Installing Overtonium on macOS, Windows and Linux
 URL: https://benjamindehli.github.io/overtonium/install/
-Last changed: 2026-12-02
+Last changed: 2026-12-03
 
 # Installing Overtonium
 
@@ -100,3 +100,21 @@ The plugins are copied into your user plugin folders as part of the build. Pass 
 The build treats warnings as errors, the same as the project's own checks. If your compiler is one the project is untested with, add `-DOVERTONIUM_WARNINGS_AS_ERRORS=OFF` to the first cmake command and it builds anyway.
 
 Overtonium is free software under the AGPLv3, which follows from JUCE. The whole source, including the tests and the packaging, is in the [repository](https://github.com/benjamindehli/overtonium).
+
+## Questions
+
+**Does Overtonium run on Apple Silicon?**
+
+Yes. The macOS download is a universal binary, so one download covers Apple Silicon and Intel, and it is signed and notarised. It needs macOS 11.0 on Apple Silicon and macOS 10.13 on Intel. [macOS](https://benjamindehli.github.io/overtonium/install/#macos) above has the details.
+
+**Why does Windows say the publisher is unknown?**
+
+The Windows installer is unsigned, so SmartScreen shows that warning. Choose "More info" and then "Run anyway". The Windows zip holds the same plugins without an installer, and you can also [build it from source](https://benjamindehli.github.io/overtonium/install/#building).
+
+**Which Linux distributions does Overtonium run on?**
+
+Any with glibc 2.35 or newer, which includes Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and every later version of them. Put the VST3 folder in `~/.vst3`, the LV2 folder in `~/.lv2` and the CLAP file in `~/.clap`.
+
+**Why is Overtonium missing from my host after installing it?**
+
+Logic and GarageBand look for new Audio Units only when they start, so quit and reopen them. In other hosts, check that the format the host uses was installed. Logic uses the Audio Unit and most other hosts the VST3, and the macOS installer lets you choose the formats one by one. [When it is missing from a host](https://benjamindehli.github.io/overtonium/install/#troubleshooting) has more to try.

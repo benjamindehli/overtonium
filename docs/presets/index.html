@@ -65,10 +65,42 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-01",
+                "dateModified": "2026-12-03",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/presets/#breadcrumb"
                 }
+            }
+        </script>
+        <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
+                "@type": "FAQPage",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": "Where does Overtonium save my presets?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "In ~/Library/Application Support/Dehli Musikk/Overtonium/Presets on macOS, %APPDATA%\\Dehli Musikk\\Overtonium\\Presets on Windows and ~/.config/Dehli Musikk/Overtonium/Presets on Linux. Each preset is one small XML file, so you can copy, share and edit them, and a folder in there becomes a group in the menu."
+                        }
+                    },
+                    {
+                        "@type": "Question",
+                        "name": "Does loading a preset change my tuning?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "No. A preset holds the patch alone. Your temperament, reference pitch, polyphony, MPE setting and the rest of the Settings menu stay as you set them. What a preset carries lists what is kept."
+                        }
+                    },
+                    {
+                        "@type": "Question",
+                        "name": "Can I change presets with a MIDI program change?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Yes. A program change loads a factory preset by its place in the alphabetical Factory list, counting from zero. Your own presets have no numbers, because their folder can change at any time. Switching them over MIDI has the details."
+                        }
+                    }
+                ]
             }
         </script>
         <script type="application/ld+json">
@@ -1409,6 +1441,7 @@
                                     <li><a href="#what-a-preset-carries">What a preset carries</a></li>
                                     <li><a href="#program-change">Switching them over MIDI</a></li>
                                     <li><a href="#your-own">Saving your own</a></li>
+                                    <li><a href="#questions">Questions</a></li>
                                 </ul>
                             </nav>
                         </li>
@@ -2466,6 +2499,31 @@
                         so to move a preset between groups you move the file. Groups are listed before the loose presets, and the loaded preset has a
                         tick wherever it is.
                     </p>
+                </section>
+
+                <section id="questions">
+                    <h2>Questions</h2>
+
+                    <dl class="qa">
+                        <dt>Where does Overtonium save my presets?</dt>
+                        <dd>
+                            In <code>~/Library/Application Support/Dehli Musikk/Overtonium/Presets</code> on macOS,
+                            <code>%APPDATA%\Dehli Musikk\Overtonium\Presets</code> on Windows and
+                            <code>~/.config/Dehli Musikk/Overtonium/Presets</code> on Linux. Each preset is one small XML file, so you can copy, share
+                            and edit them, and a folder in there becomes a group in the menu.
+                        </dd>
+                        <dt>Does loading a preset change my tuning?</dt>
+                        <dd>
+                            No. A preset holds the patch alone. Your temperament, reference pitch, polyphony, MPE setting and the rest of the Settings
+                            menu stay as you set them. <a href="#what-a-preset-carries">What a preset carries</a> lists what is kept.
+                        </dd>
+                        <dt>Can I change presets with a MIDI program change?</dt>
+                        <dd>
+                            Yes. A program change loads a factory preset by its place in the alphabetical Factory list, counting from zero. Your own
+                            presets have no numbers, because their folder can change at any time.
+                            <a href="#program-change">Switching them over MIDI</a> has the details.
+                        </dd>
+                    </dl>
                 </section>
 
                 <div class="onward">

@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-02",
+                "dateModified": "2026-12-03",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/install/#breadcrumb"
                 }
@@ -146,6 +146,46 @@
         <script type="application/ld+json">
             {
                 "@context": "https://schema.org",
+                "@type": "FAQPage",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": "Does Overtonium run on Apple Silicon?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Yes. The macOS download is a universal binary, so one download covers Apple Silicon and Intel, and it is signed and notarised. It needs macOS 11.0 on Apple Silicon and macOS 10.13 on Intel. macOS above has the details."
+                        }
+                    },
+                    {
+                        "@type": "Question",
+                        "name": "Why does Windows say the publisher is unknown?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "The Windows installer is unsigned, so SmartScreen shows that warning. Choose \"More info\" and then \"Run anyway\". The Windows zip holds the same plugins without an installer, and you can also build it from source."
+                        }
+                    },
+                    {
+                        "@type": "Question",
+                        "name": "Which Linux distributions does Overtonium run on?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Any with glibc 2.35 or newer, which includes Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and every later version of them. Put the VST3 folder in ~/.vst3, the LV2 folder in ~/.lv2 and the CLAP file in ~/.clap."
+                        }
+                    },
+                    {
+                        "@type": "Question",
+                        "name": "Why is Overtonium missing from my host after installing it?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Logic and GarageBand look for new Audio Units only when they start, so quit and reopen them. In other hosts, check that the format the host uses was installed. Logic uses the Audio Unit and most other hosts the VST3, and the macOS installer lets you choose the formats one by one. When it is missing from a host has more to try."
+                        }
+                    }
+                ]
+            }
+        </script>
+        <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
                 "@type": "BreadcrumbList",
                 "@id": "https://benjamindehli.github.io/overtonium/install/#breadcrumb",
                 "itemListElement": [
@@ -206,6 +246,7 @@
                                     <li><a href="#cost">What it costs to run</a></li>
                                     <li><a href="#tested">What has been tested</a></li>
                                     <li><a href="#building">Building from source</a></li>
+                                    <li><a href="#questions">Questions</a></li>
                                 </ul>
                             </nav>
                         </li>
@@ -553,6 +594,36 @@ cmake --build build</code></pre>
                         packaging, is in the
                         <a href="https://github.com/benjamindehli/overtonium">repository</a>.
                     </p>
+                </section>
+
+                <section id="questions">
+                    <h2>Questions</h2>
+
+                    <dl class="qa">
+                        <dt>Does Overtonium run on Apple Silicon?</dt>
+                        <dd>
+                            Yes. The macOS download is a universal binary, so one download covers Apple Silicon and Intel, and it is signed and
+                            notarised. It needs macOS 11.0 on Apple Silicon and macOS 10.13 on Intel. <a href="#macos">macOS</a> above has the
+                            details.
+                        </dd>
+                        <dt>Why does Windows say the publisher is unknown?</dt>
+                        <dd>
+                            The Windows installer is unsigned, so SmartScreen shows that warning. Choose "More info" and then "Run anyway". The
+                            Windows zip holds the same plugins without an installer, and you can also <a href="#building">build it from source</a>.
+                        </dd>
+                        <dt>Which Linux distributions does Overtonium run on?</dt>
+                        <dd>
+                            Any with glibc 2.35 or newer, which includes Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and every later version of
+                            them. Put the VST3 folder in <code>~/.vst3</code>, the LV2 folder in <code>~/.lv2</code> and the CLAP file in
+                            <code>~/.clap</code>.
+                        </dd>
+                        <dt>Why is Overtonium missing from my host after installing it?</dt>
+                        <dd>
+                            Logic and GarageBand look for new Audio Units only when they start, so quit and reopen them. In other hosts, check that
+                            the format the host uses was installed. Logic uses the Audio Unit and most other hosts the VST3, and the macOS installer
+                            lets you choose the formats one by one. <a href="#troubleshooting">When it is missing from a host</a> has more to try.
+                        </dd>
+                    </dl>
                 </section>
 
                 <div class="onward">

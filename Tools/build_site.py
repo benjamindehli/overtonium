@@ -8,8 +8,8 @@ The site is hand-written HTML, and most of it stays that way. What this owns is
 everything a page says that another page also says, or that the source already
 knows: the <head> with its metadata and structured data, the header with the
 section list and the page's own contents rail, the trail above the title, the
-onward links, the footer, the two card lists and the questions on the front
-page. Each of those is a whole element in the page, found by its tag or its
+onward links, the footer, the two card lists and the questions on the pages
+that have them. Each of those is a whole element in the page, found by its tag or its
 class and replaced outright, so an edit made inside one by hand is undone by
 the next build and caught by --check in CI before that. Each preset in a
 preset list also gets an id, its clip's file name, and one edited by hand is
@@ -157,13 +157,13 @@ def product():
     return block
 
 
-def faq():
+def faq(page):
     return {
         "@context": "https://schema.org",
         "@type": "FAQPage",
         "mainEntity": [
             {"@type": "Question", "name": fill(q), "acceptedAnswer": {"@type": "Answer", "text": plain(fill(a))}}
-            for q, a in data.QUESTIONS
+            for q, a in page["questions"]
         ],
     }
 
@@ -350,7 +350,7 @@ def head(page):
         "website": website,
         "webpage": lambda: webpage(page),
         "product": product,
-        "faq": faq,
+        "faq": lambda: faq(page),
         "breadcrumbs": lambda: breadcrumbs(page),
         "audio": lambda: audio(page),
     }
@@ -654,9 +654,9 @@ def parameter_list(page):
     return "\n".join(lines)
 
 
-def questions():
+def questions(page):
     lines = ['<dl class="qa">']
-    for q, a in data.QUESTIONS:
+    for q, a in page["questions"]:
         lines += [f"<dt>{esc(q)}</dt>", "<dd>", fill(a), "</dd>"]
     lines.append("</dl>")
     return "\n".join(lines)
@@ -735,7 +735,8 @@ def build(page, text, path, dates, changed):
         text = replace(text, r'<ul class="cards">', "</ul>", cards(page, "card_404"), path)
     elif page["path"] == "":
         text = replace(text, r'<ul class="cards">', "</ul>", cards(page, "card"), path)
-        text = replace(text, r'<dl class="qa">', "</dl>", questions(), path)
+    if not not_found and page.get("questions"):
+        text = replace(text, r'<dl class="qa">', "</dl>", questions(page), path)
     if not not_found:
         text = preset_anchors(page, text)
     text = replace(text, r'<section class="parameter-list">', "</section>", "" if not_found else parameter_list(page), path, required=False)

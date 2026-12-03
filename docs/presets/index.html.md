@@ -1,6 +1,6 @@
 Page: Overtonium presets: the fifty that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-12-01
+Last changed: 2026-12-03
 
 # Overtonium presets
 
@@ -288,3 +288,17 @@ Saving writes one small file per preset. The menu reads that folder every time i
 They are small XML files of parameter values, plus the channels of any macro set to Selected, so you can read them, edit them, keep them under version control and share them by copying the file. The menu sorts them by name.
 
 **Folders become groups.** Make a folder in the preset folder and it appears in the menu as a submenu with everything inside it, nested as deeply as you nest the folders. The folders are the whole setup. The folders are the groups, so to move a preset between groups you move the file. Groups are listed before the loose presets, and the loaded preset has a tick wherever it is.
+
+## Questions
+
+**Where does Overtonium save my presets?**
+
+In `~/Library/Application Support/Dehli Musikk/Overtonium/Presets` on macOS, `%APPDATA%\Dehli Musikk\Overtonium\Presets` on Windows and `~/.config/Dehli Musikk/Overtonium/Presets` on Linux. Each preset is one small XML file, so you can copy, share and edit them, and a folder in there becomes a group in the menu.
+
+**Does loading a preset change my tuning?**
+
+No. A preset holds the patch alone. Your temperament, reference pitch, polyphony, MPE setting and the rest of the Settings menu stay as you set them. [What a preset carries](https://benjamindehli.github.io/overtonium/presets/#what-a-preset-carries) lists what is kept.
+
+**Can I change presets with a MIDI program change?**
+
+Yes. A program change loads a factory preset by its place in the alphabetical Factory list, counting from zero. Your own presets have no numbers, because their folder can change at any time. [Switching them over MIDI](https://benjamindehli.github.io/overtonium/presets/#program-change) has the details.
