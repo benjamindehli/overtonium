@@ -22,6 +22,10 @@ RELEASED = "2026-12-02"
 
 BASE = "https://benjamindehli.github.io/overtonium/"
 
+# The Atom feed GitHub publishes of the releases, which a page that lists them
+# names in its <head> so a feed reader finds it from the page address.
+FEED = "https://github.com/benjamindehli/overtonium/releases.atom"
+
 # The 404 page is served at whatever address was asked for, so a relative link
 # on it resolves against that address. Its links are absolute under this
 # prefix, so they resolve against the site.
@@ -238,6 +242,7 @@ FOOTER_LINKS = [
 #                gets a WebPage block tying it to the site and the product.
 #   card         its card under "Where to go next" on the front page
 #   card_404     its card on the page-not-found page, which lists them all
+#   feed         True to name the releases feed in the <head>, left out otherwise
 #   llms         its line in llms.txt, which may carry Markdown links
 #   priority     its priority in the sitemap
 #
@@ -257,6 +262,7 @@ PAGES = [
         "videos": ["6scfdVeF3D8"],
         "card": None,
         "card_404": "What Overtonium is, what it sounds like, and where it came from.",
+        "feed": True,
         "llms": 'what the instrument is, what TUNE does, a video of [eight of the {presets} factory presets played on a keyboard](https://www.youtube.com/watch?v=6scfdVeF3D8), showing the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials, common questions, and the three sample instruments that came before it.',
         "priority": "1.0",
     },
@@ -363,6 +369,7 @@ PAGES = [
         "jsonld": ["breadcrumbs"],
         "card": None,
         "card_404": "What changed in each version, newest first.",
+        "feed": True,
         "llms": 'what changed in each version since 1.0.0, newest first, with what to know before upgrading and a link to the full notes for each.',
         "priority": "0.7",
         # Each heading is "1.11.0, 7 October 2026", and the rail has room for

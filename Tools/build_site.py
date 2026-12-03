@@ -372,6 +372,7 @@ def head(page):
             '<meta name="robots" content="max-image-preview:large, max-snippet:-1, max-video-preview:-1" />',
             f'<link rel="canonical" href="{url}" />',
             f'<link rel="alternate" type="text/markdown" href="{url}index.html.md" />',
+            *([f'<link rel="alternate" type="application/atom+xml" title="Overtonium releases" href="{data.FEED}" />'] if page.get("feed") else []),
             f'<meta name="theme-color" content="{data.THEME_COLOUR}" />',
             "",
             '<meta property="og:type" content="website" />',
