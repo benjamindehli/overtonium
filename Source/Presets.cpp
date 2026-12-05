@@ -99,6 +99,7 @@ struct Applier {
     allOsc(params::volumeSuffix, [](int) { return 0.0; });
 
     allOsc(params::panSuffix, [](int) { return 0.0; });
+    allOsc(params::syncSuffix, [](int) { return 0.0; });
 
     // Noise is off unless a preset asks for it.
     set(params::noiseParamId(params::volumeSuffix), 0.0f);

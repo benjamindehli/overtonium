@@ -317,7 +317,7 @@ Last changed: 2026-12-05
 
 # Overtonium controls
 
-Thirty-two channel strips, a noise channel, and a bar of global controls across the top. Every strip has the same twenty-four controls. That is seven hundred and sixty-eight of them before the bar is counted, so much of the design is about moving many of them at once.
+Thirty-two channel strips, a noise channel, and a bar of global controls across the top. Every strip has the same twenty-five controls. That is eight hundred of them before the bar is counted, so much of the design is about moving many of them at once.
 
 This page covers the mixer. The bar across the top, from the oscillator character to the output stage, is covered on [Effects](https://benjamindehli.github.io/overtonium/effects/). Playing the instrument from a keyboard, a host or a controller is covered on [Playing](https://benjamindehli.github.io/overtonium/playing/).
 
@@ -746,7 +746,7 @@ The safety clip is the exception in this table, and the master fader is the exce
 
 ## Automating it from the host
 
-Eight hundred and eighty-five parameters reach the host: forty-five global ones, twenty-four on each of the 32 partials, twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last.
+Nine hundred and seventeen parameters reach the host: forty-five global ones, twenty-five on each of the 32 partials, twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Rows added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
 
 Every per-channel name includes its channel, so you can search a parameter list either way. Type `H7` to find that partial, or type `Tune` to find that row across the whole mixer. A screen reader reads the same names, which is why they are words.
 
@@ -768,7 +768,7 @@ LINK is a mouse tool, outside the sound, and it lives in the panel alone. A LINK
 
 ### Every parameter
 
-All 885 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
+All 917 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
 
 **Global**, forty-six of them.
 
@@ -821,7 +821,7 @@ All 885 as the host lists them, with a control that every partial or every macro
 | `Velocity Curve` | `velocityCurve` | Classic, dB | dB |
 | `Follow MTS-ESP` | `mtsFollow` | Off or on | On |
 
-**On every partial**, twenty-four controls, each one on all 32 partials.
+**On every partial**, twenty-five controls, each one on all 32 partials.
 
 | What the host calls it | Id | Range | Default |
 |---|---|---|---|
@@ -849,6 +849,7 @@ All 885 as the host lists them, with a control that every partial or every macro
 | `H1 Pan to H32 Pan` | `h01_pan to h32_pan` | L100 to R100 | Centre |
 | `H1 Level to H32 Level` | `h01_volume to h32_volume` | -inf dB to 0.0 dB | Differs by channel, 0.0 dB on H1 to -inf dB on H32 |
 | `H1 Keyboard to H32 Keyboard` | `h01_keyboard to h32_keyboard` | 24 dB/oct above C-1 to 24 dB/oct below C9 | 0 dB/oct |
+| `H1 Sync to H32 Sync` | `h01_sync to h32_sync` | Off or on | Off |
 
 **On the noise channel**, twenty-three of them.
 
@@ -915,7 +916,7 @@ A full sweep reaches the ends of the range, so if the patch value is already nea
 
 **Right-click any control and choose MIDI Learn**, then move something on your controller. A violet ring marks the control while it waits, so you can see which control is listening at a glance. Only one control can wait at a time. Right-click the same control afterwards and the menu shows which controller moves it, with options to remove the binding or bind a different one. In the mixer these items are below the LINK settings in the right-click menu. On the top bar, the Playing and Tuning bars and the noise channel, they have a menu of their own, because all of these sit outside the series LINK gangs.
 
-Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 885 parameters, and it works the same way in every host.
+Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 917 parameters, and it works the same way in every host.
 
 **Eighteen controllers are reserved**, because the instrument already uses them and your playing depends on them. Controller 1 is the mod wheel, which can drive aftertouch. 64 and 66 are the sustain and sostenuto pedals. 74 is the slide axis, the easiest to bind by accident because it moves whenever a finger moves on an MPE keyboard. Controllers 6, 38, 98, 99, 100 and 101 are how a keyboard tells the instrument what kind of keyboard it is. 120 to 127 are the channel mode messages, which stop notes, reset controllers and switch modes. Some hosts send 121 when the transport stops. If you arm a knob and then touch the slide to steady a note, the note is steadied and the knob keeps waiting.
 

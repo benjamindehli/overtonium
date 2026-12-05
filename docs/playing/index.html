@@ -6,7 +6,7 @@
         <title>Playing Overtonium: MPE, automation, macros and MIDI Learn</title>
         <meta
             name="description"
-            content="Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 885 parameters, macros and MIDI Learn."
+            content="Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 917 parameters, macros and MIDI Learn."
         />
         <meta name="author" content="Benjamin Dehli" />
         <meta name="robots" content="max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -21,7 +21,7 @@
         <meta property="og:title" content="Playing Overtonium: MPE, automation, macros and MIDI Learn" />
         <meta
             property="og:description"
-            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 885 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
+            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 917 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
         />
         <meta property="og:image" content="https://benjamindehli.github.io/overtonium/overtonium-card-playing.jpg" />
         <meta property="og:image:type" content="image/jpeg" />
@@ -33,7 +33,7 @@
         <meta name="twitter:title" content="Playing Overtonium: MPE, automation, macros and MIDI Learn" />
         <meta
             name="twitter:description"
-            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 885 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
+            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 917 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
         />
         <meta name="twitter:image" content="https://benjamindehli.github.io/overtonium/overtonium-card-playing.jpg" />
         <meta name="twitter:image:alt" content="The Overtonium wordmark over the plugin window, captioned Playing." />
@@ -50,7 +50,7 @@
                 "@id": "https://benjamindehli.github.io/overtonium/playing/#webpage",
                 "url": "https://benjamindehli.github.io/overtonium/playing/",
                 "name": "Playing Overtonium: MPE, automation, macros and MIDI Learn",
-                "description": "Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 885 parameters, macros and MIDI Learn.",
+                "description": "Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 917 parameters, macros and MIDI Learn.",
                 "inLanguage": "en-GB",
                 "isPartOf": {
                     "@id": "https://benjamindehli.github.io/overtonium/#website"
@@ -729,9 +729,10 @@
                     <h2>Automating it from the host</h2>
 
                     <p>
-                        Eight hundred and eighty-five parameters reach the host: forty-five global ones, twenty-four on each of the 32 partials,
+                        Nine hundred and seventeen parameters reach the host: forty-five global ones, twenty-five on each of the 32 partials,
                         twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with
-                        the globals first, then each channel in turn, and the noise channel last.
+                        the globals first, then each channel in turn, and the noise channel last. Rows added later, such as KEYBOARD and SYNC, come
+                        after all of them, so automation written before they existed keeps its place.
                     </p>
 
                     <p>
@@ -798,7 +799,7 @@
                     <section class="parameter-list">
                         <h3 id="every-parameter">Every parameter</h3>
                         <p>
-                            All 885 as the host lists them, with a control that every partial or every macro carries given one row for all of them.
+                            All 917 as the host lists them, with a control that every partial or every macro carries given one row for all of them.
                             The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is
                             <a href="../parameters.json">parameters.json</a>, written by the plugin itself.
                         </p>
@@ -1099,7 +1100,7 @@
                                 </tbody>
                             </table>
                         </div>
-                        <p><strong>On every partial</strong>, twenty-four controls, each one on all 32 partials.</p>
+                        <p><strong>On every partial</strong>, twenty-five controls, each one on all 32 partials.</p>
                         <div class="scroll">
                             <table>
                                 <thead>
@@ -1266,6 +1267,12 @@
                                         <td><code>h01_keyboard to h32_keyboard</code></td>
                                         <td>24 dB/oct above C-1 to 24 dB/oct below C9</td>
                                         <td>0 dB/oct</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>H1 Sync to H32 Sync</code></td>
+                                        <td><code>h01_sync to h32_sync</code></td>
+                                        <td>Off or on</td>
+                                        <td>Off</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -1579,7 +1586,7 @@
 
                     <p>
                         Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the
-                        knob itself, where a host has you find <code>H17 AM Rate</code> in a list of 885 parameters, and it works the same way in
+                        knob itself, where a host has you find <code>H17 AM Rate</code> in a list of 917 parameters, and it works the same way in
                         every host.
                     </p>
 

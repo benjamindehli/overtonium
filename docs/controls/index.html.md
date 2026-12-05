@@ -4,7 +4,7 @@ Last changed: 2026-12-05
 
 # Overtonium controls
 
-Thirty-two channel strips, a noise channel, and a bar of global controls across the top. Every strip has the same twenty-four controls. That is seven hundred and sixty-eight of them before the bar is counted, so much of the design is about moving many of them at once.
+Thirty-two channel strips, a noise channel, and a bar of global controls across the top. Every strip has the same twenty-five controls. That is eight hundred of them before the bar is counted, so much of the design is about moving many of them at once.
 
 This page covers the mixer. The bar across the top, from the oscillator character to the output stage, is covered on [Effects](https://benjamindehli.github.io/overtonium/effects/). Playing the instrument from a keyboard, a host or a controller is covered on [Playing](https://benjamindehli.github.io/overtonium/playing/).
 

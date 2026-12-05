@@ -166,6 +166,18 @@ struct PartialRun {
   float fedMean = 0.0f;
 
   PedalTick pedal;
+
+  /// Sync to the note: where the note is and how far it moves a sample,
+  /// where the partial and its motor turn start each cycle of it, which of
+  /// three cycles it is on, and the second half of the last restart's step,
+  /// which goes on the next sample. `blep` is false on the lo-fi rate, where
+  /// the restart folds as the rest of the sound does. See OscParams::sync.
+  bool sync = false;
+  bool blep = true;
+  std::uint64_t notePh = 0, noteStep = 0;
+  std::uint64_t syncPh = 0, syncTurn = 0;
+  int cycles = 0;
+  float pending = 0.0f;
 };
 
 /// One sample of a PartialRun, at place k in the rings and n in the block.
@@ -185,20 +197,93 @@ inline void tickPartial(PartialRun &run, std::size_t k, int n) noexcept {
     run.moved += run.movedInc;
   }
 
-  const std::uint64_t read = run.ph + offset;
-
   // Motor's tables span three cycles, so they move a third as far.
   auto &pedal = run.pedal;
-  const std::uint64_t turned =
-      pedal.turn + (std::uint64_t)((std::int64_t)offset / 3);
+  const std::uint64_t turnOffset = (std::uint64_t)((std::int64_t)offset / 3);
 
-  float w = run.wave->at(pedal.turned ? turned : read);
+  // The wave at a phase and a motor turn, with the cross-fade.
+  const auto waveAt = [&](std::uint64_t phase, std::uint64_t turn) {
+    const std::uint64_t read = phase + offset;
+    const std::uint64_t turned = turn + turnOffset;
+    const float is = run.wave->at(pedal.turned ? turned : read);
 
-  if (run.crossing) {
+    if (!run.crossing)
+      return is;
+
     const float was = run.previous->at(pedal.wasTurned ? turned : read);
-    w = was + (w - was) * run.mix;
-    run.mix += run.mixInc;
+    return was + (is - was) * run.mix;
+  };
+
+  float w = waveAt(run.ph, pedal.turn);
+
+  // How fast the wave moves there, per sample, from a 1/1024 turn either
+  // side. The motor's turn moves a third as far as the phase.
+  const auto slopeAt = [&](std::uint64_t phase, std::uint64_t turn) {
+    constexpr std::uint64_t span = std::uint64_t{1} << 54;
+    const float rise = waveAt(phase + span, turn + span / 3) -
+                       waveAt(phase - span, turn - span / 3);
+    return rise * (float)((double)run.step / (2.0 * (double)span));
+  };
+
+  // Synced, the partial starts its cycle again where the note starts one.
+  // A note that turns over before the next sample makes the wave jump there,
+  // and its slope too. Both are smoothed over this sample and the next, the
+  // jump with a polyBLEP and the bend in the slope with a polyBLAMP: each is
+  // measured at the moment of the restart and taken in as the band-limited
+  // one would have it, part on each side.
+  std::uint64_t nextPh = run.ph + run.step;
+  std::uint64_t nextTurn = pedal.turn + pedal.turnStep;
+
+  if (run.sync) {
+    w += run.pending;
+    run.pending = 0.0f;
+
+    const std::uint64_t note = run.notePh + run.noteStep;
+
+    if (note < run.notePh) {
+      // How far into the next sample the restart is, 0 to 1.
+      const auto after =
+          (double)note / (double)std::max<std::uint64_t>(run.noteStep, 1);
+      const auto before = 1.0 - after;
+
+      // Motor restarts its turn at the start of one, every third cycle.
+      run.cycles = run.cycles == 2 ? 0 : run.cycles + 1;
+      const bool turnAgain = run.cycles == 0;
+
+      const auto stepPart = [](std::uint64_t step, double part) {
+        return (std::uint64_t)((double)step * part);
+      };
+
+      if (run.blep) {
+        const std::uint64_t phaseAtRestart =
+            run.ph + stepPart(run.step, before);
+        const std::uint64_t turnAtRestart =
+            pedal.turn + stepPart(pedal.turnStep, before);
+        const std::uint64_t turnAfter =
+            turnAgain ? run.syncTurn : turnAtRestart;
+
+        const float jump = waveAt(run.syncPh, turnAfter) -
+                           waveAt(phaseAtRestart, turnAtRestart);
+        const float bend = slopeAt(run.syncPh, turnAfter) -
+                           slopeAt(phaseAtRestart, turnAtRestart);
+
+        w += jump * (float)(0.5 * after * after) +
+             bend * (float)(after * after * after / 6.0);
+        run.pending = -jump * (float)(0.5 * before * before) +
+                      bend * (float)(before * before * before / 6.0);
+      }
+
+      nextPh = run.syncPh + stepPart(run.step, after);
+
+      if (turnAgain)
+        nextTurn = run.syncTurn + stepPart(pedal.turnStep, after);
+    }
+
+    run.notePh = note;
   }
+
+  if (run.crossing)
+    run.mix += run.mixInc;
 
   if (run.centred) {
     run.fedMean += (w - run.fedMean) * run.centreCoef;
@@ -208,7 +293,7 @@ inline void tickPartial(PartialRun &run, std::size_t k, int n) noexcept {
   if (pedal.ring)
     w = pedal.shape(w);
 
-  pedal.turn += pedal.turnStep;
+  pedal.turn = nextTurn;
 
   if (!run.heard) {
     // Unheard, so only what it passes on.
@@ -224,7 +309,7 @@ inline void tickPartial(PartialRun &run, std::size_t k, int n) noexcept {
     run.mine[k] = v;
     run.fed = {v, run.fed[0]};
     run.passed += run.passedInc;
-    run.ph += run.step;
+    run.ph = nextPh;
     return;
   }
 
@@ -264,7 +349,7 @@ inline void tickPartial(PartialRun &run, std::size_t k, int n) noexcept {
   run.l[n] += s * run.pl;
   run.r[n] += s * run.pr;
 
-  run.ph += run.step;
+  run.ph = nextPh;
   run.g += run.gInc;
 }
 } // namespace
@@ -348,6 +433,11 @@ void Voice::reset() noexcept {
     pt.env.reset();
     pt.drift.reset();
     pt.phase = 0.0;
+    pt.notePhase = 0;
+    pt.syncPhase = 0;
+    pt.syncTurn = 0;
+    pt.noteCycles = 0;
+    pt.syncPending = 0.0f;
     pt.pitchLfo.reset();
     pt.ampLfo.reset();
     pt.lastGain = 0.0f;
@@ -530,6 +620,16 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
       pt.ampLfo.restart(rng);
     }
 
+    // A fresh note starts its cycle here, and a synced partial starts each
+    // of its own where this one did. A partial still sounding carries on.
+    if (fresh) {
+      pt.notePhase = 0;
+      pt.syncPhase = toFixedPhase(pt.phase);
+      pt.syncTurn = toFixedPhase(pt.motorTurn);
+      pt.noteCycles = 0;
+      pt.syncPending = 0.0f;
+    }
+
     // The gain ramp restarts from what this partial's strip asks for now, but
     // only for a partial starting clean. One carrying on keeps the ramp, so a
     // second strike at a different velocity glides.
@@ -703,6 +803,11 @@ void Voice::takeOver(const Voice &from) noexcept {
     pt.gainPrimed = src.gainPrimed;
     pt.phase = 0.0;
     pt.motorTurn = 0.0;
+    pt.notePhase = 0;
+    pt.syncPhase = 0;
+    pt.syncTurn = 0;
+    pt.noteCycles = 0;
+    pt.syncPending = 0.0f;
 
     pt.lastFreq = src.lastFreq;
     pt.lastRingDepth = src.lastRingDepth;
@@ -1097,6 +1202,16 @@ void Voice::render(float *left, float *right, int numSamples,
       pt.env = run.env;
       pt.fedBack = run.fed;
       pt.fedMean = run.fedMean;
+
+      // A restart can move the motor's turn, so it is taken from the run.
+      // Unsynced, that is where the block's start already put it.
+      pt.motorTurn = fromFixedPhase(run.pedal.turn);
+
+      if (run.sync) {
+        pt.notePhase = run.notePh;
+        pt.noteCycles = run.cycles;
+        pt.syncPending = run.pending;
+      }
     };
 
     // Plays partial i's block. Given somewhere to put it, a partial that
@@ -1272,6 +1387,30 @@ void Voice::render(float *left, float *right, int numSamples,
       // wraps by itself.
       double inc = freq / sampleRate;
       inc -= std::floor(inc);
+
+      // The note's own cycle, which a synced partial restarts on. Stepped
+      // here for every partial, and per sample in the run for a synced one.
+      // See OscParams::sync.
+      double noteInc = baseFreq * std::exp2(keySemis / 12.0) / sampleRate;
+      noteInc -= std::floor(noteInc);
+      const std::uint64_t noteStep = toFixedStep(noteInc);
+
+      if (!op.sync) {
+        pt.notePhase += noteStep * (std::uint64_t)len;
+        pt.syncPending = 0.0f;
+      }
+
+      // Sets a run up to restart on its note.
+      const auto syncRun = [&](PartialRun &run) {
+        run.sync = op.sync;
+        run.blep = !foldAliases;
+        run.notePh = pt.notePhase;
+        run.noteStep = noteStep;
+        run.syncPh = pt.syncPhase;
+        run.syncTurn = pt.syncTurn;
+        run.cycles = pt.noteCycles;
+        run.pending = pt.syncPending;
+      };
 
       // ---- amplitude --------------------------------------------------------
       const double amPhaseInc = (double)op.amRateHz / sampleRate;
@@ -1659,7 +1798,9 @@ void Voice::render(float *left, float *right, int numSamples,
         // moving so it picks up in the right place, but skip the oscillator,
         // unless another partial takes its amplitude from this one, which
         // still needs its wave.
-        if (source) {
+        // A synced partial is played through too, since where it restarts
+        // depends on every sample.
+        if (source || op.sync) {
           PartialRun run;
           run.heard = false;
           run.wave = &wave;
@@ -1701,6 +1842,7 @@ void Voice::render(float *left, float *right, int numSamples,
           run.pedal = pedalTick;
           run.pedal.wasTurned =
               lower != nullptr ? turnedOf(lower) : pedalTick.turned;
+          syncRun(run);
 
           if (defer != nullptr) {
             *defer = run;
@@ -1850,9 +1992,9 @@ void Voice::render(float *left, float *right, int numSamples,
       // place would store and reload its level every sample. Same samples.
       Envelope env = pt.env;
 
-      if (source || ringFrom >= 0 || phaseFrom >= 0 || feedback) {
-        // Modulating or modulated, which the plain loops below leave out to
-        // stay as quick as they are. One loop for all of it, with the
+      if (source || ringFrom >= 0 || phaseFrom >= 0 || feedback || op.sync) {
+        // Modulating, modulated or synced, which the plain loops below leave
+        // out to stay as quick as they are. One loop for all of it, with the
         // cross-fade when the table changes.
         PartialRun run;
         run.wave = heard;
@@ -1890,6 +2032,7 @@ void Voice::render(float *left, float *right, int numSamples,
         run.fed = pt.fedBack;
         run.fedMean = pt.fedMean;
         run.pedal = pedalTick;
+        syncRun(run);
 
         if (defer != nullptr) {
           *defer = run;

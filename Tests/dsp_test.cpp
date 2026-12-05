@@ -63,6 +63,13 @@ void check(bool ok, const std::string &what) {
 
 void section(const char *name) { std::printf("\n== %s ==\n", name); }
 
+/// How far under the note's harmonics what a synced partial folds back must
+/// stay, A6 with its third partial a whole tone and more off its harmonic,
+/// the hardest case in testSyncToTheNote. The polyBLEP and polyBLAMP leave
+/// -40 dB there at 44.1 kHz, -41 dB at 48 kHz and -48 dB at 96 kHz, where
+/// the restart left plain gives -27, -29 and -34.
+constexpr double kSyncAliasDb = -38.0;
+
 /// Single-bin DFT magnitude with a Hann window, whose low sidelobes keep a
 /// strong partial from hiding the low-level alias images being looked for.
 double binMagnitude(const std::vector<float> &x, double freq,
@@ -11070,6 +11077,211 @@ void testLfoShapes() {
 /// and arrive on it after one period of the rate, start again with every note,
 /// carry on through a legato note, and stay with each note when the keyboard
 /// shares one modulator.
+void testSyncToTheNote() {
+  section("Sync to the note");
+
+  // The left channel of a note's first `samples`, played in blocks of `block`.
+  const auto play = [](SynthEngine &engine, const SynthParams &p, int samples,
+                       int block = 256) {
+    std::vector<float> l((size_t)samples), r((size_t)samples);
+    for (int at = 0; at < samples; at += block) {
+      const int len = std::min(block, samples - at);
+      engine.render(l.data() + at, r.data() + at, len, p);
+    }
+    return l;
+  };
+
+  const auto note = [&](const SynthParams &p, double sr, int key, int samples,
+                        int block = 256) {
+    const auto owner = std::make_unique<SynthEngine>();
+    owner->prepare(sr);
+    owner->noteOn(key, 1.0f, p);
+    return play(*owner, p, samples, block);
+  };
+
+  const auto largestGap = [](const std::vector<float> &a,
+                             const std::vector<float> &b) {
+    double most = 0.0;
+    for (size_t n = 0; n < a.size() && n < b.size(); ++n)
+      most = std::max(most, (double)std::abs(a[n] - b[n]));
+    return most;
+  };
+
+  // ---- pure harmonic tuning ------------------------------------------------
+  //
+  // Every partial fits a whole number of cycles into the note's, so every
+  // restart lands where the cycle already was.
+  for (const auto character : {Character::Pure, Character::Motor}) {
+    auto p = makeFlatParams(0.0f);
+    p.global.character = character;
+    for (int i = 0; i < 8; ++i) {
+      p.osc[(size_t)i].volume = 0.1f;
+      p.osc[(size_t)i].tuneBlend = 1.0f;
+    }
+
+    const auto free = note(p, 48000.0, 57, 24000);
+    for (int i = 0; i < 8; ++i)
+      p.osc[(size_t)i].sync = true;
+    const auto synced = note(p, 48000.0, 57, 24000);
+
+    const double gap = largestGap(free, synced);
+    check(gap < 1.0e-5,
+          std::string("at pure harmonic tuning a synced partial plays the same "
+                      "samples as a free one on ") +
+              characterName(character) + " (" + std::to_string(gap) + ")");
+  }
+
+  // ---- a detuned partial repeats with its note -----------------------------
+  //
+  // The third partial held 238 cents above its harmonic: the unipolar square
+  // at its slowest stays at the top for fifty seconds.
+  const auto detuned = [](SynthParams p) {
+    p.osc[2].volume = 0.3f;
+    p.osc[2].tuneBlend = 1.0f;
+    p.osc[2].pmShape = LfoShape::UnipolarSquare;
+    p.osc[2].pmRateHz = 0.01f;
+    p.osc[2].pmDepthCents = 238.0f;
+    return p;
+  };
+
+  // A at 441 Hz at 44.1 kHz, a cycle of exactly 100 samples.
+  const auto at441 = [&] {
+    auto p = makeFlatParams(0.0f);
+    p.global.referenceHz = 441.0;
+    return detuned(p);
+  };
+
+  // The largest difference between a sample and the one a note's cycle later,
+  // across a second once the attack is over, against the largest sample.
+  const auto unrepeated = [](const std::vector<float> &x) {
+    double most = 0.0, peak = 0.0;
+    for (size_t n = 8820; n + 100 < x.size(); ++n) {
+      most = std::max(most, (double)std::abs(x[n + 100] - x[n]));
+      peak = std::max(peak, (double)std::abs(x[n]));
+    }
+    return most / std::max(peak, 1.0e-30);
+  };
+
+  {
+    auto p = at441();
+    const double free = unrepeated(note(p, 44100.0, 69, 52920));
+    p.osc[2].sync = true;
+    const double synced = unrepeated(note(p, 44100.0, 69, 52920));
+
+    check(free > 0.5 && synced < 1.0e-3,
+          "a synced partial off its harmonic repeats once per cycle of the "
+          "note, where a free one drifts across it (" +
+              std::to_string(synced) + " against " + std::to_string(free) +
+              ")");
+  }
+
+  // Played as a modulator only, muted, it passes on its synced wave, so the
+  // fundamental it ring modulates repeats with the note too.
+  {
+    auto p = at441();
+    p.osc[0].volume = 0.3f;
+    p.osc[0].amSource = 2;
+    p.osc[0].amDepth = 1.0f;
+    p.osc[2].audible = false;
+    const double free = unrepeated(note(p, 44100.0, 69, 52920));
+    p.osc[2].sync = true;
+    const double synced = unrepeated(note(p, 44100.0, 69, 52920));
+
+    check(free > 0.5 && synced < 1.0e-3,
+          "and passes on its synced wave to a partial it modulates (" +
+              std::to_string(synced) + " against " + std::to_string(free) +
+              ")");
+  }
+
+  // ---- aliasing ------------------------------------------------------------
+  //
+  // A6, 1760 Hz, with its third partial 238 cents up. A second of
+  // it holds exactly 1760 cycles of the note, so everything a synced partial
+  // makes lands on the note's harmonics, and whatever folds back from above
+  // Nyquist lands between them. The power between them, against the power on
+  // them, is the aliasing.
+  for (const double sr : {44100.0, 48000.0, 96000.0}) {
+    auto p = detuned(makeFlatParams(0.0f));
+
+    const auto aliasDb = [&](const SynthParams &patch) {
+      const int length = (int)sr;
+      const auto x = note(patch, sr, 93, length + (int)(0.2 * sr));
+      const std::vector<float> second(x.end() - length, x.end());
+
+      double total = 0.0;
+      for (const float v : second)
+        total += (double)v * (double)v;
+      total /= (double)length;
+
+      double harmonic = 0.0;
+      constexpr double kTwoPi = 6.283185307179586;
+      for (int k = 0; (double)k * 1760.0 < sr * 0.5; ++k) {
+        double re = 0.0, im = 0.0;
+        for (int n = 0; n < length; ++n) {
+          const double a = kTwoPi * 1760.0 * (double)k * (double)n / sr;
+          re += (double)second[(size_t)n] * std::cos(a);
+          im -= (double)second[(size_t)n] * std::sin(a);
+        }
+        const double power = (re * re + im * im) / ((double)length * length);
+        harmonic += k == 0 ? power : 2.0 * power;
+      }
+
+      return 10.0 * std::log10(std::max(total - harmonic, 1.0e-30) /
+                               std::max(harmonic, 1.0e-30));
+    };
+
+    p.osc[2].sync = true;
+    const double synced = aliasDb(p);
+
+    std::printf("  aliasing at %.0f Hz: %.1f dB\n", sr, synced);
+    check(synced < kSyncAliasDb,
+          "a synced partial at the top of the keyboard aliases under " +
+              std::to_string((int)kSyncAliasDb) + " dB at " +
+              std::to_string((int)sr) + " Hz (" + std::to_string(synced) +
+              " dB)");
+  }
+
+  // ---- glide and bend carry the sync with the note --------------------------
+  //
+  // The largest step from one sample to the next while the note glides is no
+  // larger than on the notes either side of it, so a change of note adds no
+  // click of its own.
+  {
+    auto p = at441();
+    p.osc[2].sync = true;
+    p.osc[2].glideSeconds = 0.2f;
+
+    const auto owner = std::make_unique<SynthEngine>();
+    auto &engine = *owner;
+    engine.prepare(44100.0);
+    engine.setPolyphony(1);
+    engine.noteOn(69, 1.0f, p);
+    const auto before = play(engine, p, 22050);
+    engine.noteOn(72, 1.0f, p);
+    const auto gliding = play(engine, p, 13230);
+    const auto after = play(engine, p, 22050);
+
+    p.global.bendSemitones = 2.0f;
+    const auto bent = play(engine, p, 4410, 32);
+
+    const auto steepest = [](const std::vector<float> &x, size_t from) {
+      double most = 0.0;
+      for (size_t n = from + 1; n < x.size(); ++n)
+        most = std::max(most, (double)std::abs(x[n] - x[n - 1]));
+      return most;
+    };
+
+    const double steady = std::max(steepest(before, 4410), steepest(after, 0));
+    const double moving = std::max(steepest(gliding, 0), steepest(bent, 0));
+
+    check(moving < steady * 1.25,
+          "a glide and a bend move the sync with the note, with no step "
+          "larger than a steady note's (" +
+              std::to_string(moving) + " against " + std::to_string(steady) +
+              ")");
+  }
+}
+
 void testFallAndRise() {
   section("Fall and Rise");
 
@@ -15659,6 +15871,7 @@ int main() {
   testPoolExhaustion();
   testLfoShapes();
   testFallAndRise();
+  testSyncToTheNote();
   testEveryAmpShapeIsClickFree();
   testModulation();
   testPartialAsAmpSource();

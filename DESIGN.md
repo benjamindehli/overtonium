@@ -86,7 +86,7 @@ It loads even if the preset is already the one showing, which matches the plugin
 
 Gestures tell the two apart. Every control opens a gesture before it writes and closes it after, which is how a host learns that a move has started and ended. Automation sets values directly, outside any gesture. So the processor listens for its own gesture begin and end. It takes a baseline of every parameter when the first gesture opens, and when the last one closes it puts whatever actually changed into the history as one step. A drag, a scroll wheel and a LINK drag across 32 channels are each one gesture and so each one step, however many values they changed and however long they took. A gesture that ends where it began leaves the history as it was.
 
-This only happens on the message thread. A host may open a gesture from the audio thread, and taking a baseline of 885 parameters there would allocate on it, so a gesture from any other thread is ignored. A person turning a knob is always on the message thread.
+This only happens on the message thread. A host may open a gesture from the audio thread, and taking a baseline of 917 parameters there would allocate on it, so a gesture from any other thread is ignored. A person turning a knob is always on the message thread.
 
 Edits made outside a gesture go through `recordEdit`, which takes the same baseline around whatever it is given. Loading a preset writes hundreds of parameters and has to undo in one step. The caller decides whether to record, and that is the purpose of the function. Loading a preset from the menu is recorded. A clip firing a program change at the same `applyFactoryPreset` goes unrecorded, because the first is editing and the second is playing.
 

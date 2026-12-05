@@ -698,12 +698,14 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
   ids.push_back(noiseParamId(keySuffix));
 
   // On the end of the list when they came, so automation already written
-  // keeps its place, and only Follow MTS-ESP after them.
+  // keeps its place, and only Follow MTS-ESP and the SYNC switches after
+  // them.
   const auto &all = p.getParameters();
+  const int after = 1 + ovt::kNumHarmonics;
   int onTheEnd = 0;
 
   for (size_t i = 0; i < ids.size(); ++i) {
-    const auto at = all.size() - 1 - (int)ids.size() + (int)i;
+    const auto at = all.size() - after - (int)ids.size() + (int)i;
     auto *ranged = dynamic_cast<juce::RangedAudioParameter *>(all[at]);
 
     if (ranged != nullptr && ranged->paramID == ids[i] &&
@@ -714,15 +716,15 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
       ++onTheEnd;
   }
 
-  check(onTheEnd == 33, "33 keyboard parameters before the last, each "
-                        "from -200% to 200% and starting at zero (" +
+  check(onTheEnd == 33, "33 keyboard parameters before Follow MTS-ESP, "
+                        "each from -200% to 200% and starting at zero (" +
                             std::to_string(onTheEnd) + ")");
 
-  check(all[all.size() - 34]->getName(64) == "H1 Keyboard" &&
-            all[all.size() - 2]->getName(64) == "Noise Keyboard" &&
-            all[all.size() - 1]->getName(64) == "Follow MTS-ESP",
-        "named after their channels, as the host lists them, and Follow "
-        "MTS-ESP last");
+  check(all[all.size() - after - 33]->getName(64) == "H1 Keyboard" &&
+            all[all.size() - after - 1]->getName(64) == "Noise Keyboard" &&
+            all[all.size() - after]->getName(64) == "Follow MTS-ESP",
+        "named after their channels, as the host lists them, with Follow "
+        "MTS-ESP after them");
 
   // The readout.
   const std::pair<float, const char *> readings[] = {
@@ -1332,10 +1334,10 @@ void testParameterWiring(OvertoniumProcessor &p) {
   // And six for each macro: the amount, the row it reaches, the channels it
   // reaches, how it is shared out, the channel a taper leans on, and its
   // colour. Then the velocity curve, the keyboard row on every channel and on
-  // noise, and Follow MTS-ESP.
+  // noise, Follow MTS-ESP, and SYNC on every partial.
   const int expected = ovt::kNumHarmonics * 23 + 20 + 18 + 10 + 4 + 2 + 1 + 1 +
                        1 + 1 + 4 + 4 + ovt::params::kNumMacros * 6 + 1 +
-                       ovt::kNumHarmonics + 1 + 1;
+                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics;
 
   // No stack defaults to on. Asked of the parameter's default, so the answer
   // holds whatever an earlier test left in the tree.
@@ -13515,7 +13517,11 @@ void testChannelCopyAndPaste(OvertoniumProcessor &p) {
       continue;
 
     const auto value = std::fmod(0.13f + 0.37f * (float)++step, 1.0f);
-    param->setValueNotifyingHost(value);
+
+    // A switch on or off, since it keeps a value in between as it was sent.
+    const bool aSwitch =
+        dynamic_cast<juce::AudioParameterBool *>(param) != nullptr;
+    param->setValueNotifyingHost(aSwitch ? std::round(value) : value);
   }
 
   if (auto *mute = apvts.getParameter("h03_mute"))

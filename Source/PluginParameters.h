@@ -148,6 +148,8 @@ inline constexpr const char *muteSuffix = "mute";
 inline constexpr const char *soloSuffix = "solo";
 inline constexpr const char *volumeSuffix = "volume";
 inline constexpr const char *panSuffix = "pan";
+/// Whether a partial restarts on every cycle of its note. Partials only.
+inline constexpr const char *syncSuffix = "sync";
 
 // ---- macros -----------------------------------------------------------------
 
@@ -429,6 +431,7 @@ struct Cache {
     std::atomic<float> *solo = nullptr;
     std::atomic<float> *volume = nullptr;
     std::atomic<float> *pan = nullptr;
+    std::atomic<float> *sync = nullptr;
   };
 
   std::array<Osc, kNumHarmonics> osc{};
@@ -624,7 +627,8 @@ inline const std::array<const char *, 16> kSessionParamIds{
 /// default, and a preset file leaves it at whatever the last patch set. The
 /// velocity curve reads as Classic, since every patch made before it existed
 /// was made on Classic and a new one starts on dB. The KEYBOARD rows read as
-/// zero, so an old preset file is level across the keys. Returns a plain value.
+/// zero, so an old preset file is level across the keys, and SYNC reads as
+/// off. Returns a plain value.
 std::optional<float> valueInOlderFiles(juce::StringRef id);
 
 /// Whether `id` is one of those.

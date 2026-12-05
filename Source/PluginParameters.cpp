@@ -1439,6 +1439,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<BoolP>(juce::ParameterID{mtsFollowId, 1},
                                      "Follow MTS-ESP", true));
 
+  // SYNC, on the end so existing automation keeps its place. Off by default,
+  // and off for anything saved before it existed. Part of the patch.
+  for (int i = 0; i < kNumHarmonics; ++i)
+    layout.add(
+        std::make_unique<BoolP>(juce::ParameterID{oscParamId(syncSuffix, i), 1},
+                                prefixFor(i) + "Sync", false));
+
   return layout;
 }
 
@@ -1447,6 +1454,9 @@ std::optional<float> valueInOlderFiles(juce::StringRef id) {
     return (float)VelocityCurve::Classic;
 
   if (juce::String(id).endsWith(juce::String("_") + keySuffix))
+    return 0.0f;
+
+  if (juce::String(id).endsWith(juce::String("_") + syncSuffix))
     return 0.0f;
 
   return std::nullopt;
@@ -1487,6 +1497,7 @@ constexpr OscRow kOscRows[] = {
     {soloSuffix, &Cache::Osc::solo, nullptr},
     {volumeSuffix, &Cache::Osc::volume, &OscParams::volume},
     {panSuffix, &Cache::Osc::pan, &OscParams::pan},
+    {syncSuffix, &Cache::Osc::sync, nullptr},
 };
 
 /// The same for the noise channel.
@@ -1979,6 +1990,7 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
 
     // Mixer convention: solo isolates, but an explicit mute still wins.
     o.audible = muted ? false : (anySolo ? soloed : true);
+    o.sync = c.sync->load() > 0.5f;
   }
 
   {

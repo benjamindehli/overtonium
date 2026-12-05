@@ -14,7 +14,7 @@ These are things that are checked. Where a number appears, it comes from a measu
 
 **The Playing bar's meters give their value.** PITCH, WHEEL and PRESSURE show what a controller is doing, so the meter itself is the one place to read it. Each one gives a screen reader its value when it reaches the meter: the pitch bend in semitones with a sign, such as "+1.5 semitones", and the wheel and pressure in percent. The value is read-only, and the meter stays quiet while the needle moves, so a controller being played leaves the rest of the speech clear. The tests check the words for each meter.
 
-**Every control is a host parameter**, 885 parameters in all. This matters more than it sounds. A host's own generic editor is a plain list of named parameters with text fields, and it works with a keyboard and a screen reader in ways the plugin's own window has yet to match. If the mixer is out of reach for you, the host's generic view is a complete alternative. It holds every control.
+**Every control is a host parameter**, 917 parameters in all. This matters more than it sounds. A host's own generic editor is a plain list of named parameters with text fields, and it works with a keyboard and a screen reader in ways the plugin's own window has yet to match. If the mixer is out of reach for you, the host's generic view is a complete alternative. It holds every control.
 
 **Everything important that colour shows is also shown another way.** Each channel shows its harmonic's number at the top of the strip as well as its interval colour, and its tuning in cents as a figure. The one exception is listed below.
 
