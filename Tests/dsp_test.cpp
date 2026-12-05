@@ -11066,6 +11066,139 @@ void testLfoShapes() {
   }
 }
 
+/// Fall and Rise, the pitch envelope: they start the depth away from the note
+/// and arrive on it after one period of the rate, start again with every note,
+/// carry on through a legato note, and stay with each note when the keyboard
+/// shares one modulator.
+void testFallAndRise() {
+  section("Fall and Rise");
+
+  constexpr double sr = 48000.0;
+  constexpr int kBlock = 480; // 10 ms
+
+  check(std::abs(Lfo::oneShotLevel(0.0) - 1.0f) < 1.0e-6f &&
+            Lfo::oneShotLevel(1.0) == 0.0f && Lfo::oneShotLevel(5.0) == 0.0f,
+        "the curve runs from 1 at the note to 0 after one turn, and stays");
+
+  bool falling = true;
+  for (int i = 1; i <= 100; ++i)
+    falling = falling &&
+              Lfo::oneShotLevel(i / 100.0) < Lfo::oneShotLevel((i - 1) / 100.0);
+  check(falling, "and falls the whole way");
+
+  check(Lfo::oneShotLevel(0.25) < 0.2f,
+        "fast at first, like the envelope's decay: under a fifth left after a "
+        "quarter of the time (" +
+            std::to_string(Lfo::oneShotLevel(0.25)) + ")");
+
+  // Partial 1 alone, at full depth, arriving after half a second.
+  const auto paramsFor = [](LfoShape shape) {
+    auto p = makeFlatParams(0.0f);
+    p.osc[0].volume = 0.5f;
+    p.osc[0].pmShape = shape;
+    p.osc[0].pmRateHz = 2.0f;
+    p.osc[0].pmDepthCents = 1200.0f;
+    p.osc[0].driftCents = 0.0f;
+    return p;
+  };
+
+  // The pitch the engine reports for partial 1 after each 10 ms block. The
+  // value a block plays at is read when it starts, so a first block one control
+  // block long reports where the note starts.
+  const auto run = [&](SynthEngine &engine, const SynthParams &p, int blocks,
+                       int length = 0) {
+    const int size = length > 0 ? length : kBlock;
+    std::vector<float> l((size_t)size), r((size_t)size), cents;
+    for (int b = 0; b < blocks; ++b) {
+      engine.render(l.data(), r.data(), size, p);
+      cents.push_back(engine.getPartialPitch(0));
+    }
+    return cents;
+  };
+
+  for (auto shape : {LfoShape::Fall, LfoShape::Rise}) {
+    const auto name = std::string(shape == LfoShape::Fall ? "Fall" : "Rise");
+    const float sign = shape == LfoShape::Fall ? 1.0f : -1.0f;
+    const auto p = paramsFor(shape);
+
+    const auto owner = std::make_unique<SynthEngine>();
+    auto &engine = *owner;
+    engine.prepare(sr);
+    // One voice, so the next note plays on the voice that played this one.
+    engine.setPolyphony(1);
+    engine.noteOn(57, 1.0f, p);
+
+    const auto start = run(engine, p, 1, Voice::kControlBlock);
+    const auto cents = run(engine, p, 80);
+
+    check(std::abs(sign * start.front() - 1200.0f) < 1.0f,
+          name + " starts 1200 cents " +
+              (shape == LfoShape::Fall ? "above" : "below") + " the note (" +
+              std::to_string(start.front()) + ")");
+
+    bool towards = true;
+    for (size_t b = 1; b < 50; ++b)
+      towards = towards && sign * cents[b] < sign * cents[b - 1];
+    check(towards, name + " moves towards the note the whole way");
+
+    check(std::abs(cents[50]) < 1.0f && std::abs(cents.back()) < 1.0f,
+          name + " is within a cent of the note after half a second (" +
+              std::to_string(cents[50]) + ")");
+
+    // The key struck again while it still sounds starts the curve again. The
+    // partial carries on sounding, so only Fall and Rise's own restart can
+    // bring it back to the top. A voice that has gone silent starts clean
+    // anyway.
+    const auto &carryOn = p;
+    engine.noteOn(57, 1.0f, carryOn);
+    const auto again = run(engine, carryOn, 1, Voice::kControlBlock);
+    check(std::abs(sign * again.front() - 1200.0f) < 1.0f,
+          name + " starts again with the next note (" +
+              std::to_string(again.front()) + ")");
+  }
+
+  // Legato: the second key carries the envelope on, and the curve with it.
+  {
+    const auto p = paramsFor(LfoShape::Fall);
+    const auto owner = std::make_unique<SynthEngine>();
+    auto &engine = *owner;
+    engine.prepare(sr);
+    engine.setPolyphony(1);
+    engine.setLegato(true);
+    engine.noteOn(57, 1.0f, p);
+    const auto first = run(engine, p, 30);
+
+    engine.noteOn(60, 1.0f, p);
+    const auto second = run(engine, p, 1);
+
+    check(second.front() < first.back(),
+          "a legato note carries the curve on from where it was (" +
+              std::to_string(first.back()) + " then " +
+              std::to_string(second.front()) + ")");
+  }
+
+  // Shared by all notes leaves Fall and Rise with each note, so a note that
+  // starts late still starts at the top.
+  {
+    auto p = paramsFor(LfoShape::Fall);
+    p.global.pitchModInPhase = true;
+
+    const auto owner = std::make_unique<SynthEngine>();
+    auto &engine = *owner;
+    engine.prepare(sr);
+    engine.setPolyphony(8);
+    run(engine, p, 100);
+
+    engine.noteOn(57, 1.0f, p);
+    const auto cents = run(engine, p, 1, Voice::kControlBlock);
+
+    check(std::abs(cents.front() - 1200.0f) < 1.0f,
+          "with the modulator shared, a note a second in still starts at the "
+          "top (" +
+              std::to_string(cents.front()) + ")");
+  }
+}
+
 /// Every shape keeps the output step-free, the square ones included, since the
 /// gain ramps across a control block and an edge arrives as a slew of two
 /// thirds of a millisecond. Measured against the slope of the tone itself.
@@ -11078,7 +11211,9 @@ void testEveryAmpShapeIsClickFree() {
   int worstShape = -1;
   float aboveFader = 0.0f;
 
-  for (int s = 0; s < kNumLfoShapes; ++s) {
+  // The cycling shapes, which are the ones the tremolo offers. Fall and Rise
+  // are pitch shapes.
+  for (int s = 0; s < (int)LfoShape::Fall; ++s) {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
     engine.prepare(sr);
@@ -15523,6 +15658,7 @@ int main() {
   testLampsFollowNewestNote();
   testPoolExhaustion();
   testLfoShapes();
+  testFallAndRise();
   testEveryAmpShapeIsClickFree();
   testModulation();
   testPartialAsAmpSource();

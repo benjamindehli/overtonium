@@ -19,8 +19,18 @@ enum class LfoShape {
   UnipolarSquare,
   SampleAndHold,
   Random,
+  /// One-shot shapes, a pitch envelope: from the depth above the note, or
+  /// below it, onto the note over one period of the rate. They play once per
+  /// note. See Lfo::oneShotLevel.
+  Fall,
+  Rise,
   NumShapes
 };
+
+/// Whether a shape plays once per note.
+inline constexpr bool isOneShot(LfoShape shape) noexcept {
+  return shape == LfoShape::Fall || shape == LfoShape::Rise;
+}
 
 inline constexpr int kNumLfoShapes = (int)LfoShape::NumShapes;
 
@@ -33,6 +43,7 @@ class Lfo {
 public:
   void reset() noexcept {
     phase = 0.0;
+    sinceNote = 0.0;
     for (auto &p : points)
       p = 0.0f;
   }
@@ -41,8 +52,32 @@ public:
   /// wander independently.
   void restart(Xorshift &rng) noexcept {
     phase = 0.0;
+    sinceNote = 0.0;
     for (auto &p : points)
       p = rng.bipolar();
+  }
+
+  /// Starts the one-shot shapes again. Called on every note, whether or not
+  /// the cycling shapes start again with it.
+  void restartOneShot() noexcept { sinceNote = 0.0; }
+
+  /// How far a one-shot shape still is from the note, 1 when the note starts
+  /// and 0 after one turn, which is one period of the rate. The curve is
+  /// exponential, like the envelope's decay, fast at first and slowing as it
+  /// arrives. It is scaled to land on 0 exactly, so it arrives with no step.
+  static float oneShotLevel(double turns) noexcept {
+    if (turns >= 1.0)
+      return 0.0f;
+
+    if (turns <= 0.0)
+      return 1.0f;
+
+    // ln 1200: the plain exponential would still be a cent away at full
+    // depth after one turn.
+    constexpr double kSteep = 7.090076835776092;
+    const double end = std::exp(-kSteep);
+
+    return (float)((std::exp(-kSteep * turns) - end) / (1.0 - end));
   }
 
   /// Moves on by `increment` turns and returns where that lands. The random
@@ -51,6 +86,9 @@ public:
   float advance(Xorshift &rng, double increment, LfoShape shape,
                 double offsetTurns = 0.0) noexcept {
     phase += increment;
+
+    // Held once it has arrived, so it never grows without end.
+    sinceNote = std::min(sinceNote + increment, 2.0);
 
     while (phase >= 1.0) {
       phase -= 1.0;
@@ -70,6 +108,13 @@ public:
   ///                     amplitude destination passes a quarter turn so a note
   ///                     starts at full level and dips.
   float value(LfoShape shape, double offsetTurns = 0.0) const noexcept {
+    // The one-shot shapes read the time since the note and ignore the offset.
+    if (shape == LfoShape::Fall)
+      return oneShotLevel(sinceNote);
+
+    if (shape == LfoShape::Rise)
+      return -oneShotLevel(sinceNote);
+
     // The random shapes ignore the offset.
     if (shape == LfoShape::Random)
       return catmullRom(points, (float)phase);
@@ -103,6 +148,8 @@ public:
 
     case LfoShape::SampleAndHold:
     case LfoShape::Random:
+    case LfoShape::Fall:
+    case LfoShape::Rise:
     case LfoShape::NumShapes:
       break;
     }
@@ -112,6 +159,10 @@ public:
 
 private:
   double phase = 0.0;
+
+  /// Turns since the note started, for the one-shot shapes. See restartOneShot.
+  double sinceNote = 0.0;
+
   float points[4]{};
 };
 

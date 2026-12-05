@@ -139,12 +139,11 @@ std::vector<params::Move> movesFor(juce::AudioProcessorValueTreeState &apvts,
     const auto range = param->getNormalisableRange();
     auto plain = value;
 
-    // Itself, on this channel. The partials follow the shapes in the list,
-    // and the noise channel follows them, so the channel's own entry is that
-    // far from the end.
-    if (value < 0.0f &&
-        (suffix == params::pmShapeSuffix || suffix == params::amShapeSuffix))
-      plain = range.end - (float)(kNumHarmonics - channel);
+    // Itself, on this channel: its own place among the partials in the list.
+    if (value < 0.0f && suffix == params::pmShapeSuffix)
+      plain = (float)params::pitchSourceIndex(channel);
+    else if (value < 0.0f && suffix == params::amShapeSuffix)
+      plain = (float)params::ampSourceIndex(channel);
 
     const auto target =
         param->convertTo0to1(juce::jlimit(range.start, range.end, plain));

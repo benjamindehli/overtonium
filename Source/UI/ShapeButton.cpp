@@ -52,6 +52,11 @@ constexpr int kEveryChannelTo = 2000;
 /// The first id of the partials in the "Channel" submenu, one per partial.
 constexpr int kPartialFrom = 3000;
 
+/// The first id of the one-shot shapes, and of the same shapes in the "Set
+/// every channel to" submenu.
+constexpr int kOneShotFrom = 4000;
+constexpr int kEveryChannelOneShot = 5000;
+
 /// Following its own partial, and setting every channel to follow its own.
 constexpr int kFeedback = 1002;
 constexpr int kEveryChannelFeedback = 1003;
@@ -136,6 +141,24 @@ void ShapeButton::drawShape(juce::Graphics &g, juce::Rectangle<float> area,
     break;
   }
 
+  case LfoShape::Fall:
+  case LfoShape::Rise: {
+    // The curve from the note's start. The screen spans a quarter as many
+    // periods of the rate as a cycling shape shows turns, from an eighth of
+    // the time at the bottom of the knob to the whole time at the top. The
+    // curve is steep, and a longer span would show it arrived early at every
+    // rate.
+    const float sign = shape == LfoShape::Fall ? 1.0f : -1.0f;
+    constexpr int kSteps = 96;
+    constexpr float kSpan = 0.25f;
+
+    for (int i = 0; i <= kSteps; ++i) {
+      const auto x = turns * (float)i / (float)kSteps;
+      add(x, sign * Lfo::oneShotLevel((double)(x * kSpan)));
+    }
+    break;
+  }
+
   case LfoShape::Sine:
   case LfoShape::NumShapes:
   default: {
@@ -208,6 +231,22 @@ ShapeButton::ShapeButton(juce::AudioProcessorValueTreeState &state,
           if (onChange != nullptr)
             onChange();
         });
+}
+
+void ShapeButton::offerOneShots(juce::Span<const LfoShape> shapes,
+                                juce::StringArray shapeNames, int fromIndex) {
+  oneShots = shapes;
+  oneShotNames = std::move(shapeNames);
+  oneShotFrom = fromIndex;
+  repaint();
+}
+
+int ShapeButton::selectedOneShot() const {
+  if (oneShotFrom < 0)
+    return -1;
+
+  const auto k = settings::choiceIndex(apvts, id) - oneShotFrom;
+  return k >= 0 && k < (int)oneShots.size() ? k : -1;
 }
 
 void ShapeButton::followKnobs(const juce::String &rateId,
@@ -291,6 +330,9 @@ int ShapeButton::selectedIndex() const {
 }
 
 LfoShape ShapeButton::selectedShape() const {
+  if (const auto k = selectedOneShot(); k >= 0)
+    return oneShots[(size_t)k];
+
   return offered[(size_t)selectedIndex()];
 }
 
@@ -328,6 +370,9 @@ juce::String ShapeButton::currentName() const {
   if (partial == kNoiseSource)
     return "Noise";
 
+  if (const auto k = selectedOneShot(); k >= 0)
+    return oneShotNames[k];
+
   return partial >= 0 ? "Partial " + juce::String(partial + 1)
                       : names[selectedIndex()];
 }
@@ -340,6 +385,7 @@ void ShapeButton::paint(juce::Graphics &g) {
 
   LookKey key;
   key.add(selectedIndex())
+      .add(selectedOneShot())
       .add(selectedPartial())
       .add(hovered)
       .add(std::round(shownTurns() * 256.0f))
@@ -414,10 +460,19 @@ juce::PopupMenu ShapeButton::buildMenu() const {
 
   const auto partial = selectedPartial();
   const auto feedback = feedsBack();
-  const auto current = partial >= 0 ? -1 : selectedIndex();
+  const auto oneShot = selectedOneShot();
+  const auto current = partial >= 0 || oneShot >= 0 ? -1 : selectedIndex();
 
   for (int i = 0; i < (int)offered.size(); ++i)
     m.addItem(i + 1, names[i], true, i == current);
+
+  // The one-shot shapes, apart from the cycling ones.
+  if (!oneShots.empty()) {
+    m.addSeparator();
+
+    for (int k = 0; k < (int)oneShots.size(); ++k)
+      m.addItem(kOneShotFrom + k, oneShotNames[k], true, k == oneShot);
+  }
 
   // Another channel's wave, on a channel that can follow one: every partial,
   // then the noise channel. A partial's own place in the list is Feedback
@@ -459,6 +514,9 @@ juce::PopupMenu ShapeButton::buildMenu() const {
 
   for (int i = 0; i < (int)offered.size(); ++i)
     every.addItem(kEveryChannelTo + i, names[i]);
+
+  for (int k = 0; k < (int)oneShots.size(); ++k)
+    every.addItem(kEveryChannelOneShot + k, oneShotNames[k]);
 
   if (offersNoise())
     every.addItem(kEveryChannelNoise, "Noise");
@@ -579,6 +637,8 @@ void ShapeButton::chooseFromMenu(int result) {
       applyFeedbackToEveryChannel();
     else if (selectedPartial() == kNoiseSource && offersNoise())
       applyNoiseToEveryChannel();
+    else if (selectedOneShot() >= 0)
+      applyToEveryChannel(oneShotFrom + selectedOneShot());
     else if (selectedPartial() < 0)
       applyToEveryChannel(selectedIndex());
 
@@ -621,6 +681,18 @@ void ShapeButton::chooseFromMenu(int result) {
   if (result >= kEveryChannelTo &&
       result < kEveryChannelTo + (int)offered.size())
     return applyToEveryChannel(result - kEveryChannelTo);
+
+  if (result >= kEveryChannelOneShot &&
+      result < kEveryChannelOneShot + (int)oneShots.size())
+    return applyToEveryChannel(oneShotFrom + result - kEveryChannelOneShot);
+
+  if (result >= kOneShotFrom && result < kOneShotFrom + (int)oneShots.size()) {
+    if (attachment != nullptr)
+      attachment->setValueAsCompleteGesture(
+          (float)(oneShotFrom + result - kOneShotFrom));
+
+    return;
+  }
 
   if (result >= kPartialFrom && result < kPartialFrom + kNumHarmonics) {
     if (partialOf >= 0 && attachment != nullptr)

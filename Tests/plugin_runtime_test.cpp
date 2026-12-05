@@ -241,14 +241,14 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
 
   for (int i = 0; i < ovt::kNumHarmonics; ++i) {
     pitchShapes +=
-        entriesOf(ovt::params::oscParamId(ovt::params::pmShapeSuffix, i)) == 41;
+        entriesOf(ovt::params::oscParamId(ovt::params::pmShapeSuffix, i)) == 43;
     ampShapes +=
         entriesOf(ovt::params::oscParamId(ovt::params::amShapeSuffix, i)) == 40;
   }
 
   check(pitchShapes == ovt::kNumHarmonics,
-        "every channel's pitch modulator offers 8 shapes, 32 partials and "
-        "the noise channel (" +
+        "every channel's pitch modulator offers 8 shapes, 32 partials, the "
+        "noise channel, Fall and Rise (" +
             std::to_string(pitchShapes) + " of " +
             std::to_string(ovt::kNumHarmonics) + ")");
 
@@ -7446,6 +7446,143 @@ void testModulatorsInPhase(OvertoniumProcessor &p) {
 
   check(!value(ovt::params::pmInPhaseId) && !value(ovt::params::amInPhaseId),
         "and both go back off for whatever runs next");
+}
+
+/// Fall and Rise on the panel: where the parameter keeps them, the shape menu
+/// and its "Set every channel to" list, and RATE reading as a time while one is
+/// chosen.
+void testFallAndRiseOnThePanel(OvertoniumProcessor &p) {
+  section("Fall and Rise on the panel");
+
+  namespace params = ovt::params;
+  using ovt::LfoShape;
+
+  const auto names = params::pitchSourceNames();
+
+  check(names.size() == (int)params::kPitchShapes.size() + ovt::kNumHarmonics +
+                            1 + (int)params::kPitchOneShots.size(),
+        "the pitch list holds the shapes, the partials, the noise channel and "
+        "the one-shot shapes");
+
+  check(names[0] == "Sine" &&
+            names[params::pitchSourceIndex(0)] == "Partial 1" &&
+            names[params::pitchSourceIndex(ovt::kNoiseSource)] == "Noise",
+        "every older entry keeps its place, so saved sessions read the same");
+
+  check(names[params::pitchOneShotIndex(0)] == "Fall" &&
+            names[params::pitchOneShotIndex(1)] == "Rise",
+        "Fall and Rise come last");
+
+  check(params::pitchSourcePartial(params::pitchOneShotIndex(0)) == -1 &&
+            params::pitchSourcePartial(params::pitchOneShotIndex(1)) == -1,
+        "and neither reads as a partial to follow");
+
+  struct NoLink final : ovt::ui::LinkTarget {
+    bool isLinkEnabled() const override { return false; }
+    void linkDragStarted(ovt::ui::Role, int) override {}
+    void linkValueChanged(ovt::ui::Role, int, float) override {}
+    void linkDragEnded(ovt::ui::Role, int) override {}
+    void showLinkMenu(const juce::String &) override {}
+    bool scrollParameters(int) override { return false; }
+    bool drawStarted(juce::Point<int>) override { return false; }
+    void drawMovedTo(juce::Point<int>) override {}
+    void drawEnded() override {}
+  };
+
+  struct NoHover final : ovt::ui::HoverTarget {
+    void hoverChanged(int, ovt::ui::Row) override {}
+  };
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
+
+  NoLink link;
+  NoHover hover;
+  juce::Component popupParent;
+  ovt::ui::ChannelStrip strip(p.apvts, link, hover, popupParent, 0);
+  auto &button = strip.getPmShape();
+
+  const auto stored = [&](int channel) {
+    auto *param = p.apvts.getParameter(
+        params::oscParamId(params::pmShapeSuffix, channel));
+    return juce::roundToInt(param->convertFrom0to1(param->getValue()));
+  };
+
+  // The menu's own entries and the "Set every channel to" list, by name.
+  struct Found {
+    int fall = 0, rise = 0, everyRise = 0;
+    bool fallTicked = false;
+  };
+
+  const auto read = [&button] {
+    Found f;
+    auto menu = button.buildMenu();
+
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
+      const auto &item = it.getItem();
+
+      if (item.text == "Fall") {
+        f.fall = item.itemID;
+        f.fallTicked = item.isTicked;
+      }
+
+      if (item.text == "Rise")
+        f.rise = item.itemID;
+
+      if (item.text == "Set every channel to" && item.subMenu != nullptr)
+        for (juce::PopupMenu::MenuItemIterator sub(*item.subMenu); sub.next();)
+          if (sub.getItem().text == "Rise")
+            f.everyRise = sub.getItem().itemID;
+    }
+
+    return f;
+  };
+
+  const auto before = read();
+
+  check(before.fall > 0 && before.rise > 0 && before.everyRise > 0,
+        "the pitch shape menu offers Fall and Rise, and so does its \"Set "
+        "every channel to\" list");
+
+  check(strip.getPmRate().textFromValueFunction(2.0) == "2.00 Hz",
+        "with a cycling shape, RATE reads in hertz");
+
+  button.chooseFromMenu(before.fall);
+
+  check(stored(0) == params::pitchOneShotIndex(0),
+        "picking Fall stores it at its place at the end of the list");
+
+  check(button.selectedShape() == LfoShape::Fall &&
+            button.selectedOneShot() == 0 && button.selectedPartial() == -1 &&
+            button.currentName() == "Fall",
+        "and the button reads it as Fall, with no partial followed");
+
+  check(read().fallTicked, "and ticks it in the menu");
+
+  check(strip.getPmRate().textFromValueFunction(2.0) == "500 ms" &&
+            strip.getPmRate().textFromValueFunction(0.5) == "2.00 s",
+        "with Fall, RATE reads as the time one period takes (" +
+            strip.getPmRate().textFromValueFunction(2.0).toStdString() + ")");
+
+  p.undo().clearUndoHistory();
+  button.chooseFromMenu(read().everyRise);
+
+  bool allRise = true;
+  for (int i = 0; i < ovt::kNumHarmonics; ++i)
+    allRise = allRise && stored(i) == params::pitchOneShotIndex(1);
+
+  check(allRise, "\"Set every channel to\" Rise sets it on all 32 channels");
+
+  check(p.undo().undo() && stored(1) == 0 &&
+            stored(0) == params::pitchOneShotIndex(0) && !p.undo().canUndo(),
+        "and one undo puts every channel back");
+
+  button.setBounds(0, 0, 34, 22);
+  auto image = button.createComponentSnapshot(button.getLocalBounds());
+  check(image.isValid(), "and the screen paints the curve");
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
 }
 
 /// The shape display's trace follows its rate and depth knobs: more turns as
@@ -16468,6 +16605,7 @@ int main(int argc, char **argv) {
   testOctaveChannelsSayTuneDoesNothing(processor);
   testModulatorsInPhase(processor);
   testShapeTraceFollowsTheKnobs(processor);
+  testFallAndRiseOnThePanel(processor);
   testSettingsMenu(processor);
   testFitAllChannels(processor);
   testZoomTickFollowsTheZoom(processor);

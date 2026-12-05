@@ -271,9 +271,16 @@ inline const std::array<LfoShape, 7> kAmpShapes{
     LfoShape::BipolarSquare, LfoShape::SampleAndHold,
     LfoShape::Random};
 
+/// The pitch modulator's one-shot shapes, a pitch envelope. The parameter
+/// stores them at the end of its list, after the noise channel, so every older
+/// index keeps its meaning. The menu shows them with the shapes.
+inline const std::array<LfoShape, 2> kPitchOneShots{LfoShape::Fall,
+                                                    LfoShape::Rise};
+
 /// What the menus call them. Indexed the same as the lists above.
 juce::StringArray pitchShapeNames();
 juce::StringArray ampShapeNames();
+juce::StringArray pitchOneShotNames();
 
 /// What a harmonic channel's amplitude modulator can follow: the shapes in
 /// kAmpShapes, then each of the partials, "Partial 1" to "Partial 32", then
@@ -296,13 +303,22 @@ inline int ampSourceIndex(int index0) {
 }
 
 /// The same for the pitch modulator: the shapes in kPitchShapes, then each of
-/// the partials, then the noise channel.
+/// the partials, then the noise channel, then the shapes in kPitchOneShots.
 juce::StringArray pitchSourceNames();
 int pitchSourcePartial(int index);
 
 inline int pitchSourceIndex(int index0) {
   return (int)kPitchShapes.size() + index0;
 }
+
+/// The stored index of kPitchOneShots[@p k].
+inline int pitchOneShotIndex(int k) {
+  return pitchSourceIndex(kNoiseSource) + 1 + k;
+}
+
+/// The time a one-shot shape takes at a rate of @p hz, one period, as the RATE
+/// readout shows it while Fall or Rise is chosen.
+juce::String oneShotTimeText(float hz);
 
 /// "h07_tune" for index0 == 6. Zero-padded so the IDs sort naturally.
 juce::String oscParamId(const char *suffix, int index0);

@@ -481,6 +481,11 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
 
     pt.env.noteOn(fresh && p.global.phaseReset);
 
+    // Fall and Rise start again with every note the envelope starts again
+    // for, sounding or not. A legato note carries the envelope on, and with
+    // it the curve.
+    pt.pitchLfo.restartOneShot();
+
     // The lamp reads the pitch of the note this partial now plays, so a reused
     // voice opens in balance, free of the sag of an earlier note's bend. Only
     // when the partial had stopped, since one still ringing is a continuous
@@ -1151,8 +1156,10 @@ void Voice::render(float *left, float *right, int numSamples,
       //
       // Off the channel's shared modulator when the keyboard is sharing one.
       // See SharedModulation.
+      // Fall and Rise belong to each note, so they always read the
+      // partial's own.
       const auto pmShapeValue =
-          shared.pitch != nullptr
+          shared.pitch != nullptr && !isOneShot(op.pmShape)
               ? shared.pitch[(size_t)(i * shared.stride + block)]
               : pt.pitchLfo.value(op.pmShape);
 
