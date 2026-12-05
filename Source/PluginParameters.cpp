@@ -1,6 +1,7 @@
 #include "PluginParameters.h"
 
 #include "dsp/BusDrive.h"
+#include "dsp/Exact.h"
 
 #include "dsp/Harmonics.h"
 #include "dsp/Keyboard.h"
@@ -9,6 +10,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -16,6 +19,72 @@
 namespace ovt::params {
 
 namespace {
+std::uint32_t bitsOf(float f) {
+  std::uint32_t bits = 0;
+  std::memcpy(&bits, &f, sizeof bits);
+  return bits;
+}
+
+float floatOf(std::uint32_t bits) {
+  float f = 0.0f;
+  std::memcpy(&f, &bits, sizeof f);
+  return f;
+}
+
+/// The same range, made to give back the value it was given.
+///
+/// A host saves a value, loads it into a fresh instance and saves it again,
+/// and the two saves must match byte for byte. The value goes to travel and
+/// back in between, and float rounding in a curve can land the travel to one
+/// side of the one that gives the value exactly. Every curve here rises with
+/// the travel, so a binary search over the floats from 0 to 1 finds that
+/// travel when the curve's own inverse misses it. A range with steps already
+/// snaps to them, so it is left as it is.
+juce::NormalisableRange<float>
+exactRoundTrip(const juce::NormalisableRange<float> &range) {
+  if (range.interval > 0.0f)
+    return range;
+
+  return {range.start, range.end,
+          [range](float, float, float n) { return range.convertFrom0to1(n); },
+          [range](float, float, float v) {
+            const auto guess = range.convertTo0to1(v);
+
+            if (exactly(range.convertFrom0to1(guess), v))
+              return guess;
+
+            // Positive floats sort the same way as their bit patterns, so
+            // this halves the patterns from 0 to 1, keeping the first travel
+            // whose value is at least v.
+            auto low = bitsOf(0.0f);
+            auto high = bitsOf(1.0f);
+
+            while (low < high) {
+              const auto mid = low + (high - low) / 2;
+
+              if (range.convertFrom0to1(floatOf(mid)) < v)
+                low = mid + 1;
+              else
+                high = mid;
+            }
+
+            const auto found = floatOf(low);
+
+            return exactly(range.convertFrom0to1(found), v) ? found : guess;
+          },
+          [range](float, float, float v) { return range.snapToLegalValue(v); }};
+}
+
+/// Every float parameter, with its range passed through exactRoundTrip.
+class FloatP : public juce::AudioParameterFloat {
+public:
+  FloatP(const juce::ParameterID &id, const juce::String &paramName,
+         const juce::NormalisableRange<float> &paramRange, float defaultValue,
+         const juce::AudioParameterFloatAttributes &attributes = {})
+      : juce::AudioParameterFloat(id, paramName, exactRoundTrip(paramRange),
+                                  defaultValue, attributes) {}
+};
+
 /// A range where equal turns of the knob are equal ratios, the natural
 /// shape for a time control. setSkewForCentre leaves the bottom of such a wide
 /// range dead. Needs a low end above zero.
@@ -786,7 +855,6 @@ LfoShape ampShapeAt(int index) {
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   using Layout = juce::AudioProcessorValueTreeState::ParameterLayout;
-  using FloatP = juce::AudioParameterFloat;
   using BoolP = juce::AudioParameterBool;
   using FAttr = juce::AudioParameterFloatAttributes;
 

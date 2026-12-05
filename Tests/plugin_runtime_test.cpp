@@ -15224,6 +15224,75 @@ void testStateRoundTrip(OvertoniumProcessor &p) {
       "invalid state is ignored");
 }
 
+/// A saved state, loaded into a fresh instance and saved again, comes back
+/// byte for byte, as clap-validator's state-reproducibility-binary checks.
+/// Each value goes to travel and back on the way, so every float parameter's
+/// range has to give back exactly the value it was given.
+void testStateSavesTheSameTwice() {
+  section("State saves the same twice");
+
+  auto p = std::make_unique<OvertoniumProcessor>();
+  std::mt19937 rng(7);
+  std::uniform_real_distribution<float> travel(0.0f, 1.0f);
+  constexpr int kEven = 4000;
+  constexpr int kRandom = 4000;
+  std::vector<std::string> drifting;
+
+  for (auto *base : p->getParameters()) {
+    auto *param = dynamic_cast<juce::RangedAudioParameter *>(base);
+
+    if (param == nullptr)
+      continue;
+
+    const auto savedAt = [param](float n) {
+      param->setValue(n);
+      return param->convertFrom0to1(param->getValue());
+    };
+
+    for (int i = 0; i <= kEven + kRandom; ++i) {
+      const auto n = i <= kEven ? (float)i / (float)kEven : travel(rng);
+      const auto once = savedAt(n);
+
+      if (!ovt::exactly(savedAt(param->convertTo0to1(once)), once)) {
+        drifting.push_back(param->getParameterID().toStdString());
+        break;
+      }
+    }
+  }
+
+  check(drifting.empty(),
+        "every parameter's saved value survives a reload exactly (" +
+            std::to_string(drifting.size()) + " drift, first " +
+            (drifting.empty() ? std::string("none") : drifting.front()) + ")");
+
+  // The whole state, as the validator does it: random values everywhere,
+  // saved, loaded into a fresh instance and saved again.
+  constexpr int kStates = 20;
+  int differing = 0;
+
+  for (int s = 0; s < kStates; ++s) {
+    auto first = std::make_unique<OvertoniumProcessor>();
+
+    for (auto *base : first->getParameters())
+      base->setValueNotifyingHost(travel(rng));
+
+    juce::MemoryBlock once;
+    first->getStateInformation(once);
+
+    auto second = std::make_unique<OvertoniumProcessor>();
+    second->setStateInformation(once.getData(), (int)once.getSize());
+
+    juce::MemoryBlock twice;
+    second->getStateInformation(twice);
+
+    differing += once == twice ? 0 : 1;
+  }
+
+  check(differing == 0, "a random state saves the same after a reload (" +
+                            std::to_string(differing) + " of " +
+                            std::to_string(kStates) + " differ)");
+}
+
 /// The factory presets as the host sees them.
 ///
 /// A VST3 session restore sets every parameter, the program among them, so
@@ -16873,6 +16942,7 @@ int main(int argc, char **argv) {
   testUndersizedBuffer();
   testMonoOutput();
   testStateRoundTrip(processor);
+  testStateSavesTheSameTwice();
   testTheSessionSurvivesAHostSavingUnderIt();
   testPrograms(processor);
   testProgramChangeMidi(processor);
