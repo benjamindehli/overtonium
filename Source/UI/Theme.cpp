@@ -848,14 +848,18 @@ juce::String rowHelp(Row r) {
     return "The shape the vibrato traces. Click the drawing on a channel to "
            "choose one, or choose another partial or the noise channel, whose "
            "wave then moves this one's phase, as an FM synthesizer does. "
-           "Feedback moves it by its own wave.";
+           "Feedback moves it by its own wave. Fall and Rise play once per "
+           "note, from above or below onto the note.";
   case Row::PmRate:
-    return "How fast the vibrato moves, from 0.01 to 30 Hz. Not used while a "
-           "partial, the noise channel or feedback is the source.";
+    return "How fast the vibrato moves, from 0.01 to 30 Hz. With Fall or Rise, "
+           "how long the curve takes to reach the note, from 33 ms to 100 s. "
+           "Not used while a partial, the noise channel or feedback is the "
+           "source.";
   case Row::PmDepth:
-    return "How far the vibrato moves the partial, up to 1200 cents. With a "
-           "partial, the noise channel or feedback as the source, the "
-           "modulation index, from 0 to 12.";
+    return "How far the vibrato moves the partial, up to 1200 cents. With Fall "
+           "or Rise, how far from the note the curve starts. With a partial, "
+           "the noise channel or feedback as the source, the modulation index, "
+           "from 0 to 12.";
   case Row::Drift:
     return "A slow random wander in pitch, different for every partial, up to "
            "25 cents.";

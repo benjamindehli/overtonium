@@ -46,6 +46,12 @@ public:
   static void drawShape(juce::Graphics &, juce::Rectangle<float> area, LfoShape,
                         juce::Colour, float turns = 1.0f, float depth = 1.0f);
 
+  /// Adds shapes the parameter stores after its partials and its noise
+  /// channel, from @p fromIndex on, and lists them in the menu after the other
+  /// shapes. The pitch modulator's Fall and Rise. See params::kPitchOneShots.
+  void offerOneShots(juce::Span<const LfoShape> shapes,
+                     juce::StringArray shapeNames, int fromIndex);
+
   /// Has the trace follow this modulator's rate and depth knobs. Without it,
   /// the button draws one turn at full height.
   void followKnobs(const juce::String &rateId, const juce::String &depthId);
@@ -60,8 +66,12 @@ public:
   /// Which entry of the list is selected, or 0 if the parameter has gone.
   int selectedIndex() const;
 
-  /// The shape that is selected.
+  /// The shape that is selected, one of the one-shot shapes included.
   LfoShape selectedShape() const;
+
+  /// Which of the one-shot shapes is selected, or -1 for none. See
+  /// offerOneShots.
+  int selectedOneShot() const;
 
   /// The partial, 0 to 31, this modulator follows, kNoiseSource when it
   /// follows the noise channel, or -1 when it traces one of the shapes. Its
@@ -134,6 +144,11 @@ private:
   bool feedbackOffered = false;
   juce::Span<const LfoShape> offered;
   juce::StringArray names;
+
+  /// See offerOneShots. Empty, with oneShotFrom at -1, until it is called.
+  juce::Span<const LfoShape> oneShots;
+  juce::StringArray oneShotNames;
+  int oneShotFrom = -1;
   bool hovered = false;
 
   /// Its last two looks, kept as pictures.

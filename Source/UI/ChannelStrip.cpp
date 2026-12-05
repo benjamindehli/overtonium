@@ -296,6 +296,8 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
                       params::oscParamId(params::amDepthSuffix, index0));
   pmShape.followKnobs(params::oscParamId(params::pmRateSuffix, index0),
                       params::oscParamId(params::pmDepthSuffix, index0));
+  pmShape.offerOneShots(params::kPitchOneShots, params::pitchOneShotNames(),
+                        params::pitchOneShotIndex(0));
 
   // A partial as the source sets its own rate, so the knob's lights go off.
   amShape.onChange = [this] {
@@ -307,6 +309,17 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
     setIdle(pmRate, pmShape.selectedPartial() >= 0);
   };
   pmShape.onChange();
+
+  // With Fall or Rise, RATE is the time the curve takes, one period of the
+  // rate, which is what its popup shows. The host still shows the hertz it
+  // stores.
+  pmRate.textFromValueFunction =
+      [this, hertz = pmRate.textFromValueFunction](double value) {
+        if (pmShape.selectedOneShot() >= 0)
+          return params::oneShotTimeText((float)value);
+
+        return hertz != nullptr ? hertz(value) : juce::String(value);
+      };
 
   // With a partial moving the phase, DEPTH is the modulation index, which is
   // what its popup shows. The host still shows the cents it stores.

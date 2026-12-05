@@ -196,7 +196,7 @@ Every fixed temperament is in tune in some keys and out in others: just major on
 
 ### The shape a modulator traces
 
-Both per-partial modulators have a shape as well as a rate and a depth. Pitch offers eight, amplitude seven, and each of the thirty-three channels has its own. That is what makes it useful: gating the fifth partial while the fourth pulses takes a modulator per channel, more than one global LFO can do.
+Both per-partial modulators have a shape as well as a rate and a depth. Pitch offers eight that cycle and two that play once, amplitude seven, and each of the thirty-three channels has its own. That is what makes it useful: gating the fifth partial while the fourth pulses takes a modulator per channel, more than one global LFO can do.
 
 Two of the eight cost very little. The smooth random contour is DRIFT, drawn as a Catmull-Rom spline through random points, and sample and hold reads the same points as steps. They share one implementation, so the two always agree about what smooth random sounds like.
 
@@ -207,6 +207,12 @@ Amplitude has seven because a tremolo only ever brings the level down from the f
 Random is a spline through its points and overshoots them by a few percent, so the amplitude is clamped. Otherwise the one shape meant to duck a partial could briefly push it above its own fader.
 
 The pitch depth reaches an octave, which is for the shapes that step. A square on the pitch is a trill and sample and hold is a run of random notes, and both are worth having at real intervals as well as at vibrato depth. At full depth the bipolar square jumps an octave either side of the note, the unipolar one an octave up, and sample and hold lands anywhere in between, measured at -1167 to +1098 cents over a few seconds. The range belongs to the knob, so a sine can sweep further than anyone needs. That is the smaller problem. A knob whose range changed with the shape would either show a number other than what it does or have a dead section at the top. The taper keeps the bottom where it was: both settings reach 25 cents at half travel, and the earlier full range ends at about three quarters.
+
+**Fall and Rise are the pitch envelope, as two shapes.** A separate pitch envelope would need four more rows on every channel, and the window is built so that every row shows at once. As shapes they reuse the two knobs and the screen that are already there. DEPTH is how far from the note the partial starts. RATE is how long it takes to arrive, one period of the rate, so the knob keeps its range and its taper and only its readout changes, to a time from 33 ms to 100 s. The trade is that one partial has either a vibrato or a pitch envelope. DRIFT still moves a partial that has a pitch envelope. The screen draws the curve over an eighth of its time at the bottom of RATE and the whole of it at the top. The curve is steep, so a screen spanning as many periods as a cycling shape shows turns would show it arrived early at every rate.
+
+The curve is an exponential, like the envelope's decay, steep enough to be within a cent at full depth after one period. It is scaled to land on zero exactly, so it arrives without a step. It has its own clock beside the cycling phase, and every note-on starts that clock again, whether or not phase reset starts the cycling shapes again. A key struck again while it still sounds therefore bends again. A legato note carries the envelope on and plays no note-on, so the curve carries on with it. A note that takes over another under the top line takes over its curve too. Shared by all notes applies to the cycling shapes only. A shared curve would start with the first note and be over for every note after it.
+
+The pitch parameter's list stores Fall and Rise at the end, after the noise channel. Its index is saved in presets, sessions and host automation, so the entries already there keep their places. The menu shows them with the shapes, apart from the cycling ones.
 
 LINK reaches values only, and the shapes are left to the menu. It drags a value across the series along a weighted curve, and a sawtooth is whole or absent. The shape menu offers to set every channel at once, which does the same job in the one way that works for a list.
 

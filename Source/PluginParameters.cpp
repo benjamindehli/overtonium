@@ -699,7 +699,8 @@ namespace {
 /// One name per LfoShape, in the same order.
 const char *const kShapeNames[kNumLfoShapes] = {
     "Sine",   "Triangle",    "Sawtooth",      "Reverse Sawtooth",
-    "Square", "Square (up)", "Sample & Hold", "Random"};
+    "Square", "Square (up)", "Sample & Hold", "Random",
+    "Fall",   "Rise"};
 
 template <size_t N>
 juce::StringArray namesOf(const std::array<LfoShape, N> &shapes) {
@@ -714,6 +715,11 @@ juce::StringArray namesOf(const std::array<LfoShape, N> &shapes) {
 
 juce::StringArray pitchShapeNames() { return namesOf(kPitchShapes); }
 juce::StringArray ampShapeNames() { return namesOf(kAmpShapes); }
+juce::StringArray pitchOneShotNames() { return namesOf(kPitchOneShots); }
+
+juce::String oneShotTimeText(float hz) {
+  return timeText(1.0f / juce::jmax(hz, 1.0e-6f), 0);
+}
 
 namespace {
 /// A modulator's shapes, then each of the partials.
@@ -751,7 +757,9 @@ int ampSourcePartial(int index) {
 }
 
 juce::StringArray pitchSourceNames() {
-  return withNoise(withPartials(pitchShapeNames()));
+  auto names = withNoise(withPartials(pitchShapeNames()));
+  names.addArray(pitchOneShotNames());
+  return names;
 }
 
 int pitchSourcePartial(int index) {
@@ -762,6 +770,11 @@ namespace {
 /// The shape a stored index means, clamped so an index from a later build
 /// stays in range.
 LfoShape pitchShapeAt(int index) {
+  const auto oneShot = index - pitchOneShotIndex(0);
+
+  if (oneShot >= 0 && oneShot < (int)kPitchOneShots.size())
+    return kPitchOneShots[(size_t)oneShot];
+
   return kPitchShapes[(size_t)juce::jlimit(0, (int)kPitchShapes.size() - 1,
                                            index)];
 }
