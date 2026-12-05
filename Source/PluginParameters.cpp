@@ -1446,6 +1446,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
         std::make_unique<BoolP>(juce::ParameterID{oscParamId(syncSuffix, i), 1},
                                 prefixFor(i) + "Sync", false));
 
+  // Whether a glide sweeps the sync, after the switches. Off by default, as
+  // the sync first shipped, where the note glides with the partial. Part of
+  // the patch.
+  layout.add(std::make_unique<BoolP>(juce::ParameterID{syncGlideId, 1},
+                                     "Glide Sweeps Sync", false));
+
   return layout;
 }
 
@@ -1456,7 +1462,8 @@ std::optional<float> valueInOlderFiles(juce::StringRef id) {
   if (juce::String(id).endsWith(juce::String("_") + keySuffix))
     return 0.0f;
 
-  if (juce::String(id).endsWith(juce::String("_") + syncSuffix))
+  if (juce::String(id).endsWith(juce::String("_") + syncSuffix) ||
+      id == juce::StringRef(syncGlideId))
     return 0.0f;
 
   return std::nullopt;
@@ -1571,6 +1578,7 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
   adaptiveSeventh = apvts.getRawParameterValue(adaptiveSeventhId);
   adaptiveHome = apvts.getRawParameterValue(adaptiveHomeId);
   mtsFollow = apvts.getRawParameterValue(mtsFollowId);
+  syncGlide = apvts.getRawParameterValue(syncGlideId);
   bendRange = apvts.getRawParameterValue(bendRangeId);
   phaseReset = apvts.getRawParameterValue(phaseResetId);
   stretch = apvts.getRawParameterValue(stretchId);
@@ -1601,17 +1609,18 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
 
   // Every pointer comes from the layout, so a missing one is a typo in an id,
   // and snapshot reads them unchecked.
-  jassert(
-      masterGain != nullptr && polyphony != nullptr &&
-      oneVoicePerKey != nullptr && pmInPhase != nullptr &&
-      amInPhase != nullptr && glideTrigger != nullptr && glideMode != nullptr &&
-      velocityCurve != nullptr && legato != nullptr &&
-      adaptiveRetune != nullptr && adaptiveSeventh != nullptr &&
-      adaptiveHome != nullptr && mtsFollow != nullptr && bendRange != nullptr &&
-      phaseReset != nullptr && stretch != nullptr && atSource != nullptr &&
-      slideDest != nullptr && track != nullptr && character != nullptr &&
-      wobble != nullptr && temperament != nullptr && tuningRoot != nullptr &&
-      referenceHz != nullptr && safetyClip != nullptr && lookahead != nullptr);
+  jassert(masterGain != nullptr && polyphony != nullptr &&
+          oneVoicePerKey != nullptr && pmInPhase != nullptr &&
+          amInPhase != nullptr && glideTrigger != nullptr &&
+          glideMode != nullptr && velocityCurve != nullptr &&
+          legato != nullptr && adaptiveRetune != nullptr &&
+          adaptiveSeventh != nullptr && adaptiveHome != nullptr &&
+          mtsFollow != nullptr && syncGlide != nullptr &&
+          bendRange != nullptr && phaseReset != nullptr && stretch != nullptr &&
+          atSource != nullptr && slideDest != nullptr && track != nullptr &&
+          character != nullptr && wobble != nullptr && temperament != nullptr &&
+          tuningRoot != nullptr && referenceHz != nullptr &&
+          safetyClip != nullptr && lookahead != nullptr);
 
   // Read once here, since a row's range is fixed.
   for (int r = 0; r < kNumMacroRows; ++r) {
@@ -2128,6 +2137,7 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
       glideTrigger->load() > 0.5f ? GlideTrigger::Legato : GlideTrigger::Always;
   out.global.glideMode =
       glideMode->load() > 0.5f ? GlideMode::Time : GlideMode::Rate;
+  out.global.glideSweepsSync = syncGlide->load() > 0.5f;
   out.global.velocityCurve = velocityCurve->load() > 0.5f
                                  ? VelocityCurve::Decibels
                                  : VelocityCurve::Classic;

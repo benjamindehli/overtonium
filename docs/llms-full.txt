@@ -335,7 +335,7 @@ Hold the pointer over a row's name in the gutter to see what the row does. The t
 | PITCH MOD shape, rate, depth | Eight shapes or another partial, 0.01 to 30 Hz, 0 to 1200 cents or an index of 0 to 12 | Per-partial vibrato, or another partial's wave moving this one's phase |
 | DRIFT | 0 to 25 cents | Smooth random pitch wander, its own stream per partial |
 | GLIDE | Off to 5 s | How long this partial takes to reach a new note, so the partials can arrive one at a time. The L and T switches beside the caption, and the knob's right-click menu, set whether it glides always or only legato, and at a fixed rate or in a fixed time. See [Glide](https://benjamindehli.github.io/overtonium/playing/#glide) |
-| SYNC | off or on | Restarts the partial on every cycle of its note, as oscillator sync does. See [Sync to the note](https://benjamindehli.github.io/overtonium/controls/#sync) |
+| SYNC | off or on | Restarts the partial on every cycle of its note, as oscillator sync does. The G switch beside the caption makes a glide sweep the sync. See [Sync to the note](https://benjamindehli.github.io/overtonium/controls/#sync) |
 | ENVELOPE strike, delay, A, D, S | -100 to +100%, 0 to 5 s, 90° then 0.2 ms to 5 s, 1 ms to 20 s, 0 to 100% | Exponential decay. The harder the key is struck, the sooner and faster STRIKE starts the partial |
 | KEY OFF swell, level, release | 0 to 5 s, 0 to 100%, 1 ms to 20 s | A second envelope that runs when the key is released |
 | AMP MOD shape, rate, depth | Seven shapes or another partial, 0.01 to 30 Hz, 0 to 100% | Per-partial tremolo, or another partial's wave multiplying this one |
@@ -392,17 +392,17 @@ The switch lights when its modulator is shared, so a preset with a shared tremol
 
 ## Sync to the note
 
-The SYNC lamp at the foot of PITCH MOD restarts the partial's cycle every time its note starts a new one, as oscillator sync does on an analogue synthesizer. The note is the key's pitch after the temperament and pitch bend, and a new key is there at once. At pure harmonic tuning every partial fits a whole number of cycles into the note's, so each restart lands where the cycle already was and SYNC changes nothing. It is heard as soon as the partial moves off its harmonic. TUNE, STRETCH, drift, pitch modulation, Fall and Rise all move the partial and leave the note alone. A synced partial then sounds on the note's harmonics, with a peak where its own pitch is, so sweeping its pitch sweeps that peak. Fall with a deep DEPTH on a synced partial gives the falling sync sound of an analogue lead.
+The SYNC lamp at the foot of PITCH MOD restarts the partial's cycle every time its note starts a new one, as oscillator sync does on an analogue synthesizer. The note is the key's pitch after the temperament, pitch bend and the partial's own glide. At pure harmonic tuning every partial fits a whole number of cycles into the note's, so each restart lands where the cycle already was and SYNC changes nothing. It is heard as soon as the partial moves off its harmonic. TUNE, STRETCH, drift, pitch modulation, Fall and Rise all move the partial and leave the note alone. A synced partial then sounds on the note's harmonics, with a peak where its own pitch is, so sweeping its pitch sweeps that peak. Fall with a deep DEPTH on a synced partial gives the falling sync sound of an analogue lead.
 
-GLIDE moves the partial and leaves the note alone too. On a new key a synced partial sounds the new note at once, and its glide sweeps it across that note's harmonics on the way, so a glide sweeps the sync. With SYNC off the partial glides in pitch as before.
+**G**, the switch beside the SYNC caption, makes a glide sweep the sync. Off, as it starts, the note glides with the partial, so a synced partial glides in pitch and keeps its sound. On, the note is the new key at once, so a synced partial sounds the new note straight away and its glide sweeps it across that note's harmonics on the way. G applies to every channel, is saved with the patch, and is also in the right-click menu of any SYNC lamp.
 
-A partial that takes its PITCH MOD from another channel uses DEPTH as the modulation index, and the shapes, Fall and Rise among them, are left out. Its own cycle stays at its harmonic under that modulation, so SYNC on it is heard through TUNE, STRETCH, drift or a glide. A partial that takes its AMP MOD from another channel keeps its PITCH MOD, so Fall and Rise still sweep it.
+A partial that takes its PITCH MOD from another channel uses DEPTH as the modulation index, and the shapes, Fall and Rise among them, are left out. Its own cycle stays at its harmonic under that modulation, so SYNC on it is heard through TUNE, STRETCH, drift, or a glide with G on. A partial that takes its AMP MOD from another channel keeps its PITCH MOD, so Fall and Rise still sweep it.
 
 With TUNE at equal temperament, most partials sit a few cents off their harmonics, so SYNC on them pulls each one back to the note's cycle and changes the tone slightly. The six octave channels are the same either way.
 
 Every character restarts its own wave, and Motor, whose tables span three cycles, restarts at the start of a turn, every third cycle of the note. The restart is smoothed so it folds back very little from above the top of the audio band, and the lo-fi rate leaves it unsmoothed, as it leaves everything else. A synced partial that modulates another partial passes on its synced wave, muted or not.
 
-Click a lamp to switch it, or drag across the lamps to set every one you cross the way the first one went. A drag is one step to undo. A right-click on a lamp offers **Sync every channel** and **Sync no channel**, each one step, and MIDI Learn. Lit, the lamp glows in the warm amber every plain cap lights in. SYNC is saved with the patch and copied with a channel. Presets and sessions from before it existed load with it off.
+Click a lamp to switch it, or drag across the lamps to set every one you cross the way the first one went. A drag is one step to undo. A right-click on a lamp offers **Sync every channel** and **Sync no channel**, each one step, **Glide sweeps sync**, and MIDI Learn. Lit, the lamp glows in the warm amber every plain cap lights in. SYNC and G are saved with the patch, and SYNC is copied with a channel. Presets and sessions from before they existed load with both off.
 
 ## Velocity and pressure, per partial
 
@@ -761,7 +761,7 @@ The safety clip is the exception in this table, and the master fader is the exce
 
 ## Automating it from the host
 
-Nine hundred and seventeen parameters reach the host: forty-five global ones, twenty-five on each of the 32 partials, twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Rows added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
+Nine hundred and eighteen parameters reach the host: forty-six global ones, twenty-five on each of the 32 partials, twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
 
 Every per-channel name includes its channel, so you can search a parameter list either way. Type `H7` to find that partial, or type `Tune` to find that row across the whole mixer. A screen reader reads the same names, which is why they are words.
 
@@ -783,9 +783,9 @@ LINK is a mouse tool, outside the sound, and it lives in the panel alone. A LINK
 
 ### Every parameter
 
-All 917 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
+All 918 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
 
-**Global**, forty-six of them.
+**Global**, forty-seven of them.
 
 | What the host calls it | Id | Range | Default |
 |---|---|---|---|
@@ -835,6 +835,7 @@ All 917 as the host lists them, with a control that every partial or every macro
 | `Resonator Damp` | `resonatorDamp` | 0 % to 100 % | 40 % |
 | `Velocity Curve` | `velocityCurve` | Classic, dB | dB |
 | `Follow MTS-ESP` | `mtsFollow` | Off or on | On |
+| `Glide Sweeps Sync` | `syncGlide` | Off or on | Off |
 
 **On every partial**, twenty-five controls, each one on all 32 partials.
 
@@ -931,7 +932,7 @@ A full sweep reaches the ends of the range, so if the patch value is already nea
 
 **Right-click any control and choose MIDI Learn**, then move something on your controller. A violet ring marks the control while it waits, so you can see which control is listening at a glance. Only one control can wait at a time. Right-click the same control afterwards and the menu shows which controller moves it, with options to remove the binding or bind a different one. In the mixer these items are below the LINK settings in the right-click menu. On the top bar, the Playing and Tuning bars and the noise channel, they have a menu of their own, because all of these sit outside the series LINK gangs.
 
-Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 917 parameters, and it works the same way in every host.
+Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 918 parameters, and it works the same way in every host.
 
 **Eighteen controllers are reserved**, because the instrument already uses them and your playing depends on them. Controller 1 is the mod wheel, which can drive aftertouch. 64 and 66 are the sustain and sostenuto pedals. 74 is the slide axis, the easiest to bind by accident because it moves whenever a finger moves on an MPE keyboard. Controllers 6, 38, 98, 99, 100 and 101 are how a keyboard tells the instrument what kind of keyboard it is. 120 to 127 are the channel mode messages, which stop notes, reset controllers and switch modes. Some hosts send 121 when the transport stops. If you arm a knob and then touch the slide to steady a note, the note is steadied and the knob keeps waiting.
 

@@ -7,13 +7,13 @@
 
 namespace ovt::ui {
 
-/// Sync on every channel or on none, at the end of the menu a right-click on
-/// any channel's SYNC lamp opens.
+/// Sync on every channel or on none, and whether a glide sweeps the sync, at
+/// the end of the menu a right-click on any channel's SYNC lamp opens.
 namespace sync {
 
 /// Item ids, clear of the LINK menu, the learn items at 9001, the glide items
 /// at 9101 and the channel items at 9201.
-enum MenuIds { kEvery = 9301, kNone = 9302 };
+enum MenuIds { kEvery = 9301, kNone = 9302, kGlideSweeps = 9303 };
 
 /// Whether a parameter is one of the channels' SYNC switches.
 inline bool isSyncSwitch(const juce::String &parameterId) {
@@ -52,6 +52,12 @@ inline bool appendItems(juce::PopupMenu &menu,
                       : juce::String("Sync no channel"),
                on > 0);
 
+  if (auto *sweep = apvts.getParameter(params::syncGlideId)) {
+    menu.addSeparator();
+    menu.addItem(kGlideSweeps, "Glide sweeps sync", true,
+                 sweep->getValue() > 0.5f);
+  }
+
   return true;
 }
 
@@ -72,6 +78,13 @@ inline void setEvery(juce::AudioProcessorValueTreeState &apvts, bool on) {
 ///
 /// @return true when the id belonged here, so the caller stops looking.
 inline bool applyChoice(int result, juce::AudioProcessorValueTreeState &apvts) {
+  if (result == kGlideSweeps) {
+    if (auto *sweep = apvts.getParameter(params::syncGlideId))
+      params::setAsOneStep(sweep, sweep->getValue() > 0.5f ? 0.0f : 1.0f);
+
+    return true;
+  }
+
   if (result != kEvery && result != kNone)
     return false;
 

@@ -700,10 +700,10 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
   ids.push_back(noiseParamId(keySuffix));
 
   // On the end of the list when they came, so automation already written
-  // keeps its place, and only Follow MTS-ESP and the SYNC switches after
-  // them.
+  // keeps its place, and only Follow MTS-ESP, the SYNC switches and Glide
+  // Sweeps Sync after them.
   const auto &all = p.getParameters();
-  const int after = 1 + ovt::kNumHarmonics;
+  const int after = 1 + ovt::kNumHarmonics + 1;
   int onTheEnd = 0;
 
   for (size_t i = 0; i < ids.size(); ++i) {
@@ -1336,10 +1336,10 @@ void testParameterWiring(OvertoniumProcessor &p) {
   // And six for each macro: the amount, the row it reaches, the channels it
   // reaches, how it is shared out, the channel a taper leans on, and its
   // colour. Then the velocity curve, the keyboard row on every channel and on
-  // noise, Follow MTS-ESP, and SYNC on every partial.
+  // noise, Follow MTS-ESP, SYNC on every partial, and Glide Sweeps Sync.
   const int expected = ovt::kNumHarmonics * 23 + 20 + 18 + 10 + 4 + 2 + 1 + 1 +
                        1 + 1 + 4 + 4 + ovt::params::kNumMacros * 6 + 1 +
-                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics;
+                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics + 1;
 
   // No stack defaults to on. Asked of the parameter's default, so the answer
   // holds whatever an earlier test left in the tree.
@@ -7593,6 +7593,40 @@ void testSyncOnThePanel(OvertoniumProcessor &p) {
 
   check(!ovt::ui::sync::applyChoice(ovt::ui::learn::kLearn, p.apvts),
         "and leaves the learn items to the learn menu");
+
+  // ---- whether a glide sweeps the sync -------------------------------------
+  auto *sweep = p.apvts.getParameter(params::syncGlideId);
+  check(sweep != nullptr && sweep->getDefaultValue() < 0.5f &&
+            sweep->getName(64) == "Glide Sweeps Sync" &&
+            p.getParameters().getLast() == sweep,
+        "Glide Sweeps Sync is last in the list and off by default");
+
+  const auto gutters = descendantsOf<RowGutter>(*editor);
+  auto *g = gutters.empty()
+                ? nullptr
+                : dynamic_cast<ovt::ui::ScreenSwitch *>(
+                      gutters.front()->findChildWithID("syncGlide"));
+  check(g != nullptr && g->getButtonText() == "G" &&
+            g->getTitle() == "Glide sweeps sync" && g->isVisible(),
+        "a G beside the sync caption, named for a screen reader");
+
+  if (g != nullptr && sweep != nullptr) {
+    p.undo().clearUndoHistory();
+    g->onClick();
+    check(sweep->getValue() > 0.5f && p.undo().canUndo(),
+          "clicking it makes a glide sweep the sync, as an undo step");
+
+    juce::PopupMenu withSweep;
+    ovt::ui::sync::appendItems(withSweep, p.apvts, "h01_sync");
+    bool ticked = false;
+    for (juce::PopupMenu::MenuItemIterator it(withSweep); it.next();)
+      if (it.getItem().itemID == ovt::ui::sync::kGlideSweeps)
+        ticked = it.getItem().isTicked;
+    check(ticked, "and the lamps' menu shows it ticked");
+
+    ovt::ui::sync::applyChoice(ovt::ui::sync::kGlideSweeps, p.apvts);
+    check(sweep->getValue() < 0.5f, "where choosing it switches it off");
+  }
 
   // ---- presets and older files --------------------------------------------
   bool presetsOff = true;

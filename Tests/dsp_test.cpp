@@ -11241,19 +11241,21 @@ void testSyncToTheNote() {
               " dB)");
   }
 
-  // ---- a glide sweeps the sync
-  // -----------------------------------------------
+  // ---- a glide sweeps the sync, when asked --------------------------------
   //
-  // The note is the new key at once, so while the partial glides down to A it
-  // already repeats with A's cycle of 100 samples, sweeping across A's
-  // harmonics, where a free partial drifts across the cycle as it glides.
+  // With the glide sweeping the sync, the note is the new key at once, so
+  // while the partial glides down to A it already repeats with A's cycle of
+  // 100 samples, sweeping across A's harmonics, where a free partial drifts
+  // across the cycle as it glides. Off, the default, the note glides with the
+  // partial, so neither repeats with A yet.
   {
     auto p = at441();
     p.osc[2].glideSeconds = 2.0f;
 
-    const auto midGlide = [&](bool synced) {
+    const auto midGlide = [&](bool synced, bool sweeps = true) {
       auto patch = p;
       patch.osc[2].sync = synced;
+      patch.global.glideSweepsSync = sweeps;
       const auto owner = std::make_unique<SynthEngine>();
       auto &engine = *owner;
       engine.prepare(44100.0);
@@ -11270,14 +11272,18 @@ void testSyncToTheNote() {
     const double synced = midGlide(true);
 
     check(synced < 0.25 && free > 0.5,
-          "while it glides, a synced partial repeats with the new key's cycle, "
-          "so the glide sweeps the sync (" +
+          "with the glide sweeping the sync, a gliding synced partial repeats "
+          "with the new key's cycle (" +
               std::to_string(synced) + " against " + std::to_string(free) +
               ")");
+
+    const double gliding = midGlide(true, false);
+    check(!SynthParams{}.global.glideSweepsSync && gliding > 0.5,
+          "off by default, the note glides with the partial (" +
+              std::to_string(gliding) + ")");
   }
 
-  // ---- a new key and a bend with no click
-  // ------------------------------------
+  // ---- a new key and a bend with no click ---------------------------------
   //
   // The largest step from one sample to the next across a change of key and
   // under a bend is no larger than on the notes either side, so neither adds a

@@ -1306,6 +1306,13 @@ void Voice::render(float *left, float *right, int numSamples,
           (double)(p.global.bendSemitones + noteBendSemitones) + pt.glideSemis +
           retuneSemis;
 
+      // The note a synced partial restarts on. With the glide sweeping the
+      // sync, the key is there at once, so the glide sweeps the partial across
+      // the new note's harmonics, as sync sweeps on an analogue synthesizer.
+      // Otherwise the note glides with the partial. See OscParams::sync.
+      const double syncSemis =
+          p.global.glideSweepsSync ? keySemis - pt.glideSemis : keySemis;
+
       // Read at the start of the block and stepped for the next, as the
       // modulators are. Zero is set exactly by the line below, so the compare
       // is exact too. The remaining glide for the needle is taken before this
@@ -1390,11 +1397,7 @@ void Voice::render(float *left, float *right, int numSamples,
 
       // The note's own cycle, which a synced partial restarts on. Stepped
       // here for every partial, and per sample in the run for a synced one.
-      // See OscParams::sync. The key is there at once, without the partial's
-      // glide, so a glide sweeps the partial across the new note's harmonics,
-      // as sync sweeps on an analogue synthesizer.
-      const double syncSemis =
-          (double)(p.global.bendSemitones + noteBendSemitones) + retuneSemis;
+      // See OscParams::sync.
       double noteInc = baseFreq * std::exp2(syncSemis / 12.0) / sampleRate;
       noteInc -= std::floor(noteInc);
       const std::uint64_t noteStep = toFixedStep(noteInc);

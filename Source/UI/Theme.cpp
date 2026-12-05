@@ -876,9 +876,10 @@ juce::String rowHelp(Row r) {
            "glide take the same time.";
   case Row::Sync:
     return "Restarts the partial on every cycle of its note, as oscillator "
-           "sync does. Heard once TUNE, STRETCH, drift, pitch modulation or a "
-           "glide moves the partial off its harmonic. Drag across the lamps to "
-           "set several, and right-click to sync every channel or none.";
+           "sync does. Heard once TUNE, STRETCH, drift or pitch modulation "
+           "moves the partial off its harmonic. G makes a glide sweep the "
+           "sync. Drag across the lamps to set several, and right-click to "
+           "sync every channel or none.";
   case Row::EnvHeading:
     return "How each partial rises and falls while the key is down." + fold;
   case Row::Strike:

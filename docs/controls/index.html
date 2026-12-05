@@ -221,7 +221,8 @@
                                     <td>SYNC</td>
                                     <td>off or on</td>
                                     <td>
-                                        Restarts the partial on every cycle of its note, as oscillator sync does. See
+                                        Restarts the partial on every cycle of its note, as oscillator sync does. The G switch beside the caption
+                                        makes a glide sweep the sync. See
                                         <a href="#sync">Sync to the note</a>
                                     </td>
                                 </tr>
@@ -487,25 +488,26 @@
 
                     <p>
                         The SYNC lamp at the foot of PITCH MOD restarts the partial's cycle every time its note starts a new one, as oscillator sync
-                        does on an analogue synthesizer. The note is the key's pitch after the temperament and pitch bend, and a new key is there at
-                        once. At pure harmonic tuning every partial fits a whole number of cycles into the note's, so each restart lands where the
-                        cycle already was and SYNC changes nothing. It is heard as soon as the partial moves off its harmonic. TUNE, STRETCH, drift,
-                        pitch modulation, Fall and Rise all move the partial and leave the note alone. A synced partial then sounds on the note's
-                        harmonics, with a peak where its own pitch is, so sweeping its pitch sweeps that peak. Fall with a deep DEPTH on a synced
-                        partial gives the falling sync sound of an analogue lead.
+                        does on an analogue synthesizer. The note is the key's pitch after the temperament, pitch bend and the partial's own glide. At
+                        pure harmonic tuning every partial fits a whole number of cycles into the note's, so each restart lands where the cycle
+                        already was and SYNC changes nothing. It is heard as soon as the partial moves off its harmonic. TUNE, STRETCH, drift, pitch
+                        modulation, Fall and Rise all move the partial and leave the note alone. A synced partial then sounds on the note's harmonics,
+                        with a peak where its own pitch is, so sweeping its pitch sweeps that peak. Fall with a deep DEPTH on a synced partial gives
+                        the falling sync sound of an analogue lead.
                     </p>
 
                     <p>
-                        GLIDE moves the partial and leaves the note alone too. On a new key a synced partial sounds the new note at once, and its
-                        glide sweeps it across that note's harmonics on the way, so a glide sweeps the sync. With SYNC off the partial glides in pitch
-                        as before.
+                        <strong>G</strong>, the switch beside the SYNC caption, makes a glide sweep the sync. Off, as it starts, the note glides with
+                        the partial, so a synced partial glides in pitch and keeps its sound. On, the note is the new key at once, so a synced partial
+                        sounds the new note straight away and its glide sweeps it across that note's harmonics on the way. G applies to every channel,
+                        is saved with the patch, and is also in the right-click menu of any SYNC lamp.
                     </p>
 
                     <p>
                         A partial that takes its PITCH MOD from another channel uses DEPTH as the modulation index, and the shapes, Fall and Rise
                         among them, are left out. Its own cycle stays at its harmonic under that modulation, so SYNC on it is heard through TUNE,
-                        STRETCH, drift or a glide. A partial that takes its AMP MOD from another channel keeps its PITCH MOD, so Fall and Rise still
-                        sweep it.
+                        STRETCH, drift, or a glide with G on. A partial that takes its AMP MOD from another channel keeps its PITCH MOD, so Fall and
+                        Rise still sweep it.
                     </p>
 
                     <p>
@@ -523,8 +525,9 @@
                     <p>
                         Click a lamp to switch it, or drag across the lamps to set every one you cross the way the first one went. A drag is one step
                         to undo. A right-click on a lamp offers <strong>Sync every channel</strong> and <strong>Sync no channel</strong>, each one
-                        step, and MIDI Learn. Lit, the lamp glows in the warm amber every plain cap lights in. SYNC is saved with the patch and copied
-                        with a channel. Presets and sessions from before it existed load with it off.
+                        step, <strong>Glide sweeps sync</strong>, and MIDI Learn. Lit, the lamp glows in the warm amber every plain cap lights in.
+                        SYNC and G are saved with the patch, and SYNC is copied with a channel. Presets and sessions from before they existed load
+                        with both off.
                     </p>
                 </section>
 

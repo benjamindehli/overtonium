@@ -915,5 +915,6 @@
     {"id": "h29_sync", "name": "H29 Sync", "type": "switch", "default": "Off"},
     {"id": "h30_sync", "name": "H30 Sync", "type": "switch", "default": "Off"},
     {"id": "h31_sync", "name": "H31 Sync", "type": "switch", "default": "Off"},
-    {"id": "h32_sync", "name": "H32 Sync", "type": "switch", "default": "Off"}
+    {"id": "h32_sync", "name": "H32 Sync", "type": "switch", "default": "Off"},
+    {"id": "syncGlide", "name": "Glide Sweeps Sync", "type": "switch", "default": "Off"}
 ]

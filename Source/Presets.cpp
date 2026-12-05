@@ -144,6 +144,7 @@ struct Applier {
     set(params::amInPhaseId, 0.0f);
     set(params::glideTriggerId, (float)(int)GlideTrigger::Always);
     set(params::glideModeId, (float)(int)GlideMode::Rate);
+    set(params::syncGlideId, 0.0f);
 
     set(params::wobbleId, 0.0f);
     set(params::lofiRateId, 0.0f);
