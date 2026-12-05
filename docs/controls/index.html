@@ -487,12 +487,25 @@
 
                     <p>
                         The SYNC lamp at the foot of PITCH MOD restarts the partial's cycle every time its note starts a new one, as oscillator sync
-                        does on an analogue synthesizer. The note is the key's pitch after the temperament, pitch bend and the partial's own glide. At
-                        pure harmonic tuning every partial fits a whole number of cycles into the note's, so each restart lands where the cycle
-                        already was and SYNC changes nothing. It is heard as soon as the partial moves off its harmonic. TUNE, STRETCH, drift, pitch
-                        modulation, Fall and Rise all move the partial and leave the note alone. A synced partial then sounds on the note's harmonics,
-                        with a peak where its own pitch is, so sweeping its pitch sweeps that peak. Fall with a deep DEPTH on a synced partial gives
-                        the falling sync sound of an analogue lead.
+                        does on an analogue synthesizer. The note is the key's pitch after the temperament and pitch bend, and a new key is there at
+                        once. At pure harmonic tuning every partial fits a whole number of cycles into the note's, so each restart lands where the
+                        cycle already was and SYNC changes nothing. It is heard as soon as the partial moves off its harmonic. TUNE, STRETCH, drift,
+                        pitch modulation, Fall and Rise all move the partial and leave the note alone. A synced partial then sounds on the note's
+                        harmonics, with a peak where its own pitch is, so sweeping its pitch sweeps that peak. Fall with a deep DEPTH on a synced
+                        partial gives the falling sync sound of an analogue lead.
+                    </p>
+
+                    <p>
+                        GLIDE moves the partial and leaves the note alone too. On a new key a synced partial sounds the new note at once, and its
+                        glide sweeps it across that note's harmonics on the way, so a glide sweeps the sync. With SYNC off the partial glides in pitch
+                        as before.
+                    </p>
+
+                    <p>
+                        A partial that takes its PITCH MOD from another channel uses DEPTH as the modulation index, and the shapes, Fall and Rise
+                        among them, are left out. Its own cycle stays at its harmonic under that modulation, so SYNC on it is heard through TUNE,
+                        STRETCH, drift or a glide. A partial that takes its AMP MOD from another channel keeps its PITCH MOD, so Fall and Rise still
+                        sweep it.
                     </p>
 
                     <p>

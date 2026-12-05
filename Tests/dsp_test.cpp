@@ -11241,15 +11241,52 @@ void testSyncToTheNote() {
               " dB)");
   }
 
-  // ---- glide and bend carry the sync with the note --------------------------
+  // ---- a glide sweeps the sync
+  // -----------------------------------------------
   //
-  // The largest step from one sample to the next while the note glides is no
-  // larger than on the notes either side of it, so a change of note adds no
-  // click of its own.
+  // The note is the new key at once, so while the partial glides down to A it
+  // already repeats with A's cycle of 100 samples, sweeping across A's
+  // harmonics, where a free partial drifts across the cycle as it glides.
+  {
+    auto p = at441();
+    p.osc[2].glideSeconds = 2.0f;
+
+    const auto midGlide = [&](bool synced) {
+      auto patch = p;
+      patch.osc[2].sync = synced;
+      const auto owner = std::make_unique<SynthEngine>();
+      auto &engine = *owner;
+      engine.prepare(44100.0);
+      engine.setPolyphony(1);
+      engine.noteOn(72, 1.0f, patch);
+      play(engine, patch, 22050);
+      engine.noteOn(69, 1.0f, patch);
+      play(engine, patch, 4410);
+      auto x = play(engine, patch, 8820 + 2205);
+      return unrepeated(x);
+    };
+
+    const double free = midGlide(false);
+    const double synced = midGlide(true);
+
+    check(synced < 0.25 && free > 0.5,
+          "while it glides, a synced partial repeats with the new key's cycle, "
+          "so the glide sweeps the sync (" +
+              std::to_string(synced) + " against " + std::to_string(free) +
+              ")");
+  }
+
+  // ---- a new key and a bend with no click
+  // ------------------------------------
+  //
+  // The largest step from one sample to the next across a change of key and
+  // under a bend is no larger than on the notes either side, so neither adds a
+  // click of its own. Both keep the partial where it is against the note. A
+  // glide sweeps through other places, some with larger restarts, which is the
+  // sound of the sweep, and the sweep's own section checks it.
   {
     auto p = at441();
     p.osc[2].sync = true;
-    p.osc[2].glideSeconds = 0.2f;
 
     const auto owner = std::make_unique<SynthEngine>();
     auto &engine = *owner;
@@ -11275,8 +11312,7 @@ void testSyncToTheNote() {
     const double moving = std::max(steepest(gliding, 0), steepest(bent, 0));
 
     check(moving < steady * 1.25,
-          "a glide and a bend move the sync with the note, with no step "
-          "larger than a steady note's (" +
+          "a new key and a bend add no step larger than a steady note's (" +
               std::to_string(moving) + " against " + std::to_string(steady) +
               ")");
   }

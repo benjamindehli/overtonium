@@ -72,10 +72,11 @@ struct OscParams {
   /// Voice::startGlide.
   float glideSeconds = 0.0f;
   /// Whether the partial restarts its cycle on every cycle of its note, as
-  /// oscillator sync does. The note is the key's pitch after the temperament,
-  /// bend and this partial's glide. TUNE, STRETCH, drift and pitch modulation
-  /// move the partial off it, which is what sync is heard through, since at
-  /// pure harmonic tuning every restart lands where the cycle already was. The
+  /// oscillator sync does. The note is the key's pitch after the temperament
+  /// and bend, there at once on a new key. TUNE, STRETCH, drift, pitch
+  /// modulation and this partial's glide move the partial off it, which is
+  /// what sync is heard through, since at pure harmonic tuning every restart
+  /// lands where the cycle already was, so a glide sweeps the sync. The
   /// restart is band-limited. See Voice::render.
   bool sync = false;
 

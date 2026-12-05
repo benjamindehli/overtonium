@@ -1390,8 +1390,12 @@ void Voice::render(float *left, float *right, int numSamples,
 
       // The note's own cycle, which a synced partial restarts on. Stepped
       // here for every partial, and per sample in the run for a synced one.
-      // See OscParams::sync.
-      double noteInc = baseFreq * std::exp2(keySemis / 12.0) / sampleRate;
+      // See OscParams::sync. The key is there at once, without the partial's
+      // glide, so a glide sweeps the partial across the new note's harmonics,
+      // as sync sweeps on an analogue synthesizer.
+      const double syncSemis =
+          (double)(p.global.bendSemitones + noteBendSemitones) + retuneSemis;
+      double noteInc = baseFreq * std::exp2(syncSemis / 12.0) / sampleRate;
       noteInc -= std::floor(noteInc);
       const std::uint64_t noteStep = toFixedStep(noteInc);
 
