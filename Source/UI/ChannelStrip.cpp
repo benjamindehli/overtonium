@@ -292,6 +292,11 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   setUpKnob(amRate, Role::AmRate, colour);
   setUpKnob(amDepth, Role::AmDepth, colour);
 
+  amShape.followKnobs(params::oscParamId(params::amRateSuffix, index0),
+                      params::oscParamId(params::amDepthSuffix, index0));
+  pmShape.followKnobs(params::oscParamId(params::pmRateSuffix, index0),
+                      params::oscParamId(params::pmDepthSuffix, index0));
+
   // A partial as the source sets its own rate, so the knob's lights go off.
   amShape.onChange = [this] {
     setIdle(amRate, amShape.selectedPartial() >= 0);

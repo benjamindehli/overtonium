@@ -7448,6 +7448,73 @@ void testModulatorsInPhase(OvertoniumProcessor &p) {
         "and both go back off for whatever runs next");
 }
 
+/// The shape display's trace follows its rate and depth knobs: more turns as
+/// the rate goes up, a flat line at no depth growing to full height. Out of a
+/// window it shows the knob's depth straight away, so a rendered picture shows
+/// the real value.
+void testShapeTraceFollowsTheKnobs(OvertoniumProcessor &p) {
+  section("Shape trace follows the knobs");
+
+  using ovt::ui::ShapeButton;
+  namespace params = ovt::params;
+
+  auto *shape =
+      p.apvts.getParameter(params::oscParamId(params::amShapeSuffix, 0));
+  auto *rate =
+      p.apvts.getParameter(params::oscParamId(params::amRateSuffix, 0));
+  auto *depth =
+      p.apvts.getParameter(params::oscParamId(params::amDepthSuffix, 0));
+
+  if (shape == nullptr || rate == nullptr || depth == nullptr) {
+    check(false, "the first channel's amp modulator parameters exist");
+    return;
+  }
+
+  const auto shapeWas = shape->getValue();
+  const auto rateWas = rate->getValue();
+  const auto depthWas = depth->getValue();
+
+  ShapeButton button(p.apvts, params::oscParamId(params::amShapeSuffix, 0),
+                     params::amShapeSuffix, params::kAmpShapes,
+                     params::ampShapeNames(), 0);
+  button.setBounds(0, 0, 34, 22);
+
+  check(std::abs(button.shownTurns() - 1.0f) < 1.0e-4f &&
+            std::abs(button.shownDepth() - 1.0f) < 1.0e-4f,
+        "without knobs to follow it draws one turn at full height");
+
+  button.followKnobs(params::oscParamId(params::amRateSuffix, 0),
+                     params::oscParamId(params::amDepthSuffix, 0));
+
+  rate->setValueNotifyingHost(0.0f);
+  const auto slowest = button.shownTurns();
+  rate->setValueNotifyingHost(1.0f);
+  const auto fastest = button.shownTurns();
+
+  check(slowest > 0.0f && slowest < 1.0f && fastest > 3.0f,
+        "the bottom of the rate knob shows part of a turn, the top several");
+
+  depth->setValueNotifyingHost(0.0f);
+  check(button.shownDepth() < 1.0e-4f, "no depth draws a flat line");
+
+  depth->setValueNotifyingHost(0.5f);
+  check(std::abs(button.shownDepth() - 0.5f) < 1.0e-4f,
+        "half the depth knob's travel draws half the height");
+
+  // A new shape out of a window keeps the knob's depth, with no full-height
+  // moment, so the docs renderer's pictures show the real value.
+  shape->setValueNotifyingHost(shape->convertTo0to1(1.0f));
+  check(std::abs(button.shownDepth() - 0.5f) < 1.0e-4f,
+        "a new shape off screen shows the knob's depth straight away");
+
+  auto image = button.createComponentSnapshot(button.getLocalBounds());
+  check(image.isValid(), "and it paints");
+
+  shape->setValueNotifyingHost(shapeWas);
+  rate->setValueNotifyingHost(rateWas);
+  depth->setValueNotifyingHost(depthWas);
+}
+
 /// What the SETTINGS menu is, and the order it says it in. The menu is
 /// reachable only by clicking, so this is the only check on its grouping.
 void testSettingsMenu(OvertoniumProcessor &p) {
@@ -16400,6 +16467,7 @@ int main(int argc, char **argv) {
   testTopBarLayout();
   testOctaveChannelsSayTuneDoesNothing(processor);
   testModulatorsInPhase(processor);
+  testShapeTraceFollowsTheKnobs(processor);
   testSettingsMenu(processor);
   testFitAllChannels(processor);
   testZoomTickFollowsTheZoom(processor);

@@ -9,9 +9,11 @@
 
 namespace ovt::ui {
 
-/// Picks the shape a modulator traces, and draws one turn of the shape it is
-/// set to. A click opens a menu of the shapes by name.
-class ShapeButton : public juce::Component {
+/// Picks the shape a modulator traces, and draws the shape it is set to. With
+/// followKnobs, the trace shows more turns as the rate knob goes up and
+/// grows from a flat line as the depth knob goes up. A click opens a menu of
+/// the shapes by name.
+class ShapeButton : public juce::Component, private juce::Timer {
 public:
   /// @param shapes  the list this destination offers, which differs between
   ///                pitch and amplitude. Indexes match the parameter's.
@@ -38,10 +40,22 @@ public:
   void mouseEnter(const juce::MouseEvent &) override;
   void mouseExit(const juce::MouseEvent &) override;
 
-  /// Draws one turn of a shape inside `area`. Free of any parameter, so the
-  /// menu and the docs renderer can use it too.
+  /// Draws a shape inside `area`, `turns` cycles across and scaled to
+  /// `depth` of the height, 0 to 1. Free of any parameter, so it can draw the
+  /// shape anywhere. The defaults draw one turn at full height.
   static void drawShape(juce::Graphics &, juce::Rectangle<float> area, LfoShape,
-                        juce::Colour);
+                        juce::Colour, float turns = 1.0f, float depth = 1.0f);
+
+  /// Has the trace follow this modulator's rate and depth knobs. Without it,
+  /// the button draws one turn at full height.
+  void followKnobs(const juce::String &rateId, const juce::String &depthId);
+
+  /// How many turns the trace shows, from the rate knob's travel.
+  float shownTurns() const;
+
+  /// The trace's height, 0 to 1, from the depth knob's travel. Full height
+  /// for a moment after a new shape is picked, then easing down to the knob's.
+  float shownDepth() const;
 
   /// Which entry of the list is selected, or 0 if the parameter has gone.
   int selectedIndex() const;
@@ -124,6 +138,23 @@ private:
 
   /// Its last two looks, kept as pictures.
   PaintCache looks;
+
+  /// The knobs the trace follows. Null until followKnobs is called.
+  juce::RangedAudioParameter *rateParam = nullptr;
+  juce::RangedAudioParameter *depthParam = nullptr;
+
+  /// When the full-height trace after a new shape began, in milliseconds, or
+  /// -1 when none is showing.
+  double flashStartMs = -1.0;
+
+  /// Shows the new shape at full height, then eases it to the depth knob's.
+  void startFlash();
+
+  /// Steps the ease, and stops when it is done.
+  void timerCallback() override;
+
+  /// Repaint when the rate or depth moves.
+  std::unique_ptr<juce::ParameterAttachment> rateAttachment, depthAttachment;
 
   /// Repaints when the parameter moves from elsewhere, and writes it with a
   /// gesture when a shape is chosen here.
