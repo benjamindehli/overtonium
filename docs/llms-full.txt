@@ -335,6 +335,7 @@ Hold the pointer over a row's name in the gutter to see what the row does. The t
 | PITCH MOD shape, rate, depth | Eight shapes or another partial, 0.01 to 30 Hz, 0 to 1200 cents or an index of 0 to 12 | Per-partial vibrato, or another partial's wave moving this one's phase |
 | DRIFT | 0 to 25 cents | Smooth random pitch wander, its own stream per partial |
 | GLIDE | Off to 5 s | How long this partial takes to reach a new note, so the partials can arrive one at a time. The L and T switches beside the caption, and the knob's right-click menu, set whether it glides always or only legato, and at a fixed rate or in a fixed time. See [Glide](https://benjamindehli.github.io/overtonium/playing/#glide) |
+| SYNC | off or on | Restarts the partial on every cycle of its note, as oscillator sync does. See [Sync to the note](https://benjamindehli.github.io/overtonium/controls/#sync) |
 | ENVELOPE strike, delay, A, D, S | -100 to +100%, 0 to 5 s, 90° then 0.2 ms to 5 s, 1 ms to 20 s, 0 to 100% | Exponential decay. The harder the key is struck, the sooner and faster STRIKE starts the partial |
 | KEY OFF swell, level, release | 0 to 5 s, 0 to 100%, 1 ms to 20 s | A second envelope that runs when the key is released |
 | AMP MOD shape, rate, depth | Seven shapes or another partial, 0.01 to 30 Hz, 0 to 100% | Per-partial tremolo, or another partial's wave multiplying this one |
@@ -388,6 +389,16 @@ LINK works on values. It moves a value across the series along a weighted curve,
 Each channel keeps its own rate and shape either way. Sharing gives one modulator per channel, so a patch built on thirty-two unrelated rates still sounds the same with the switch on. The switch is part of the patch, so a preset saves it. Both switches stay off until a patch turns them on.
 
 The switch lights when its modulator is shared, so a preset with a shared tremolo shows it on the panel as well as in the menu. There is one switch per modulator, and it applies to all thirty-three channels.
+
+## Sync to the note
+
+The SYNC lamp at the foot of PITCH MOD restarts the partial's cycle every time its note starts a new one, as oscillator sync does on an analogue synthesizer. The note is the key's pitch after the temperament, pitch bend and the partial's own glide. At pure harmonic tuning every partial fits a whole number of cycles into the note's, so each restart lands where the cycle already was and SYNC changes nothing. It is heard as soon as the partial moves off its harmonic. TUNE, STRETCH, drift, pitch modulation, Fall and Rise all move the partial and leave the note alone. A synced partial then sounds on the note's harmonics, with a peak where its own pitch is, so sweeping its pitch sweeps that peak. Fall with a deep DEPTH on a synced partial gives the falling sync sound of an analogue lead.
+
+With TUNE at equal temperament, most partials sit a few cents off their harmonics, so SYNC on them pulls each one back to the note's cycle and changes the tone slightly. The six octave channels are the same either way.
+
+Every character restarts its own wave, and Motor, whose tables span three cycles, restarts at the start of a turn, every third cycle of the note. The restart is smoothed so it folds back very little from above the top of the audio band, and the lo-fi rate leaves it unsmoothed, as it leaves everything else. A synced partial that modulates another partial passes on its synced wave, muted or not.
+
+Click a lamp to switch it, or drag across the lamps to set every one you cross the way the first one went. A drag is one step to undo. A right-click on a lamp offers **Sync every channel** and **Sync no channel**, each one step, and MIDI Learn. Lit, the lamp glows in the warm amber every plain cap lights in. SYNC is saved with the patch and copied with a channel. Presets and sessions from before it existed load with it off.
 
 ## Velocity and pressure, per partial
 

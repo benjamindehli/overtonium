@@ -152,6 +152,7 @@ set(OVERTONIUM_SOURCES
     Source/UI/ChannelStrip.cpp
     Source/UI/LookAndFeel.cpp
     Source/UI/MuteSoloButton.cpp
+    Source/UI/SyncSwitch.cpp
     Source/UI/Notice.cpp
     Source/UI/NoiseStrip.cpp
     Source/UI/OptionBars.cpp

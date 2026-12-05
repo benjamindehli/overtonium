@@ -11,6 +11,7 @@
 #include "MuteSoloButton.h"
 #include "ShapeButton.h"
 #include "StripColumn.h"
+#include "SyncSwitch.h"
 #include "Theme.h"
 
 namespace ovt::ui {
@@ -259,6 +260,7 @@ private:
   ShapeButton pmShape, amShape;
 
   MuteSoloButton muteButton, soloButton;
+  SyncSwitch syncSwitch;
   /// The bare number on both, since the gutter caption beside them gives the
   /// unit.
   SegmentDisplay tuneReadout{{}}, levelReadout{{}};
@@ -271,7 +273,8 @@ private:
   SplitLamp outputLamp;
 
   std::vector<std::unique_ptr<SliderAttachment>> sliderAttachments;
-  std::unique_ptr<ButtonAttachment> muteAttachment, soloAttachment;
+  std::unique_ptr<ButtonAttachment> muteAttachment, soloAttachment,
+      syncAttachment;
 
   /// What hides a row that has scrolled under the pinned header. See HeaderCap.
   HeaderCap headerCap;

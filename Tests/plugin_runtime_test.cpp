@@ -40,6 +40,8 @@
 #include "UI/Notice.h"
 #include "UI/SettingsMenus.h"
 #include "UI/ShapeButton.h"
+#include "UI/SyncMenu.h"
+#include "UI/SyncSwitch.h"
 #include "UI/Theme.h"
 #include "UI/TopBar.h"
 #include "UpdateCheck.h"
@@ -7453,6 +7455,162 @@ void testModulatorsInPhase(OvertoniumProcessor &p) {
 /// Fall and Rise on the panel: where the parameter keeps them, the shape menu
 /// and its "Set every channel to" list, and RATE reading as a time while one is
 /// chosen.
+void testSyncOnThePanel(OvertoniumProcessor &p) {
+  section("SYNC on the panel");
+
+  namespace params = ovt::params;
+  using ovt::ui::Row;
+  using ovt::ui::SyncSwitch;
+
+  // ---- the row
+  // ---------------------------------------------------------------
+  check(ovt::ui::rowHeight(Row::Sync) == 20 &&
+            ovt::ui::sectionOf(Row::Sync) == ovt::ui::Section::PitchMod,
+        "a 20-pixel SYNC row in PITCH MOD");
+
+  bool knobRows = true;
+  for (Row r : {Row::PmRate, Row::PmDepth, Row::Drift, Row::Glide, Row::Strike,
+                Row::Delay, Row::Attack, Row::Decay, Row::Sustain, Row::Swell,
+                Row::OffLevel, Row::Release, Row::AmRate, Row::AmDepth,
+                Row::Velocity, Row::Keyboard, Row::Aftertouch, Row::Pan})
+    knobRows = knobRows && ovt::ui::rowHeight(r) == 29;
+  check(knobRows, "every knob row is 29 pixels");
+
+  check((int)Row::Sync == (int)Row::Glide + 1,
+        "under glide, at the foot of PITCH MOD");
+
+  check(ovt::ui::rowIsCollapsed(
+            Row::Sync, ovt::ui::sectionBit(ovt::ui::Section::PitchMod)),
+        "and folding with it");
+
+  check(std::string(ovt::ui::rowLabel(Row::Sync)) == "sync" &&
+            ovt::ui::rowHelp(Row::Sync).contains("every cycle of its note"),
+        "captioned and explained in the gutter");
+
+  // ---- the lamps
+  // -------------------------------------------------------------
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
+
+  // Shown, as a host shows it, since a drag finds the lamps it crosses by
+  // where they are on screen, and a hidden window has nothing there.
+  auto editor = openEditor(p);
+  editor->updateNotice().setVisible(false);
+  editor->fitAllChannels();
+  editor->setVisible(true);
+
+  const auto lamps = descendantsOf<SyncSwitch>(*editor);
+  check((int)lamps.size() == ovt::kNumHarmonics,
+        "a lamp on each partial and none on the noise channel (" +
+            std::to_string(lamps.size()) + ")");
+
+  if ((int)lamps.size() != ovt::kNumHarmonics)
+    return;
+
+  const auto synced = [&p](int i) {
+    return p.apvts
+               .getRawParameterValue(params::oscParamId(params::syncSuffix, i))
+               ->load() > 0.5f;
+  };
+
+  check(lamps[6]->getTitle() == "Harmonic 7 sync" &&
+            ovt::ui::learn::parameterIdAt(lamps[6]) == "h07_sync" &&
+            lamps[6]->isVisible() && !lamps[6]->getBounds().isEmpty(),
+        "named for a screen reader, reachable by MIDI Learn and on screen");
+
+  check(lamps[6]->findColour(juce::TextButton::textColourOnId) ==
+            ovt::ui::lampLit,
+        "lit in the amber every plain cap lights in");
+
+  check(lamps[6]->getHeight() == 18,
+        "the cap fills its row less a pixel each side (" +
+            std::to_string(lamps[6]->getHeight()) + ")");
+
+  // A drag from the third lamp across to the sixth.
+  const auto event = [](SyncSwitch &on, juce::Point<float> at) {
+    const auto now = juce::Time::getCurrentTime();
+    return juce::MouseEvent(
+        juce::Desktop::getInstance().getMainMouseSource(), at,
+        juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),
+        juce::MouseInputSource::defaultPressure,
+        juce::MouseInputSource::defaultOrientation,
+        juce::MouseInputSource::defaultRotation,
+        juce::MouseInputSource::defaultTiltX,
+        juce::MouseInputSource::defaultTiltY, &on, &on, now, at, now, 1, false);
+  };
+
+  auto &first = *lamps[2];
+  const auto from = first.getLocalBounds().getCentre().toFloat();
+  const auto to =
+      first.getLocalPoint(lamps[5], lamps[5]->getLocalBounds().getCentre())
+          .toFloat();
+
+  first.mouseDown(event(first, from));
+  first.mouseDrag(event(first, to));
+  first.mouseUp(event(first, to));
+
+  check(!synced(1) && synced(2) && synced(3) && synced(4) && synced(5) &&
+            !synced(6),
+        "a drag syncs every lamp it crosses and no other");
+
+  check(lamps[4]->getToggleState(), "and the lamps light");
+
+  check(p.undo().undo() && !synced(2) && !synced(5) && !p.undo().canUndo(),
+        "one undo takes the whole drag back");
+
+  // A drag from a lit lamp clears.
+  p.undo().redo();
+  lamps[3]->mouseDown(
+      event(*lamps[3], lamps[3]->getLocalBounds().getCentre().toFloat()));
+  lamps[3]->mouseUp(
+      event(*lamps[3], lamps[3]->getLocalBounds().getCentre().toFloat()));
+  check(synced(2) && !synced(3) && synced(4),
+        "a click switches one lamp, off from on");
+
+  // ---- the menu ------------------------------------------------------------
+  juce::PopupMenu menu;
+  check(ovt::ui::sync::appendItems(menu, p.apvts, "h04_sync") &&
+            !ovt::ui::sync::appendItems(menu, p.apvts, "h04_glide"),
+        "a right-click on a lamp adds the sync items, and on a knob it does "
+        "not");
+
+  p.undo().clearUndoHistory();
+  check(ovt::ui::sync::applyChoice(ovt::ui::sync::kEvery, p.apvts),
+        "Sync every channel is taken");
+
+  bool every = true;
+  for (int i = 0; i < ovt::kNumHarmonics; ++i)
+    every = every && synced(i);
+  check(every && p.undo().undo() && synced(2) && !synced(3) &&
+            !p.undo().canUndo(),
+        "syncs every channel as one undo step");
+
+  ovt::ui::sync::applyChoice(ovt::ui::sync::kNone, p.apvts);
+  bool none = true;
+  for (int i = 0; i < ovt::kNumHarmonics; ++i)
+    none = none && !synced(i);
+  check(none, "Sync no channel clears them");
+
+  check(!ovt::ui::sync::applyChoice(ovt::ui::learn::kLearn, p.apvts),
+        "and leaves the learn items to the learn menu");
+
+  // ---- presets and older files --------------------------------------------
+  bool presetsOff = true;
+  for (int k = 0; k < ovt::presets::names().size(); ++k) {
+    ovt::presets::apply(p.apvts, k);
+    for (int i = 0; i < ovt::kNumHarmonics; ++i)
+      presetsOff = presetsOff && !synced(i);
+  }
+  check(presetsOff, "every factory preset loads with sync off");
+
+  const auto older = params::valueInOlderFiles("h12_sync");
+  check(older.has_value() && std::abs(*older) < 1.0e-6f,
+        "a file saved before SYNC existed loads with it off");
+
+  editor.reset();
+  p.undo().clearUndoHistory();
+}
+
 void testFallAndRiseOnThePanel(OvertoniumProcessor &p) {
   section("Fall and Rise on the panel");
 
@@ -16612,6 +16770,7 @@ int main(int argc, char **argv) {
   testModulatorsInPhase(processor);
   testShapeTraceFollowsTheKnobs(processor);
   testFallAndRiseOnThePanel(processor);
+  testSyncOnThePanel(processor);
   testSettingsMenu(processor);
   testFitAllChannels(processor);
   testZoomTickFollowsTheZoom(processor);

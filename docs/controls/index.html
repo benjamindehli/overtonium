@@ -117,6 +117,7 @@
                                 <ul>
                                     <li><a href="#channel-strip">A channel strip</a></li>
                                     <li><a href="#modulators">What the modulators trace</a></li>
+                                    <li><a href="#sync">Sync to the note</a></li>
                                     <li><a href="#velocity-and-pressure">Velocity and pressure, per partial</a></li>
                                     <li><a href="#keyboard">Following the keyboard, per partial</a></li>
                                     <li><a href="#envelope">The two-part envelope</a></li>
@@ -214,6 +215,14 @@
                                         switches beside the caption, and the knob's right-click menu, set whether it glides always or only legato, and
                                         at a fixed rate or in a fixed time. See
                                         <a href="../playing/#glide">Glide</a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>SYNC</td>
+                                    <td>off or on</td>
+                                    <td>
+                                        Restarts the partial on every cycle of its note, as oscillator sync does. See
+                                        <a href="#sync">Sync to the note</a>
                                     </td>
                                 </tr>
                                 <tr>
@@ -470,6 +479,39 @@
                     <p>
                         The switch lights when its modulator is shared, so a preset with a shared tremolo shows it on the panel as well as in the
                         menu. There is one switch per modulator, and it applies to all thirty-three channels.
+                    </p>
+                </section>
+
+                <section id="sync">
+                    <h2>Sync to the note</h2>
+
+                    <p>
+                        The SYNC lamp at the foot of PITCH MOD restarts the partial's cycle every time its note starts a new one, as oscillator sync
+                        does on an analogue synthesizer. The note is the key's pitch after the temperament, pitch bend and the partial's own glide. At
+                        pure harmonic tuning every partial fits a whole number of cycles into the note's, so each restart lands where the cycle
+                        already was and SYNC changes nothing. It is heard as soon as the partial moves off its harmonic. TUNE, STRETCH, drift, pitch
+                        modulation, Fall and Rise all move the partial and leave the note alone. A synced partial then sounds on the note's harmonics,
+                        with a peak where its own pitch is, so sweeping its pitch sweeps that peak. Fall with a deep DEPTH on a synced partial gives
+                        the falling sync sound of an analogue lead.
+                    </p>
+
+                    <p>
+                        With TUNE at equal temperament, most partials sit a few cents off their harmonics, so SYNC on them pulls each one back to the
+                        note's cycle and changes the tone slightly. The six octave channels are the same either way.
+                    </p>
+
+                    <p>
+                        Every character restarts its own wave, and Motor, whose tables span three cycles, restarts at the start of a turn, every third
+                        cycle of the note. The restart is smoothed so it folds back very little from above the top of the audio band, and the lo-fi
+                        rate leaves it unsmoothed, as it leaves everything else. A synced partial that modulates another partial passes on its synced
+                        wave, muted or not.
+                    </p>
+
+                    <p>
+                        Click a lamp to switch it, or drag across the lamps to set every one you cross the way the first one went. A drag is one step
+                        to undo. A right-click on a lamp offers <strong>Sync every channel</strong> and <strong>Sync no channel</strong>, each one
+                        step, and MIDI Learn. Lit, the lamp glows in the warm amber every plain cap lights in. SYNC is saved with the patch and copied
+                        with a channel. Presets and sessions from before it existed load with it off.
                     </p>
                 </section>
 

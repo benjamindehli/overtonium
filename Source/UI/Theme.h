@@ -122,6 +122,7 @@ enum class Row {
   PmDepth,
   Drift,
   Glide,
+  Sync,
   EnvHeading,
   Strike,
   Delay,

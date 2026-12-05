@@ -2,6 +2,7 @@
 #include "GlideMenu.h"
 #include "LearnMenu.h"
 #include "SettingsMenus.h"
+#include "SyncMenu.h"
 
 #include "../PluginParameters.h"
 #include "../Presets.h"
@@ -538,6 +539,7 @@ void TopBar::showLinkMenu(juce::Component *anchor,
 
   // The glide switches first, on a glide knob only.
   glide::appendItems(m, apvts, parameterId);
+  sync::appendItems(m, apvts, parameterId);
 
   if (map != nullptr)
     learn::appendItems(m, *map, parameter);
@@ -575,6 +577,9 @@ void TopBar::showLinkMenu(juce::Component *anchor,
       return;
 
     if (glide::applyChoice(result, self->apvts))
+      return;
+
+    if (sync::applyChoice(result, self->apvts))
       return;
 
     if (isClearSelectionChoice(result)) {

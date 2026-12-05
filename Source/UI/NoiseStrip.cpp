@@ -22,7 +22,8 @@ inline size_t rowIndex(Row r) { return (size_t)r; }
 bool ownRow(Row r) {
   return r == Row::TuneKnob || r == Row::TuneText ||
          r == Row::PitchModHeading || r == Row::PmShape || r == Row::PmRate ||
-         r == Row::PmDepth || r == Row::Drift || r == Row::Glide;
+         r == Row::PmDepth || r == Row::Drift || r == Row::Glide ||
+         r == Row::Sync;
 }
 
 } // namespace
