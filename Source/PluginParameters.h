@@ -77,6 +77,9 @@ inline constexpr const char *adaptiveHomeId = "adaptiveHome";
 /// the project, in place of the temperament. On by default. A session
 /// setting. See ovt::mts.
 inline constexpr const char *mtsFollowId = "mtsFollow";
+/// Whether a glide sweeps a synced partial across its new note's harmonics,
+/// where off the note glides with the partial. Part of the patch.
+inline constexpr const char *syncGlideId = "syncGlide";
 
 /// The longest a retune can take, in seconds.
 inline constexpr float kMaxAdaptiveRetuneSeconds = 1.0f;
@@ -148,6 +151,8 @@ inline constexpr const char *muteSuffix = "mute";
 inline constexpr const char *soloSuffix = "solo";
 inline constexpr const char *volumeSuffix = "volume";
 inline constexpr const char *panSuffix = "pan";
+/// Whether a partial restarts on every cycle of its note. Partials only.
+inline constexpr const char *syncSuffix = "sync";
 
 // ---- macros -----------------------------------------------------------------
 
@@ -429,6 +434,7 @@ struct Cache {
     std::atomic<float> *solo = nullptr;
     std::atomic<float> *volume = nullptr;
     std::atomic<float> *pan = nullptr;
+    std::atomic<float> *sync = nullptr;
   };
 
   std::array<Osc, kNumHarmonics> osc{};
@@ -525,6 +531,7 @@ struct Cache {
   std::atomic<float> *adaptiveSeventh = nullptr;
   std::atomic<float> *adaptiveHome = nullptr;
   std::atomic<float> *mtsFollow = nullptr;
+  std::atomic<float> *syncGlide = nullptr;
   std::atomic<float> *glideMode = nullptr;
   std::atomic<float> *velocityCurve = nullptr;
 
@@ -624,7 +631,8 @@ inline const std::array<const char *, 16> kSessionParamIds{
 /// default, and a preset file leaves it at whatever the last patch set. The
 /// velocity curve reads as Classic, since every patch made before it existed
 /// was made on Classic and a new one starts on dB. The KEYBOARD rows read as
-/// zero, so an old preset file is level across the keys. Returns a plain value.
+/// zero, so an old preset file is level across the keys, and SYNC and Glide
+/// Sweeps Sync read as off. Returns a plain value.
 std::optional<float> valueInOlderFiles(juce::StringRef id);
 
 /// Whether `id` is one of those.

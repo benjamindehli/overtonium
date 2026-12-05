@@ -1,6 +1,7 @@
 #include "PluginParameters.h"
 
 #include "dsp/BusDrive.h"
+#include "dsp/Exact.h"
 
 #include "dsp/Harmonics.h"
 #include "dsp/Keyboard.h"
@@ -9,6 +10,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -16,6 +19,72 @@
 namespace ovt::params {
 
 namespace {
+std::uint32_t bitsOf(float f) {
+  std::uint32_t bits = 0;
+  std::memcpy(&bits, &f, sizeof bits);
+  return bits;
+}
+
+float floatOf(std::uint32_t bits) {
+  float f = 0.0f;
+  std::memcpy(&f, &bits, sizeof f);
+  return f;
+}
+
+/// The same range, made to give back the value it was given.
+///
+/// A host saves a value, loads it into a fresh instance and saves it again,
+/// and the two saves must match byte for byte. The value goes to travel and
+/// back in between, and float rounding in a curve can land the travel to one
+/// side of the one that gives the value exactly. Every curve here rises with
+/// the travel, so a binary search over the floats from 0 to 1 finds that
+/// travel when the curve's own inverse misses it. A range with steps already
+/// snaps to them, so it is left as it is.
+juce::NormalisableRange<float>
+exactRoundTrip(const juce::NormalisableRange<float> &range) {
+  if (range.interval > 0.0f)
+    return range;
+
+  return {range.start, range.end,
+          [range](float, float, float n) { return range.convertFrom0to1(n); },
+          [range](float, float, float v) {
+            const auto guess = range.convertTo0to1(v);
+
+            if (exactly(range.convertFrom0to1(guess), v))
+              return guess;
+
+            // Positive floats sort the same way as their bit patterns, so
+            // this halves the patterns from 0 to 1, keeping the first travel
+            // whose value is at least v.
+            auto low = bitsOf(0.0f);
+            auto high = bitsOf(1.0f);
+
+            while (low < high) {
+              const auto mid = low + (high - low) / 2;
+
+              if (range.convertFrom0to1(floatOf(mid)) < v)
+                low = mid + 1;
+              else
+                high = mid;
+            }
+
+            const auto found = floatOf(low);
+
+            return exactly(range.convertFrom0to1(found), v) ? found : guess;
+          },
+          [range](float, float, float v) { return range.snapToLegalValue(v); }};
+}
+
+/// Every float parameter, with its range passed through exactRoundTrip.
+class FloatP : public juce::AudioParameterFloat {
+public:
+  FloatP(const juce::ParameterID &id, const juce::String &paramName,
+         const juce::NormalisableRange<float> &paramRange, float defaultValue,
+         const juce::AudioParameterFloatAttributes &attributes = {})
+      : juce::AudioParameterFloat(id, paramName, exactRoundTrip(paramRange),
+                                  defaultValue, attributes) {}
+};
+
 /// A range where equal turns of the knob are equal ratios, the natural
 /// shape for a time control. setSkewForCentre leaves the bottom of such a wide
 /// range dead. Needs a low end above zero.
@@ -786,7 +855,6 @@ LfoShape ampShapeAt(int index) {
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   using Layout = juce::AudioProcessorValueTreeState::ParameterLayout;
-  using FloatP = juce::AudioParameterFloat;
   using BoolP = juce::AudioParameterBool;
   using FAttr = juce::AudioParameterFloatAttributes;
 
@@ -1439,6 +1507,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<BoolP>(juce::ParameterID{mtsFollowId, 1},
                                      "Follow MTS-ESP", true));
 
+  // SYNC, on the end so existing automation keeps its place. Off by default,
+  // and off for anything saved before it existed. Part of the patch.
+  for (int i = 0; i < kNumHarmonics; ++i)
+    layout.add(
+        std::make_unique<BoolP>(juce::ParameterID{oscParamId(syncSuffix, i), 1},
+                                prefixFor(i) + "Sync", false));
+
+  // Whether a glide sweeps the sync, after the switches. Off by default, as
+  // the sync first shipped, where the note glides with the partial. Part of
+  // the patch.
+  layout.add(std::make_unique<BoolP>(juce::ParameterID{syncGlideId, 1},
+                                     "Glide Sweeps Sync", false));
+
   return layout;
 }
 
@@ -1447,6 +1528,10 @@ std::optional<float> valueInOlderFiles(juce::StringRef id) {
     return (float)VelocityCurve::Classic;
 
   if (juce::String(id).endsWith(juce::String("_") + keySuffix))
+    return 0.0f;
+
+  if (juce::String(id).endsWith(juce::String("_") + syncSuffix) ||
+      id == juce::StringRef(syncGlideId))
     return 0.0f;
 
   return std::nullopt;
@@ -1487,6 +1572,7 @@ constexpr OscRow kOscRows[] = {
     {soloSuffix, &Cache::Osc::solo, nullptr},
     {volumeSuffix, &Cache::Osc::volume, &OscParams::volume},
     {panSuffix, &Cache::Osc::pan, &OscParams::pan},
+    {syncSuffix, &Cache::Osc::sync, nullptr},
 };
 
 /// The same for the noise channel.
@@ -1560,6 +1646,7 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
   adaptiveSeventh = apvts.getRawParameterValue(adaptiveSeventhId);
   adaptiveHome = apvts.getRawParameterValue(adaptiveHomeId);
   mtsFollow = apvts.getRawParameterValue(mtsFollowId);
+  syncGlide = apvts.getRawParameterValue(syncGlideId);
   bendRange = apvts.getRawParameterValue(bendRangeId);
   phaseReset = apvts.getRawParameterValue(phaseResetId);
   stretch = apvts.getRawParameterValue(stretchId);
@@ -1590,17 +1677,18 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
 
   // Every pointer comes from the layout, so a missing one is a typo in an id,
   // and snapshot reads them unchecked.
-  jassert(
-      masterGain != nullptr && polyphony != nullptr &&
-      oneVoicePerKey != nullptr && pmInPhase != nullptr &&
-      amInPhase != nullptr && glideTrigger != nullptr && glideMode != nullptr &&
-      velocityCurve != nullptr && legato != nullptr &&
-      adaptiveRetune != nullptr && adaptiveSeventh != nullptr &&
-      adaptiveHome != nullptr && mtsFollow != nullptr && bendRange != nullptr &&
-      phaseReset != nullptr && stretch != nullptr && atSource != nullptr &&
-      slideDest != nullptr && track != nullptr && character != nullptr &&
-      wobble != nullptr && temperament != nullptr && tuningRoot != nullptr &&
-      referenceHz != nullptr && safetyClip != nullptr && lookahead != nullptr);
+  jassert(masterGain != nullptr && polyphony != nullptr &&
+          oneVoicePerKey != nullptr && pmInPhase != nullptr &&
+          amInPhase != nullptr && glideTrigger != nullptr &&
+          glideMode != nullptr && velocityCurve != nullptr &&
+          legato != nullptr && adaptiveRetune != nullptr &&
+          adaptiveSeventh != nullptr && adaptiveHome != nullptr &&
+          mtsFollow != nullptr && syncGlide != nullptr &&
+          bendRange != nullptr && phaseReset != nullptr && stretch != nullptr &&
+          atSource != nullptr && slideDest != nullptr && track != nullptr &&
+          character != nullptr && wobble != nullptr && temperament != nullptr &&
+          tuningRoot != nullptr && referenceHz != nullptr &&
+          safetyClip != nullptr && lookahead != nullptr);
 
   // Read once here, since a row's range is fixed.
   for (int r = 0; r < kNumMacroRows; ++r) {
@@ -1979,6 +2067,7 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
 
     // Mixer convention: solo isolates, but an explicit mute still wins.
     o.audible = muted ? false : (anySolo ? soloed : true);
+    o.sync = c.sync->load() > 0.5f;
   }
 
   {
@@ -2116,6 +2205,7 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
       glideTrigger->load() > 0.5f ? GlideTrigger::Legato : GlideTrigger::Always;
   out.global.glideMode =
       glideMode->load() > 0.5f ? GlideMode::Time : GlideMode::Rate;
+  out.global.glideSweepsSync = syncGlide->load() > 0.5f;
   out.global.velocityCurve = velocityCurve->load() > 0.5f
                                  ? VelocityCurve::Decibels
                                  : VelocityCurve::Classic;

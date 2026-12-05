@@ -357,36 +357,38 @@ juce::Colour clipColour(dm::ClipType t) {
 namespace {
 // -1 marks the one flexible row (the fader), which absorbs any leftover height.
 // The two text rows are tall enough for seven-segment digits, which are as wide
-// as they are tall, to stay legible.
+// as they are tall, to stay legible. The knob rows are 29 pixels, which pays
+// for the SYNC row's 20 with all but 2.
 constexpr int kRowHeights[kNumRows] = {
     16, // Header
     38, // TuneKnob
     16, // TuneText
     15, // PitchModHeading
     22, // PmShape
-    30, // PmRate
-    30, // PmDepth
-    30, // Drift
-    30, // Glide
+    29, // PmRate
+    29, // PmDepth
+    29, // Drift
+    29, // Glide
+    20, // Sync
     15, // EnvHeading
-    30, // Strike
-    30, // Delay
-    30, // Attack
-    30, // Decay
-    30, // Sustain
+    29, // Strike
+    29, // Delay
+    29, // Attack
+    29, // Decay
+    29, // Sustain
     15, // KeyOffHeading
-    30, // Swell
-    30, // OffLevel
-    30, // Release
+    29, // Swell
+    29, // OffLevel
+    29, // Release
     15, // AmpModHeading
     22, // AmShape
-    30, // AmRate
-    30, // AmDepth
+    29, // AmRate
+    29, // AmDepth
     15, // OutputHeading
-    30, // Velocity
-    30, // Keyboard
-    30, // Aftertouch
-    30, // Pan
+    29, // Velocity
+    29, // Keyboard
+    29, // Aftertouch
+    29, // Pan
     20, // MuteSolo
     -1, // Fader
     16  // FaderText
@@ -447,6 +449,7 @@ Section sectionOf(Row r) {
   case Row::PmDepth:
   case Row::Drift:
   case Row::Glide:
+  case Row::Sync:
     return Section::PitchMod;
 
   case Row::EnvHeading:
@@ -630,6 +633,7 @@ bool rowHasControl(Row r) {
   case Row::PmDepth:
   case Row::Drift:
   case Row::Glide:
+  case Row::Sync:
   case Row::Strike:
   case Row::Delay:
   case Row::Attack:
@@ -692,7 +696,8 @@ Row controlRowAt(const RowBounds &rows, juce::Point<int> p) {
 }
 
 bool rowShowsHighlight(Row row) {
-  return row != kNoRow && row != Row::Fader && row != Row::MuteSolo;
+  return row != kNoRow && row != Row::Fader && row != Row::MuteSolo &&
+         row != Row::Sync;
 }
 
 void repaintRowHighlight(juce::Component &c, const RowBounds &rows, Row row) {
@@ -774,6 +779,8 @@ const char *rowLabel(Row r) {
     return "drift";
   case Row::Glide:
     return "glide";
+  case Row::Sync:
+    return "sync";
   case Row::EnvHeading:
     return "ENVELOPE";
   case Row::Strike:
@@ -867,6 +874,12 @@ juce::String rowHelp(Row r) {
     return "How long each partial takes to reach a new note, so the partials "
            "can arrive one at a time. L glides only legato, and T makes every "
            "glide take the same time.";
+  case Row::Sync:
+    return "Restarts the partial on every cycle of its note, as oscillator "
+           "sync does. Heard once TUNE, STRETCH, drift or pitch modulation "
+           "moves the partial off its harmonic. G makes a glide sweep the "
+           "sync. Drag across the lamps to set several, and right-click to "
+           "sync every channel or none.";
   case Row::EnvHeading:
     return "How each partial rises and falls while the key is down." + fold;
   case Row::Strike:
@@ -1356,6 +1369,7 @@ bool roleForRow(Row r, Role &out) {
   case Row::KeyOffHeading:
   case Row::AmpModHeading:
   case Row::OutputHeading:
+  case Row::Sync:
   case Row::MuteSolo:
   case Row::FaderText:
   case Row::NumRows:

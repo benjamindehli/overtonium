@@ -66,6 +66,13 @@ public:
   std::function<void()> onGlideLegatoClicked;
   std::function<void()> onGlideFixedTimeClicked;
 
+  /// The G switch beside the SYNC caption: whether a glide sweeps a synced
+  /// partial across its new note's harmonics. Part of the patch.
+  void setSyncGlide(bool on);
+
+  /// Fired when the G switch is clicked. The editor owns the parameter.
+  std::function<void()> onSyncGlideClicked;
+
   /// The dB switch beside the VELOCITY caption: whether every channel's
   /// velocity row works in decibels or on the Classic curve. Part of the patch.
   void setVelocityCurve(bool decibels);
@@ -111,6 +118,10 @@ private:
 
   /// The glide switches, a pair just left of the GLIDE caption. Lit is on.
   ovt::ui::ScreenSwitch glideLegato, glideFixedTime;
+
+  /// The switch just left of the SYNC caption. Lit is a glide sweeping the
+  /// sync.
+  ovt::ui::ScreenSwitch syncGlide;
 
   /// The velocity curve switch, just left of the VELOCITY caption. Lit is dB.
   ovt::ui::ScreenSwitch velocityDecibels;

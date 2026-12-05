@@ -124,6 +124,19 @@ RowGutter::RowGutter() {
   for (auto *b : {&glideLegato, &glideFixedTime})
     addAndMakeVisible(*b);
 
+  syncGlide.setButtonText("G");
+  syncGlide.setTooltip(
+      "Glide sweeps sync: a synced partial sounds a new note at once, and its "
+      "glide sweeps it across that note's harmonics. When off, the note glides "
+      "with the partial.");
+  syncGlide.setTitle("Glide sweeps sync");
+  syncGlide.setComponentID("syncGlide");
+  syncGlide.onClick = [this] {
+    if (onSyncGlideClicked != nullptr)
+      onSyncGlideClicked();
+  };
+  addAndMakeVisible(syncGlide);
+
   // dB, lit for the curve in decibels and dark for Classic.
   velocityDecibels.setButtonText("dB");
   velocityDecibels.setTooltip(
@@ -196,6 +209,7 @@ void RowGutter::resized() {
   const auto headerBottom = headerCap.getBottom();
   placeCaps(Row::PmShape, {&pitchInPhase}, rows, headerBottom);
   placeCaps(Row::Glide, {&glideLegato, &glideFixedTime}, rows, headerBottom);
+  placeCaps(Row::Sync, {&syncGlide}, rows, headerBottom);
   placeCaps(Row::AmShape, {&ampInPhase}, rows, headerBottom);
   placeCaps(Row::Velocity, {&velocityDecibels}, rows, headerBottom);
 
@@ -277,6 +291,10 @@ void RowGutter::setVelocityCurve(bool decibels) {
 void RowGutter::setGlideSwitches(bool legato, bool fixedTime) {
   glideLegato.setToggleState(legato, juce::dontSendNotification);
   glideFixedTime.setToggleState(fixedTime, juce::dontSendNotification);
+}
+
+void RowGutter::setSyncGlide(bool on) {
+  syncGlide.setToggleState(on, juce::dontSendNotification);
 }
 
 void RowGutter::setSharedModulators(bool pitch, bool amp) {
@@ -715,6 +733,7 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
 
   gutter.onGlideLegatoClicked = [flip] { flip(ovt::params::glideTriggerId); };
   gutter.onGlideFixedTimeClicked = [flip] { flip(ovt::params::glideModeId); };
+  gutter.onSyncGlideClicked = [flip] { flip(ovt::params::syncGlideId); };
   gutter.onPitchInPhaseClicked = [flip] { flip(ovt::params::pmInPhaseId); };
   gutter.onAmpInPhaseClicked = [flip] { flip(ovt::params::amInPhaseId); };
 
@@ -2117,6 +2136,7 @@ void OvertoniumEditor::syncSharedModulators() {
 
   gutter.setSharedModulators(on(cache.pmInPhase), on(cache.amInPhase));
   gutter.setGlideSwitches(on(cache.glideTrigger), on(cache.glideMode));
+  gutter.setSyncGlide(on(cache.syncGlide));
   gutter.setVelocityCurve(on(cache.velocityCurve));
 }
 

@@ -99,6 +99,7 @@ struct Applier {
     allOsc(params::volumeSuffix, [](int) { return 0.0; });
 
     allOsc(params::panSuffix, [](int) { return 0.0; });
+    allOsc(params::syncSuffix, [](int) { return 0.0; });
 
     // Noise is off unless a preset asks for it.
     set(params::noiseParamId(params::volumeSuffix), 0.0f);
@@ -143,6 +144,7 @@ struct Applier {
     set(params::amInPhaseId, 0.0f);
     set(params::glideTriggerId, (float)(int)GlideTrigger::Always);
     set(params::glideModeId, (float)(int)GlideMode::Rate);
+    set(params::syncGlideId, 0.0f);
 
     set(params::wobbleId, 0.0f);
     set(params::lofiRateId, 0.0f);
