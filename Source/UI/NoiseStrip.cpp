@@ -75,6 +75,9 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
   setUpKnob(amDepth, params::amDepthSuffix, colour, "Tremolo depth");
 
   // A partial as the source sets its own rate, so the knob's lights go off.
+  amShape.followKnobs(params::noiseParamId(params::amRateSuffix),
+                      params::noiseParamId(params::amDepthSuffix));
+
   amShape.onChange = [this] {
     setIdle(amRate, amShape.selectedPartial() >= 0);
   };
