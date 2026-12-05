@@ -344,7 +344,7 @@ void OptionBar::styleSwitch(GlowButton &button, const juce::String &word,
   button.setButtonText(word);
   button.setTitle(title);
   button.setTooltip(tooltip);
-  button.setColour(juce::TextButton::textColourOnId, colours::accent);
+  button.setColour(juce::TextButton::textColourOnId, lampLit);
 }
 
 // ---- Playing ----------------------------------------------------------------

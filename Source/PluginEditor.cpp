@@ -78,7 +78,7 @@ RowGutter::RowGutter() {
       "What dragging in the mixer does. Pointer moves one control, Link moves "
       "its whole row, and Draw paints values across the channels.");
   toolButton.setTitle("Pointer tool");
-  toolButton.setColour(juce::TextButton::textColourOnId, colours::accent);
+  toolButton.setColour(juce::TextButton::textColourOnId, lampLit);
 
   // Always lit, since the plain pointer is a tool too and a dark button
   // would read as disabled. Set here because syncLinkUi returns early before

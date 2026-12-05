@@ -307,7 +307,7 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
   macroButton.setTooltip("Single host parameters that each move a whole row of "
                          "knobs, so a row can be automated as one lane.");
   macroButton.setTitle("Macros");
-  macroButton.setColour(juce::TextButton::textColourOnId, colours::accent);
+  macroButton.setColour(juce::TextButton::textColourOnId, lampLit);
   macroButton.onClick = [this] {
     if (onMacrosClicked != nullptr)
       onMacrosClicked();
@@ -321,9 +321,9 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
 
   settingsButton.setButtonText("SETTINGS");
 
-  // The cap takes its colour from the lamp, so this one names the accent to
-  // match MACROS, although its own click leaves it unlit.
-  settingsButton.setColour(juce::TextButton::textColourOnId, colours::accent);
+  // The cap takes its colour from the lamp, so this one names the lamp colour
+  // to match MACROS, although its own click leaves it unlit.
+  settingsButton.setColour(juce::TextButton::textColourOnId, lampLit);
 
   // A gear, to save width. See kGroupMinWidth.
   settingsButton.onIcon = [](juce::Graphics &g, juce::Rectangle<float> area,
@@ -355,7 +355,7 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
     b.button.setButtonText(b.word);
     b.button.setTitle(b.title);
     b.button.setTooltip(b.tooltip);
-    b.button.setColour(juce::TextButton::textColourOnId, colours::accent);
+    b.button.setColour(juce::TextButton::textColourOnId, lampLit);
     b.button.onIcon = b.icon;
 
     const auto callback = b.callback;

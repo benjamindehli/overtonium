@@ -57,6 +57,11 @@ using OvertoniumLookAndFeel = dm::ui::LookAndFeel;
 /// they read easily against the dark channels.
 inline const juce::Colour captionText{0xff9aa2aa};
 
+/// What a lamp cap lights in when it has no colour of its own: a warm amber,
+/// like a light bulb behind the plastic. The screens and their digits light in
+/// colours::accent, so a switch and a reading look different.
+inline const juce::Colour lampLit{0xffffc46e};
+
 /// The noise channel's colour: a warm white, like an incandescent bulb, outside
 /// the interval palette since noise stands apart from the harmonic series. Kept
 /// pale enough to stand apart from the partials' oranges and yellows.
