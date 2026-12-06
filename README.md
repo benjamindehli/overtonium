@@ -39,6 +39,22 @@ All three earlier instruments are sample libraries with a plugin wrapper, sold a
 
 The Adaptive temperament follows the Norwegian composer Eivind Groven, who from 1936 built organs with up to three pitches for every key, chosen automatically as the music moved, so an ordinary keyboard could play pure chords in every key. It relies on another project of mine, [music-utils](https://github.com/benjamindehli/music-utils), a library that names chords from the MIDI notes held. The temperament is tested against its list of 125 chord types. Every one, in all twelve keys, has to sound the same however it is played, and be as pure as possible.
 
+## How it is made
+
+Overtonium is made from code I write myself, code written with the help of Claude, an AI model from Anthropic, graphics I draw, and recordings of instruments and circuits I own.
+
+My background is in JavaScript. I often try out a part of the instrument first as a small web page in JavaScript, HTML and CSS, where I work fastest. Claude then helps me turn the prototype into the C++ the plugin is written in. That way I spend my time on the instrument itself, in the tools I know best. Every change is built and checked by the test suite on macOS, Windows and Linux before it is merged.
+
+I draw most of the panel in an image editor, and Claude helps me turn the drawings into the code that paints them. The knobs are drawn from photographs of hardware I own. Some of them were first made for my earlier plugin [MaskinTrommer](https://github.com/benjamindehli/MaskinTrommer), and are used here in darker colours.
+
+The sound is set by ear. Many of the characters and output machines are modelled on digital and analogue instruments and equipment I own, among them Wheel, FM, PD, 6581, VCO, Combo, Motor, Coil, Diode, Valve, Console and Cassette. For each one I spend hours recording, trying settings and running test signals through the hardware. Claude helps analyse the recordings and suggests values to start from. I use those as a reference, then set and adjust everything by listening. I make every factory preset myself, without AI.
+
+Some of that hardware I built and soldered myself. Diode uses the limiter stage of my own [Dehli Musikk Fuzz Boost Limiter](https://www.dehlimusikk.no/en/equipment/effects/dehli-musikk-fuzz-boost-limiter/) pedal. Console and Print use [a FET compressor](https://www.dehlimusikk.no/en/equipment/effects/hairball-audio-fet-rack-revision-d/) and [a VCA bus compressor](https://www.dehlimusikk.no/en/equipment/effects/diy-recording-equipment-g-bus-vca-compressor/) that I built from kits.
+
+Much of the documentation is written with Claude's help. English is my second language, and writing documentation is the part of the work I enjoy least, so this makes it easier to write the pages and keep them up to date as the instrument changes.
+
+What the instrument does, how it looks and how it sounds are my decisions. AI is one of the tools I use to make it, along with programming, drawing, hardware and a lot of listening.
+
 ## What is in it
 
 Each channel is a strip. The 32 harmonic strips have the same twenty-four controls, and the noise strip puts a colour knob and its string's four knobs where the tuning and pitch modulation rows are. The captions are listed once down the left, shared by all thirty-three, and each channel is coloured by its interval against the fundamental.
