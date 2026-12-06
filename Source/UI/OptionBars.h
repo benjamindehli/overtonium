@@ -40,7 +40,12 @@ public:
   /// TopBar::onLearnRequested.
   std::function<void(const juce::String &)> onLearnRequested;
 
-  explicit OptionBar(juce::String name);
+  /// @param rowHeight  how tall a row of groups stands. The top bar's own
+  ///                   row unless a bar needs more, such as the keyboard.
+  explicit OptionBar(juce::String name, int rowHeight = kTopBarRow);
+
+  /// One row of the top bar, without the padding.
+  static constexpr int kTopBarRow = 55;
 
   void paint(juce::Graphics &) override;
   void resized() override;
@@ -79,6 +84,9 @@ protected:
     /// Fills its group's height, for something with more to say than one row of
     /// segments. Other controls stand on the dial line.
     bool fills = false;
+    /// Takes whatever its row has left over, on top of its width, which is
+    /// then the least it stands. For one item in a bar, such as a keyboard.
+    bool stretches = false;
     /// Whether it is shown. A group with every item hidden takes zero room.
     bool shown = true;
     /// The line of its group it stands on, where its caption goes. Set by
@@ -123,6 +131,9 @@ protected:
 
 private:
   juce::String name;
+
+  /// How tall each row of groups stands.
+  int rowHeight;
 
   struct Group {
     std::vector<Item> items;

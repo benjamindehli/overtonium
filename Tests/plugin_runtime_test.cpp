@@ -1766,6 +1766,152 @@ void testComputerKeys(OvertoniumProcessor &p) {
         "closing the window ends a held key's note");
 }
 
+/// The keyboard along the bottom: KEYS opens it and it is remembered, the
+/// keys fill the row and play through the processor, they light for notes
+/// from anywhere, and bend, wheel and pressure reach the instrument.
+void testKeyboardBar(OvertoniumProcessor &p) {
+  section("The keyboard along the bottom");
+
+  p.applyFactoryPreset(presetIndex("Init"));
+  p.prepareToPlay(48000.0, 512);
+  renderBlocks(p, 200, 512);
+
+  auto editor = openEditor(p);
+  if (editor == nullptr)
+    return;
+
+  auto &bar = editor->keyboard();
+  auto &keys = bar.keys();
+
+  check(!bar.isVisible(), "it starts closed");
+
+  juce::TextButton *toggle = nullptr;
+  for (auto *b : descendantsOf<juce::TextButton>(*editor))
+    if (b->getTitle() == "Keyboard")
+      toggle = b;
+
+  check(toggle != nullptr && toggle->isVisible(),
+        "the KEYS button stands in the foot of the row names");
+  if (toggle == nullptr)
+    return;
+
+  const auto before = editor->getHeight();
+  toggle->onClick();
+
+  check(bar.isVisible() && toggle->getToggleState(),
+        "KEYS opens it and lights");
+  check(bar.getHeight() == 90,
+        "it is 90 px tall (" + std::to_string(bar.getHeight()) + " px)");
+  check(bar.getBottom() == bar.getParentHeight(),
+        "it stands along the bottom of the window");
+  check(editor->getHeight() >= before,
+        "and the window makes room for it rather than shrinking");
+  check(((int)p.apvts.state.getProperty("openBars", 0) & 4) != 0,
+        "and the session remembers it open");
+
+  // Six octaves fit across at the width that shows every channel.
+  editor->fitAllChannels();
+  const auto octaves = (keys.highestShown() - keys.lowestShown() + 1) / 12;
+  check(octaves >= 5 && keys.lowestShown() % 12 == 0 &&
+            keys.highestShown() % 12 == 11,
+        "the keys fill the row in whole octaves (" + std::to_string(octaves) +
+            ")");
+  check(keys.lowestShown() <= 60 && keys.highestShown() >= 75,
+        "and show every key the computer keys reach");
+
+  // A click on middle C, softly at the back of the key and hard at the front.
+  const auto c4 = [&keys]() {
+    for (int x = 0; x < keys.getWidth(); ++x)
+      if (keys.noteAt({(float)x + 0.5f, (float)keys.getHeight() - 2.0f}) == 60)
+        return (float)x + 3.0f;
+    return -1.0f;
+  }();
+  check(c4 >= 0.0f, "middle C is on the keys");
+  check(keys.velocityAt({c4, 1.0f}) < 30 &&
+            keys.velocityAt({c4, (float)keys.getHeight() - 1.0f}) > 120,
+        "a click at the back of a key is soft and at the front hard");
+  check(keys.noteAt({c4 + 1000.0f, -5.0f}) == -1,
+        "a click off the keys plays nothing");
+
+  // Played as the mouse plays it.
+  keys.onNote(60, 100);
+  renderBlocks(p, 20, 512);
+  check(p.getActiveVoiceCount() == 1 && p.isKeyHeld(60),
+        "a key played on it sounds, and the instrument counts it held");
+
+  keys.onNote(60, 0);
+  renderBlocks(p, 2, 512);
+  check(!p.isKeyHeld(60), "and lets it go");
+  renderBlocks(p, 200, 512);
+
+  // A controller's note is held too, which is what lights the key.
+  renderBlocks(p, 2, 512, noteOnAt(67, 0.8f, 0));
+  check(p.isKeyHeld(67), "a controller's note counts as held");
+  {
+    juce::MidiBuffer off;
+    off.addEvent(juce::MidiMessage::noteOff(1, 67), 0);
+    juce::AudioBuffer<float> buffer(2, 512);
+    p.processBlock(buffer, off);
+  }
+  check(!p.isKeyHeld(67), "until its note-off");
+  renderBlocks(p, 200, 512);
+
+  // The octave buttons move the computer keys and the screen says where.
+  check(bar.octaveDisplay().getReading().trim() == "C4",
+        "the octave screen reads C4");
+  bar.octaveUp().onClick();
+  check(bar.octaveDisplay().getReading().trim() == "C5",
+        "+ moves it an octave up (" +
+            bar.octaveDisplay().getReading().toStdString() + ")");
+  bar.octaveDown().onClick();
+  bar.octaveDown().onClick();
+  check(bar.octaveDisplay().getReading().trim() == "C3", "and - down");
+  bar.octaveUp().onClick();
+
+  // Each screen stands over its two square buttons.
+  for (auto *pair : {&bar.octaveDown(), &bar.octaveUp(), &bar.velocityDown(),
+                     &bar.velocityUp()})
+    check(pair->getWidth() == pair->getHeight(),
+          "the - and + buttons are square");
+  check(bar.octaveDown().getY() > bar.octaveDisplay().getBottom() &&
+            bar.octaveUp().getY() > bar.octaveDisplay().getBottom() &&
+            bar.velocityDown().getY() > bar.velocityDisplay().getBottom(),
+        "and stand under their screens");
+
+  // The wheels stand upright, the top end at the top.
+  auto &modWheel = bar.modWheel();
+  check(modWheel.getHeight() > 2 * ovt::ui::PlayWheel::kWheelWidth,
+        "the wheels stand upright");
+  check(modWheel.valueAt(0.0f) > 0.99f &&
+            modWheel.valueAt((float)modWheel.getHeight()) < 0.01f &&
+            std::abs(bar.bendWheel().valueAt(
+                (float)bar.bendWheel().getHeight() * 0.5f)) < 0.05f,
+        "and read from the bottom up, bend centred in the middle");
+
+  // Bend, wheel and pressure, as a drag sends them.
+  bar.bendWheel().onMove(0.5f);
+  bar.modWheel().onMove(0.25f);
+  bar.pressureWheel().onMove(0.75f);
+  renderBlocks(p, 2, 512);
+  check(std::abs(p.getBendPosition() - 0.5f) < 0.01f,
+        "the bend reaches the instrument");
+  check(std::abs(p.getWheelPosition() - 0.25f) < 0.01f, "and the mod wheel");
+  check(std::abs(p.getPressurePosition() - 0.75f) < 0.01f, "and pressure");
+
+  bar.bendWheel().onMove(0.0f);
+  bar.modWheel().onMove(0.0f);
+  bar.pressureWheel().onMove(0.0f);
+  renderBlocks(p, 2, 512);
+  check(std::abs(p.getBendPosition()) < 0.01f && p.getWheelPosition() < 0.01f &&
+            p.getPressurePosition() < 0.01f,
+        "and all three come back to rest");
+
+  toggle->onClick();
+  check(!bar.isVisible() && !toggle->getToggleState() &&
+            ((int)p.apvts.state.getProperty("openBars", 0) & 4) == 0,
+        "KEYS closes it again");
+}
+
 /// A note renders finite, audible and within full scale, frees its voice after
 /// release, and starts at its timestamp within the block.
 void testRendering(OvertoniumProcessor &p) {
@@ -3962,10 +4108,11 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   // the noise strip, and one per macro in the panel. Then five in the Playing
   // bar (the voices, the voices in use, bend range, aftertouch and slide) and
   // sixteen in the Tuning bar (the temperament, root, reference, the twelve
-  // pitch classes and the drift). The macro, bar and source displays are built
-  // whether they are in use or idle.
-  check(displays.size() ==
-            3 + 4 * ovt::kNumHarmonics + 2 + ovt::params::kNumMacros + 5 + 16,
+  // pitch classes and the drift), and two on the keyboard (the octave and the
+  // velocity). The macro, bar and source displays are built whether they are
+  // in use or idle.
+  check(displays.size() == 3 + 4 * ovt::kNumHarmonics + 2 +
+                               ovt::params::kNumMacros + 5 + 16 + 2,
         "every readout is a segment display now (" +
             std::to_string(displays.size()) + ")");
 
@@ -16931,6 +17078,7 @@ int main(int argc, char **argv) {
   testChoiceParameterCounts(processor);
   testRendering(processor);
   testComputerKeys(processor);
+  testKeyboardBar(processor);
   testReleaseVelocity(processor);
   testBusStageFollowsTheCharacter(processor);
   testPresets(processor);

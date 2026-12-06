@@ -1,5 +1,6 @@
 #include "OptionBars.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <utility>
@@ -19,8 +20,7 @@ constexpr int kBarMargin = 7;
 constexpr int kBarPadTop = 5;
 constexpr int kBarPadBottom = 6;
 
-/// A row and the gap between rows, the top bar's own.
-constexpr int kRow = 55;
+/// The gap between rows, the top bar's own.
 constexpr int kRowGap = 4;
 
 /// Below the controls in a frame, as in the top bar.
@@ -45,7 +45,8 @@ constexpr const char *kAftertouchWords[] = {"PRESSURE", "WHEEL", "EITHER"};
 constexpr const char *kSlideWords[] = {"OFF", "BRIGHT", "TUNING"};
 } // namespace
 
-OptionBar::OptionBar(juce::String nameToShow) : name(std::move(nameToShow)) {
+OptionBar::OptionBar(juce::String nameToShow, int rowHeightToUse)
+    : name(std::move(nameToShow)), rowHeight(rowHeightToUse) {
   // In capitals on the panel, and in sentence case for a screen reader.
   setTitle(name.substring(0, 1) + name.substring(1).toLowerCase());
 
@@ -153,7 +154,7 @@ OptionBar::placeGroups(juce::Rectangle<int> area, int *rows) const {
   // Left to right, onto a new row when the next group is too wide for what is
   // left. A group wider than the whole bar wraps its own controls onto lines
   // inside its frame and stands alone.
-  int row = 0, x = area.getX(), used = 0;
+  int rowIndex = 0, x = area.getX(), used = 0;
 
   for (const auto &group : groups) {
     auto width = widthOf(group);
@@ -188,16 +189,16 @@ OptionBar::placeGroups(juce::Rectangle<int> area, int *rows) const {
     }
 
     if (used > 0 && (lines > 1 || x + width > area.getRight())) {
-      ++row;
+      ++rowIndex;
       x = area.getX();
       used = 0;
     }
 
-    placed.push_back({x, area.getY() + row * (kRow + kRowGap), width,
-                      lines * kRow + (lines - 1) * kRowGap});
+    placed.push_back({x, area.getY() + rowIndex * (rowHeight + kRowGap), width,
+                      lines * rowHeight + (lines - 1) * kRowGap});
 
     if (lines > 1) {
-      row += lines;
+      rowIndex += lines;
       x = area.getX();
       used = 0;
       continue;
@@ -208,17 +209,47 @@ OptionBar::placeGroups(juce::Rectangle<int> area, int *rows) const {
   }
 
   if (rows != nullptr)
-    *rows = juce::jmax(1, used > 0 ? row + 1 : row);
+    *rows = juce::jmax(1, used > 0 ? rowIndex + 1 : rowIndex);
+
+  // A group with a stretching item takes what its row has left, pushing the
+  // groups after it on the row to the right.
+  for (size_t g = 0; g < groups.size(); ++g) {
+    if (placed[g].isEmpty() || placed[g].getHeight() != rowHeight)
+      continue;
+
+    const auto stretches = std::any_of(
+        groups[g].items.begin(), groups[g].items.end(),
+        [](const Item &item) { return item.shown && item.stretches; });
+
+    if (!stretches)
+      continue;
+
+    auto rowRight = placed[g].getRight();
+    for (size_t h = g + 1; h < groups.size(); ++h)
+      if (!placed[h].isEmpty() && placed[h].getY() == placed[g].getY())
+        rowRight = juce::jmax(rowRight, placed[h].getRight());
+
+    const auto spare = area.getRight() - rowRight;
+    if (spare <= 0)
+      continue;
+
+    placed[g].setWidth(placed[g].getWidth() + spare);
+    for (size_t h = g + 1; h < groups.size(); ++h)
+      if (!placed[h].isEmpty() && placed[h].getY() == placed[g].getY())
+        placed[h].translate(spare, 0);
+
+    break;
+  }
 
   return placed;
 }
 
 int OptionBar::heightForWidth(int width) const {
   int rows = 1;
-  placeGroups(
-      {kBarMargin, kBarPadTop, juce::jmax(1, width - 2 * kBarMargin), kRow},
-      &rows);
-  return rows * kRow + (rows - 1) * kRowGap + kBarPadTop + kBarPadBottom;
+  placeGroups({kBarMargin, kBarPadTop, juce::jmax(1, width - 2 * kBarMargin),
+               rowHeight},
+              &rows);
+  return rows * rowHeight + (rows - 1) * kRowGap + kBarPadTop + kBarPadBottom;
 }
 
 void OptionBar::resized() {
@@ -229,7 +260,7 @@ void OptionBar::resized() {
 
     // The line the controls go along, one row tall, moving down a row when the
     // next control is too wide for what is left.
-    auto line = bounds.withHeight(kRow - kBelowControls);
+    auto line = bounds.withHeight(rowHeight - kBelowControls);
     auto inner = line.reduced(kGroupPad, 0);
     bool first = true;
     int placedHere = 0;
@@ -243,7 +274,7 @@ void OptionBar::resized() {
         continue;
 
       if (placedHere > 0 && placedHere % each == 0) {
-        line = line.translated(0, kRow + kRowGap);
+        line = line.translated(0, rowHeight + kRowGap);
         inner = line.reduced(kGroupPad, 0);
         first = true;
       }
@@ -255,8 +286,13 @@ void OptionBar::resized() {
       item.line = line;
 
       // Centred on the line the top bar's dials stand on, with the caption in
-      // the band its knobs put theirs in.
-      const auto column = inner.removeFromLeft(item.width);
+      // the band its knobs put theirs in. A stretching item also takes what
+      // its group was given beyond its own width.
+      const auto spare =
+          item.stretches && bounds.getHeight() == rowHeight
+              ? juce::jmax(0, bounds.getWidth() - widthOf(groups[g]))
+              : 0;
+      const auto column = inner.removeFromLeft(item.width + spare);
       const auto dial = LabelledKnob::dialBounds(column);
 
       // A knob takes the whole column, as the top bar's do, since it draws its
