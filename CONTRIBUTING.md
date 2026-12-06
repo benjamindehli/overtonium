@@ -308,7 +308,15 @@ cwebp -lossless out/overtonium.png -o docs/overtonium.webp
 
 With Pillow, it is `save(lossless=True, quality=100, method=6)`. The `quality` setting is required. On a lossless save it sets how hard the encoder works, and every pixel is kept. At the default of 80 the window shot comes out about as large as the PNG it is meant to beat. At 100 it is about 40% smaller.
 
-Regenerating from the same source on the same JUCE version gives byte-identical files. DRIFT is a random walk, but each voice reseeds from a fixed number in `prepare`, so the meters and the lamps land in the same place every run. A diff therefore means something really changed, which is what makes the pictures worth regenerating after a layout change. Upgrading JUCE is the exception. Its rasteriser can draw slightly different pixels in each version, so a JUCE update can change a few percent of the pixels by a few values each. That is invisible, but it is still a diff.
+Every image then gets its metadata from `Tools/tag_images.py`, which needs exiftool:
+
+```
+python3 Tools/tag_images.py docs/overtonium.webp docs/overtonium.png
+```
+
+With no arguments it tags every image git tracks. It empties each file of metadata, keeping only its colour profile, and writes the creator, the credit, a copyright notice for the current year, the place as GPS and as city, region and country, and a title and description. The description is the alt text the pages give the image, so the two stay the same. An image the pages show without alt text, such as the hero background or the plugin's own logo, takes its description from a table in the script. JPEG gets EXIF, IPTC and XMP, WebP gets EXIF and XMP, PNG gets EXIF, XMP and its own text chunks, and the SVG an RDF block. The pixels are untouched. Every encoder writes a file without these, so run it after every render or encode, the cards and the hero included.
+
+Regenerating from the same source on the same JUCE version, and tagging in the same year, gives byte-identical files. DRIFT is a random walk, but each voice reseeds from a fixed number in `prepare`, so the meters and the lamps land in the same place every run. A diff therefore means something really changed, which is what makes the pictures worth regenerating after a layout change. Upgrading JUCE is the exception. Its rasteriser can draw slightly different pixels in each version, so a JUCE update can change a few percent of the pixels by a few values each. That is invisible, but it is still a diff.
 
 The target is built by default so that a change that breaks it fails the build at once. A renderer that quietly stops compiling gets lost. `-DOVERTONIUM_BUILD_TOOLS=OFF` skips it.
 
