@@ -654,7 +654,7 @@ Horizontal, and split into left and right. The two channels are identical until 
 
 Page: Playing Overtonium: MPE, automation, macros and MIDI Learn
 URL: https://benjamindehli.github.io/overtonium/playing/
-Last changed: 2026-12-05
+Last changed: 2026-12-06
 
 # Playing Overtonium
 
@@ -941,6 +941,12 @@ Your host almost certainly offers the same thing. The difference is that here yo
 The mapping is saved with your project, along with the window size and the folded sections, and **it stays the same when you load a preset**. Which controller moves which knob depends on your hardware setup, so it belongs with the project. A binding stores the parameter by name, so it keeps pointing at the same control in a later version that adds controls.
 
 Two things to expect. A control jumps to the controller's current position, so a hardware knob turned to the top takes the parameter there the moment you touch it. And undo covers changes made on the panel, and leaves changes from a controller in place, for the same reason it leaves automation in place.
+
+## Playing it from the computer keyboard
+
+**The standalone plays from the computer's keyboard**, so you can try it without a MIDI controller. The keys are laid out as a piano. The middle letter row is the white keys, A for middle C up to L for the D above the next C, and the row above it is the black keys, W, E, T, Y, U, O and P. Z and X move an octave down and up, and C and V make the notes softer and harder, in six steps from velocity 20 to 127. The keys start at middle C and velocity 100.
+
+Keys pressed with Cmd, Ctrl or Alt are left alone, so the shortcuts work as before. When the window loses the keyboard, for example to a menu or another program, every note it holds is let go, so no note is left hanging. A MIDI controller plays at the same time as the keys. In a host the keys are the host's, and most hosts have a typing keyboard of their own.
 
 ---
 

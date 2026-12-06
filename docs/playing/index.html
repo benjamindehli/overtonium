@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-05",
+                "dateModified": "2026-12-06",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/playing/#breadcrumb"
                 }
@@ -220,6 +220,7 @@
                                     </li>
                                     <li><a href="#macros">Macros</a></li>
                                     <li><a href="#midi-learn">Playing it from a controller</a></li>
+                                    <li><a href="#computer-keyboard">Playing it from the computer keyboard</a></li>
                                 </ul>
                             </nav>
                         </li>
@@ -1622,6 +1623,23 @@
                         Two things to expect. A control jumps to the controller's current position, so a hardware knob turned to the top takes the
                         parameter there the moment you touch it. And undo covers changes made on the panel, and leaves changes from a controller in
                         place, for the same reason it leaves automation in place.
+                    </p>
+                </section>
+
+                <section id="computer-keyboard">
+                    <h2>Playing it from the computer keyboard</h2>
+
+                    <p>
+                        <strong>The standalone plays from the computer's keyboard</strong>, so you can try it without a MIDI controller. The keys are
+                        laid out as a piano. The middle letter row is the white keys, A for middle C up to L for the D above the next C, and the row
+                        above it is the black keys, W, E, T, Y, U, O and P. Z and X move an octave down and up, and C and V make the notes softer and
+                        harder, in six steps from velocity 20 to 127. The keys start at middle C and velocity 100.
+                    </p>
+
+                    <p>
+                        Keys pressed with Cmd, Ctrl or Alt are left alone, so the shortcuts work as before. When the window loses the keyboard, for
+                        example to a menu or another program, every note it holds is let go, so no note is left hanging. A MIDI controller plays at
+                        the same time as the keys. In a host the keys are the host's, and most hosts have a typing keyboard of their own.
                     </p>
                 </section>
 

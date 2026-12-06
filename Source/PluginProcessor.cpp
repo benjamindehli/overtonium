@@ -605,6 +605,35 @@ void OvertoniumProcessor::applyPendingProgramChange() {
   applyFactoryPreset(index);
 }
 
+void OvertoniumProcessor::queueKeyboardNote(int note, int velocity) {
+  const auto write = keyboardQueue.write(1);
+
+  if (write.blockSize1 > 0)
+    keyboardNotes[(size_t)write.startIndex1] = {note, velocity};
+}
+
+void OvertoniumProcessor::playKeyboardNotes() {
+  const auto read = keyboardQueue.read(keyboardQueue.getNumReady());
+
+  const auto play = [this](int start, int size) {
+    for (int i = start; i < start + size; ++i) {
+      const auto &k = keyboardNotes[(size_t)i];
+      const auto note = juce::jlimit(0, 127, k.note);
+
+      // A note on of velocity zero would also end it, but MPE reads a note
+      // off's own velocity.
+      handleMidiMessage(
+          k.velocity > 0
+              ? juce::MidiMessage::noteOn(
+                    1, note, (juce::uint8)juce::jlimit(1, 127, k.velocity))
+              : juce::MidiMessage::noteOff(1, note));
+    }
+  };
+
+  play(read.startIndex1, read.blockSize1);
+  play(read.startIndex2, read.blockSize2);
+}
+
 void OvertoniumProcessor::renderSegment(int scratchOffset, int numSamples) {
   if (numSamples <= 0)
     return;
@@ -632,6 +661,10 @@ void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   updateAftertouch();
   engine.setPolyphony(paramCache.polyphonyValue());
   engine.setLegato(paramCache.legatoValue());
+
+  // At the start of the block, since the computer keyboard has no timestamps
+  // to place a note by.
+  playKeyboardNotes();
 
   // A host may send a bigger block than promised. Growing the scratch would
   // allocate on the audio thread, so the block is rendered in pieces.

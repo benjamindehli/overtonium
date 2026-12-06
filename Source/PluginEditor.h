@@ -8,6 +8,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "ChannelCopy.h"
+#include "ComputerKeys.h"
 #include "PluginProcessor.h"
 #include "UI/ChannelStrip.h"
 #include "UI/LookAndFeel.h"
@@ -158,6 +159,11 @@ public:
   void resized() override;
 
   bool keyPressed(const juce::KeyPress &) override;
+  bool keyStateChanged(bool isKeyDown) override;
+
+  /// Whether the computer keyboard plays notes. On in the standalone only,
+  /// since in a host the keys are the host's. Public for the tests.
+  void setComputerKeysEnabled(bool on);
 
   // ---- ovt::ui::LinkTarget ----
   bool isLinkEnabled() const override;
@@ -502,6 +508,17 @@ private:
 
   /// Steps back or forward through the history.
   void stepHistory(bool redo);
+
+  /// The notes held on the computer keyboard, and whether it plays at all.
+  ovt::ComputerKeys computerKeys;
+  bool computerKeysOn = false;
+
+  /// Hands a note from the computer keyboard to the processor.
+  void sendKeyboardNote(int note, int velocity);
+
+  /// Ends the notes of keys that are up, or of every key once the window has
+  /// lost the keyboard, which can happen without a key event to say so.
+  void followComputerKeys();
 
   // ---- juce::ComponentListener ----
   //
