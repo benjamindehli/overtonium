@@ -91,7 +91,8 @@ void PianoKeys::setHeld(const std::array<bool, 128> &now) {
 
 void PianoKeys::startGlowing() {
   for (int note = 0; note < 128; ++note)
-    if (!exactly(glow[(size_t)note], isLit(note) ? 1.0f : 0.0f)) {
+    if (!exactly(glow[(size_t)note], isLit(note) ? 1.0f : 0.0f) ||
+        !exactly(press[(size_t)note], isLit(note) ? 1.0f : 0.0f)) {
       if (!isTimerRunning())
         startTimerHz(60);
       return;
@@ -103,25 +104,33 @@ void PianoKeys::timerCallback() { advanceGlow(1.0 / 60.0); }
 void PianoKeys::advanceGlow(double seconds) {
   const auto up = (float)(1.0 - std::exp(-seconds / kWarmUp));
   const auto down = (float)(1.0 - std::exp(-seconds / kAfterglow));
+  const auto travel = (float)(1.0 - std::exp(-seconds / kTravel));
   bool moving = false;
 
-  for (int note = 0; note < 128; ++note) {
-    auto &level = glow[(size_t)note];
-    const auto target = isLit(note) ? 1.0f : 0.0f;
+  // Moves a value towards its target, settling once the step is too small
+  // to see. Says whether it changed.
+  const auto follow = [&moving](float &value, float target, float rate) {
+    if (exactly(value, target))
+      return false;
 
-    if (exactly(level, target))
-      continue;
+    value += (target - value) * rate;
 
-    level += (target - level) * (target > level ? up : down);
-
-    // Settled once the step is too small to see.
-    if (std::abs(target - level) < 0.004f)
-      level = target;
+    if (std::abs(target - value) < 0.004f)
+      value = target;
     else
       moving = true;
 
+    return true;
+  };
+
+  for (int note = 0; note < 128; ++note) {
+    const auto target = isLit(note) ? 1.0f : 0.0f;
+    auto &level = glow[(size_t)note];
+    const auto glowed = follow(level, target, target > level ? up : down);
+    const auto moved = follow(press[(size_t)note], target, travel);
+
     // The key and the glow it casts on its neighbours.
-    if (note >= lowest && note <= highest)
+    if ((glowed || moved) && note >= lowest && note <= highest)
       repaint(keyBounds(note)
                   .withY(0.0f)
                   .withHeight((float)getHeight())
@@ -288,6 +297,7 @@ void PianoKeys::paint(juce::Graphics &g) {
     const auto key = keyBounds(note).reduced(0.5f, 0.0f).withTrimmedTop(1.0f);
     const auto face = key.withTrimmedBottom(1.0f);
     const auto brightness = level(note);
+    const auto down = pressOf(note);
 
     g.setGradientFill(juce::ColourGradient(
         unlit.brighter(0.08f), face.getX(), face.getY(), unlit.darker(0.12f),
@@ -297,9 +307,12 @@ void PianoKeys::paint(juce::Graphics &g) {
     if (brightness > 0.0f)
       paintLamp(face, 1.5f, brightness, 0.0f);
 
-    // The lip along the front. Lit, the light carried through the plastic
-    // comes out of its edge, a little warmer than the face.
-    const auto lip = face.withTop(face.getBottom() - 3.0f).reduced(0.5f, 0.0f);
+    // The lip along the front, less of it showing while the key is down.
+    // Lit, the light carried through the plastic comes out of its edge, a
+    // little warmer than the face.
+    const auto lipHeight = 3.0f - 2.0f * down;
+    const auto lip =
+        face.withTop(face.getBottom() - lipHeight).reduced(0.5f, 0.0f);
     g.setColour(unlit.darker(0.45f));
     g.fillRect(lip);
 
@@ -307,11 +320,37 @@ void PianoKeys::paint(juce::Graphics &g) {
       g.setColour(filament(brightness).withAlpha(0.85f * brightness));
       g.fillRect(lip);
       g.setColour(juce::Colours::white.withAlpha(0.25f * brightness));
-      g.fillRect(lip.withHeight(1.0f));
+      g.fillRect(lip.withHeight(juce::jmin(1.0f, lipHeight)));
     }
 
-    g.setColour(juce::Colours::white.withAlpha(0.12f + 0.13f * brightness));
-    g.fillRect(face.withWidth(1.0f).withTrimmedBottom(3.0f));
+    // Down, the key sits lower than the keys round it, which shade its
+    // sides and its back.
+    if (down > 0.0f) {
+      const auto top = face.withBottom(face.getBottom() - lipHeight);
+      const auto shade = juce::Colours::black.withAlpha(0.38f * down);
+
+      g.setGradientFill(juce::ColourGradient(shade, top.getX(), top.getY(),
+                                             shade.withAlpha(0.0f), top.getX(),
+                                             top.getY() + 6.0f, false));
+      g.fillRect(top.withHeight(6.0f));
+
+      juce::ColourGradient sides(shade, top.getX(), top.getCentreY(), shade,
+                                 top.getRight(), top.getCentreY(), false);
+      const auto reach = (double)juce::jmin(0.25f, 3.0f / top.getWidth());
+      sides.addColour(reach, juce::Colours::transparentBlack);
+      sides.addColour(1.0 - reach, juce::Colours::transparentBlack);
+      g.setGradientFill(sides);
+      g.fillRect(top);
+
+      // The walls of the keys either side, standing above it.
+      g.setColour(juce::Colours::black.withAlpha(0.35f * down));
+      g.fillRect(top.withWidth(1.0f));
+      g.fillRect(top.withX(top.getRight() - 1.0f).withWidth(1.0f));
+    }
+
+    g.setColour(juce::Colours::white.withAlpha((0.12f + 0.13f * brightness) *
+                                               (1.0f - 0.6f * down)));
+    g.fillRect(face.withWidth(1.0f).withTrimmedBottom(lipHeight));
   }
 
   // The glow a lit white key casts: into the gaps either side of it and
@@ -368,11 +407,49 @@ void PianoKeys::paint(juce::Graphics &g) {
       }
     }
 
+    // The dark edge round the key, which takes on its own light and the
+    // light of a lit white key beside it.
+    const auto rim = key.expanded(1.0f, 0.0f).withTrimmedTop(-1.0f);
     g.setColour(juce::Colour(0xff0e1116));
-    g.fillRoundedRectangle(key.expanded(1.0f, 0.0f).withTrimmedTop(-1.0f),
-                           corner);
+    g.fillRoundedRectangle(rim, corner);
 
-    const auto face = key.reduced(1.0f, 0.0f).withTrimmedBottom(2.0f);
+    if (brightness > 0.0f) {
+      g.setColour(filament(brightness).withAlpha(0.45f * brightness));
+      g.fillRoundedRectangle(rim, corner);
+    }
+
+    const auto rimSide = [&g, &rim, &filament](float beside, float x) {
+      if (beside <= 0.0f)
+        return;
+
+      const auto warm = filament(beside);
+      g.setGradientFill(juce::ColourGradient(
+          warm.withAlpha(0.15f * beside), x, rim.getY(),
+          warm.withAlpha(0.5f * beside), x, rim.getBottom(), false));
+      g.fillRect(juce::Rectangle<float>(x, rim.getY(), 1.5f, rim.getHeight()));
+    };
+
+    rimSide(level(note - 1), rim.getX());
+    rimSide(level(note + 1), rim.getRight() - 1.5f);
+
+    // The top of the key, and its front below it, which shows less while
+    // the key is down, the way the white keys' lips do.
+    const auto down = pressOf(note);
+    const auto frontHeight = 4.0f - 2.5f * down;
+    const auto body = key.reduced(1.0f, 0.0f).withTrimmedBottom(0.5f);
+    const auto front = body.withTop(body.getBottom() - frontHeight);
+    const auto face = body.withBottom(front.getY());
+
+    g.setGradientFill(juce::ColourGradient(
+        juce::Colour(0xff434b57), front.getX(), front.getY(),
+        juce::Colour(0xff2a3039), front.getX(), front.getBottom(), false));
+    g.fillRoundedRectangle(front.withTrimmedTop(-corner), corner);
+
+    if (brightness > 0.0f) {
+      g.setColour(
+          filament(brightness).darker(0.15f).withAlpha(0.8f * brightness));
+      g.fillRoundedRectangle(front.withTrimmedTop(-corner), corner);
+    }
 
     g.setGradientFill(juce::ColourGradient(
         juce::Colour(0xff2c333d), face.getX(), face.getY(),
@@ -383,6 +460,19 @@ void PianoKeys::paint(juce::Graphics &g) {
 
     if (brightness > 0.0f)
       paintLamp(face, corner, brightness, 0.12f);
+
+    // The edge between the top and the front catches the light.
+    g.setColour(juce::Colours::white.withAlpha(0.12f + 0.15f * brightness));
+    g.fillRect(front.withHeight(1.0f).reduced(corner, 0.0f));
+
+    // Down, the key sits lower and its back falls into shadow.
+    if (down > 0.0f) {
+      const auto shade = juce::Colours::black.withAlpha(0.35f * down);
+      g.setGradientFill(juce::ColourGradient(shade, face.getX(), face.getY(),
+                                             shade.withAlpha(0.0f), face.getX(),
+                                             face.getY() + 6.0f, false));
+      g.fillRect(face.withHeight(6.0f));
+    }
 
     // The sides facing a lit white key pick up its light.
     const auto left = level(note - 1), right = level(note + 1);

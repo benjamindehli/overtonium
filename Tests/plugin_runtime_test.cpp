@@ -1843,6 +1843,7 @@ void testKeyboardBar(OvertoniumProcessor &p) {
     keys.advanceGlow(0.2);
     check(warming > 0.0f && warming < 1.0f && keys.glowOf(60) >= 1.0f,
           "a held key's lamp comes up over a moment");
+    check(keys.pressOf(60) >= 1.0f, "and the key goes down");
 
     keys.setHeld({});
     keys.advanceGlow(0.05);
@@ -1850,6 +1851,7 @@ void testKeyboardBar(OvertoniumProcessor &p) {
           "and glows on a little after it is let go");
     keys.advanceGlow(1.0);
     check(keys.glowOf(60) <= 0.0f, "then goes dark");
+    check(keys.pressOf(60) <= 0.0f, "and the key is back up");
   }
 
   // Played as the mouse plays it.

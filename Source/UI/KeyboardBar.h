@@ -44,7 +44,13 @@ public:
   void advanceGlow(double seconds);
 
   /// How long a lamp takes to come up and to die away, as time constants.
-  static constexpr double kWarmUp = 0.02, kAfterglow = 0.09;
+  static constexpr double kWarmUp = 0.02, kAfterglow = 0.05;
+
+  /// How far down a key is, nought to one. Held keys go down.
+  float pressOf(int note) const noexcept { return press[(size_t)note]; }
+
+  /// How long a key takes to go down and come back up, as a time constant.
+  static constexpr double kTravel = 0.012;
 
   /// The keys the computer keyboard reaches, which are marked along their
   /// back edge. The shown range centres on them.
@@ -74,7 +80,7 @@ public:
 
 private:
   std::array<bool, 128> held{};
-  std::array<float, 128> glow{};
+  std::array<float, 128> glow{}, press{};
   int computerLowest = 60, computerCount = 16;
 
   /// The shown range, always from a C to a B.
