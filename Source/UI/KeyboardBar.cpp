@@ -308,8 +308,8 @@ void PianoKeys::paint(juce::Graphics &g) {
       paintLamp(face, 1.5f, brightness, 0.0f);
 
     // The lip along the front, less of it showing while the key is down.
-    // Lit, the light carried through the plastic comes out of its edge, a
-    // little warmer than the face.
+    // Lit, it glows a deeper orange than the face, since it faces away from
+    // the lamp.
     const auto lipHeight = 3.0f - 2.0f * down;
     const auto lip =
         face.withTop(face.getBottom() - lipHeight).reduced(0.5f, 0.0f);
@@ -317,9 +317,10 @@ void PianoKeys::paint(juce::Graphics &g) {
     g.fillRect(lip);
 
     if (brightness > 0.0f) {
-      g.setColour(filament(brightness).withAlpha(0.85f * brightness));
+      g.setColour(
+          filament(brightness).darker(0.35f).withAlpha(0.75f * brightness));
       g.fillRect(lip);
-      g.setColour(juce::Colours::white.withAlpha(0.25f * brightness));
+      g.setColour(juce::Colours::white.withAlpha(0.1f * brightness));
       g.fillRect(lip.withHeight(juce::jmin(1.0f, lipHeight)));
     }
 
@@ -447,7 +448,7 @@ void PianoKeys::paint(juce::Graphics &g) {
 
     if (brightness > 0.0f) {
       g.setColour(
-          filament(brightness).darker(0.15f).withAlpha(0.8f * brightness));
+          filament(brightness).darker(0.45f).withAlpha(0.65f * brightness));
       g.fillRoundedRectangle(front.withTrimmedTop(-corner), corner);
     }
 
@@ -462,7 +463,7 @@ void PianoKeys::paint(juce::Graphics &g) {
       paintLamp(face, corner, brightness, 0.12f);
 
     // The edge between the top and the front catches the light.
-    g.setColour(juce::Colours::white.withAlpha(0.12f + 0.15f * brightness));
+    g.setColour(juce::Colours::white.withAlpha(0.12f + 0.06f * brightness));
     g.fillRect(front.withHeight(1.0f).reduced(corner, 0.0f));
 
     // Down, the key sits lower and its back falls into shadow.
