@@ -6,6 +6,8 @@
 
 #include "Character.h"
 #include "Halfband.h"
+#include "MeasuredCurveData.h"
+#include "MeasuredCurves.h"
 #include "dm/dsp/Filters.h"
 
 namespace ovt {
@@ -64,12 +66,13 @@ public:
 private:
   /// How a circuit gives way.
   ///
-  /// Tanh bends gradually, like a triode or a pair of diodes. Cubic holds a
-  /// straight line until it meets the rail, like an op-amp. Both are odd with
-  /// unit slope at rest. Quadratic is the slight bow of a converter or output
-  /// stage, which makes only a second harmonic and sum and difference tones.
-  /// See kPdSummingH2Db.
-  enum class Shape { Tanh, Cubic, Quadratic };
+  /// Tanh bends gradually and evenly. Cubic holds a straight line until it
+  /// meets the rail, like an op-amp. Both are odd with unit slope at rest.
+  /// Quadratic is the slight bow of a converter or output stage, which makes
+  /// only a second harmonic and sum and difference tones. See kPdSummingH2Db.
+  /// Diode and Valve are curves measured from a diode clipper and a valve
+  /// stage, each with unit slope at rest. See MeasuredCurves.h.
+  enum class Shape { Tanh, Cubic, Quadratic, Diode, Valve };
   /// One side of the wave. Two of them, because a circuit can treat the two
   /// halves differently.
   ///
@@ -83,8 +86,6 @@ private:
 
   struct Curve {
     Side up, down;
-    double bias = 0.0;
-    double offset = 0.0; ///< what the bias does at rest, subtracted back off
     Shape shape = Shape::Tanh;
   };
 
@@ -109,8 +110,7 @@ private:
   static Recipe recipeFor(Character c, float amount,
                           double sampleRate) noexcept;
 
-  /// Which half of the wave a sample is on, counted from where the bias put
-  /// the rest position.
+  /// Which half of the wave a sample is on.
   static const Side &sideFor(const Curve &k, double u) noexcept {
     return u >= 0.0 ? k.up : k.down;
   }
@@ -120,6 +120,12 @@ private:
   static double bend(Shape shape, double u) noexcept {
     if (shape == Shape::Tanh)
       return std::tanh(u);
+
+    if (shape == Shape::Diode)
+      return curveValue(kDiodeCurveKnots, u);
+
+    if (shape == Shape::Valve)
+      return curveValue(kValveCurveKnots, u);
 
     // Of unit slope at rest, leaning the positive half in. Past u = 1 a plain
     // parabola would turn back, so each half ends its own way: the
@@ -145,10 +151,9 @@ private:
   }
 
   static double shape(const Curve &k, double x) noexcept {
-    const auto u = x + k.bias;
-    const auto &s = sideFor(k, u);
+    const auto &s = sideFor(k, x);
 
-    return (bend(k.shape, s.drive * u) - k.offset) * s.scale;
+    return bend(k.shape, s.drive * x) * s.scale;
   }
 
   /// log(cosh(u)), the antiderivative of tanh.
@@ -177,6 +182,12 @@ private:
   static double bendIntegral(Shape shape, double u) noexcept {
     if (shape == Shape::Tanh)
       return logCosh(u);
+
+    if (shape == Shape::Diode)
+      return curveArea(kDiodeCurveKnots, u);
+
+    if (shape == Shape::Valve)
+      return curveArea(kValveCurveKnots, u);
 
     // The two halves differ, because the quadratic bends them differently.
     // Each piece starts from
@@ -207,11 +218,9 @@ private:
   }
 
   static double integral(const Curve &k, double x) noexcept {
-    const auto u = x + k.bias;
-    const auto &s = sideFor(k, u);
+    const auto &s = sideFor(k, x);
 
-    return (bendIntegral(k.shape, s.drive * u) / s.drive - k.offset * u) *
-           s.scale;
+    return bendIntegral(k.shape, s.drive * x) / s.drive * s.scale;
   }
 
   /// Below this the divisor of the difference quotient costs more accuracy

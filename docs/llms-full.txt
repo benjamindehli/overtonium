@@ -556,7 +556,7 @@ The envelope sets how the string is played. A noise envelope a few milliseconds 
 
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-01
+Last changed: 2026-12-06
 
 # Overtonium effects
 
@@ -572,7 +572,7 @@ The order things happen in. Everything on a channel strip runs before the channe
 
 ## Character
 
-Chooses the oscillator that every partial uses, and is the first control in the group that sets up the series. All fourteen are sine oscillators. They differ in how each one fails to make a perfect sine. **Pure** is an ideal sine, purer than any real circuit produces. **Bulb** is a Wien bridge oscillator kept steady by a lamp. It stays a pure sine, but its level lags half a second behind every change of pitch, so it reacts to gestures. A vibrato is heard in the level as well as in the pitch, and a bend dips and then recovers as the lamp catches up. A steady held note sounds exactly like Pure, because the circuit's job is to hold the level steady. **Rail** is a phase-shift oscillator driven into its own supply rail. This hardens the tone with a third harmonic, and every harmonic it adds is odd. **Diode** is a triangle shaped into a sine by two mismatched diodes. This puts a kink in one half of the wave and adds a second, third and fourth harmonic. **Valve** is a triode biased so that one half of the wave bends over before the other. It is the only one here whose loudest added harmonic is an octave above the partial, where the others lead with a twelfth, and that is what people mean by valve warmth.
+Chooses the oscillator that every partial uses, and is the first control in the group that sets up the series. All fourteen are sine oscillators. They differ in how each one fails to make a perfect sine. **Pure** is an ideal sine, purer than any real circuit produces. **Bulb** is a Wien bridge oscillator kept steady by a lamp. It stays a pure sine, but its level lags half a second behind every change of pitch, so it reacts to gestures. A vibrato is heard in the level as well as in the pitch, and a bend dips and then recovers as the lamp catches up. A steady held note sounds exactly like Pure, because the circuit's job is to hold the level steady. **Rail** is a phase-shift oscillator driven into its own supply rail. This hardens the tone with a third harmonic, and every harmonic it adds is odd. **Diode** is a triangle rounded into a sine by a pair of diodes, measured from a real diode clipper. It comes out close to a sine, its added harmonics mostly odd with the fifth the strongest, and each partial lands on a slightly different shade. **Valve** is a sine through a measured valve stage. The valve bends as a square law from rest, which adds an octave above the partial, and its knee adds a twelfth of about the same strength. The summing bus runs the mix through the same valve, so quiet playing there gets the octave alone.
 
 **Op-amp** is an amplifier too slow to keep up with a fast note. It is the one that changes as you play. Below a kilohertz the partials pass through as they are. Above it they lose first their corners and then everything but their slopes, which leaves a triangle. So the top of the series gets harder as it climbs while the bottom stays the same, and a chord played high sounds like a different instrument from the same chord played low.
 

@@ -1981,12 +1981,19 @@ void testCharacter() {
             std::to_string(20.0 * std::log10(level(Character::Diode, 2))) +
             " dB");
 
-  // A valve is the one that leads with the second harmonic over the third,
-  // which is what makes it the one people call warm.
-  check(level(Character::Valve, 2) > level(Character::Valve, 3),
-        "Valve leads with its second harmonic (" +
+  // A valve is the one with an octave worth hearing. Its square law gives the
+  // second harmonic, far stronger than the diode pair's, and its table sits
+  // where the twelfth has caught up, within a few decibels of it.
+  check(level(Character::Valve, 2) > 4.0 * level(Character::Diode, 2),
+        "Valve has the strong octave (" +
             std::to_string(20.0 * std::log10(level(Character::Valve, 2))) +
-            " dB against " +
+            " dB against the diode pair's " +
+            std::to_string(20.0 * std::log10(level(Character::Diode, 2))) +
+            " dB)");
+
+  check(std::abs(20.0 * std::log10(level(Character::Valve, 2) /
+                                   level(Character::Valve, 3))) < 3.0,
+        "and its twelfth is level with it, within 3 dB (" +
             std::to_string(20.0 * std::log10(level(Character::Valve, 3))) +
             " dB for the third)");
 
@@ -2429,7 +2436,7 @@ void testDriveVariants() {
     int harmonic;
   } carries[] = {{Character::Rail, 3},
                  {Character::Diode, 2},
-                 {Character::Valve, 2},
+                 {Character::Valve, 3},
                  {Character::Opamp, 3}};
 
   for (const auto &probe : carries) {
@@ -13712,8 +13719,10 @@ void testBusDriveIsSmooth() {
   }
 
   // Above zero, since Op-amp's curve meets its rail at a sharp bend, which
-  // comes to about 3e-5.
-  check(worstOverall < 1.0e-4,
+  // comes to about 3e-5, and the measured valve's knee is sharper still, about
+  // 1.1e-4 at the top of this range. Both grow steadily with level, where a
+  // fault would stand out at one level.
+  check(worstOverall < 1.5e-4,
         "no sample stands off the wave at any level the bus is driven to (" +
             std::to_string(worstOverall) + " at the worst)");
 
@@ -14000,13 +14009,16 @@ void testBusDrive() {
   }
 
   // ---- a loud one does ------------------------------------------------------
+  //
+  // A quarter of full scale at the full amount, loud enough to bend and still
+  // below the measured valve's knee, past which a twelfth leads.
   {
-    const auto loud = through({1000.0}, 0.8, Character::Valve, 1.0f);
+    const auto loud = through({1000.0}, 0.25, Character::Valve, 1.0f);
     const auto level = levelAt(loud, 1000.0);
     const auto second = dB(levelAt(loud, 2000.0), level);
     const auto third = dB(levelAt(loud, 3000.0), level);
 
-    std::printf("  at 80%% of full scale: second harmonic %.1f dB, third "
+    std::printf("  at 25%% of full scale: second harmonic %.1f dB, third "
                 "%.1f dB\n",
                 second, third);
 
@@ -14061,9 +14073,9 @@ void testBusDrive() {
           "and leaves the two halves of the wave as it found them (" +
               std::to_string(100.0 * readings[0].asymmetry) + "%)");
 
-    check(std::abs(readings[1].second - readings[1].third) < 3.0,
-          "a mismatched pair of diodes gives the octave and the twelfth "
-          "together (" +
+    check(readings[1].second < readings[1].third - 15.0,
+          "the measured diode pair is nearly matched, so it gives a twelfth "
+          "with the octave far under it (" +
               std::to_string(readings[1].second) + " against " +
               std::to_string(readings[1].third) + " dB)");
 
@@ -14071,11 +14083,18 @@ void testBusDrive() {
           "because it rounds one half of the wave more than the other (" +
               std::to_string(100.0 * readings[1].asymmetry) + "%)");
 
-    check(readings[2].second > readings[2].third,
-          "and so does a triode, which is the one that leans rather than "
-          "rounding (" +
-              std::to_string(readings[2].second) + " against " +
-              std::to_string(readings[2].third) + " dB)");
+    // Below its knee the valve is a square law, which leans one half of the
+    // wave rather than rounding both.
+    const auto quiet = through({1000.0}, 0.1, Character::Valve, 1.0f);
+    const auto quietLevel = levelAt(quiet, 1000.0);
+    const auto quietSecond = dB(levelAt(quiet, 2000.0), quietLevel);
+    const auto quietThird = dB(levelAt(quiet, 3000.0), quietLevel);
+
+    check(quietSecond > quietThird + 20.0,
+          "and a valve below its knee leads with the octave, which is the one "
+          "that leans rather than rounding (" +
+              std::to_string(quietSecond) + " against " +
+              std::to_string(quietThird) + " dB)");
   }
 
   // ---- and the op-amp gives way at a corner --------------------------------
