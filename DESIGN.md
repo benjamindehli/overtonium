@@ -930,24 +930,24 @@ A good starting shape is mirrored pairs, 1 and 2 in the centre widening out to 3
 
 Sets which kind of oscillator every partial uses. There is one choice for all 32, on the bar at the head of the series group, because an instrument is built from one circuit repeated.
 
-Every entry is a sine oscillator. They differ in how each one falls short of a perfect sine. That is what tells two analogue oscillators apart. Every circuit falls short of a mathematically perfect sine, and the way each design misses is what people mean when they call one warm and another sterile. Pure is the plain sine. The next five are circuits, simulated once at startup. The last eight are measured from recordings of real instruments.
+Every entry is a sine oscillator. They differ in how each one falls short of a perfect sine. That is what tells two analogue oscillators apart. Every circuit falls short of a mathematically perfect sine, and the way each design misses is what people mean when they call one warm and another sterile. Pure is the plain sine. The next five are circuits, simulated once at startup, two of them through curves measured from real circuits. The last eight are measured from recordings of real instruments.
 
-| Character | What it is                                            | What it does                                                                     |
-| --------- | ----------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Pure      | the table as sampled                                  | leaves the sine as it is. The plain sine, and the default                        |
-| Bulb      | a Wien bridge held steady by a lamp                   | a pure fundamental, and a level that lags half a second behind every pitch move  |
-| Rail      | a phase-shift oscillator driven into its own supply   | a third harmonic at -23 dB and a fifth at -45, odd harmonics only                |
-| Diode     | a triangle shaped into a sine by two mismatched ones  | a second, third and fourth all near -32 dB, which is a kink                      |
-| Valve     | a triode, biased so one half of the wave bends first  | a second harmonic at -20 dB over a third at -23, which is the warm one           |
-| Op-amp    | one whose output changes slower than asked            | a clean sine below a kilohertz, and a third harmonic climbing to -19 dB above it |
-| Wheel     | a tonewheel organ's generator, recorded               | a second harmonic of -13 dB on the lowest C, and -42 to -50 dB above C4          |
-| FM        | one operator of an FM synthesizer, recorded           | a second harmonic at -54 dB and the rest below -63                               |
-| PD        | a phase distortion synthesizer's oscillator, recorded | a second harmonic at -52 dB and the rest below -57                               |
-| 6581      | a sine through a 6581 chip's measured converter       | a second harmonic at -23 dB and odd ones at -55 to -63 dB up to the 32nd         |
-| VCO       | an analogue oscillator's sine, recorded               | a second and third harmonic near -25 dB, and a mixer that clips one side first   |
-| Combo     | a transistor combo organ's 8' lever, recorded         | odd harmonics only, a third from -16 dB at C2 falling to -35 dB above C7         |
-| Motor     | a motor's spinning coils, picked up, recorded         | a strong second and third that change from one semitone to the next, and noise   |
-| Coil      | the same coils driven to sing, recorded               | a square, rounded off differently at every pitch, and noise                      |
+| Character | What it is                                              | What it does                                                                        |
+| --------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Pure      | the table as sampled                                    | leaves the sine as it is. The plain sine, and the default                           |
+| Bulb      | a Wien bridge held steady by a lamp                     | a pure fundamental, and a level that lags half a second behind every pitch move     |
+| Rail      | a phase-shift oscillator driven into its own supply     | a third harmonic at -23 dB and a fifth at -45, odd harmonics only                   |
+| Diode     | a triangle rounded into a sine by a measured diode pair | a near-sine with odd harmonics added, a fifth at -31 dB and a seventh at -39        |
+| Valve     | a sine through a measured valve stage                   | a second harmonic at -26 dB beside a third at -24, the strongest octave of the five |
+| Op-amp    | one whose output changes slower than asked              | a clean sine below a kilohertz, and a third harmonic climbing to -19 dB above it    |
+| Wheel     | a tonewheel organ's generator, recorded                 | a second harmonic of -13 dB on the lowest C, and -42 to -50 dB above C4             |
+| FM        | one operator of an FM synthesizer, recorded             | a second harmonic at -54 dB and the rest below -63                                  |
+| PD        | a phase distortion synthesizer's oscillator, recorded   | a second harmonic at -52 dB and the rest below -57                                  |
+| 6581      | a sine through a 6581 chip's measured converter         | a second harmonic at -23 dB and odd ones at -55 to -63 dB up to the 32nd            |
+| VCO       | an analogue oscillator's sine, recorded                 | a second and third harmonic near -25 dB, and a mixer that clips one side first      |
+| Combo     | a transistor combo organ's 8' lever, recorded           | odd harmonics only, a third from -16 dB at C2 falling to -35 dB above C7            |
+| Motor     | a motor's spinning coils, picked up, recorded           | a strong second and third that change from one semitone to the next, and noise      |
+| Coil      | the same coils driven to sing, recorded                 | a square, rounded off differently at every pitch, and noise                         |
 
 On the panel it is a button at the head of the series group, in capitals like everything else on the bar. It lights in its own colour, and the colours are there to tell the characters apart at a glance. FM, PD and 6581 light in a colour of the instrument they were measured from: FM in the green of the synthesizer's membrane buttons (#00825f), PD in the colour of the model name printed on the synthesizer (#d5df7c), and 6581 in the blue of the startup screen of the computer the chip was made for (#867ade). The other ten all sit at one lightness in OKLCH, with as much saturation as each hue allows up to 0.15, so that all look equally bright. Their hues are placed so the smallest distance in OKLab between any two of the thirteen is as large as it can be, keeping their order round the wheel, with Op-amp on red, Valve on orange and Bulb on amber. The closest two are 0.083 apart. Wheel shares FM's hue, much lighter, since FM's dark green leaves room for a bright one beside it. Pure stays unlit, because it leaves the sine as it is.
 
@@ -997,12 +997,12 @@ The pitch figures were set by playing. At twice these figures, three to six cent
 
 **Each unit distorts by its own amount.** If all thirty-two circuits clipped, folded or slewed by exactly the same amount, the rack would still be one circuit repeated, even with each one tuned a little differently. So each unit is also built to one of three drives, 15% either side of the nominal, chosen by index like the rest of the spread. A third of the partials sit on the nominal drive, which is the drive every other figure given for these characters describes. The eight recorded characters are built at one drive, because a recording has one fixed amount of distortion.
 
-| Character | Its own drive         | The third or second harmonic across the three |
-| --------- | --------------------- | --------------------------------------------- |
-| Rail      | how far into the rail | -25.8, -23.5 and -21.6 dB                     |
-| Diode     | how badly matched     | -35.7, -33.2 and -30.9 dB                     |
-| Valve     | how hard it is driven | -22.0, -20.1 and -18.6 dB                     |
-| Op-amp    | how fast it can move  | -27.3, -24.5 and -22.6 dB                     |
+| Character | Its own drive                           | The third or second harmonic across the three |
+| --------- | --------------------------------------- | --------------------------------------------- |
+| Rail      | how far into the rail                   | -25.8, -23.5 and -21.6 dB                     |
+| Diode     | how hard the triangle drives the diodes | -41.1, -39.0 and -38.1 dB                     |
+| Valve     | how hard it is driven                   | -26.6, -23.9 and -22.0 dB                     |
+| Op-amp    | how fast it can move                    | -27.3, -24.5 and -22.6 dB                     |
 
 **Three drives.** The drive is built into the table, so a drive per channel would mean thirty-two tables per character and a note reading thirty-two of them per sample. A character stays this cheap because 512 oscillators read one 16 kB table that stays in cache. Three drives keep the idea and keep the number of tables small: the circuits take 84 against 28 with one drive, 1.4 MB against 460 kB. The recorded characters add 1,156 tables, 18.9 MB: 998 are Motor's and Coil's, 72 are Combo's eight bands, 31 are the 6581's 32 harmonics, 28 are Wheel's seven bands, and 9 each are FM's, PD's and the VCO's ten harmonics. How Motor's and Coil's are counted is described with them below. Every table together takes about 70 ms to build at startup. The per-sample work is the same single interpolated read, because the table being read is the one thing that changes.
 
@@ -1020,7 +1020,15 @@ How far the lamp is thrown out of balance is the one number here set for the ins
 
 So it responds to playing gestures. A held note with vibrato, bend and pressure all at rest is exactly Pure, because an amplitude that is already steady leaves the lamp idle. Drift moves it least, because an automatic gain control exists to remove a change that slow.
 
-**Valve is the second-harmonic character.** A triode's curve is lopsided, so a wave on it bends over on one side before the other, and asymmetry is what makes even harmonics. Where the wave sits on the curve decides which harmonic dominates. Further along the curve, the second grows while the third falls away. Biased to put the second at -20 dB and the third at -23, it is the only character here whose loudest added harmonic is an octave. That is what people mean by valve warmth.
+**Valve is the octave character.** The measured valve bends as a square law from rest, so its second harmonic grows with level from the quietest signal, and the octave is what people mean by valve warmth. Further along the curve its knee adds a third. The square law's octave tops out near -26 dB, so the table sits where the third has caught up, at -24 dB. That level was chosen by ear against the brighter tables it replaced. On the summing bus a quiet mix stays below the knee and gets the octave alone.
+
+**Diode and Valve bend through measured curves.** Each circuit was recorded with a test signal of sines stepped up in level 2 dB at a time, at three frequencies, with triangles, two-tone mixes and loud bursts, at 96 kHz. The diode pair is a homemade passive clipper. The valve is the valve stage of an overdrive pedal set as a clean boost. Neither had any memory: a step played on the way down matched the same step on the way up, and a loud burst left nothing behind after 20 ms.
+
+The diode pair is a resistor into two silicon diodes, one for each half of the wave, each with a little series resistance of its own. That circuit, fitted to the recording, gives every harmonic from the second to the seventh within 0.9 dB at every level, at 100 Hz, 1 kHz and 4 kHz alike. It also predicts the recorded triangles, which the fit never saw, within 0.1 dB. The triangle comes out closest to a sine at one level, with everything it adds at -29 dB, and that level is the nominal drive. The shaper is so sensitive to level that the three drives give each unit a distinctly different shade.
+
+The pedal filters around its valve, cutting bass before it and lifting it after, so a low note drives the valve less than a middle one. The valve is the part modelled and the pedal's filters are left out. At one frequency a filter only scales how hard the curve is driven and turns each harmonic it makes by a fixed amount, so the curve and those amounts were fitted together over every level, with the curve's shape left free. It gets the fundamental and every odd harmonic right from the quietest step to a full clip. It misses one detail of the pedal: the second harmonic drops into a notch at one level before it settles, which a single curve cannot do and most likely comes from the pedal's own stages.
+
+Each curve is scaled so a sine is compressed by 1 dB at the same level as on tanh, which kept the bus amounts meaning what they meant on the curves before them. A curve is stored as a few hundred points where its slope is given, the slope running straight from one point to the next, so the curve and its integral are read exactly. The bus needs the integral for its antialiasing, and an approximate one would buzz. The tables and the bus read the same curve.
 
 **Op-amp's waveshape changes with pitch.** That is why the table is chosen by frequency as well as by how much room is left under Nyquist. A rate limit leaves a slow wave untouched, and it turns a fast wave into a triangle, so the shape depends on the pitch. The corner sits at a kilohertz, and that is the second number here scaled to the instrument. A 741 slews at half a volt per microsecond, so at ten volts peak it falls behind at around 8 kHz. A partial up there leaves too little room under Nyquist for the odd harmonics slewing makes, so the character would be correct but inaudible. At a kilohertz it can be heard. That is also where the keyboard tracking rolloff sits, at about C6, in the middle of where people play. Below the corner the partials are untouched. Above it they get harder as they climb, as a slew-limited oscillator does when played up the keyboard.
 
@@ -1092,7 +1100,7 @@ Velocity changed Coil's level by about 5 dB and its tone a little, and Motor's b
 
 **What the factory presets use.** Forty-five of the fifty use a character, chosen by ear at a keyboard alone: ten on Op-amp, nine on Bulb, five on Valve, four each on 6581 and FM, two each on Rail, Diode, Wheel, PD and VCO, one each on Combo, Motor and Coil, and five left on Pure. Three of those five are on Pure on purpose. Init is the neutral patch. Just Saw and Equal Saw are played against each other to demonstrate tuning, and a difference in timbre between them would distract from that.
 
-Bulb and Op-amp take nearly half of that list between them, and they are the two whose waveshapes move. One responds to the hand and the other to the register, so both do something on a keyboard beyond a static spectrum. Diode has two. _60s Organ_ wanted a kink, and a pair of mismatched diodes gives exactly that. _KarplusStrong_ puts it on its one partial. The measured characters each went to the preset of their own instrument: Wheel to _Drawbar Organ_, FM to _FM Piano_ and to _FM KarplusStrong_, _FM Perc Piano_ and _FM String Machine_, whose partials modulate each other, PD to _Nylon EP_, 6581 to _6581 Sawtooth_, _6581 Triangle_ and _8-bit Choir_, Combo to _Combo Organ_, Motor to _Motorium_ and Coil to _Coil Piano_. VCO went to _Tape Pluck_ and to _2MuchModulation_, whose partials all modulate each other. _6581 Pulse_ is on Op-amp, chosen by ear over the 6581 character.
+Bulb and Op-amp take nearly half of that list between them, and they are the two whose waveshapes move. One responds to the hand and the other to the register, so both do something on a keyboard beyond a static spectrum. Diode has two. _60s Organ_ uses it for its rounded sine and the shade each partial's unit gives it. _KarplusStrong_ puts it on its one partial. The measured characters each went to the preset of their own instrument: Wheel to _Drawbar Organ_, FM to _FM Piano_ and to _FM KarplusStrong_, _FM Perc Piano_ and _FM String Machine_, whose partials modulate each other, PD to _Nylon EP_, 6581 to _6581 Sawtooth_, _6581 Triangle_ and _8-bit Choir_, Combo to _Combo Organ_, Motor to _Motorium_ and Coil to _Coil Piano_. VCO went to _Tape Pluck_ and to _2MuchModulation_, whose partials all modulate each other. _6581 Pulse_ is on Op-amp, chosen by ear over the 6581 character.
 
 ### Resonator
 
@@ -1137,7 +1145,7 @@ The bus drive is separate from the tables, and it has to be. A table is one part
 | Motor     | 0%               |
 | Coil      | 0%               |
 
-Pure sums cleanly, which is its purpose. FM and Combo sum cleanly too, because the frequency modulation synthesizer's mix and the combo organ's measured clean. Motor and Coil sum cleanly too. The pedal plays one note at a time, so every recording of it is a single note. PD's and the 6581's buses are measured quadratics, described below. The VCO's is the op-amp's cubic knee with the negative half driven 2.44 times harder, the shape of the mixer it was recorded through, at a drive a little under the op-amp's, set by ear. Wheel uses the triode's curve at Valve's amount, because the organ's own amplifier uses valves. The character sets the rest, because how hard a summing amplifier is driven is part of choosing a character.
+Pure sums cleanly, which is its purpose. FM and Combo sum cleanly too, because the frequency modulation synthesizer's mix and the combo organ's measured clean. Motor and Coil sum cleanly too. The pedal plays one note at a time, so every recording of it is a single note. PD's and the 6581's buses are measured quadratics, described below. The VCO's is the op-amp's cubic knee with the negative half driven 2.44 times harder, the shape of the mixer it was recorded through, at a drive a little under the op-amp's, set by ear. Wheel uses the measured valve's curve at Valve's amount, because the organ's own amplifier uses valves. The character sets the rest, because how hard a summing amplifier is driven is part of choosing a character.
 
 **The op-amp bus uses a cubic corner.** A slew limit is the right model for an amplifier falling behind, and the wrong model for a bus. On one partial it hardens the top of the series, which is the purpose of the character. On a mix it responds to the slope of the sum, so it breaks up on high notes at settings that sound fine on low ones. It measured -67, -67, -53 and -73 dB of inharmonic noise across A2, A4, A6 and A7. A cubic corner does what is wanted whatever the register.
 

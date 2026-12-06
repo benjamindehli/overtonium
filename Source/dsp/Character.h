@@ -9,6 +9,8 @@
 #include "Drift.h"
 #include "Harmonics.h"
 #include "Measured.h"
+#include "MeasuredCurveData.h"
+#include "MeasuredCurves.h"
 #include "SineTable.h"
 
 namespace ovt {
@@ -758,33 +760,31 @@ private:
     }
 
     case Character::Diode: {
-      // A triangle bent into a sine by a pair of diodes, one conducting sooner
-      // than the other. The asymmetry makes even harmonics. The drive is how
-      // badly the two are matched.
-      const double kMismatch = 1.0 - 0.25 * drive;
+      // A triangle rounded into a sine by the measured diode pair, the way a
+      // function generator makes its sine. The nominal drive is the level
+      // that comes out closest to a sine, and the shaper is so sensitive to
+      // level that each unit's drive gives it a different shade. The two
+      // diodes are slightly mismatched, which makes even harmonics.
+      const double peak = kDiodeTrianglePeak * drive;
 
       for (int i = 0; i < kPoints; ++i) {
         const double turns = (double)i / (double)kPoints;
         const double tri = 1.0 - 4.0 * std::abs(turns - 0.5);
-        const double gain = tri >= 0.0 ? 1.0 : kMismatch;
 
-        out[(size_t)i] = std::sin(1.5707963267948966 * gain * tri);
+        out[(size_t)i] = curveValue(kDiodeCurveKnots, peak * tri);
       }
 
       return out;
     }
 
     case Character::Valve: {
-      // A triode: the asymmetric curve makes a second harmonic. The bias is
-      // where on the curve the wave sits, trading the second against the
-      // third.
-      const double kDrive = 1.1 * drive;
-      constexpr double kBias = 0.25;
-
-      const double rest = std::tanh(kDrive * kBias);
+      // A sine through the measured valve: its square law at rest makes the
+      // second harmonic and its knee the third. The drive is where on the
+      // curve the wave reaches, trading the second against the third.
+      const double peak = kValveSinePeak * drive;
 
       for (int i = 0; i < kPoints; ++i)
-        out[(size_t)i] = std::tanh(kDrive * (sine(i) + kBias)) - rest;
+        out[(size_t)i] = curveValue(kValveCurveKnots, peak * sine(i));
 
       return out;
     }
