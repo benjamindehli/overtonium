@@ -2258,9 +2258,9 @@ void OvertoniumEditor::showKeyboardActivity() {
   if (!keyboardBar.isVisible())
     return;
 
-  std::array<bool, 128> held{};
+  std::array<juce::uint8, 128> held{};
   for (int note = 0; note < 128; ++note)
-    held[(size_t)note] = plugin().isKeyHeld(note);
+    held[(size_t)note] = (juce::uint8)plugin().keyVelocity(note);
 
   keyboardBar.showPlaying(held, plugin().getBendPosition(),
                           plugin().getWheelPosition(),

@@ -527,6 +527,10 @@ void OvertoniumProcessor::publishPlaying() noexcept {
 
   for (size_t i = 0; i < keys.size(); ++i)
     keysShown[i].store(keys[i], std::memory_order_relaxed);
+
+  for (size_t note = 0; note < keyDowns.size(); ++note)
+    velocityShown[note].store(keyDowns[note] > 0 ? keyVelocities[note] : 0,
+                              std::memory_order_relaxed);
   // What the keyboard sends, before Aftertouch from is applied.
   pressureShown.store(
       juce::jlimit(0.0f, 1.0f, juce::jmax(channelPressure, held.pressure)),
@@ -672,6 +676,8 @@ void OvertoniumProcessor::followKeys(const juce::MidiMessage &m) noexcept {
   if (m.isNoteOn()) {
     auto &downs = keyDowns[(size_t)m.getNoteNumber()];
     downs = (juce::uint8)juce::jmin(255, downs + 1);
+    keyVelocities[(size_t)m.getNoteNumber()] =
+        (juce::uint8)juce::jlimit(1, 127, (int)m.getVelocity());
   } else if (m.isNoteOff()) {
     auto &downs = keyDowns[(size_t)m.getNoteNumber()];
     downs = (juce::uint8)juce::jmax(0, downs - 1);

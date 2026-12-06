@@ -81,7 +81,12 @@ void PianoKeys::setComputerRange(int lowestNote, int count) {
   repaint();
 }
 
-void PianoKeys::setHeld(const std::array<bool, 128> &now) {
+float PianoKeys::brightnessFor(int velocity) noexcept {
+  // A soft note still lights clearly, at a little under half.
+  return 0.4f + 0.6f * juce::jlimit(0.0f, 1.0f, (float)velocity / 127.0f);
+}
+
+void PianoKeys::setHeld(const std::array<juce::uint8, 128> &now) {
   if (now == held)
     return;
 
@@ -91,7 +96,7 @@ void PianoKeys::setHeld(const std::array<bool, 128> &now) {
 
 void PianoKeys::startGlowing() {
   for (int note = 0; note < 128; ++note)
-    if (!exactly(glow[(size_t)note], isLit(note) ? 1.0f : 0.0f) ||
+    if (!exactly(glow[(size_t)note], glowTarget(note)) ||
         !exactly(press[(size_t)note], isLit(note) ? 1.0f : 0.0f)) {
       if (!isTimerRunning())
         startTimerHz(60);
@@ -124,10 +129,11 @@ void PianoKeys::advanceGlow(double seconds) {
   };
 
   for (int note = 0; note < 128; ++note) {
-    const auto target = isLit(note) ? 1.0f : 0.0f;
+    const auto target = glowTarget(note);
     auto &level = glow[(size_t)note];
     const auto glowed = follow(level, target, target > level ? up : down);
-    const auto moved = follow(press[(size_t)note], target, travel);
+    const auto moved =
+        follow(press[(size_t)note], isLit(note) ? 1.0f : 0.0f, travel);
 
     // The key and the glow it casts on its neighbours.
     if ((glowed || moved) && note >= lowest && note <= highest)
@@ -193,6 +199,7 @@ void PianoKeys::playMouseNote(int note, int velocity) {
     onNote(mouseNote, 0);
 
   mouseNote = note;
+  mouseVelocity = note >= 0 ? velocity : 0;
   startGlowing();
 
   if (note >= 0 && onNote)
@@ -834,8 +841,9 @@ void KeyboardBar::showComputerKeys(int lowest, int count, int vel) {
   piano.setComputerRange(lowest, count);
 }
 
-void KeyboardBar::showPlaying(const std::array<bool, 128> &held, float bendNow,
-                              float wheelNow, float pressureNow) {
+void KeyboardBar::showPlaying(const std::array<juce::uint8, 128> &held,
+                              float bendNow, float wheelNow,
+                              float pressureNow) {
   piano.setHeld(held);
   bend.show(bendNow);
   wheel.show(wheelNow);

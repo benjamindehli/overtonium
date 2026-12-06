@@ -1835,8 +1835,8 @@ void testKeyboardBar(OvertoniumProcessor &p) {
 
   // A held key's lamp comes up quickly and dies away slowly after it.
   {
-    std::array<bool, 128> lit{};
-    lit[60] = true;
+    std::array<juce::uint8, 128> lit{};
+    lit[60] = 127;
     keys.setHeld(lit);
     keys.advanceGlow(0.01);
     const auto warming = keys.glowOf(60);
@@ -1854,6 +1854,19 @@ void testKeyboardBar(OvertoniumProcessor &p) {
     check(keys.pressOf(60) <= 0.0f, "and the key is back up");
   }
 
+  // Harder notes light brighter.
+  {
+    std::array<juce::uint8, 128> lit{};
+    lit[60] = 20;
+    lit[62] = 127;
+    keys.setHeld(lit);
+    keys.advanceGlow(1.0);
+    check(keys.glowOf(60) > 0.3f && keys.glowOf(60) < keys.glowOf(62),
+          "a soft note lights dimmer than a hard one, and still clearly");
+    keys.setHeld({});
+    keys.advanceGlow(1.0);
+  }
+
   // Played as the mouse plays it.
   keys.onNote(60, 100);
   renderBlocks(p, 20, 512);
@@ -1868,6 +1881,9 @@ void testKeyboardBar(OvertoniumProcessor &p) {
   // A controller's note is held too, which is what lights the key.
   renderBlocks(p, 2, 512, noteOnAt(67, 0.8f, 0));
   check(p.isKeyHeld(67), "a controller's note counts as held");
+  check(std::abs(p.keyVelocity(67) - 102) <= 1,
+        "with its velocity, for its lamp (" +
+            std::to_string(p.keyVelocity(67)) + ")");
   {
     juce::MidiBuffer off;
     off.addEvent(juce::MidiMessage::noteOff(1, 67), 0);
