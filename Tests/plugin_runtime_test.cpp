@@ -1833,6 +1833,25 @@ void testKeyboardBar(OvertoniumProcessor &p) {
   check(keys.noteAt({c4 + 1000.0f, -5.0f}) == -1,
         "a click off the keys plays nothing");
 
+  // A held key's lamp comes up quickly and dies away slowly after it.
+  {
+    std::array<bool, 128> lit{};
+    lit[60] = true;
+    keys.setHeld(lit);
+    keys.advanceGlow(0.01);
+    const auto warming = keys.glowOf(60);
+    keys.advanceGlow(0.2);
+    check(warming > 0.0f && warming < 1.0f && keys.glowOf(60) >= 1.0f,
+          "a held key's lamp comes up over a moment");
+
+    keys.setHeld({});
+    keys.advanceGlow(0.05);
+    check(keys.glowOf(60) > 0.3f && keys.glowOf(60) < 1.0f,
+          "and glows on a little after it is let go");
+    keys.advanceGlow(1.0);
+    check(keys.glowOf(60) <= 0.0f, "then goes dark");
+  }
+
   // Played as the mouse plays it.
   keys.onNote(60, 100);
   renderBlocks(p, 20, 512);

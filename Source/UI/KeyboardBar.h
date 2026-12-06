@@ -16,7 +16,11 @@ namespace ovt::ui {
 ///
 /// A click near the back of a key plays it softly and one near the front edge
 /// plays it hard. Dragging along the keys plays each key the pointer reaches.
-class PianoKeys : public juce::Component {
+///
+/// A held key lights like a bulb behind the plastic. It takes a moment to come
+/// up, glows a little after the key is let go, and turns a deeper orange as it
+/// dims.
+class PianoKeys : public juce::Component, private juce::Timer {
 public:
   PianoKeys();
 
@@ -28,8 +32,19 @@ public:
   /// up, with a velocity of zero.
   std::function<void(int note, int velocity)> onNote;
 
-  /// Which keys are lit. Repaints only the keys that changed.
+  /// Which keys are lit. The lamps follow over the next few frames.
   void setHeld(const std::array<bool, 128> &held);
+
+  /// How brightly a key's lamp glows, nought to one.
+  float glowOf(int note) const noexcept { return glow[(size_t)note]; }
+
+  /// Moves every lamp on by this much time towards whether its key is held,
+  /// and repaints the keys that changed. The timer calls it each frame while
+  /// a lamp is moving, and the tests call it directly.
+  void advanceGlow(double seconds);
+
+  /// How long a lamp takes to come up and to die away, as time constants.
+  static constexpr double kWarmUp = 0.02, kAfterglow = 0.09;
 
   /// The keys the computer keyboard reaches, which are marked along their
   /// back edge. The shown range centres on them.
@@ -59,6 +74,7 @@ public:
 
 private:
   std::array<bool, 128> held{};
+  std::array<float, 128> glow{};
   int computerLowest = 60, computerCount = 16;
 
   /// The shown range, always from a C to a B.
@@ -80,6 +96,14 @@ private:
   static int whiteIndex(int note) noexcept;
 
   void playMouseNote(int note, int velocity);
+
+  bool isLit(int note) const noexcept {
+    return held[(size_t)note] || note == mouseNote;
+  }
+
+  /// Starts the timer if any lamp has somewhere to go.
+  void startGlowing();
+  void timerCallback() override;
 };
 
 /// A wheel standing in a slot, like a keyboard's pitch and mod wheels, that

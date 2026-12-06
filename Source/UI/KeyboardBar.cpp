@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "../dsp/Exact.h"
 #include "LookAndFeel.h"
 
 namespace ovt::ui {
@@ -17,6 +18,12 @@ constexpr int kSoftest = 12;
 
 /// The mark along the back of the keys the computer keyboard reaches.
 constexpr float kRangeMark = 2.0f;
+
+/// How far a lit key's glow reaches onto the keys beside it.
+constexpr float kSpill = 5.0f;
+
+/// The filament's colour as it dies down, before it goes dark.
+const juce::Colour kEmber{0xffd8480c};
 } // namespace
 
 // ---- PianoKeys --------------------------------------------------------------
@@ -78,11 +85,52 @@ void PianoKeys::setHeld(const std::array<bool, 128> &now) {
   if (now == held)
     return;
 
-  for (int note = lowest; note <= highest; ++note)
-    if (now[(size_t)note] != held[(size_t)note])
-      repaint(keyBounds(note).expanded(2.0f).getSmallestIntegerContainer());
-
   held = now;
+  startGlowing();
+}
+
+void PianoKeys::startGlowing() {
+  for (int note = 0; note < 128; ++note)
+    if (!exactly(glow[(size_t)note], isLit(note) ? 1.0f : 0.0f)) {
+      if (!isTimerRunning())
+        startTimerHz(60);
+      return;
+    }
+}
+
+void PianoKeys::timerCallback() { advanceGlow(1.0 / 60.0); }
+
+void PianoKeys::advanceGlow(double seconds) {
+  const auto up = (float)(1.0 - std::exp(-seconds / kWarmUp));
+  const auto down = (float)(1.0 - std::exp(-seconds / kAfterglow));
+  bool moving = false;
+
+  for (int note = 0; note < 128; ++note) {
+    auto &level = glow[(size_t)note];
+    const auto target = isLit(note) ? 1.0f : 0.0f;
+
+    if (exactly(level, target))
+      continue;
+
+    level += (target - level) * (target > level ? up : down);
+
+    // Settled once the step is too small to see.
+    if (std::abs(target - level) < 0.004f)
+      level = target;
+    else
+      moving = true;
+
+    // The key and the glow it casts on its neighbours.
+    if (note >= lowest && note <= highest)
+      repaint(keyBounds(note)
+                  .withY(0.0f)
+                  .withHeight((float)getHeight())
+                  .expanded(kSpill + 2.0f, 0.0f)
+                  .getSmallestIntegerContainer());
+  }
+
+  if (!moving)
+    stopTimer();
 }
 
 juce::Rectangle<float> PianoKeys::keyBounds(int note) const {
@@ -136,6 +184,7 @@ void PianoKeys::playMouseNote(int note, int velocity) {
     onNote(mouseNote, 0);
 
   mouseNote = note;
+  startGlowing();
 
   if (note >= 0 && onNote)
     onNote(note, velocity);
@@ -160,35 +209,69 @@ void PianoKeys::mouseUp(const juce::MouseEvent &) { playMouseNote(-1, 0); }
 void PianoKeys::letGo() { playMouseNote(-1, 0); }
 
 void PianoKeys::paint(juce::Graphics &g) {
-  const auto lit = [this](int note) {
-    return held[(size_t)note] || note == mouseNote;
-  };
-
   // The keys sit in a dark well, the same as the switches' wells.
   g.setColour(juce::Colour(0xff1a1f26));
   g.fillRoundedRectangle(getLocalBounds().toFloat(), 2.0f);
 
-  // A held key lit from behind the way a lamp cap is: the warm lamp through
-  // the plastic, brightest a little above the middle and falling off towards
-  // its sides, with a trace of the lamp cast round it.
-  const auto paintLamp = [&g](juce::Rectangle<float> face, float corner) {
-    const auto lamp = OvertoniumLookAndFeel::lampFace(lampLit, true);
+  const auto level = [this](int note) {
+    return note >= 0 && note < 128 ? glow[(size_t)note] : 0.0f;
+  };
 
-    g.setColour(lampLit.withAlpha(0.18f));
-    g.fillRoundedRectangle(face.expanded(1.0f, 0.0f), corner);
+  // The filament's colour at a brightness: the lamp's amber when it is full,
+  // deeper and redder as it dims, the way a bulb dies down.
+  const auto filament = [](float brightness) {
+    return kEmber.interpolatedWith(lampLit, std::pow(brightness, 0.6f));
+  };
 
-    juce::ColourGradient down(lamp.darker(0.10f), face.getX(), face.getY(),
-                              lamp.darker(0.16f), face.getX(), face.getBottom(),
-                              false);
-    down.addColour(0.46, lamp.brighter(0.085f));
+  // A key lit from behind, over its unlit face, as strong as the lamp is
+  // bright. The light gathers in a soft spot towards the back of the key,
+  // where the bulb sits, and falls away towards the front and the sides.
+  const auto paintLamp = [&g, &filament](juce::Rectangle<float> face,
+                                         float corner, float brightness,
+                                         float plastic) {
+    // Dimmer, the lamp shows its own colour more and the plastic's white less.
+    const auto lamp =
+        OvertoniumLookAndFeel::lampFace(filament(brightness), true)
+            .interpolatedWith(filament(brightness), 1.0f - brightness)
+            .darker(plastic);
+    const auto alpha = juce::jlimit(0.0f, 1.0f, std::sqrt(brightness) * 1.2f);
+
+    juce::ColourGradient down(lamp.darker(0.12f).withAlpha(alpha), face.getX(),
+                              face.getY(), lamp.darker(0.22f).withAlpha(alpha),
+                              face.getX(), face.getBottom(), false);
+    down.addColour(0.3, lamp.withAlpha(alpha));
     g.setGradientFill(down);
     g.fillRoundedRectangle(face, corner);
 
-    const auto edge = juce::Colours::black.withAlpha(0.13f);
+    // The hot spot, taller than it is wide, clipped to the key.
+    {
+      juce::Graphics::ScopedSaveState state(g);
+      juce::Path shape;
+      shape.addRoundedRectangle(face, corner);
+      g.reduceClipRegion(shape);
+
+      const auto centre = juce::Point<float>(
+          face.getCentreX(), face.getY() + face.getHeight() * 0.3f);
+      const auto stretch = juce::jmax(
+          1.0f, face.getHeight() / juce::jmax(1.0f, face.getWidth()) * 0.55f);
+      g.addTransform(
+          juce::AffineTransform::scale(1.0f, stretch, centre.x, centre.y));
+
+      const auto radius = face.getWidth() * 0.9f;
+      juce::ColourGradient spot(
+          juce::Colours::white.withAlpha(0.42f * brightness), centre.x,
+          centre.y, lamp.withAlpha(0.0f), centre.x + radius, centre.y, true);
+      spot.addColour(0.35, lamp.brighter(0.2f).withAlpha(0.3f * brightness));
+      g.setGradientFill(spot);
+      g.fillEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f)
+                        .withCentre(centre));
+    }
+
+    const auto edge = juce::Colours::black.withAlpha(0.14f * alpha);
     juce::ColourGradient sides(edge, face.getX(), face.getCentreY(), edge,
                                face.getRight(), face.getCentreY(), false);
-    sides.addColour(0.28, juce::Colours::transparentBlack);
-    sides.addColour(0.72, juce::Colours::transparentBlack);
+    sides.addColour(0.25, juce::Colours::transparentBlack);
+    sides.addColour(0.75, juce::Colours::transparentBlack);
     g.setGradientFill(sides);
     g.fillRoundedRectangle(face, corner);
   };
@@ -196,38 +279,94 @@ void PianoKeys::paint(juce::Graphics &g) {
   // The white keys, in the plastic the panel's caps are moulded in, a dark
   // line between each. Light at the back and a little darker towards the
   // front edge, with a lip along the front.
+  const auto unlit = OvertoniumLookAndFeel::lampFace(lampLit, false);
+
   for (int note = lowest; note <= highest; ++note) {
     if (isBlack(note))
       continue;
 
     const auto key = keyBounds(note).reduced(0.5f, 0.0f).withTrimmedTop(1.0f);
     const auto face = key.withTrimmedBottom(1.0f);
-    const auto on = lit(note);
-    const auto base = OvertoniumLookAndFeel::lampFace(lampLit, on);
+    const auto brightness = level(note);
 
-    if (on) {
-      paintLamp(face, 1.5f);
-    } else {
-      g.setGradientFill(juce::ColourGradient(
-          base.brighter(0.08f), face.getX(), face.getY(), base.darker(0.12f),
-          face.getX(), face.getBottom(), false));
-      g.fillRoundedRectangle(face, 1.5f);
+    g.setGradientFill(juce::ColourGradient(
+        unlit.brighter(0.08f), face.getX(), face.getY(), unlit.darker(0.12f),
+        face.getX(), face.getBottom(), false));
+    g.fillRoundedRectangle(face, 1.5f);
+
+    if (brightness > 0.0f)
+      paintLamp(face, 1.5f, brightness, 0.0f);
+
+    // The lip along the front. Lit, the light carried through the plastic
+    // comes out of its edge, a little warmer than the face.
+    const auto lip = face.withTop(face.getBottom() - 3.0f).reduced(0.5f, 0.0f);
+    g.setColour(unlit.darker(0.45f));
+    g.fillRect(lip);
+
+    if (brightness > 0.0f) {
+      g.setColour(filament(brightness).withAlpha(0.85f * brightness));
+      g.fillRect(lip);
+      g.setColour(juce::Colours::white.withAlpha(0.25f * brightness));
+      g.fillRect(lip.withHeight(1.0f));
     }
 
-    g.setColour(base.darker(0.45f));
-    g.fillRect(face.withTop(face.getBottom() - 3.0f).reduced(0.5f, 0.0f));
-
-    g.setColour(juce::Colours::white.withAlpha(on ? 0.25f : 0.12f));
+    g.setColour(juce::Colours::white.withAlpha(0.12f + 0.13f * brightness));
     g.fillRect(face.withWidth(1.0f).withTrimmedBottom(3.0f));
   }
 
-  // The black keys, over them, in the dark well colour, lit the same way.
+  // The glow a lit white key casts: into the gaps either side of it and
+  // onto the edges of the keys beside it, fading over a few pixels.
+  for (int note = lowest; note <= highest; ++note) {
+    const auto brightness = level(note);
+
+    if (isBlack(note) || brightness <= 0.0f)
+      continue;
+
+    const auto key =
+        keyBounds(note).withTrimmedTop(1.0f).withTrimmedBottom(4.0f);
+    const auto warm = filament(brightness);
+
+    g.setColour(warm.withAlpha(0.55f * brightness));
+    g.fillRect(key.withWidth(1.0f).translated(-0.5f, 0.0f));
+    g.fillRect(key.withX(key.getRight() - 0.5f).withWidth(1.0f));
+
+    const auto cast = [&g, &warm, brightness](float from, float to,
+                                              juce::Rectangle<float> band) {
+      g.setGradientFill(juce::ColourGradient(
+          warm.withAlpha(0.28f * brightness), from, band.getCentreY(),
+          warm.withAlpha(0.0f), to, band.getCentreY(), false));
+      g.fillRect(band);
+    };
+
+    cast(key.getX(), key.getX() - kSpill,
+         key.withX(key.getX() - kSpill).withWidth(kSpill));
+    cast(key.getRight(), key.getRight() + kSpill,
+         key.withX(key.getRight()).withWidth(kSpill));
+  }
+
+  // The black keys, over them, in the dark well colour. A lit one is the
+  // lamp through darker plastic, and casts its glow round its foot on the
+  // white keys. An unlit one catches a lit neighbour's light on its side.
   for (int note = lowest; note <= highest; ++note) {
     if (!isBlack(note))
       continue;
 
     const auto key = keyBounds(note).reduced(0.5f, 0.0f);
     const auto corner = juce::jmin(1.7f, key.getWidth() * 0.15f);
+    const auto brightness = level(note);
+
+    if (brightness > 0.0f) {
+      // Soft, in a few steps, each a little closer and stronger.
+      const auto warm = filament(brightness);
+
+      for (int step = 3; step >= 1; --step) {
+        const auto reach = kSpill * (float)step / 3.0f;
+        g.setColour(warm.withAlpha(0.09f * brightness));
+        g.fillRoundedRectangle(
+            key.expanded(reach, 0.0f).withTrimmedBottom(-reach),
+            corner + reach);
+      }
+    }
 
     g.setColour(juce::Colour(0xff0e1116));
     g.fillRoundedRectangle(key.expanded(1.0f, 0.0f).withTrimmedTop(-1.0f),
@@ -235,16 +374,33 @@ void PianoKeys::paint(juce::Graphics &g) {
 
     const auto face = key.reduced(1.0f, 0.0f).withTrimmedBottom(2.0f);
 
-    if (lit(note)) {
-      paintLamp(face, corner);
-    } else {
+    g.setGradientFill(juce::ColourGradient(
+        juce::Colour(0xff2c333d), face.getX(), face.getY(),
+        juce::Colour(0xff1c2128), face.getX(), face.getBottom(), false));
+    g.fillRoundedRectangle(face, corner);
+    g.setColour(juce::Colours::white.withAlpha(0.08f));
+    g.fillRect(face.withHeight(1.0f).reduced(1.0f, 0.0f));
+
+    if (brightness > 0.0f)
+      paintLamp(face, corner, brightness, 0.12f);
+
+    // The sides facing a lit white key pick up its light.
+    const auto left = level(note - 1), right = level(note + 1);
+
+    const auto catchLight = [&g, &face, &filament](float beside, float x) {
+      if (beside <= 0.0f)
+        return;
+
+      const auto warm = filament(beside);
       g.setGradientFill(juce::ColourGradient(
-          juce::Colour(0xff2c333d), face.getX(), face.getY(),
-          juce::Colour(0xff1c2128), face.getX(), face.getBottom(), false));
-      g.fillRoundedRectangle(face, corner);
-      g.setColour(juce::Colours::white.withAlpha(0.08f));
-      g.fillRect(face.withHeight(1.0f).reduced(1.0f, 0.0f));
-    }
+          warm.withAlpha(0.05f * beside), x, face.getY(),
+          warm.withAlpha(0.3f * beside), x, face.getBottom(), false));
+      g.fillRect(juce::Rectangle<float>(x, face.getY(), 1.0f,
+                                        face.getHeight() - 1.0f));
+    };
+
+    catchLight(left, face.getX());
+    catchLight(right, face.getRight() - 1.0f);
   }
 
   // Where the computer keys reach, a line along the back of those keys.
