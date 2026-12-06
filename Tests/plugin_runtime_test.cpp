@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "ChannelCopy.h"
+#include "ComputerKeys.h"
 #include "PluginEditor.h"
 #include "PluginParameters.h"
 #include "PluginProcessor.h"
@@ -1678,6 +1679,91 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
   ahead->setValueNotifyingHost(0.0f);
   p.prepareToPlay(48000.0, 512);
   p.applyFactoryPreset(presetIndex("Init"));
+}
+
+/// The computer keyboard plays the standalone: the keys keep what they
+/// started, and the notes reach the voices through the processor's queue.
+void testComputerKeys(OvertoniumProcessor &p) {
+  section("The computer keyboard");
+
+  {
+    ovt::ComputerKeys keys;
+    std::vector<std::pair<int, int>> sent;
+    const auto send = [&sent](int note, int velocity) {
+      sent.emplace_back(note, velocity);
+    };
+
+    check(keys.press('A', send) && sent.size() == 1 && sent[0].first == 60 &&
+              sent[0].second == 100,
+          "A plays middle C at velocity 100");
+    check(keys.press('A', send) && sent.size() == 1,
+          "a repeated key starts nothing");
+    check(keys.press('P', send) && sent.back().first == 75,
+          "P plays the D# an octave and a third up");
+    check(!keys.press('Q', send) && !keys.press('1', send),
+          "keys outside the layout are left to others");
+
+    keys.press('X', send);
+    keys.press('V', send);
+    keys.press('W', send);
+    check(sent.back().first == 73 && sent.back().second == 127,
+          "X moves an octave up and V raises the velocity");
+
+    // A, P and W are held. Lifting A after the octave change ends middle C.
+    keys.releaseLifted([](int code) { return code != 'A'; }, send);
+    check(sent.back() == std::make_pair(60, 0) && keys.anyHeld(),
+          "a lifted key ends the note it started, whatever the octave");
+
+    keys.releaseAll(send);
+    check(!keys.anyHeld() && sent.size() == 6, "and every note can be ended");
+
+    for (int i = 0; i < 20; ++i)
+      keys.press('Z', send);
+    check(keys.currentOctave() == ovt::ComputerKeys::kLowestOctave,
+          "the octave stops at the lowest");
+
+    for (int i = 0; i < 20; ++i)
+      keys.press('C', send);
+    check(keys.velocity() == ovt::ComputerKeys::kVelocities.front(),
+          "and the velocity at the softest");
+  }
+
+  p.applyFactoryPreset(presetIndex("Init"));
+  p.prepareToPlay(48000.0, 512);
+  renderBlocks(p, 200, 512);
+
+  auto editor = openEditor(p);
+  if (editor == nullptr)
+    return;
+
+  // Off, as in a host.
+  check(!editor->keyPressed(juce::KeyPress('a')),
+        "outside the standalone the keys are left to the host");
+  renderBlocks(p, 4, 512);
+  check(p.getActiveVoiceCount() == 0, "and play nothing");
+
+  editor->setComputerKeysEnabled(true);
+  check(editor->keyPressed(juce::KeyPress('a')),
+        "in the standalone a note key is taken");
+  check(!editor->keyPressed(
+            juce::KeyPress('s', juce::ModifierKeys::commandModifier, 0)),
+        "but a shortcut is not");
+
+  const auto sounding = renderBlocks(p, 20, 512);
+  check(p.getActiveVoiceCount() == 1 && sounding.peak > 0.01f,
+        "the key sounds a note");
+
+  editor->setComputerKeysEnabled(false);
+  renderBlocks(p, 200, 512);
+  check(p.getActiveVoiceCount() == 0, "turning the keys off ends it");
+
+  editor->setComputerKeysEnabled(true);
+  editor->keyPressed(juce::KeyPress('d'));
+  renderBlocks(p, 4, 512);
+  editor.reset();
+  renderBlocks(p, 200, 512);
+  check(p.getActiveVoiceCount() == 0,
+        "closing the window ends a held key's note");
 }
 
 /// A note renders finite, audible and within full scale, frees its voice after
@@ -16844,6 +16930,7 @@ int main(int argc, char **argv) {
   testANoticeCanReplaceItself();
   testChoiceParameterCounts(processor);
   testRendering(processor);
+  testComputerKeys(processor);
   testReleaseVelocity(processor);
   testBusStageFollowsTheCharacter(processor);
   testPresets(processor);

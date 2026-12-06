@@ -789,6 +789,11 @@ void OvertoniumEditor::dressStandaloneWindow() {
   if (plugin().wrapperType != juce::AudioProcessor::wrapperType_Standalone)
     return;
 
+  // The keys play only once the window is the standalone's, and the window
+  // needs the keyboard before the first key.
+  setComputerKeysEnabled(true);
+  grabKeyboardFocus();
+
   // After the constructor, since the standalone makes the editor its content
   // only afterwards.
   if (auto *window =
@@ -852,6 +857,9 @@ void OvertoniumEditor::setPresetName(const juce::String &name) {
 
 OvertoniumEditor::~OvertoniumEditor() {
   stopTimer();
+
+  // So a key held as the window closes does not leave its note sounding.
+  setComputerKeysEnabled(false);
 
   if (auto *window = standaloneWindow.getComponent())
     window->removeComponentListener(this);
@@ -2118,11 +2126,65 @@ void OvertoniumEditor::stepHistory(bool redo) {
 }
 
 bool OvertoniumEditor::keyPressed(const juce::KeyPress &key) {
-  if (!key.getModifiers().isCommandDown() || key.getKeyCode() != 'Z')
+  const auto mods = key.getModifiers();
+
+  if (mods.isCommandDown() && key.getKeyCode() == 'Z') {
+    stepHistory(mods.isShiftDown());
+    return true;
+  }
+
+  // Shortcuts are left alone, so only keys pressed without them play.
+  if (!computerKeysOn || mods.isCommandDown() || mods.isCtrlDown() ||
+      mods.isAltDown())
     return false;
 
-  stepHistory(key.getModifiers().isShiftDown());
-  return true;
+  // JUCE gives a letter in either case depending on the platform.
+  auto code = key.getKeyCode();
+  if (code >= 'a' && code <= 'z')
+    code += 'A' - 'a';
+
+  return computerKeys.press(code, [this](int note, int velocity) {
+    sendKeyboardNote(note, velocity);
+  });
+}
+
+bool OvertoniumEditor::keyStateChanged(bool isKeyDown) {
+  if (!computerKeysOn || isKeyDown || !computerKeys.anyHeld())
+    return false;
+
+  computerKeys.releaseLifted(
+      [](int code) { return juce::KeyPress::isKeyCurrentlyDown(code); },
+      [this](int note, int velocity) { sendKeyboardNote(note, velocity); });
+  return false;
+}
+
+void OvertoniumEditor::setComputerKeysEnabled(bool on) {
+  if (!on)
+    computerKeys.releaseAll(
+        [this](int note, int velocity) { sendKeyboardNote(note, velocity); });
+
+  computerKeysOn = on;
+}
+
+void OvertoniumEditor::sendKeyboardNote(int note, int velocity) {
+  plugin().queueKeyboardNote(note, velocity);
+}
+
+void OvertoniumEditor::followComputerKeys() {
+  if (!computerKeys.anyHeld())
+    return;
+
+  const auto send = [this](int note, int velocity) {
+    sendKeyboardNote(note, velocity);
+  };
+
+  if (!hasKeyboardFocus(true)) {
+    computerKeys.releaseAll(send);
+    return;
+  }
+
+  computerKeys.releaseLifted(
+      [](int code) { return juce::KeyPress::isKeyCurrentlyDown(code); }, send);
 }
 
 void OvertoniumEditor::syncSharedModulators() {
@@ -2143,6 +2205,7 @@ void OvertoniumEditor::syncSharedModulators() {
 void OvertoniumEditor::timerCallback() {
   ++tick;
 
+  followComputerKeys();
   pollDrawModifier();
   followArmedControl();
   followMacroTints();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -73,6 +74,12 @@ public:
 
   void getStateInformation(juce::MemoryBlock &destData) override;
   void setStateInformation(const void *data, int sizeInBytes) override;
+
+  /// A note from the computer keyboard, played at the start of the next block
+  /// as if it came in on MIDI channel one. A velocity of zero ends the note.
+  /// Called from the message thread only. A note that finds the queue full is
+  /// dropped.
+  void queueKeyboardNote(int note, int velocity);
 
   /// Polled by the editor for the voice-count readout.
   int getActiveVoiceCount() const noexcept { return activeVoices.load(); }
@@ -390,6 +397,19 @@ private:
   /// CC1, held as a position for the engine to read.
   float modWheel = 0.0f;
   std::atomic<int> activeVoices{0};
+
+  /// Notes from the computer keyboard on their way to the audio thread, one
+  /// writer and one reader, so neither waits on the other.
+  struct KeyboardNote {
+    int note = 0;
+    int velocity = 0;
+  };
+
+  juce::AbstractFifo keyboardQueue{256};
+  std::array<KeyboardNote, 256> keyboardNotes{};
+
+  /// Plays whatever the computer keyboard has queued. Audio thread only.
+  void playKeyboardNotes();
 
   /// One bit per MIDI channel whose sustain pedal is down. Tracked here because
   /// with MPE on the parser takes the pedal and keeps it from the engine.
