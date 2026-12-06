@@ -243,6 +243,7 @@ void OvertoniumProcessor::setMpeEnabled(bool on) {
   // and would hang.
   mpeInstrument.releaseAllNotes();
   engine.allNotesOff();
+  keyDowns.fill(0);
   pedalChannels = 0;
   pedalDepths.fill(0.0f);
 
@@ -394,6 +395,7 @@ void OvertoniumProcessor::handleMidiMessage(const juce::MidiMessage &m) {
     return;
 
   followPedal(m);
+  followKeys(m);
 
   if (mpeWasOn) {
     // The sostenuto pedal goes to the engine. The parser keeps one state for
@@ -517,6 +519,14 @@ void OvertoniumProcessor::publishPlaying() noexcept {
                           std::memory_order_relaxed);
   bendShown.store(juce::jlimit(-1.0f, 1.0f, bend), std::memory_order_relaxed);
   wheelShown.store(modWheel, std::memory_order_relaxed);
+
+  std::array<juce::uint32, 4> keys{};
+  for (size_t note = 0; note < keyDowns.size(); ++note)
+    if (keyDowns[note] > 0)
+      keys[note / 32] |= 1u << (note % 32);
+
+  for (size_t i = 0; i < keys.size(); ++i)
+    keysShown[i].store(keys[i], std::memory_order_relaxed);
   // What the keyboard sends, before Aftertouch from is applied.
   pressureShown.store(
       juce::jlimit(0.0f, 1.0f, juce::jmax(channelPressure, held.pressure)),
@@ -605,11 +615,41 @@ void OvertoniumProcessor::applyPendingProgramChange() {
   applyFactoryPreset(index);
 }
 
-void OvertoniumProcessor::queueKeyboardNote(int note, int velocity) {
+void OvertoniumProcessor::queueKeyboardMessage(int status, int data1,
+                                               int data2) {
   const auto write = keyboardQueue.write(1);
 
   if (write.blockSize1 > 0)
-    keyboardNotes[(size_t)write.startIndex1] = {note, velocity};
+    keyboardMessages[(size_t)write.startIndex1] = {
+        (juce::uint8)status, (juce::uint8)juce::jlimit(0, 127, data1),
+        (juce::uint8)juce::jlimit(0, 127, data2)};
+}
+
+void OvertoniumProcessor::queueKeyboardNote(int note, int velocity) {
+  // A note-off of its own, rather than a note-on of velocity zero, since MPE
+  // reads a note-off's velocity.
+  if (velocity > 0)
+    queueKeyboardMessage(0x90, note, juce::jlimit(1, 127, velocity));
+  else
+    queueKeyboardMessage(0x80, note, 0);
+}
+
+void OvertoniumProcessor::queueKeyboardBend(float bend) {
+  const auto value = juce::jlimit(
+      0, 16383,
+      (int)std::lround(8192.0f + juce::jlimit(-1.0f, 1.0f, bend) *
+                                     (bend < 0.0f ? 8192.0f : 8191.0f)));
+  queueKeyboardMessage(0xe0, value & 0x7f, value >> 7);
+}
+
+void OvertoniumProcessor::queueKeyboardWheel(float wheel) {
+  queueKeyboardMessage(0xb0, 1,
+                       (int)std::lround(juce::jlimit(0.0f, 1.0f, wheel) * 127));
+}
+
+void OvertoniumProcessor::queueKeyboardPressure(float pressure) {
+  queueKeyboardMessage(
+      0xd0, (int)std::lround(juce::jlimit(0.0f, 1.0f, pressure) * 127), 0);
 }
 
 void OvertoniumProcessor::playKeyboardNotes() {
@@ -617,21 +657,28 @@ void OvertoniumProcessor::playKeyboardNotes() {
 
   const auto play = [this](int start, int size) {
     for (int i = start; i < start + size; ++i) {
-      const auto &k = keyboardNotes[(size_t)i];
-      const auto note = juce::jlimit(0, 127, k.note);
-
-      // A note on of velocity zero would also end it, but MPE reads a note
-      // off's own velocity.
-      handleMidiMessage(
-          k.velocity > 0
-              ? juce::MidiMessage::noteOn(
-                    1, note, (juce::uint8)juce::jlimit(1, 127, k.velocity))
-              : juce::MidiMessage::noteOff(1, note));
+      const auto &k = keyboardMessages[(size_t)i];
+      handleMidiMessage((k.status & 0xf0) == 0xd0
+                            ? juce::MidiMessage(k.status, k.data1)
+                            : juce::MidiMessage(k.status, k.data1, k.data2));
     }
   };
 
   play(read.startIndex1, read.blockSize1);
   play(read.startIndex2, read.blockSize2);
+}
+
+void OvertoniumProcessor::followKeys(const juce::MidiMessage &m) noexcept {
+  if (m.isNoteOn()) {
+    auto &downs = keyDowns[(size_t)m.getNoteNumber()];
+    downs = (juce::uint8)juce::jmin(255, downs + 1);
+  } else if (m.isNoteOff()) {
+    auto &downs = keyDowns[(size_t)m.getNoteNumber()];
+    downs = (juce::uint8)juce::jmax(0, downs - 1);
+  } else if (m.isAllNotesOff() || m.isAllSoundOff() ||
+             m.isResetAllControllers()) {
+    keyDowns.fill(0);
+  }
 }
 
 void OvertoniumProcessor::renderSegment(int scratchOffset, int numSamples) {

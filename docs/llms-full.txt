@@ -658,7 +658,7 @@ Last changed: 2026-12-06
 
 # Playing Overtonium
 
-How to play the instrument and control it from outside the window: MPE, legato and glide, the Playing and Tuning bars, the Settings menu, automation from a host with every parameter listed, macros that move a whole row from one control, and MIDI Learn for playing it from a controller.
+How to play the instrument and control it from outside the window: MPE, legato and glide, the Playing and Tuning bars, the Settings menu, automation from a host with every parameter listed, macros that move a whole row from one control, MIDI Learn for playing it from a controller, and the on-screen and computer keyboards for playing it without one.
 
 ## MPE
 
@@ -942,9 +942,15 @@ The mapping is saved with your project, along with the window size and the folde
 
 Two things to expect. A control jumps to the controller's current position, so a hardware knob turned to the top takes the parameter there the moment you touch it. And undo covers changes made on the panel, and leaves changes from a controller in place, for the same reason it leaves automation in place.
 
+## The on-screen keyboard
+
+**KEYS**, the button above the Dehli Musikk logo at the bottom left, opens a keyboard along the bottom of the window. It works in the standalone and in a host, and the window remembers whether it is open. Click a key to play it. A click near the back of a key plays it softly and one near the front edge plays it hard, and dragging along the keys plays each key you pass. Every key held lights, whether the mouse, the computer keys or a MIDI controller is playing it. A blue line along the back of the keys marks the ones the computer keys reach.
+
+On the left, OCTAVE and VELOCITY set the computer keys, each a screen over its − and + buttons. They do the same as Z, X, C and V, described below, and the screens follow either. On the right, PITCH, WHEEL and PRESSURE are wheels to drag up and down. PITCH bends the pitch and goes back to the middle when you let go. WHEEL is the mod wheel and stays where you leave it. PRESSURE is channel pressure on the keys held and goes back to nought when you let go. The wheels also show what a controller sends.
+
 ## Playing it from the computer keyboard
 
-**The standalone plays from the computer's keyboard**, so you can try it without a MIDI controller. The keys are laid out as a piano. The middle letter row is the white keys, A for middle C up to L for the D above the next C, and the row above it is the black keys, W, E, T, Y, U, O and P. Z and X move an octave down and up, and C and V make the notes softer and harder, in six steps from velocity 20 to 127. The keys start at middle C and velocity 100.
+**The standalone plays from the computer's keyboard**, so you can try it without a MIDI controller. The keys are laid out as a piano. The middle letter row is the white keys, A for middle C up to L for the D above the next C, and the row above it is the black keys, W, E, T, Y, U, O and P. Z and X move an octave down and up, and C and V make the notes softer and harder, in six steps from velocity 20 to 127. The keys start at middle C and velocity 100. With the on-screen keyboard open, its OCTAVE and VELOCITY screens show where they are.
 
 Keys pressed with Cmd, Ctrl or Alt are left alone, so the shortcuts work as before. When the window loses the keyboard, for example to a menu or another program, every note it holds is let go, so no note is left hanging. A MIDI controller plays at the same time as the keys. In a host the keys are the host's, and most hosts have a typing keyboard of their own.
 

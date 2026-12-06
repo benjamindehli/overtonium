@@ -75,11 +75,27 @@ public:
   void getStateInformation(juce::MemoryBlock &destData) override;
   void setStateInformation(const void *data, int sizeInBytes) override;
 
-  /// A note from the computer keyboard, played at the start of the next block
-  /// as if it came in on MIDI channel one. A velocity of zero ends the note.
-  /// Called from the message thread only. A note that finds the queue full is
-  /// dropped.
+  /// A note from the computer keyboard or the on-screen keyboard, played at
+  /// the start of the next block as if it came in on MIDI channel one. A
+  /// velocity of zero ends the note. Called from the message thread only, as
+  /// are the three below. A message that finds the queue full is dropped.
   void queueKeyboardNote(int note, int velocity);
+
+  /// The on-screen pitch bend, -1 to 1 against the BEND range.
+  void queueKeyboardBend(float bend);
+
+  /// The on-screen mod wheel and pressure, 0 to 1.
+  void queueKeyboardWheel(float wheel);
+  void queueKeyboardPressure(float pressure);
+
+  /// Whether a key is held down, by any controller or by the computer or
+  /// on-screen keyboard, as of the last block. A sustain pedal holding a note
+  /// after its key is up leaves the key up. Polled by the editor.
+  bool isKeyHeld(int note) const noexcept {
+    return note >= 0 && note < 128 &&
+           (keysShown[(size_t)(note / 32)].load(std::memory_order_relaxed) &
+            (1u << (note % 32))) != 0;
+  }
 
   /// Polled by the editor for the voice-count readout.
   int getActiveVoiceCount() const noexcept { return activeVoices.load(); }
@@ -398,18 +414,30 @@ private:
   float modWheel = 0.0f;
   std::atomic<int> activeVoices{0};
 
-  /// Notes from the computer keyboard on their way to the audio thread, one
-  /// writer and one reader, so neither waits on the other.
-  struct KeyboardNote {
-    int note = 0;
-    int velocity = 0;
+  /// MIDI from the computer and on-screen keyboards on its way to the audio
+  /// thread, one writer and one reader, so neither waits on the other.
+  struct KeyboardMessage {
+    juce::uint8 status = 0, data1 = 0, data2 = 0;
   };
 
   juce::AbstractFifo keyboardQueue{256};
-  std::array<KeyboardNote, 256> keyboardNotes{};
+  std::array<KeyboardMessage, 256> keyboardMessages{};
 
-  /// Plays whatever the computer keyboard has queued. Audio thread only.
+  void queueKeyboardMessage(int status, int data1, int data2);
+
+  /// Plays whatever the computer and on-screen keyboards have queued. Audio
+  /// thread only.
   void playKeyboardNotes();
+
+  /// How many note-ons each key has had without its note-off, over every
+  /// channel. Audio thread only.
+  std::array<juce::uint8, 128> keyDowns{};
+
+  /// Keeps keyDowns up to date with one message.
+  void followKeys(const juce::MidiMessage &) noexcept;
+
+  /// keyDowns as one bit a key, published at the end of every block.
+  std::array<std::atomic<juce::uint32>, 4> keysShown{};
 
   /// One bit per MIDI channel whose sustain pedal is down. Tracked here because
   /// with MPE on the parser takes the pedal and keeps it from the engine.

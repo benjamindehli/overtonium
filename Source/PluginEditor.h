@@ -11,6 +11,7 @@
 #include "ComputerKeys.h"
 #include "PluginProcessor.h"
 #include "UI/ChannelStrip.h"
+#include "UI/KeyboardBar.h"
 #include "UI/LookAndFeel.h"
 #include "UI/MacroPanel.h"
 #include "UI/NoiseStrip.h"
@@ -97,6 +98,16 @@ public:
   /// Which tool the button shows, and the cursor for it.
   void setTool(ovt::ui::PointerTool, ovt::ui::LinkCurve);
 
+  /// Fired when the KEYS button is clicked. The editor opens and closes
+  /// the keyboard along the bottom.
+  std::function<void()> onKeyboardClicked;
+
+  /// Lights the KEYS button while the keyboard is open.
+  void setKeyboardOpen(bool);
+
+  /// The KEYS button, for the tests.
+  ovt::ui::GlowButton &keyboardToggle() noexcept { return keyboardButton; }
+
   void resized() override;
   void mouseDown(const juce::MouseEvent &) override;
   void mouseMove(const juce::MouseEvent &) override;
@@ -139,6 +150,10 @@ private:
   ovt::ui::PointerTool tool = ovt::ui::PointerTool::Pointer;
   juce::Image toolIcon;
 
+  /// Opens the keyboard along the bottom, standing in the foot of the gutter
+  /// above the maker's badge.
+  ovt::ui::GlowButton keyboardButton;
+
   /// The maker's badge, in the empty foot of the gutter.
   std::unique_ptr<juce::Drawable> makersMark{ovt::ui::logoMakersMark()};
 };
@@ -164,6 +179,9 @@ public:
   /// Whether the computer keyboard plays notes. On in the standalone only,
   /// since in a host the keys are the host's. Public for the tests.
   void setComputerKeysEnabled(bool on);
+
+  /// The keyboard along the bottom, for the tests.
+  ovt::ui::KeyboardBar &keyboard() noexcept { return keyboardBar; }
 
   // ---- ovt::ui::LinkTarget ----
   bool isLinkEnabled() const override;
@@ -452,6 +470,9 @@ private:
   /// bar. Both start closed.
   ovt::ui::PlayingBar playingBar;
   ovt::ui::TuningBar tuningBar;
+
+  /// The keyboard along the bottom of the window.
+  ovt::ui::KeyboardBar keyboardBar;
   RowGutter gutter;
   ovt::ui::NoiseStrip noiseStrip;
 
@@ -474,7 +495,7 @@ private:
   /// size and zoom.
   ovt::ui::SectionMask collapsedSections = 0;
 
-  /// Which of the two bars are open, as kPlayingBar and kTuningBar bits.
+  /// Which bars are open, as kPlayingBar, kTuningBar and kKeyboardBar bits.
   /// Remembered with the session, like the fold mask.
   int openBars = 0;
 
@@ -515,6 +536,12 @@ private:
 
   /// Hands a note from the computer keyboard to the processor.
   void sendKeyboardNote(int note, int velocity);
+
+  /// Shows the computer keys' octave and velocity on the keyboard bar.
+  void showComputerKeys();
+
+  /// Hands the keyboard bar what the instrument is hearing.
+  void showKeyboardActivity();
 
   /// Ends the notes of keys that are up, or of every key once the window has
   /// lost the keyboard, which can happen without a key event to say so.

@@ -28,17 +28,16 @@ public:
   template <typename Send> bool press(int key, Send &&send) {
     switch (key) {
     case 'Z':
-      octave = octave > kLowestOctave ? octave - 1 : octave;
+      stepOctave(-1);
       return true;
     case 'X':
-      octave = octave < kHighestOctave ? octave + 1 : octave;
+      stepOctave(1);
       return true;
     case 'C':
-      velocityStep = velocityStep > 0 ? velocityStep - 1 : velocityStep;
+      stepVelocity(-1);
       return true;
     case 'V':
-      velocityStep = velocityStep + 1 < kVelocities.size() ? velocityStep + 1
-                                                           : velocityStep;
+      stepVelocity(1);
       return true;
     default:
       break;
@@ -83,6 +82,24 @@ public:
         return true;
     return false;
   }
+
+  /// Moves the keys by whole octaves, or steps the velocity, stopping at the
+  /// ends. For Z, X, C and V, and for the on-screen keyboard's buttons.
+  void stepOctave(int by) noexcept {
+    octave = octave + by < kLowestOctave    ? kLowestOctave
+             : octave + by > kHighestOctave ? kHighestOctave
+                                            : octave + by;
+  }
+
+  void stepVelocity(int by) noexcept {
+    const auto step = (int)velocityStep + by;
+    const auto last = (int)kVelocities.size() - 1;
+    velocityStep = (std::size_t)(step < 0 ? 0 : step > last ? last : step);
+  }
+
+  /// The note A plays, and how many notes the keys reach from it.
+  int lowestNote() const noexcept { return 60 + 12 * octave; }
+  static constexpr int kKeyCount = 16;
 
   int currentOctave() const noexcept { return octave; }
   int velocity() const noexcept { return kVelocities[velocityStep]; }

@@ -370,7 +370,7 @@ PAGES = [
         "jsonld": ["breadcrumbs"],
         "card": None,
         "card_404": "MPE, legato and glide, the Settings menu, automation, macros and MIDI Learn.",
-        "llms": "MPE, legato with one voice or as a top line over a polyphonic accompaniment, glide with a time on every channel and the two switches that set when it glides and what the time means, every entry in the Settings menu with its default, how the {parameters} host parameters are named and why automation keeps working when a release adds more, every one of them listed with its id, range and default, macros, and MIDI Learn.",
+        "llms": "MPE, legato with one voice or as a top line over a polyphonic accompaniment, glide with a time on every channel and the two switches that set when it glides and what the time means, every entry in the Settings menu with its default, how the {parameters} host parameters are named and why automation keeps working when a release adds more, every one of them listed with its id, range and default, macros, MIDI Learn, and playing it from the on-screen keyboard or the computer's keyboard.",
         "priority": "0.7",
     },
     {

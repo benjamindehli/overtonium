@@ -18,13 +18,19 @@ using ovt::ui::kScrollBarThickness;
 /// Breathing room between the noise channel and the scrolling series.
 constexpr int kMasterGap = 8;
 
+/// How much of the foot of the gutter the maker's badge keeps for itself,
+/// under the KEYS button.
+constexpr int kBadgeRoom = 44;
+
 /// The pointer tool button's height. It is taller than the header row it
 /// stands in, which is only as tall as the channel numbers need.
 constexpr int kToolButtonHeight = 22;
 
-/// The two bars under the top bar, as bits of OvertoniumEditor::openBars.
+/// The two bars under the top bar and the keyboard along the bottom, as bits
+/// of OvertoniumEditor::openBars.
 constexpr int kPlayingBar = 1;
 constexpr int kTuningBar = 2;
+constexpr int kKeyboardBar = 4;
 
 /// The narrowest window, in logical pixels: a usable stretch of mixer, and at
 /// least as wide as the top bar needs to lay itself out.
@@ -96,6 +102,19 @@ RowGutter::RowGutter() {
   };
 
   addAndMakeVisible(toolButton);
+
+  keyboardButton.setButtonText("KEYS");
+  keyboardButton.setTitle("Keyboard");
+  keyboardButton.setTooltip("Opens a keyboard along the bottom of the window, "
+                            "to play with the mouse, with pitch bend, mod "
+                            "wheel and pressure beside it");
+  keyboardButton.setColour(juce::TextButton::textColourOnId, lampLit);
+  keyboardButton.setWantsKeyboardFocus(false);
+  keyboardButton.onClick = [this] {
+    if (onKeyboardClicked)
+      onKeyboardClicked();
+  };
+  addAndMakeVisible(keyboardButton);
 
   // L and T, like a channel's M and S, with the full name in the tooltip and
   // the accessible title.
@@ -221,6 +240,22 @@ void RowGutter::resized() {
   toolButton.setBounds(
       header.withSizeKeepingCentre(header.getWidth() - 14, kToolButtonHeight));
   toolButton.toFront(false);
+
+  // Above the maker's badge, in the foot of the fader row, clear of the LEVEL
+  // caption, and hidden when the window is too short for it.
+  auto foot = rows[(size_t)Row::Fader];
+  foot.removeFromTop(20);
+  foot.removeFromBottom(kBadgeRoom);
+
+  const auto button =
+      juce::Rectangle<int>(7, foot.getBottom() - kToolButtonHeight,
+                           getWidth() - 14, kToolButtonHeight);
+  keyboardButton.setVisible(foot.getHeight() >= kToolButtonHeight);
+  keyboardButton.setBounds(button);
+}
+
+void RowGutter::setKeyboardOpen(bool open) {
+  keyboardButton.setToggleState(open, juce::dontSendNotification);
 }
 
 void RowGutter::placeCaps(Row row,
@@ -478,6 +513,7 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   content.addAndMakeVisible(topBar);
   content.addChildComponent(playingBar);
   content.addChildComponent(tuningBar);
+  content.addChildComponent(keyboardBar);
   content.addAndMakeVisible(gutter);
   content.addAndMakeVisible(noiseStrip);
   content.addAndMakeVisible(viewport);
@@ -695,15 +731,18 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   publishCollapsedSections();
 
   // Also before the heights, since an open bar takes height.
-  openBars = (int)state.getProperty(kOpenBars, 0) & (kPlayingBar | kTuningBar);
+  openBars = (int)state.getProperty(kOpenBars, 0) &
+             (kPlayingBar | kTuningBar | kKeyboardBar);
   playingBar.setVisible((openBars & kPlayingBar) != 0);
   tuningBar.setVisible((openBars & kTuningBar) != 0);
+  keyboardBar.setVisible((openBars & kKeyboardBar) != 0);
   topBar.setBarsOpen(playingBar.isVisible(), tuningBar.isVisible());
   topBar.onPlayingClicked = [this] { toggleBar(kPlayingBar); };
 
   // A bar that gains or loses a row takes the mixer's height with it.
   for (auto *bar : {static_cast<ovt::ui::OptionBar *>(&playingBar),
-                    static_cast<ovt::ui::OptionBar *>(&tuningBar)})
+                    static_cast<ovt::ui::OptionBar *>(&tuningBar),
+                    static_cast<ovt::ui::OptionBar *>(&keyboardBar)})
     bar->onHeightMayChange = [this] {
       if (getWidth() > 0) {
         applyResizeLimits();
@@ -711,6 +750,29 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
       }
     };
   topBar.onTuningClicked = [this] { toggleBar(kTuningBar); };
+
+  // The on-screen keyboard plays as the computer keys do, and moves and shows
+  // their octave and velocity.
+  gutter.setKeyboardOpen(keyboardBar.isVisible());
+  gutter.onKeyboardClicked = [this] { toggleBar(kKeyboardBar); };
+
+  keyboardBar.onNote = [this](int note, int velocity) {
+    sendKeyboardNote(note, velocity);
+  };
+  keyboardBar.onOctaveStep = [this](int step) {
+    computerKeys.stepOctave(step);
+    showComputerKeys();
+  };
+  keyboardBar.onVelocityStep = [this](int step) {
+    computerKeys.stepVelocity(step);
+    showComputerKeys();
+  };
+  keyboardBar.onBend = [this](float v) { plugin().queueKeyboardBend(v); };
+  keyboardBar.onWheel = [this](float v) { plugin().queueKeyboardWheel(v); };
+  keyboardBar.onPressure = [this](float v) {
+    plugin().queueKeyboardPressure(v);
+  };
+  showComputerKeys();
 
   // Clamped later by resized(), once the scroll range is known.
   scrollY = juce::jmax(0, (int)state.getProperty(kScroll, 0));
@@ -858,8 +920,10 @@ void OvertoniumEditor::setPresetName(const juce::String &name) {
 OvertoniumEditor::~OvertoniumEditor() {
   stopTimer();
 
-  // So a key held as the window closes does not leave its note sounding.
+  // So a key held as the window closes does not leave its note sounding, nor
+  // a key or a bend held with the mouse.
   setComputerKeysEnabled(false);
+  keyboardBar.letGo();
 
   if (auto *window = standaloneWindow.getComponent())
     window->removeComponentListener(this);
@@ -926,6 +990,11 @@ void OvertoniumEditor::resized() {
       bar->setBounds(area.removeFromTop(
           static_cast<ovt::ui::OptionBar *>(bar)->heightForWidth(
               logicalWidth)));
+
+  // The keyboard along the bottom, under the faders.
+  if (keyboardBar.isVisible())
+    keyboardBar.setBounds(
+        area.removeFromBottom(keyboardBar.heightForWidth(logicalWidth)));
 
   // Flush with the edges. The vertical breathing room is kStripPadY inside each
   // column.
@@ -1145,6 +1214,8 @@ int OvertoniumEditor::chromeHeight(int logicalWidth) const {
     height += playingBar.heightForWidth(logicalWidth);
   if ((openBars & kTuningBar) != 0)
     height += tuningBar.heightForWidth(logicalWidth);
+  if ((openBars & kKeyboardBar) != 0)
+    height += keyboardBar.heightForWidth(logicalWidth);
 
   return height;
 }
@@ -1158,7 +1229,9 @@ void OvertoniumEditor::toggleBar(int bar) {
 
   playingBar.setVisible((openBars & kPlayingBar) != 0);
   tuningBar.setVisible((openBars & kTuningBar) != 0);
+  keyboardBar.setVisible((openBars & kKeyboardBar) != 0);
   topBar.setBarsOpen(playingBar.isVisible(), tuningBar.isVisible());
+  gutter.setKeyboardOpen(keyboardBar.isVisible());
 
   {
     // See OvertoniumProcessor::stateLock.
@@ -2143,9 +2216,14 @@ bool OvertoniumEditor::keyPressed(const juce::KeyPress &key) {
   if (code >= 'a' && code <= 'z')
     code += 'A' - 'a';
 
-  return computerKeys.press(code, [this](int note, int velocity) {
+  const auto taken = computerKeys.press(code, [this](int note, int velocity) {
     sendKeyboardNote(note, velocity);
   });
+
+  if (taken)
+    showComputerKeys();
+
+  return taken;
 }
 
 bool OvertoniumEditor::keyStateChanged(bool isKeyDown) {
@@ -2168,6 +2246,25 @@ void OvertoniumEditor::setComputerKeysEnabled(bool on) {
 
 void OvertoniumEditor::sendKeyboardNote(int note, int velocity) {
   plugin().queueKeyboardNote(note, velocity);
+}
+
+void OvertoniumEditor::showComputerKeys() {
+  keyboardBar.showComputerKeys(computerKeys.lowestNote(),
+                               ovt::ComputerKeys::kKeyCount,
+                               computerKeys.velocity());
+}
+
+void OvertoniumEditor::showKeyboardActivity() {
+  if (!keyboardBar.isVisible())
+    return;
+
+  std::array<bool, 128> held{};
+  for (int note = 0; note < 128; ++note)
+    held[(size_t)note] = plugin().isKeyHeld(note);
+
+  keyboardBar.showPlaying(held, plugin().getBendPosition(),
+                          plugin().getWheelPosition(),
+                          plugin().getPressurePosition());
 }
 
 void OvertoniumEditor::followComputerKeys() {
@@ -2267,6 +2364,8 @@ void OvertoniumEditor::timerCallback() {
   // Its own region, at the other end of the window from the mixer.
   topBar.setOutputLevels(plugin().getOutputLevelLeft(),
                          plugin().getOutputLevelRight());
+
+  showKeyboardActivity();
 
   // How the instrument is being played, at the full rate.
   playingBar.showActivity(
