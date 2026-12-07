@@ -1861,8 +1861,11 @@ void testKeyboardBar(OvertoniumProcessor &p) {
     lit[62] = 127;
     keys.setHeld(lit);
     keys.advanceGlow(1.0);
-    check(keys.glowOf(60) > 0.3f && keys.glowOf(60) < keys.glowOf(62),
-          "a soft note lights dimmer than a hard one, and still clearly");
+    check(keys.glowOf(60) > 0.0f && keys.glowOf(60) < 0.25f * keys.glowOf(62),
+          "a soft note lights far dimmer than a hard one");
+    check(ovt::ui::PianoKeys::brightnessFor(0) <= 0.0f &&
+              ovt::ui::PianoKeys::brightnessFor(127) > 1.0f,
+          "from dark at nought to past full at 127");
     keys.setHeld({});
     keys.advanceGlow(1.0);
   }

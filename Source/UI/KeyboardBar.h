@@ -37,9 +37,12 @@ public:
   /// bright as its key was played hard.
   void setHeld(const std::array<juce::uint8, 128> &velocities);
 
-  /// How brightly a lamp glows for a key played at a velocity: dimmer for a
-  /// soft note, full for the hardest.
+  /// How brightly a lamp glows for a key played at a velocity: dark at
+  /// nought, rising in step with the velocity to kHardest at 127.
   static float brightnessFor(int velocity) noexcept;
+
+  /// The brightness of the hardest note, a little past full.
+  static constexpr float kHardest = 1.15f;
 
   /// How brightly a key's lamp glows, nought to one.
   float glowOf(int note) const noexcept { return glow[(size_t)note]; }

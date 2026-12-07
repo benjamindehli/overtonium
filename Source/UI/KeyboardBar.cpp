@@ -82,8 +82,9 @@ void PianoKeys::setComputerRange(int lowestNote, int count) {
 }
 
 float PianoKeys::brightnessFor(int velocity) noexcept {
-  // A soft note still lights clearly, at a little under half.
-  return 0.4f + 0.6f * juce::jlimit(0.0f, 1.0f, (float)velocity / 127.0f);
+  // From dark at nought, where only the key going down shows it is held, to
+  // a little brighter than full for the hardest note.
+  return kHardest * juce::jlimit(0.0f, 1.0f, (float)velocity / 127.0f);
 }
 
 void PianoKeys::setHeld(const std::array<juce::uint8, 128> &now) {
@@ -246,11 +247,14 @@ void PianoKeys::paint(juce::Graphics &g) {
                                          float corner, float brightness,
                                          float plastic) {
     // Dimmer, the lamp shows its own colour more and the plastic's white less.
+    // Past full, for the hardest notes, the plastic itself gets brighter.
+    const auto over = juce::jmax(0.0f, brightness - 1.0f);
     const auto lamp =
         OvertoniumLookAndFeel::lampFace(filament(brightness), true)
             .interpolatedWith(filament(brightness), 1.0f - brightness)
+            .brighter(0.6f * over)
             .darker(plastic);
-    const auto alpha = juce::jlimit(0.0f, 1.0f, std::sqrt(brightness) * 1.2f);
+    const auto alpha = juce::jlimit(0.0f, 1.0f, brightness * 1.25f);
 
     juce::ColourGradient down(lamp.darker(0.12f).withAlpha(alpha), face.getX(),
                               face.getY(), lamp.darker(0.22f).withAlpha(alpha),
