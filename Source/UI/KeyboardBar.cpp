@@ -16,9 +16,6 @@ constexpr float kBlackWidth = 0.62f;
 /// The softest a click plays, at the very back of a key.
 constexpr int kSoftest = 12;
 
-/// The mark along the back of the keys the computer keyboard reaches.
-constexpr float kRangeMark = 2.0f;
-
 /// How far a lit key's glow reaches onto the keys beside it.
 constexpr float kSpill = 5.0f;
 
@@ -503,18 +500,6 @@ void PianoKeys::paint(juce::Graphics &g) {
 
     catchLight(left, face.getX());
     catchLight(right, face.getRight() - 1.0f);
-  }
-
-  // Where the computer keys reach, a line along the back of those keys.
-  const auto from = juce::jmax(lowest, computerLowest);
-  const auto to = juce::jmin(highest, computerLowest + computerCount - 1);
-
-  if (from <= to) {
-    const auto left = keyBounds(from).getX();
-    const auto right = keyBounds(to).getRight();
-    g.setColour(colours::accent.withAlpha(0.85f));
-    g.fillRect(juce::Rectangle<float>(left + 1.0f, 0.0f, right - left - 2.0f,
-                                      kRangeMark));
   }
 
   // The octave names on the Cs, small, at the front edge.

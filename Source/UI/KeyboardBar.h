@@ -61,8 +61,8 @@ public:
   /// How long a key takes to go down and come back up, as a time constant.
   static constexpr double kTravel = 0.012;
 
-  /// The keys the computer keyboard reaches, which are marked along their
-  /// back edge. The shown range centres on them.
+  /// The keys the computer keyboard reaches. The shown range centres on
+  /// them.
   void setComputerRange(int lowest, int count);
 
   /// The lowest and highest keys shown, for the tests.

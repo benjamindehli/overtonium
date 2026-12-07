@@ -1,6 +1,6 @@
 Page: Playing Overtonium: MPE, automation, macros and MIDI Learn
 URL: https://benjamindehli.github.io/overtonium/playing/
-Last changed: 2026-12-06
+Last changed: 2026-12-07
 
 # Playing Overtonium
 
@@ -290,7 +290,7 @@ Two things to expect. A control jumps to the controller's current position, so a
 
 ## The on-screen keyboard
 
-**KEYS**, the button above the Dehli Musikk logo at the bottom left, opens a keyboard along the bottom of the window. It works in the standalone and in a host, and the window remembers whether it is open. Click a key to play it. A click near the back of a key plays it softly and one near the front edge plays it hard, and dragging along the keys plays each key you pass. Every key held goes down and lights, brighter the harder it was played, whether the mouse, the computer keys or a MIDI controller is playing it. A blue line along the back of the keys marks the ones the computer keys reach.
+**KEYS**, the button above the Dehli Musikk logo at the bottom left, opens a keyboard along the bottom of the window. It works in the standalone and in a host, and the window remembers whether it is open. Click a key to play it. A click near the back of a key plays it softly and one near the front edge plays it hard, and dragging along the keys plays each key you pass. Every key held goes down and lights, brighter the harder it was played, whether the mouse, the computer keys or a MIDI controller is playing it.
 
 On the left, OCTAVE and VELOCITY set the computer keys, each a screen over its − and + buttons. They do the same as Z, X, C and V, described below, and the screens follow either. On the right, PITCH, WHEEL and PRESSURE are wheels to drag up and down. PITCH bends the pitch and goes back to the middle when you let go. WHEEL is the mod wheel and stays where you leave it. PRESSURE is channel pressure on the keys held and goes back to nought when you let go. The wheels also show what a controller sends.
 
