@@ -16,7 +16,11 @@ namespace ovt::ui {
 ///
 /// A click near the back of a key plays it softly and one near the front edge
 /// plays it hard. Dragging along the keys plays each key the pointer reaches.
-class PianoKeys : public juce::Component {
+///
+/// A held key lights like a bulb behind the plastic, brighter the harder it
+/// was played. It takes a moment to come up, glows a little after the key is
+/// let go, and turns a deeper orange as it dims.
+class PianoKeys : public juce::Component, private juce::Timer {
 public:
   PianoKeys();
 
@@ -28,11 +32,37 @@ public:
   /// up, with a velocity of zero.
   std::function<void(int note, int velocity)> onNote;
 
-  /// Which keys are lit. Repaints only the keys that changed.
-  void setHeld(const std::array<bool, 128> &held);
+  /// Which keys are held and how hard each was played, 1 to 127, or nought
+  /// for a key that is up. The lamps follow over the next few frames, each as
+  /// bright as its key was played hard.
+  void setHeld(const std::array<juce::uint8, 128> &velocities);
 
-  /// The keys the computer keyboard reaches, which are marked along their
-  /// back edge. The shown range centres on them.
+  /// How brightly a lamp glows for a key played at a velocity: dark at
+  /// nought, rising in step with the velocity to kHardest at 127.
+  static float brightnessFor(int velocity) noexcept;
+
+  /// The brightness of the hardest note, a little past full.
+  static constexpr float kHardest = 1.15f;
+
+  /// How brightly a key's lamp glows, nought to one.
+  float glowOf(int note) const noexcept { return glow[(size_t)note]; }
+
+  /// Moves every lamp on by this much time towards whether its key is held,
+  /// and repaints the keys that changed. The timer calls it each frame while
+  /// a lamp is moving, and the tests call it directly.
+  void advanceGlow(double seconds);
+
+  /// How long a lamp takes to come up and to die away, as time constants.
+  static constexpr double kWarmUp = 0.02, kAfterglow = 0.05;
+
+  /// How far down a key is, nought to one. Held keys go down.
+  float pressOf(int note) const noexcept { return press[(size_t)note]; }
+
+  /// How long a key takes to go down and come back up, as a time constant.
+  static constexpr double kTravel = 0.012;
+
+  /// The keys the computer keyboard reaches. The shown range centres on
+  /// them.
   void setComputerRange(int lowest, int count);
 
   /// The lowest and highest keys shown, for the tests.
@@ -58,14 +88,15 @@ public:
   void letGo();
 
 private:
-  std::array<bool, 128> held{};
+  std::array<juce::uint8, 128> held{};
+  std::array<float, 128> glow{}, press{};
   int computerLowest = 60, computerCount = 16;
 
   /// The shown range, always from a C to a B.
   int lowest = 36, highest = 95;
 
-  /// The key the mouse is playing, or -1.
-  int mouseNote = -1;
+  /// The key the mouse is playing, or -1, and how hard.
+  int mouseNote = -1, mouseVelocity = 0;
 
   /// Works out the shown range from the width and the computer range.
   void chooseRange();
@@ -80,6 +111,25 @@ private:
   static int whiteIndex(int note) noexcept;
 
   void playMouseNote(int note, int velocity);
+
+  /// The velocity a key is held at, by the mouse or as setHeld says, or
+  /// nought.
+  int heldVelocity(int note) const noexcept {
+    return note == mouseNote
+               ? juce::jmax(mouseVelocity, (int)held[(size_t)note])
+               : (int)held[(size_t)note];
+  }
+
+  bool isLit(int note) const noexcept { return heldVelocity(note) > 0; }
+
+  /// How bright a key's lamp is heading for.
+  float glowTarget(int note) const noexcept {
+    return isLit(note) ? brightnessFor(heldVelocity(note)) : 0.0f;
+  }
+
+  /// Starts the timer if any lamp has somewhere to go.
+  void startGlowing();
+  void timerCallback() override;
 };
 
 /// A wheel standing in a slot, like a keyboard's pitch and mod wheels, that
@@ -158,8 +208,8 @@ public:
   void showComputerKeys(int lowest, int count, int velocity);
 
   /// What the instrument is hearing, from every source.
-  void showPlaying(const std::array<bool, 128> &held, float bend, float wheel,
-                   float pressure);
+  void showPlaying(const std::array<juce::uint8, 128> &held, float bend,
+                   float wheel, float pressure);
 
   /// Ends whatever the mouse is holding, as if it were let go.
   void letGo();

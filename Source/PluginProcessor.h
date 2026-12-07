@@ -97,6 +97,15 @@ public:
             (1u << (note % 32))) != 0;
   }
 
+  /// How hard a held key was played, 1 to 127, or nought for a key that is
+  /// up, as of the last block. The velocity of its latest note-on. Polled by
+  /// the editor.
+  int keyVelocity(int note) const noexcept {
+    return note >= 0 && note < 128
+               ? velocityShown[(size_t)note].load(std::memory_order_relaxed)
+               : 0;
+  }
+
   /// Polled by the editor for the voice-count readout.
   int getActiveVoiceCount() const noexcept { return activeVoices.load(); }
 
@@ -438,6 +447,13 @@ private:
 
   /// keyDowns as one bit a key, published at the end of every block.
   std::array<std::atomic<juce::uint32>, 4> keysShown{};
+
+  /// Each key's latest note-on velocity. Audio thread only.
+  std::array<juce::uint8, 128> keyVelocities{};
+
+  /// keyVelocities for the keys held, nought for the rest, published at the
+  /// end of every block.
+  std::array<std::atomic<juce::uint8>, 128> velocityShown{};
 
   /// One bit per MIDI channel whose sustain pedal is down. Tracked here because
   /// with MPE on the parser takes the pedal and keeps it from the engine.
