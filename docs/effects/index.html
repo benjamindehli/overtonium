@@ -6,7 +6,7 @@
         <title>Overtonium effects: character, echo, reverb, converter and CLIP</title>
         <meta
             name="description"
-            content="Overtonium&#x27;s top bar: fourteen oscillator characters, wobble, a resonator, bus drive, three echoes, three reverbs, a lo-fi converter and eight clip machines."
+            content="Overtonium&#x27;s top bar: fourteen oscillator characters, wobble, a resonator, bus drive, three echoes, three reverbs, a lo-fi converter and nine clip machines."
         />
         <meta name="author" content="Benjamin Dehli" />
         <meta name="robots" content="max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -21,7 +21,7 @@
         <meta property="og:title" content="Overtonium effects: character, echo, reverb, converter and CLIP" />
         <meta
             property="og:description"
-            content="The bar across the top of Overtonium: fourteen oscillator characters that set which oscillator every partial is modelled on, a wobble across the whole series, a resonator of 88 sympathetic strings that resonate with what you play, a bus drive that responds to how hard you play, an echo and a reverb with three machines each, a lo-fi converter, and an output stage with eight clip machines including a lookahead limiter, a measured console mix bus and a measured cassette recorder."
+            content="The bar across the top of Overtonium: fourteen oscillator characters that set which oscillator every partial is modelled on, a wobble across the whole series, a resonator of 88 sympathetic strings that resonate with what you play, a bus drive that responds to how hard you play, an echo and a reverb with three machines each, a lo-fi converter, and an output stage with nine clip machines including a lookahead limiter, a measured console mix bus, a measured cassette recorder and a measured microphone preamp."
         />
         <meta property="og:image" content="https://benjamindehli.github.io/overtonium/overtonium-card-effects.jpg" />
         <meta property="og:image:type" content="image/jpeg" />
@@ -33,7 +33,7 @@
         <meta name="twitter:title" content="Overtonium effects: character, echo, reverb, converter and CLIP" />
         <meta
             name="twitter:description"
-            content="The bar across the top of Overtonium: fourteen oscillator characters that set which oscillator every partial is modelled on, a wobble across the whole series, a resonator of 88 sympathetic strings that resonate with what you play, a bus drive that responds to how hard you play, an echo and a reverb with three machines each, a lo-fi converter, and an output stage with eight clip machines including a lookahead limiter, a measured console mix bus and a measured cassette recorder."
+            content="The bar across the top of Overtonium: fourteen oscillator characters that set which oscillator every partial is modelled on, a wobble across the whole series, a resonator of 88 sympathetic strings that resonate with what you play, a bus drive that responds to how hard you play, an echo and a reverb with three machines each, a lo-fi converter, and an output stage with nine clip machines including a lookahead limiter, a measured console mix bus, a measured cassette recorder and a measured microphone preamp."
         />
         <meta name="twitter:image" content="https://benjamindehli.github.io/overtonium/overtonium-card-effects.jpg" />
         <meta name="twitter:image:alt" content="The Overtonium wordmark over the plugin window, captioned Effects." />
@@ -50,7 +50,7 @@
                 "@id": "https://benjamindehli.github.io/overtonium/effects/#webpage",
                 "url": "https://benjamindehli.github.io/overtonium/effects/",
                 "name": "Overtonium effects: character, echo, reverb, converter and CLIP",
-                "description": "Overtonium's top bar: fourteen oscillator characters, wobble, a resonator, bus drive, three echoes, three reverbs, a lo-fi converter and eight clip machines.",
+                "description": "Overtonium's top bar: fourteen oscillator characters, wobble, a resonator, bus drive, three echoes, three reverbs, a lo-fi converter and nine clip machines.",
                 "inLanguage": "en-GB",
                 "isPartOf": {
                     "@id": "https://benjamindehli.github.io/overtonium/#website"
@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-06",
+                "dateModified": "2026-12-08",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/effects/#breadcrumb"
                 }
@@ -500,7 +500,7 @@
                 <section id="clip">
                     <h2>CLIP</h2>
                     <p>
-                        Eight machines behind one button, on the finished output after the master fader, so the master fader sets how hard they are
+                        Nine machines behind one button, on the finished output after the master fader, so the master fader sets how hard they are
                         driven. The fader and the choice are both saved with the preset, so how hard a patch drives this stage is part of the patch.
                         <strong>Soft</strong> is linear up to seven tenths and then rounds off, gradually and symmetrically. It is the default, and
                         about half the factory presets use it. <strong>Hard</strong> is a wall at full scale: the signal passes unchanged until it
@@ -538,29 +538,39 @@
                         held at the same level as the others for a quiet signal.
                     </p>
                     <p>
+                        <strong>Preamp</strong> is a microphone channel of a PA mixer, measured by playing a test signal into its microphone input and
+                        recording its output, into the Limiter with its ceiling at -0.1 dBFS. The tone controls are at a usual setting, the bass a
+                        little up and the treble a little more. A quiet signal picks up a little second harmonic from the first stage. Driven harder,
+                        the second stage clips one half of the wave flat while the other half rounds over, and its input capacitor charges on every
+                        peak, so a loud wave narrows into thin pulses and gets buzzier and thinner where the others get louder. After a burst loud
+                        enough to overdrive it hard, the channel goes quiet for a moment while the capacitor drains, then comes back. It runs at eight
+                        times the sample rate inside, so the hard clipping stays clean of aliasing. It is held at the same level as the others for a
+                        quiet signal.
+                    </p>
+                    <p>
                         Off lets the output go past full scale and reach the host unchanged. Use it when something later in the chain catches the
-                        peaks. All eight keep the output within full scale. That limit is the purpose of the stage itself, and each shape stays within
-                        it however hard it is driven. The button shortens Asymmetric to ASYM, Limiter to LIMIT, Console to CNSL, Cassette to CASS and
-                        Print to PRNT to fit, while the menu and your host's automation lane show the full names. It sits under the meter with the
-                        converter readouts, because together they are everything that happens to the signal on its way out. The switch is also in the
-                        Settings menu.
+                        peaks. All nine keep the output within full scale. That limit is the purpose of the stage itself, and each shape stays within
+                        it however hard it is driven. The button shortens Asymmetric to ASYM, Limiter to LIMIT, Console to CNSL, Cassette to CASS,
+                        Print to PRNT and Preamp to PRE to fit, while the menu and your host's automation lane show the full names. It sits under the
+                        meter with the converter readouts, because together they are everything that happens to the signal on its way out. The switch
+                        is also in the Settings menu.
                     </p>
                     <p>
                         With <strong>Limiter lookahead</strong> switched on in the Settings menu, the Limiter looks two milliseconds ahead. The gain
                         reduction is already in place when the peak arrives, and that is what separates a true limiter from a clipper. This adds
                         latency. A plugin whose latency changed with the preset would make the host rebuild its processing graph every time, so the
-                        latency applies to all eight machines and to the stage when it is off. Overtonium reports 108 samples at 48 kHz, a little over
+                        latency applies to all nine machines and to the stage when it is off. Overtonium reports 108 samples at 48 kHz, a little over
                         two milliseconds, which your host compensates for on playback.
                     </p>
                     <p>
                         <strong>It is off by default</strong>, and the plugin then reports only the bus stage's 12 samples. Only the Limiter, Console,
-                        Cassette and Print use the lookahead and most factory presets use another machine or Off, so with it on most patches would pay
-                        two milliseconds of latency that only those four use. The limiter works with it off too. The detector then sees a single
-                        sample, so the gain is exact and immediate and the ceiling still holds. But the gain loses its smoothing, and a gain that
-                        jumps in steps is a distortion in itself, about fifteen times as much. It is in Settings because the latency the plugin
+                        Cassette, Print and Preamp use the lookahead and most factory presets use another machine or Off, so with it on most patches
+                        would pay two milliseconds of latency that only those five use. The limiter works with it off too. The detector then sees a
+                        single sample, so the gain is exact and immediate and the ceiling still holds. But the gain loses its smoothing, and a gain
+                        that jumps in steps is a distortion in itself, about fifteen times as much. It is in Settings because the latency the plugin
                         reports to your host stays fixed across presets, and the bar holds what a preset changes. If you rely on the Limiter, Console,
-                        Cassette or Print and want them smooth, switch it on. Most hosts pick up the new figure while running, and some only when
-                        playback stops or on reload, so choose before a take.
+                        Cassette, Print or Preamp and want them smooth, switch it on. Most hosts pick up the new figure while running, and some only
+                        when playback stops or on reload, so choose before a take.
                     </p>
                 </section>
 

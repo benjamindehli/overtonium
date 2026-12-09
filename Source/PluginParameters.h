@@ -32,7 +32,7 @@ inline constexpr const char *tuningRootId = "tuningRoot";
 inline constexpr const char *referenceHzId = "referenceHz";
 inline constexpr const char *safetyClipId = "safetyClip";
 
-/// Which of the eight machines the output stage uses, when it is on. Kept
+/// Which of the nine machines the output stage uses, when it is on. Kept
 /// beside the safetyClip switch, as echoTypeId is beside echoOn.
 inline constexpr const char *clipTypeId = "clipType";
 
@@ -40,7 +40,7 @@ inline constexpr const char *clipTypeId = "clipType";
 ///
 /// A session parameter in kSessionParamIds, so the latency belongs to the
 /// session and presets leave it alone. Off by default, since only the Limiter,
-/// Console, Cassette and Print use the lookahead.
+/// Console, Cassette, Print and Preamp use the lookahead.
 inline constexpr const char *lookaheadId = "lookahead";
 inline constexpr const char *mpeId = "mpe";
 inline constexpr const char *lofiRateId = "lofiRate";

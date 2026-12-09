@@ -61,8 +61,8 @@ endif()
 # ------------------------------------------------------------------------------------------
 include(FetchContent)
 FetchContent_Declare(dm_plugin_core
-    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/a9fb9da08467e674e131af22ce92d80a0e67822c.tar.gz
-    URL_HASH SHA256=fcf0fb8bd87b0712d5846463162826588797b0ffbafe9c7a498b951acc4ddfcc)
+    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/2832655dd34e8f634c7b7cea4783dd80be2b7e72.tar.gz
+    URL_HASH SHA256=0ca36f38140945b6bd91691cf465dd67917c5d7e76a16a177047a0531740c60b)
 FetchContent_MakeAvailable(dm_plugin_core)
 
 # ------------------------------------------------------------------------------------------

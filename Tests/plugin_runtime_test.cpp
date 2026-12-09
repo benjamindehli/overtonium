@@ -215,7 +215,7 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
       {ovt::params::slideDestId, 3},    {ovt::params::lofiRateId, 8},
       {ovt::params::lofiBitsId, 9},     {ovt::params::echoTypeId, 3},
       {ovt::params::reverbTypeId, 3},   {ovt::params::glideTriggerId, 2},
-      {ovt::params::glideModeId, 2},    {ovt::params::clipTypeId, 8},
+      {ovt::params::glideModeId, 2},    {ovt::params::clipTypeId, 9},
   };
 
   for (const auto &list : globals)
@@ -223,6 +223,15 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
           juce::String(list.id).toStdString() + " offers " +
               std::to_string(list.entries) + " and has " +
               std::to_string(entriesOf(list.id)));
+
+  // A host saves a choice as its index, so a new output machine goes on the
+  // end and every saved session keeps the machine it had.
+  if (auto *clip = dynamic_cast<juce::AudioParameterChoice *>(
+          p.apvts.getParameter(ovt::params::clipTypeId)))
+    check(clip->choices.size() == 9 && clip->choices[7] == "Print" &&
+              clip->choices[8] == "Preamp",
+          "Preamp is the last output machine, after Print, so saved sessions "
+          "keep theirs");
 
   // Retune is a time, from a jump to a second, with its default where the old
   // Fast was.
@@ -1641,7 +1650,7 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
         "and does not move when the character does (" +
             std::to_string(p.getLatencySamples()) + ")");
 
-  // The lookahead belongs to four of the eight types and is paid by all of
+  // The lookahead belongs to five of the nine types and is paid by all of
   // them, so switching the stage off has to leave the figure alone.
   auto *clip = p.apvts.getParameter(ovt::params::safetyClipId);
   clip->setValueNotifyingHost(0.0f);

@@ -12,7 +12,7 @@ There are three layers, and the boundary between the first two is the important 
 
 **A UI layer** under `Source/UI/`, which draws the mixer and leaves how sound is made to the DSP core.
 
-The output stage lives in a library of its own. The eight machines at the end of the signal chain, with Console and Cassette among them, and the small filters the effects share, are in [dehli-musikk-plugin-core](https://github.com/benjamindehli/dehli-musikk-plugin-core), the library the Dehli Musikk plugins share. It is plain C++17 that uses only the standard library, so the DSP core still compiles from a bare compiler with it. CMakeLists.txt pins it by commit and checks the archive's hash, as it does JUCE.
+The output stage lives in a library of its own. The nine machines at the end of the signal chain, with Console, Cassette and Preamp among them, and the small filters the effects share, are in [dehli-musikk-plugin-core](https://github.com/benjamindehli/dehli-musikk-plugin-core), the library the Dehli Musikk plugins share. It is plain C++17 that uses only the standard library, so the DSP core still compiles from a bare compiler with it. CMakeLists.txt pins it by commit and checks the archive's hash, as it does JUCE.
 
 The look is shared the same way. The look and feel, the knobs, the lamp buttons, the segment readouts, the meters, the paint cache, the grain and the palette are in the library's `dm_gui` JUCE module, which each plugin compiles with its own JUCE settings. `Source/UI/Theme.h` brings them into `ovt::ui` under the names the editor uses.
 

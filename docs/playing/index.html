@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-07",
+                "dateModified": "2026-12-08",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/playing/#breadcrumb"
                 }
@@ -683,10 +683,10 @@
                                     <td>off by default</td>
                                     <td>
                                         Whether the Limiter can look ahead at the incoming signal. On makes it smoother but adds two milliseconds of
-                                        latency on every shape. Only the Limiter, Console, Cassette and Print use the lookahead, but the latency has
-                                        to stay the same for every patch. The plugin always reports its latency to your host, so the host can line it
-                                        up with your other tracks: 12 samples for the bus stage, a quarter of a millisecond at 48 kHz, and two
-                                        milliseconds more with this on. Some hosts leave an instrument's latency uncompensated below a threshold:
+                                        latency on every shape. Only the Limiter, Console, Cassette, Print and Preamp use the lookahead, but the
+                                        latency has to stay the same for every patch. The plugin always reports its latency to your host, so the host
+                                        can line it up with your other tracks: 12 samples for the bus stage, a quarter of a millisecond at 48 kHz, and
+                                        two milliseconds more with this on. Some hosts leave an instrument's latency uncompensated below a threshold:
                                         Bitwig Studio does so under 64 samples, so it lines Overtonium up only with this on. The only setting here
                                         that changes what it reports
                                     </td>
@@ -1018,7 +1018,7 @@
                                     <tr>
                                         <td><code>Clip Type</code></td>
                                         <td><code>clipType</code></td>
-                                        <td>Soft, Hard, Asymmetric, Limiter, Fold, Console, Cassette, Print</td>
+                                        <td>Soft, Hard, Asymmetric, Limiter, Fold, Console, Cassette, Print, Preamp</td>
                                         <td>Soft</td>
                                     </tr>
                                     <tr>
