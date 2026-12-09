@@ -396,8 +396,9 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
               "peaks, Hard cuts them flat, Asymmetric bends one half of the "
               "wave first, Limiter turns the level down, Fold folds the "
               "wave back, Console is a mixing console's bus, Cassette a "
-              "cassette recorder and Print the console printed to the "
-              "cassette. Off lets the output go past full scale.");
+              "cassette recorder, Print the console printed to the "
+              "cassette and Preamp a PA mixer's microphone channel. Off "
+              "lets the output go past full scale.");
 
   clipButton.onClick = [this] {
     showMenuUnder(clipButton, buildClipMenu(),
