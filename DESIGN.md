@@ -1410,13 +1410,15 @@ What follows is what is particular to Overtonium.
 
 **Every machine stays within full scale through the whole instrument.** The library tests each machine at drives up to 400 times on its own. Here they are tested through the whole instrument as well, at three sample rates.
 
-**Soft is the default, and matches what came before it.** A test checks it bit for bit against the formula of the single soft clipper that came before the eight, written out longhand, so a patch made for that clipper sounds the same.
+**Soft is the default, and matches what came before it.** The library tests the plain curve bit for bit against the formula of the single soft clipper that came before the eight, written out longhand, so a patch made for that clipper keeps its curve.
+
+**Soft, Hard, Asymmetric and Fold are alias-free here.** The engine prepares the stage with the library's alias-free curves: only what each curve adds past its knee is worked out at four times the rate, through linear-phase half-bands, and read through its antiderivative. Below the knee the signal is bit for bit what it was, 18 samples late. Read once per sample, a loud high note through these curves left aliases 12 to 27 dB under the fundamental, and alias-free every alias under 20 kHz is 79 dB or more under. The 18 samples are paid on every machine and with the stage off, like the lookahead, and a loud high note on Soft, Hard or Asymmetric comes out 1 to 2.5 dB quieter, from the aliases taken away and the limiter that holds the curves' overshoot to full scale.
 
 **Asymmetric is called Asymmetric** because bias is the mechanism, and this file already uses that word for the offset that several of the characters have. The name on the bar describes the result.
 
 **Console, Cassette and Preamp are held at unity for a quiet 1 kHz tone**, so choosing one keeps how loud a patch is. Like Print, each runs only while it is chosen, and the other machines come out exactly as they did before them.
 
-**Every machine pays the latency, and so does the stage when it is off**, for the same reason the bus drive gives. A stage that reported a different figure for each patch would make the host re-plan its graph every time a preset was chosen. With the lookahead on, the bus stage and the output stage together come to 108 samples at 48 kHz, a little over two milliseconds. With it off, the figure is the bus stage's 12.
+**Every machine pays the latency, and so does the stage when it is off**, for the same reason the bus drive gives. A stage that reported a different figure for each patch would make the host re-plan its graph every time a preset was chosen. With the lookahead on, the bus stage and the output stage together come to 126 samples at 48 kHz, about two and a half milliseconds. With it off, the figure is 30: the bus stage's 12 and the alias-free curves' 18.
 
 **The lookahead is off by default, and Settings switches it on.** That setting is the one thing allowed to change the figure, because a session setting is out of reach of a preset or the bar. It is off by default because only the Limiter, Console, Cassette, Print and Preamp use the window, and most factory presets use other machines, so with it on most patches would pay two milliseconds for a window they leave unused. With it off the Limiter is rougher but still holds the ceiling, as the library's notes explain.
 

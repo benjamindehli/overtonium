@@ -15603,7 +15603,9 @@ void testLofi() {
   // restarted every block would make them drift. Counted past the latency of
   // the bus and output stages, whose leading silence would count as the
   // longest hold of all.
-  const int late = BusDrive::kLatency + dm::OutputStage::lookaheadSamples(sr);
+  const int late =
+      BusDrive::kLatency +
+      dm::OutputStage::latencySamples(sr, true, SynthEngine::kAliasFreeCurves);
 
   int longest = 1, run = 1;
   for (int n = late + 1; n < N; ++n) {

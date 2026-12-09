@@ -10,7 +10,7 @@ void SynthEngine::prepare(double newSampleRate) {
   sampleRate = std::max(1.0, newSampleRate);
   renderRate = sampleRate;
 
-  outputStage.prepare(sampleRate);
+  outputStage.prepare(sampleRate, kAliasFreeCurves);
   sympathetic.prepare(sampleRate);
 
   // Builds the oscillator tables the first time through, which takes about

@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-08",
+                "dateModified": "2026-12-09",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/effects/#breadcrumb"
                 }
@@ -509,7 +509,8 @@
                         ones, so it changes the sound as well as the level. <strong>Limiter</strong> keeps the shape of the wave. It turns the level
                         down as the signal approaches the ceiling and lets it back up afterwards. <strong>Fold</strong> folds the wave back on itself,
                         where the others flatten it. This makes far more harmonics than the others, and they move with the level, so it sounds tonal
-                        where the others crunch.
+                        where the others crunch. These four are worked out at four times the sample rate past the point where they start to bend, so a
+                        loud high note stays clean of aliasing, and below that point the signal comes through exactly as it arrived.
                     </p>
                     <p>
                         <strong>Console</strong> is a console's mix bus, measured from a real chain at the settings it is used at: a transformer, a
@@ -559,15 +560,16 @@
                         With <strong>Limiter lookahead</strong> switched on in the Settings menu, the Limiter looks two milliseconds ahead. The gain
                         reduction is already in place when the peak arrives, and that is what separates a true limiter from a clipper. This adds
                         latency. A plugin whose latency changed with the preset would make the host rebuild its processing graph every time, so the
-                        latency applies to all nine machines and to the stage when it is off. Overtonium reports 108 samples at 48 kHz, a little over
-                        two milliseconds, which your host compensates for on playback.
+                        latency applies to all nine machines and to the stage when it is off. Overtonium reports 126 samples at 48 kHz, about two and
+                        a half milliseconds, which your host compensates for on playback.
                     </p>
                     <p>
-                        <strong>It is off by default</strong>, and the plugin then reports only the bus stage's 12 samples. Only the Limiter, Console,
-                        Cassette, Print and Preamp use the lookahead and most factory presets use another machine or Off, so with it on most patches
-                        would pay two milliseconds of latency that only those five use. The limiter works with it off too. The detector then sees a
-                        single sample, so the gain is exact and immediate and the ceiling still holds. But the gain loses its smoothing, and a gain
-                        that jumps in steps is a distortion in itself, about fifteen times as much. It is in Settings because the latency the plugin
+                        <strong>It is off by default</strong>, and the plugin then reports 30 samples: 12 for the bus stage and 18 for the clean
+                        curves of Soft, Hard, Asymmetric and Fold, which every machine pays for the same reason. Only the Limiter, Console, Cassette,
+                        Print and Preamp use the lookahead and most factory presets use another machine or Off, so with it on most patches would pay
+                        two milliseconds of latency that only those five use. The limiter works with it off too. The detector then sees a single
+                        sample, so the gain is exact and immediate and the ceiling still holds. But the gain loses its smoothing, and a gain that
+                        jumps in steps is a distortion in itself, about fifteen times as much. It is in Settings because the latency the plugin
                         reports to your host stays fixed across presets, and the bar holds what a preset changes. If you rely on the Limiter, Console,
                         Cassette, Print or Preamp and want them smooth, switch it on. Most hosts pick up the new figure while running, and some only
                         when playback stops or on reload, so choose before a take.

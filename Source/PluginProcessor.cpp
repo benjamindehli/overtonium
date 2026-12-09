@@ -85,10 +85,13 @@ OvertoniumProcessor::OvertoniumProcessor()
   paramCache.connect(apvts);
   mpeInstrument.addListener(this);
 
-  // The bus stage's latency, which is the same at every rate, known before the
-  // host prepares the plugin. A host that asks before it activates the plugin
-  // gets the right answer too. prepareToPlay adds the lookahead when it is on.
-  setLatencySamples(ovt::BusDrive::kLatency);
+  // The bus stage's latency and the output stage's curves', which are the
+  // same at every rate, known before the host prepares the plugin. A host that
+  // asks before it activates the plugin gets the right answer too.
+  // prepareToPlay adds the lookahead when it is on.
+  setLatencySamples(ovt::BusDrive::kLatency +
+                    dm::OutputStage::latencySamples(
+                        0.0, false, ovt::SynthEngine::kAliasFreeCurves));
 
   // Listens to itself to tell a person's edits from automation. See
   // audioProcessorParameterChangeGestureBegin.
@@ -213,10 +216,11 @@ void OvertoniumProcessor::prepareToPlay(double sampleRate,
                                         int maximumExpectedSamplesPerBlock) {
   engine.prepare(sampleRate);
 
-  // Two stages add latency: the bus stage's oversampling filters and the output
-  // stage's limiter lookahead. Both delay by the same amount whatever the
-  // patch, so the reported latency stays the same across presets. The Settings
-  // lookahead switch alone changes it. See BusDrive::kLatency,
+  // Two stages add latency: the bus stage's oversampling filters, and the
+  // output stage's alias-free curves and its limiter lookahead. All of them
+  // delay by the same amount whatever the patch, so the reported latency stays
+  // the same across presets. The Settings lookahead switch alone changes it.
+  // See BusDrive::kLatency, dm::Curves::kLatency,
   // dm::OutputStage::kLookaheadSeconds and reportLatency.
   hostRate = sampleRate;
   setLatencySamples(latencyAtThisRate());
@@ -592,9 +596,9 @@ void OvertoniumProcessor::timerCallback() {
 
 int OvertoniumProcessor::latencyAtThisRate() const {
   return ovt::BusDrive::kLatency +
-         (paramCache.lookahead->load() > 0.5f
-              ? dm::OutputStage::lookaheadSamples(hostRate)
-              : 0);
+         dm::OutputStage::latencySamples(hostRate,
+                                         paramCache.lookahead->load() > 0.5f,
+                                         ovt::SynthEngine::kAliasFreeCurves);
 }
 
 void OvertoniumProcessor::reportLatency() {
