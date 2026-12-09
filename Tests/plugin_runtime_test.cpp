@@ -1588,20 +1588,25 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
     return out;
   };
 
-  // Off by default, so the figure is the bus stage's few samples alone.
+  // Off by default, so the figure is the bus stage's few samples and the
+  // curves' alone.
+  const int unahead = ovt::BusDrive::kLatency +
+                      dm::OutputStage::latencySamples(
+                          48000.0, false, ovt::SynthEngine::kAliasFreeCurves);
   auto *ahead = p.apvts.getParameter(ovt::params::lookaheadId);
 
   check(ahead != nullptr && ahead->getDefaultValue() < 0.5f,
         "the lookahead is off by default");
-  check(p.getLatencySamples() == ovt::BusDrive::kLatency,
-        "so the plugin reports only the bus stage (" +
+  check(p.getLatencySamples() == unahead,
+        "so the plugin reports only the bus stage and the curves (" +
             std::to_string(p.getLatencySamples()) + " samples)");
 
   // Before any host has prepared it, since a host may ask that early.
   {
     const auto fresh = std::make_unique<OvertoniumProcessor>();
-    check(fresh->getLatencySamples() == ovt::BusDrive::kLatency,
-          "a new instance reports the bus stage before it is prepared (" +
+    check(fresh->getLatencySamples() == unahead,
+          "a new instance reports the bus stage and the curves before it is "
+          "prepared (" +
               std::to_string(fresh->getLatencySamples()) + " samples)");
   }
 
@@ -1637,10 +1642,11 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
             std::to_string(differs(valve, bulb)) + ")");
 
   // Every character, including None, costs the same few samples. The output
-  // stage's lookahead is in the figure too and is paid on every clip type and
-  // with the clipper off.
-  const auto expected =
-      ovt::BusDrive::kLatency + dm::OutputStage::lookaheadSamples(48000.0);
+  // stage's lookahead and its alias-free curves are in the figure too and are
+  // paid on every clip type and with the clipper off.
+  const auto expected = ovt::BusDrive::kLatency +
+                        dm::OutputStage::latencySamples(
+                            48000.0, true, ovt::SynthEngine::kAliasFreeCurves);
 
   check(idle == expected, "both stages' latency is reported (" +
                               std::to_string(idle) + " samples, expected " +
@@ -1673,8 +1679,8 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
   ahead->setValueNotifyingHost(0.0f);
   p.prepareToPlay(48000.0, 512);
 
-  check(p.getLatencySamples() == ovt::BusDrive::kLatency,
-        "refusing it leaves only the bus stage (" +
+  check(p.getLatencySamples() == unahead,
+        "refusing it leaves only the bus stage and the curves (" +
             std::to_string(p.getLatencySamples()) + " samples)");
 
   ahead->setValueNotifyingHost(1.0f);
