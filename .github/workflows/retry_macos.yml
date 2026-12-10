@@ -1,0 +1,75 @@
+name: Retry macOS
+
+# Runs the macOS workflow's job again when GitHub found no machine for it.
+#
+# GitHub often fails to find a hosted macOS machine. The job then waits about
+# fifteen minutes, ends as failed or cancelled with no steps run and no log,
+# and passes when run again. This does that rerun, twice at most, so a run
+# that never started does not wait for someone to notice it.
+#
+# Only a job that never started is retried. A job that ran a step and failed
+# did so for a reason the code can see, and running it again would hide that.
+#
+# GitHub only starts a workflow_run workflow from the copy of this file on the
+# default branch, so a change here takes effect once it reaches main.
+on:
+  workflow_run:
+    workflows: [macOS]
+    types: [completed]
+
+# Rerunning a job is the one thing this needs. It checks nothing out and runs
+# no code from the run it retries, which is what makes the write permission
+# safe to hold here.
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Retry a macOS job that never started
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    # run_attempt is the attempt that just ended, so this allows three in all.
+    if: >-
+      (github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'cancelled') &&
+      github.event.workflow_run.run_attempt < 3
+
+    steps:
+      # Everything about the run comes in through the environment. The branch
+      # name is chosen by whoever opened the pull request, so it is never
+      # written into the script itself.
+      - name: Rerun the job if it never started
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          # A new push to a pull request cancels the run before it, and that
+          # run's job may also have no steps. Running it again would cancel
+          # the newer run in turn, since both share a concurrency group. So
+          # only the newest run for the branch is retried.
+          newest=$(gh run list --workflow macos.yml --branch "$BRANCH" \
+            --event "$EVENT" --limit 1 --json databaseId --jq '.[0].databaseId')
+
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "run $RUN_ID is not the newest for its branch, so it is left alone"
+            exit 0
+          fi
+
+          # The jobs that did not succeed, and how many of them ran a step.
+          jobs=$(gh run view "$RUN_ID" --json jobs)
+          ended=$(echo "$jobs" | jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")] | length')
+          started=$(echo "$jobs" | jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | select((.steps | length) > 0)] | length')
+
+          echo "$ended job(s) did not succeed, $started of them ran a step"
+
+          if [ "$ended" -eq 0 ] || [ "$started" -ne 0 ]; then
+            echo "a job ran and failed, so it is left for a person to read"
+            exit 0
+          fi
+
+          echo "no machine was found, so the job is run again"
+          gh run rerun "$RUN_ID" --failed

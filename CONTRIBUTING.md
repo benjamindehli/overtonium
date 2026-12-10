@@ -8,7 +8,7 @@ By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). For how t
 
 ## Before a pull request
 
-CI runs seven jobs on every push and pull request: the build and both test suites on all three platforms, the Linux build as the release makes it, formatting, the sanitizers, the DSP core on its own, the structured data on the site, and the counts in the docs. An eighth, pluginval against a sanitized plugin, runs weekly and when started by hand. Each one can be run locally, and this section says how.
+CI runs seven jobs on every push and pull request: the build and both test suites on all three platforms, the Linux build as the release makes it, formatting, the sanitizers, the DSP core on its own, the structured data on the site, and the counts in the docs. An eighth, pluginval against a sanitized plugin, runs weekly and when started by hand. The macOS build runs in a workflow of its own, so it can be run again as soon as it ends. GitHub often finds no macOS machine for it, and when the job ends without running a step, a third workflow runs it again, twice at most. Each job can be run locally, and this section says how.
 
 **The tests pass.** `ctest --test-dir build --build-config Release` runs both suites.
 
