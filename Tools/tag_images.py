@@ -69,6 +69,26 @@ TITLES = {
     "dehli-musikk.svg": "Dehli Musikk",
 }
 
+# The names of the characters and machines a photo can show, by the word its
+# file is named with: overtonium-photo-wheel.webp shows the organ Wheel was
+# recorded from.
+PHOTOS = {
+    "wheel": "Wheel",
+    "fm": "FM",
+    "pd": "PD",
+    "6581": "6581",
+    "vco": "VCO",
+    "combo": "Combo",
+    "motor": "Motor",
+    "coil": "Coil",
+    "diode": "Diode",
+    "valve": "Valve",
+    "opamp": "Op-amp",
+    "console": "Console",
+    "cassette": "Cassette",
+    "preamp": "Preamp",
+}
+
 # Descriptions for images the pages show without alt text, or not at all.
 DESCRIPTIONS = {
     "overtonium-hero-back.webp": "The Overtonium plugin window, the background of the front page.",
@@ -123,6 +143,9 @@ def readable(name):
     card = re.fullmatch(r"overtonium-card(?:-(.+))?", stem)
     if card:
         return "Overtonium" + (f", {card.group(1).capitalize()}" if card.group(1) else "")
+    photo = re.fullmatch(r"overtonium-photo-(.+?)(?:-\d+)?", stem)
+    if photo and photo.group(1) in PHOTOS:
+        return f"Overtonium, {PHOTOS[photo.group(1)]}"
     if stem.startswith("overtonium-video"):
         return "Overtonium video"
     return stem.replace("-", " ").replace("_", " ").capitalize()
