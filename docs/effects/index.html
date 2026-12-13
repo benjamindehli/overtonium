@@ -228,8 +228,9 @@
                         </svg>
 
                         <figcaption>
-                            The order things happen in. Everything on a channel strip runs before the channels are mixed, and everything on the bar
-                            runs after. This is why a channel meter and the output meter disagree while a tail is ringing.
+                            The order things happen in. Everything on a channel strip runs before the channels are mixed. On the bar, the character,
+                            STRETCH and TRACK shape every partial before the mix, and everything else on the bar runs on the mix. This is why a
+                            channel meter and the output meter disagree while a tail is ringing.
                         </figcaption>
                     </figure>
 
@@ -463,7 +464,7 @@
                         wanders. Partial 1 is the reference the other thirty-one were tuned against, and it stays exactly in place. So a note still
                         lands on the key you played, and choosing a character keeps the patch at the same loudness. This spread is what makes the
                         beating above happen even in a patch left at its exact tuning. The units also differ in how much they distort: in the five
-                        circuits, each unit is built to one of three drives, fifteen percent either side of the nominal.
+                        circuits, each unit is built to one of three drives, fifteen percent either side of the nominal, or five percent on Op-amp.
                     </p>
 
                     <p>
@@ -485,9 +486,10 @@
                     <p>
                         Makes the whole instrument sound like a warped record. The pitch is bent by reading the output back through a delay line whose
                         length keeps changing, as happens when a platter runs off-centre or a capstan slips. There is a slow warp at about once per
-                        turn of a 33 rpm disc, a faster wander on top, and now and then a sharp slip that bends hard and settles back. The slips grow
-                        in both rate and size with the square of the control, so a low setting sounds like a tired turntable and a high one like a
-                        badly failing tape transport. It comes before the echo, so the repeats carry the wobble they were recorded with.
+                        turn of a 33 rpm disc, a faster wander on top, and now and then a sharp slip that bends hard and settles back. The slips come
+                        more often with the square of the control and grow in size in step with it, so a low setting sounds like a tired turntable and
+                        a high one like a badly failing tape transport. It comes before the echo, so the repeats carry the wobble they were recorded
+                        with.
                     </p>
                 </section>
 
@@ -544,21 +546,24 @@
                 <section id="bus-drive">
                     <h2>Bus drive</h2>
                     <p>
-                        The thirty-three channels are summed onto a bus with drive, by an amount and in a style set by the oscillator character. So a
-                        patch gets louder into the same kind of saturation a mixing desk would give it. It responds to level: play quietly and it is
-                        barely there, play hard and you hear it. Pure and FM sum cleanly. PD's bus has the slight bow measured in the phase distortion
-                        synthesizer's own mix, which gives each note its second harmonic and gives a chord faint sum and difference tones between its
-                        notes, as the instrument does. The 6581's bus has the part of its chip's bow that was measured on the mix of its voices. The
-                        character alone sets it, because the amount is part of the character you choose.
+                        The thirty-three channels are summed onto a bus with drive, by an amount and in a style set by the oscillator character. On
+                        most characters it saturates the way a mixing desk does, so a patch gets louder into it. It responds to level: play quietly
+                        and it is barely there, play hard and you hear it. Pure, FM, Combo, Motor and Coil sum cleanly. Bulb's bus is a lamp. It warms
+                        as the mix gets louder and turns the level down over about half a second, and the shape of the wave stays the same. PD's bus
+                        has the slight bow measured in the phase distortion synthesizer's own mix, which gives each note its second harmonic and gives
+                        a chord faint sum and difference tones between its notes, as the instrument does. The 6581's bus has the part of its chip's
+                        bow that was measured on the mix of its voices. The character alone sets it, because the amount is part of the character you
+                        choose.
                     </p>
                 </section>
 
                 <section id="echo">
                     <h2>Echo</h2>
                     <p>
-                        Three machines behind one button, and the button shows which one is running. <strong>Tape</strong> is a loop with two motors.
-                        Moving the time knob makes the tape speed up or slow down to the new setting, so the repeats slide in pitch on the way. The
-                        two paths run at slightly different speeds, so a repeat comes back doubled. <strong>BBD</strong> is a bucket brigade delay. It
+                        Three machines behind one button, and the button shows which one is running. <strong>Tape</strong> is two tape loops side by
+                        side, one for each side of the stereo picture, each driven by its own motor. Moving the time knob makes the tape speed up or
+                        slow down to the new setting, so the repeats slide in pitch on the way. The two motors wander at slightly different rates, so
+                        the left and right repeats drift a little apart, and AGE sets how far. <strong>BBD</strong> is a bucket brigade delay. It
                         loses its high end because a bucket brigade is a sampler with very little filtering, and it sweeps as the clock wanders.
                         <strong>Digital</strong> is a clean delay: what goes in comes back out, later and quieter, crossing to the other side on every
                         repeat. It is the only ping-pong of the three.
@@ -582,10 +587,11 @@
                     </p>
                     <p>
                         AGE means something different on each machine. On the tape it is wear: the high end lost on every pass, how far the motor
-                        wanders, and how hard the tape saturates. On the BBD it is the clock slowing down and how much the companding breathes. On the
-                        digital it is bits and sample rate, so a tail starts as the clean signal and ends as a degraded copy of it. The tape keeps a
-                        trace of wear at its lowest setting, because a transport that held speed exactly would put the repeat back in mono, and every
-                        real transport wanders a little.
+                        wanders, and how hard the tape saturates. On the BBD it darkens the repeats, drives the line harder so each pass grows
+                        dirtier, and raises a hiss that swells behind a chord and stays silent when nothing plays. On the digital it is bits and
+                        sample rate. Every repeat comes back through the same reduced converter, so the quiet repeats at the end of a tail sound the
+                        roughest. The tape keeps a trace of wear at its lowest setting, because a transport that held speed exactly would put the
+                        repeat back in mono, and every real transport wanders a little.
                     </p>
                 </section>
 
@@ -685,8 +691,8 @@
                         peaks. All nine keep the output within full scale. That limit is the purpose of the stage itself, and each shape stays within
                         it however hard it is driven. The button shortens Asymmetric to ASYM, Limiter to LIMIT, Console to CNSL, Cassette to CASS,
                         Print to PRNT and Preamp to PRE to fit, while the menu and your host's automation lane show the full names. It sits under the
-                        meter with the converter readouts, because together they are everything that happens to the signal on its way out. The switch
-                        is also in the Settings menu.
+                        meter beside the converter readouts. The converter acts on the mix as soon as the channels are summed, and the output stage
+                        acts last, after the master fader. The switch is also in the Settings menu.
                     </p>
                     <p>
                         With <strong>Limiter lookahead</strong> switched on in the Settings menu, the Limiter looks two milliseconds ahead. The gain
