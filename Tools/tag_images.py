@@ -93,6 +93,13 @@ PHOTOS = {
     "reverb-spring": "Spring reverb",
 }
 
+# The licence of the equipment photos, which the README gives as well.
+PHOTO_LICENCE = "https://creativecommons.org/licenses/by/4.0/"
+PHOTO_TERMS = (
+    "Creative Commons Attribution 4.0. Credit Benjamin Dehli as the "
+    "photographer, link to the licence and say if you changed the photo."
+)
+
 # Descriptions for images the pages show without alt text, or not at all.
 DESCRIPTIONS = {
     "overtonium-hero-back.webp": "The Overtonium plugin window, the background of the front page.",
@@ -147,12 +154,20 @@ def readable(name):
     card = re.fullmatch(r"overtonium-card(?:-(.+))?", stem)
     if card:
         return "Overtonium" + (f", {card.group(1).capitalize()}" if card.group(1) else "")
-    photo = re.fullmatch(r"overtonium-photo-(.+?)(?:-\d+)?", stem)
-    if photo and photo.group(1) in PHOTOS:
-        return f"Overtonium, {PHOTOS[photo.group(1)]}"
+    photo = photo_name(name)
+    if photo:
+        return f"Overtonium, {PHOTOS[photo]}"
     if stem.startswith("overtonium-video"):
         return "Overtonium video"
     return stem.replace("-", " ").replace("_", " ").capitalize()
+
+
+def photo_name(name):
+    """The PHOTOS key an equipment photo is named with, or None."""
+    photo = re.fullmatch(r"overtonium-photo-(.+?)(?:-\d+)?\.webp", name)
+    if photo and photo.group(1) in PHOTOS:
+        return photo.group(1)
+    return None
 
 
 def tag_raster(path, title, description, copyright_notice):
@@ -198,6 +213,16 @@ def tag_raster(path, title, description, copyright_notice):
         "-XMP-exif:GPSAltitudeRef=Above Sea Level",
     ]
     args += [f"-XMP-dc:Subject={k}" for k in KEYWORDS]
+
+    # The equipment photos are free to reuse with credit, as the README says,
+    # where the rest of the images come under the AGPL with the code.
+    if photo_name(path.name):
+        args += [
+            f"-XMP-xmpRights:UsageTerms={PHOTO_TERMS}",
+            f"-XMP-cc:License={PHOTO_LICENCE}",
+            f"-XMP-cc:AttributionName={CREATOR}",
+            f"-XMP-cc:AttributionURL={WEBSITE}",
+        ]
 
     if suffix in (".jpg", ".jpeg"):
         args += [

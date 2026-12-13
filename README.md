@@ -101,6 +101,8 @@ The release workflow rewrites `docs/latest.json` as part of publishing. So the f
 
 Overtonium is released under the [AGPLv3](LICENSE).
 
+The equipment photos on the Effects page, `docs/overtonium-photo-*.webp`, are under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) instead. You may reuse them for any purpose, commercial use included, as long as you credit Benjamin Dehli as the photographer, link to the licence and say if you changed them.
+
 This follows from what it is built on. The JUCE framework modules are dual-licensed under the AGPLv3 or a paid commercial licence. A plugin forms a single combined work with them, so the combination has to be conveyed under terms the AGPL allows. Using the AGPL for this project too is the simplest way to do exactly that. The AGPL's network clause, section 13, applies only to software that people use remotely over a network. An audio plugin runs on the user's own machine, so in practice the licence works like the GPL.
 
 If you want to build on this and release something closed-source, you need a commercial JUCE licence from JUCE and a separate agreement for this project, because the AGPL requires anything built on this to be released under the AGPL with its source.
