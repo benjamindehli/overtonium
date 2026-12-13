@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-09",
+                "dateModified": "2026-12-13",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/playing/#breadcrumb"
                 }
@@ -675,7 +675,7 @@
                                     <td>on by default</td>
                                     <td>
                                         Whether the output stage at the end of the chain is on. Best left on when you push 32 faders up. Which of its
-                                        eight machines it uses is chosen on the bar, under the meter
+                                        nine machines it uses is chosen on the bar, under the meter
                                     </td>
                                 </tr>
                                 <tr>
@@ -720,9 +720,9 @@
                         with the session too.
                     </p>
                     <p>
-                        The safety clip is the exception in this table, and the master fader is the exception outside it. The output stage has five
-                        shapes to choose from, and the master fader sets how hard the signal drives into it, so how hard a patch drives that stage is
-                        part of the patch. As a result,
+                        The safety clip is the exception in this table, and the master fader is the exception outside it. The output stage has nine
+                        machines to choose from, and the master fader sets how hard the signal drives into it, so how hard a patch drives that stage
+                        is part of the patch. As a result,
                         <strong>loading a preset changes your output level</strong>.
                     </p>
                 </section>
@@ -731,7 +731,7 @@
                     <h2>Automating it from the host</h2>
 
                     <p>
-                        Nine hundred and eighteen parameters reach the host: forty-six global ones, twenty-five on each of the 32 partials,
+                        Nine hundred and eighteen parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials,
                         twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with
                         the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC,
                         come after all of them, so automation written before they existed keeps its place.
@@ -777,8 +777,8 @@
                     </div>
 
                     <p>
-                        The noise channel has twenty-three, one fewer than a partial. It is unpitched, so in place of tuning, pitch modulation, drift
-                        and glide it has COLOUR and the four knobs of its string.
+                        The noise channel has twenty-three, two fewer than a partial. It is unpitched, so in place of tuning, pitch modulation, drift,
+                        glide and sync it has COLOUR and the four knobs of its string.
                     </p>
 
                     <p>
@@ -1534,8 +1534,9 @@
                         Windows, before opening the panel, and the menu lists them. The macro keeps its own copy, so it keeps them when you pick other
                         channels afterwards. To change them, pick the new ones and choose Selected channels again. They are saved with the session and
                         with a preset of your own. <strong>Curve</strong> is Uniform or Taper. A taper has the most effect on a channel you pick, and
-                        less with distance on either side of it. Link's third curve, Spread, belongs to Link alone. It moves each strip in a direction
-                        based on your drag relative to the strip under the mouse, and both of those exist only during a drag.
+                        less with distance on either side of it. Link's third curve, Spread, belongs to Link alone. Dragging up moves each strip in a
+                        random direction picked when the drag starts, and dragging down gathers the strips onto the one under the mouse. Both exist
+                        only during a drag.
                     </p>
 
                     <p>

@@ -1,6 +1,6 @@
 Page: The Overtonium tuning system: TUNE, stretch, temperaments and Scala files
 URL: https://benjamindehli.github.io/overtonium/tuning/
-Last changed: 2026-11-30
+Last changed: 2026-12-13
 
 # The Overtonium tuning system
 
@@ -13,7 +13,7 @@ A drawbar organ is the easiest way to explain this control, because it solves th
 For harmonic `n`, the just interval above the fundamental is `1200 * log2(n)` cents. Overtonium rounds that to the nearest semitone to get the equal-tempered position. The remainder is the cent offset that the TUNE knob adds.
 
 ```
-semitoneOffset(n, blend) = round(1200*log2(n)/100) + blend * (1200*log2(n) mod 100) / 100
+semitoneOffset(n, blend) = round(1200*log2(n)/100) + blend * (1200*log2(n) - 100*round(1200*log2(n)/100)) / 100
 ```
 
 At `blend = 1` this is exactly `n` times the fundamental, so the stack blends into one timbre. At `blend = 0` every partial is on a semitone of the chromatic scale and the same stack sounds like a chord. Every value is computed from the formula. Rounded to whole cents, the formula gives the familiar table, and the test suite checks this so it stays that way.
@@ -59,7 +59,7 @@ In Norway the eleventh has a name. Its pitch, between the fourth and the tritone
 
 Real instruments ring slightly off exact whole-number multiples. A string with any stiffness has partials at `n * f0 * sqrt(1 + B * n^2)`. They are sharp of the harmonic, and more so further up the series. This, more than the hammer or the soundboard, is what makes a piano sound like a piano. It is also why a tuner stretches the octaves. If the top of the instrument is tuned to the theory, it beats against its own overtones.
 
-STRETCH sets that stiffness. It is set by how far it moves the top partial. The stiffness value itself runs from 0.00003 to 0.008 and is hard to read. At +150 cents, which is a real piano:
+STRETCH sets that stiffness. It is set by how far it moves the top partial. The stiffness value itself runs from about -0.0007, which squeezes the series together, to about +0.003, and is hard to read. At +150 cents, which is a real piano:
 
 | Partial                 | 2    | 8     | 16    | 32     |
 | ----------------------- | ---- | ----- | ----- | ------ |
