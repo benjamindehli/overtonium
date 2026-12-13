@@ -57,7 +57,7 @@ What the instrument does, how it looks and how it sounds are my decisions. AI is
 
 ## What is in it
 
-Each channel is a strip. The 32 harmonic strips have the same twenty-four controls, and the noise strip puts a colour knob and its string's four knobs where the tuning and pitch modulation rows are. The captions are listed once down the left, shared by all thirty-three, and each channel is coloured by its interval against the fundamental.
+Each channel is a strip. The 32 harmonic strips have the same twenty-five controls, and the noise strip puts a colour knob and its string's four knobs where the tuning and pitch modulation rows are. The captions are listed once down the left, shared by all thirty-three, and each channel is coloured by its interval against the fundamental.
 
 <img src="docs/overtonium-strips.webp" alt="A close view of the first six channels, with the row captions in the gutter and each channel in its interval colour." width="306" />
 
@@ -65,7 +65,7 @@ Start with the [project page](https://benjamindehli.github.io/overtonium/). It h
 
 - **[Tuning](https://benjamindehli.github.io/overtonium/tuning/)**: TUNE from equal to just, inharmonic stretch, eight historical temperaments, an adaptive one and Scala files on any root, MTS-ESP, keyboard tracking and per-partial drift
 - **[Controls](https://benjamindehli.github.io/overtonium/controls/)**: every knob on a channel strip, the two-part envelope, LINK for ganging the series, the lamps and meters, and the noise channel with its Karplus-Strong string
-- **[Effects](https://benjamindehli.github.io/overtonium/effects/)**: the bar above the mixer, left to right: the oscillator character and the wobble, the resonator of 88 Karplus-Strong sympathetic strings, the echo, the reverb, the converter and the eight CLIP machines on the output
+- **[Effects](https://benjamindehli.github.io/overtonium/effects/)**: the bar above the mixer, left to right: the oscillator character and the wobble, the resonator of 88 Karplus-Strong sympathetic strings, the echo, the reverb, the converter and the nine CLIP machines on the output
 - **[Playing](https://benjamindehli.github.io/overtonium/playing/)**: MPE, legato and glide, the Settings menu, automation with every parameter listed, macros and MIDI Learn
 - **[Presets](https://benjamindehli.github.io/overtonium/presets/)**: the fifty that ship, what a preset stores and deliberately leaves out, switching them with a MIDI program change, and where your own are saved
 - **[Install](https://benjamindehli.github.io/overtonium/install/)**: which download to choose, what to do when the plugin is missing from a host, and building from source

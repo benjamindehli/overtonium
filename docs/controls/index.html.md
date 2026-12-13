@@ -1,6 +1,6 @@
 Page: Overtonium controls: every knob on a channel strip
 URL: https://benjamindehli.github.io/overtonium/controls/
-Last changed: 2026-12-05
+Last changed: 2026-12-13
 
 # Overtonium controls
 
@@ -179,7 +179,7 @@ LINK gangs the 32 partials only, the channels with tuning, pitch modulation and 
 
 ## Working the panel
 
-**Double-clicking a knob resets it to its default**, which is that control's own default. On a fader that is 0 dB.
+**Double-clicking a knob resets it to its default**, which is that control's own default. On the faders it is 0 dB for partial 1, falling to about -18 dB for partial 8, and off for the partials above it and for the noise.
 
 **Undo and redo** matter more here than on a smaller instrument, because one LINK drag moves the same knob on all 32 channels. Undo takes it back. The other way back is to reload the preset. Each step is a whole gesture, so that drag is undone in one step. Cmd-Z and Cmd-Shift-Z, or Ctrl with the same keys on other systems, work when the host passes them on. Many hosts keep those keys for their own undo. Both are also near the top of the Settings menu, and that always works. Loading a session starts with an empty undo history.
 

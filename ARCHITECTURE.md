@@ -18,7 +18,7 @@ The look is shared the same way. The look and feel, the knobs, the lamp buttons,
 
 ## Threading
 
-There are two threads, and each carries on whatever the other is doing.
+Two threads matter for the sound, and each carries on whatever the other is doing. The update check runs on a third thread of its own, in the background.
 
 The audio thread reads a snapshot of the parameters, copied from the `AudioProcessorValueTreeState`. It makes zero allocations. A host may hand over a bigger block than the one it promised in `prepareToPlay`. Growing a buffer to fit would take the allocator's lock on the audio thread, where whatever the message thread is doing can make it wait. So the block is cut into pieces that fit the existing scratch buffers. A test renders the same passage through both paths and compares them sample by sample.
 
@@ -46,6 +46,9 @@ Source/
     Character.h     the oscillator characters, as band-limited tables
     Measured.h      what the eight recorded characters were measured to be
     MeasuredPedal.h the motor pedal's tables and ring modulators, by note
+    MeasuredCurves.h  the measured diode and valve curves, read with their
+                    integral
+    MeasuredCurveData.h  the points those curves are stored as
     Drift.h         seeded PRNG and the smooth random contour
     Lfo.h           the LFO shapes
     Envelope.h      per-partial delay, ADSR and the two-stage key-off
@@ -76,6 +79,11 @@ Source/
   PluginParameters.*  APVTS layout, 918 parameters, and the audio-thread snapshot
   Presets.*           factory presets
   MidiLearn.*         which controller moves which control
+  ComputerKeys.h      playing notes from the computer keyboard
+  ChannelCopy.*       copying and pasting a channel's settings
+  Scala.*             reading Scala scale files
+  MtsEsp.*            following an MTS-ESP master, and MtsEspClient.cpp,
+                      which compiles ODDSound's client
   PluginProcessor.*   MIDI handling, sample-accurate rendering, state
   PluginEditor.*      window, zoom, LINK, gutter
   UpdateCheck.*       the opt-in check for a new version, in the background,
@@ -87,6 +95,8 @@ Source/
                       release are shown in
     StripColumn.*     what the channel strips and the noise strip share: rows,
                       scroll, folding, hover, the drawn fader and solo dimming
+ThirdParty/
+  MTS-ESP/            ODDSound's MTS-ESP client, as published
 Tests/
   dsp_test.cpp            standalone DSP tests and CPU benchmark
   plugin_runtime_test.cpp headless plugin integration tests

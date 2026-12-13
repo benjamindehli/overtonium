@@ -65,7 +65,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-03",
+                "dateModified": "2026-12-13",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/presets/#breadcrumb"
                 }
@@ -1648,10 +1648,10 @@
                     </p>
 
                     <p>
-                        Forty-two of them use one of the twelve <a href="../effects/#character">oscillator characters</a>. The character is part of
-                        the patch like everything else here, so what you hear is the preset as it ships. Keep two of the twelve in mind while
-                        listening. Bulb is only audible when the pitch moves, and Op-amp only affects partials above a kilohertz. Both do more when
-                        you play them on a keyboard than in a clip of a held chord.
+                        Forty-five of them use one of the thirteen <a href="../effects/#character">oscillator characters</a>. The character is part of
+                        the patch like everything else here, so what you hear is the preset as it ships. Keep two of them in mind while listening.
+                        Bulb is only audible when the pitch moves, and Op-amp only affects partials above a kilohertz. Both do more when you play them
+                        on a keyboard than in a clip of a held chord.
                     </p>
 
                     <dl class="presets">
@@ -2396,10 +2396,11 @@
                     <h2>What a preset carries</h2>
 
                     <p>
-                        The patch alone. Everything in the Settings menu stays as you set it. This is a general rule, so it stays true as settings are
-                        added: you set up the instrument in the menu and make the sound on the panel. So loading a preset keeps your polyphony, your
-                        temperament, your reference pitch, your pitch bend range, your MPE or aftertouch routing, or Adaptive's Retune, harmonic
-                        sevenths and No drift. It also leaves your window size and your <a href="../controls/#link">LINK</a>
+                        The patch alone. Everything in the Settings menu stays as you set it, except Safety clip, which belongs to the output stage
+                        and loads with the preset. This is a general rule, so it stays true as settings are added: you set up the instrument in the
+                        menu and make the sound on the panel. So loading a preset keeps your polyphony, your temperament, your reference pitch, your
+                        pitch bend range, your MPE or aftertouch routing, or Adaptive's Retune, harmonic sevenths and No drift. It also leaves your
+                        window size and your <a href="../controls/#link">LINK</a>
                         settings alone. These belong to the session you are working in, across every sound in it, and a patch that reset you to equal
                         temperament in the middle of a piece would get in the way. The master fader and the output stage are different. They are on
                         the panel and part of the sound, so a preset loads at the level it was made at, through the clipper it was made with.
@@ -2414,7 +2415,8 @@
 
                     <p>
                         Values are stored as plain values, in each parameter's own units, so a preset still works if a parameter's range is widened
-                        later. A control missing from a file takes its default value.
+                        later. A control missing from a file keeps the value it had before the preset loaded. The exceptions are the controls added
+                        after presets were first saved: the velocity curve reads as Classic, and every KEYBOARD and SYNC control reads as off.
                     </p>
                 </section>
 

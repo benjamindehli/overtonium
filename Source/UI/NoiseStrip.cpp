@@ -134,6 +134,12 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
       apvts, params::noiseParamId(params::volumeSuffix), volume));
   learn::tag(volume, params::noiseParamId(params::volumeSuffix));
 
+  // Double-click restores the default, as on a partial's fader. For the noise
+  // that is off.
+  if (auto *p = apvts.getParameter(params::noiseParamId(params::volumeSuffix)))
+    volume.setDoubleClickReturnValue(
+        true, (double)p->convertFrom0to1(p->getDefaultValue()));
+
   addAndMakeVisible(meter);
   meter.toBack(); // the fader cap has to draw over it
 

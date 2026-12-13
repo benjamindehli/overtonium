@@ -1,6 +1,6 @@
 Page: Overtonium presets: the fifty that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-12-03
+Last changed: 2026-12-13
 
 # Overtonium presets
 
@@ -51,7 +51,7 @@ Fifty presets. Only two of them are versions of one patch, and they are the plac
 
 Each clip plays the same thing: a spread C major chord, played a note at a time and released all at once. This makes it easy to listen through them in order. The clips are rendered by the plugin, so they always match what it does. The levels are the ones each preset sets, each at its own level. A clip downloads when you press play.
 
-Forty-two of them use one of the twelve [oscillator characters](https://benjamindehli.github.io/overtonium/effects/#character). The character is part of the patch like everything else here, so what you hear is the preset as it ships. Keep two of the twelve in mind while listening. Bulb is only audible when the pitch moves, and Op-amp only affects partials above a kilohertz. Both do more when you play them on a keyboard than in a clip of a held chord.
+Forty-five of them use one of the thirteen [oscillator characters](https://benjamindehli.github.io/overtonium/effects/#character). The character is part of the patch like everything else here, so what you hear is the preset as it ships. Keep two of them in mind while listening. Bulb is only audible when the pitch moves, and Op-amp only affects partials above a kilohertz. Both do more when you play them on a keyboard than in a clip of a held chord.
 
 **2-bit Fuzz Organ**
 
@@ -255,13 +255,13 @@ A Wurlitzer 200A electric piano, with one tremolo circuit for the whole keyboard
 
 ## What a preset carries
 
-The patch alone. Everything in the Settings menu stays as you set it. This is a general rule, so it stays true as settings are added: you set up the instrument in the menu and make the sound on the panel. So loading a preset keeps your polyphony, your temperament, your reference pitch, your pitch bend range, your MPE or aftertouch routing, or Adaptive's Retune, harmonic sevenths and No drift. It also leaves your window size and your [LINK](https://benjamindehli.github.io/overtonium/controls/#link) settings alone. These belong to the session you are working in, across every sound in it, and a patch that reset you to equal temperament in the middle of a piece would get in the way. The master fader and the output stage are different. They are on the panel and part of the sound, so a preset loads at the level it was made at, through the clipper it was made with.
+The patch alone. Everything in the Settings menu stays as you set it, except Safety clip, which belongs to the output stage and loads with the preset. This is a general rule, so it stays true as settings are added: you set up the instrument in the menu and make the sound on the panel. So loading a preset keeps your polyphony, your temperament, your reference pitch, your pitch bend range, your MPE or aftertouch routing, or Adaptive's Retune, harmonic sevenths and No drift. It also leaves your window size and your [LINK](https://benjamindehli.github.io/overtonium/controls/#link) settings alone. These belong to the session you are working in, across every sound in it, and a patch that reset you to equal temperament in the middle of a piece would get in the way. The master fader and the output stage are different. They are on the panel and part of the sound, so a preset loads at the level it was made at, through the clipper it was made with.
 
 Presets you save follow the same rule as the ones that ship, and store exactly the same set of controls. If a preset file contains any of these settings, it still loads, and those settings are skipped.
 
 This includes Init. It is a preset too, so it clears the patch and leaves the session settings as you set them.
 
-Values are stored as plain values, in each parameter's own units, so a preset still works if a parameter's range is widened later. A control missing from a file takes its default value.
+Values are stored as plain values, in each parameter's own units, so a preset still works if a parameter's range is widened later. A control missing from a file keeps the value it had before the preset loaded. The exceptions are the controls added after presets were first saved: the velocity curve reads as Classic, and every KEYBOARD and SYNC control reads as off.
 
 ## Switching them over MIDI
 
