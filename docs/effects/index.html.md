@@ -1,6 +1,6 @@
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-12
+Last changed: 2026-12-13
 
 # Overtonium effects
 
@@ -17,6 +17,10 @@ The order things happen in. Everything on a channel strip runs before the channe
 ## Character
 
 Chooses the oscillator that every partial uses, and is the first control in the group that sets up the series. All fourteen are sine oscillators. They differ in how each one fails to make a perfect sine. **Pure** is an ideal sine, purer than any real circuit produces. **Bulb** is a Wien bridge oscillator kept steady by a lamp. It stays a pure sine, but its level lags half a second behind every change of pitch, so it reacts to gestures. A vibrato is heard in the level as well as in the pitch, and a bend dips and then recovers as the lamp catches up. A steady held note sounds exactly like Pure, because the circuit's job is to hold the level steady. **Rail** is a phase-shift oscillator driven into its own supply rail. This hardens the tone with a third harmonic, and every harmonic it adds is odd. **Diode** is a triangle rounded into a sine by a pair of diodes, measured from a real diode clipper. It comes out close to a sine, its added harmonics mostly odd with the fifth the strongest, and each partial lands on a slightly different shade. **Valve** is a sine through a measured valve stage. The valve bends as a square law from rest, which adds an octave above the partial, and its knee adds a twelfth of about the same strength. The summing bus runs the mix through the same valve, so quiet playing there gets the octave alone.
+
+[Image: Small glass diodes with orange bodies soldered to a board of copper pads, between white and blue capacitors, with a chip in a socket behind them.]
+
+The hand-built diode clipper Diode was measured from.
 
 [Image: Two glass valves glowing orange in a metal chassis, the nearer one in focus with its heater lit through the gaps in its plates.]
 
@@ -88,6 +92,10 @@ The thirty-three channels are summed onto a bus with drive, by an amount and in 
 
 Three machines behind one button, and the button shows which one is running. **Tape** is a loop with two motors. Moving the time knob makes the tape speed up or slow down to the new setting, so the repeats slide in pitch on the way. The two paths run at slightly different speeds, so a repeat comes back doubled. **BBD** is a bucket brigade delay. It loses its high end because a bucket brigade is a sampler with very little filtering, and it sweeps as the clock wanders. **Digital** is a clean delay: what goes in comes back out, later and quieter, crossing to the other side on every repeat. It is the only ping-pong of the three.
 
+[Image: The tape path of a tape echo: a loop of brown tape running past a steel guide post, between a white reel and a knurled knob, with the heads behind it.]
+
+The tape echo that Tape was tuned against.
+
 When the echo is off, its knobs keep their settings, but their rings go dark and only the pointer on each knob shows where it is set. The reverb and the resonator do the same when they are off.
 
 AGE means something different on each machine. On the tape it is wear: the high end lost on every pass, how far the motor wanders, and how hard the tape saturates. On the BBD it is the clock slowing down and how much the companding breathes. On the digital it is bits and sample rate, so a tail starts as the clean signal and ends as a degraded copy of it. The tape keeps a trace of wear at its lowest setting, because a transport that held speed exactly would put the repeat back in mono, and every real transport wanders a little.
@@ -95,6 +103,10 @@ AGE means something different on each machine. On the tape it is wear: the high 
 ## Reverb
 
 Three machines again, on the same kind of button. **Room** is a feedback delay network whose room size follows its decay time, because a long tail in a small room sounds like a spring. **Modulated plate** is a plain sheet of steel, so a hit spreads across all of it at once and the tail is dense from the start, where a room builds up in stages. Its allpass filters move further than a real plate's would, which is why the menu calls it modulated. That movement lets a long decay wash out. A still plate would repeat its own pattern. **Spring** is a tray of coiled springs. A coil carries high frequencies faster than low ones, so a hit comes back as a chirp that starts high and falls. Every bounce adds another chirp, so as a spring decays it grows quieter and also less like what you played.
+
+[Image: Two long coiled springs stretched along the inside of a metal reverb tray, held at one end by a small transducer.]
+
+The springs of the spring reverb that Spring was tuned against.
 
 DECAY, DAMP and PRE mean the same on all three and are matched, so switching machines changes the character of a tail and keeps its length and loudness. On the plate, DAMP is the sheet losing its high end to the air. On the spring, it is the spring's own loss each time the signal crosses the tray.
 

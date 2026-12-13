@@ -71,7 +71,7 @@ TITLES = {
 
 # The names of the characters and machines a photo can show, by the word its
 # file is named with: overtonium-photo-wheel.webp shows the organ Wheel was
-# recorded from.
+# recorded from. An effect's machine is named with its effect first.
 PHOTOS = {
     "wheel": "Wheel",
     "fm": "FM",
@@ -87,6 +87,8 @@ PHOTOS = {
     "console": "Console",
     "cassette": "Cassette",
     "preamp": "Preamp",
+    "echo-tape": "Tape echo",
+    "reverb-spring": "Spring reverb",
 }
 
 # Descriptions for images the pages show without alt text, or not at all.
