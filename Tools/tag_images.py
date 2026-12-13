@@ -5,6 +5,7 @@ Every image is first emptied of its metadata, keeping only what decides how
 its colours show, then given:
 
 - the creator, the credit and a copyright notice for the current year
+- the licence, Creative Commons Attribution 4.0, and what it asks
 - the place it comes from, as GPS and as city, region and country
 - a title and a description, read from the alt text the pages give it, or
   from the table below for an image the pages leave without one
@@ -93,11 +94,11 @@ PHOTOS = {
     "reverb-spring": "Spring reverb",
 }
 
-# The licence of the equipment photos, which the README gives as well.
-PHOTO_LICENCE = "https://creativecommons.org/licenses/by/4.0/"
-PHOTO_TERMS = (
-    "Creative Commons Attribution 4.0. Credit Benjamin Dehli as the "
-    "photographer, link to the licence and say if you changed the photo."
+# The licence of every image in the repo, which the README gives as well.
+LICENCE = "https://creativecommons.org/licenses/by/4.0/"
+USAGE_TERMS = (
+    "Creative Commons Attribution 4.0. Credit Benjamin Dehli, link to the "
+    "licence and say if you changed the image."
 )
 
 # Descriptions for images the pages show without alt text, or not at all.
@@ -206,23 +207,17 @@ def tag_raster(path, title, description, copyright_notice):
         f"-XMP-iptcCore:CountryCode={COUNTRY_CODE}",
         f"-XMP-iptcCore:CreatorWorkURL={WEBSITE}",
         "-XMP-xmpRights:Marked=True",
-        f"-XMP-xmpRights:WebStatement={WEBSITE}",
+        f"-XMP-xmpRights:WebStatement={LICENCE}",
+        f"-XMP-xmpRights:UsageTerms={USAGE_TERMS}",
+        f"-XMP-cc:License={LICENCE}",
+        f"-XMP-cc:AttributionName={CREATOR}",
+        f"-XMP-cc:AttributionURL={WEBSITE}",
         f"-XMP-exif:GPSLatitude={LATITUDE:.8f}",
         f"-XMP-exif:GPSLongitude={LONGITUDE:.8f}",
         f"-XMP-exif:GPSAltitude={ALTITUDE}",
         "-XMP-exif:GPSAltitudeRef=Above Sea Level",
     ]
     args += [f"-XMP-dc:Subject={k}" for k in KEYWORDS]
-
-    # The equipment photos are free to reuse with credit, as the README says,
-    # where the rest of the images come under the AGPL with the code.
-    if photo_name(path.name):
-        args += [
-            f"-XMP-xmpRights:UsageTerms={PHOTO_TERMS}",
-            f"-XMP-cc:License={PHOTO_LICENCE}",
-            f"-XMP-cc:AttributionName={CREATOR}",
-            f"-XMP-cc:AttributionURL={WEBSITE}",
-        ]
 
     if suffix in (".jpg", ".jpeg"):
         args += [
@@ -269,7 +264,8 @@ def tag_svg(path, title, description, copyright_notice):
     block = (
         "<metadata>"
         '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"'
-        ' xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        ' xmlns:dc="http://purl.org/dc/elements/1.1/"'
+        ' xmlns:cc="http://creativecommons.org/ns#">'
         '<rdf:Description rdf:about="">'
         f"<dc:title>{escape(title)}</dc:title>"
         f"<dc:description>{escape(description)}</dc:description>"
@@ -277,6 +273,8 @@ def tag_svg(path, title, description, copyright_notice):
         f"<dc:publisher>{escape(CREDIT)}</dc:publisher>"
         f"<dc:rights>{escape(copyright_notice)}</dc:rights>"
         f"<dc:coverage>{escape(f'{CITY}, {STATE}, {COUNTRY}')}</dc:coverage>"
+        f'<cc:license rdf:resource="{escape(LICENCE)}"/>'
+        f"<cc:attributionName>{escape(CREATOR)}</cc:attributionName>"
         "</rdf:Description>"
         "</rdf:RDF>"
         "</metadata>"
