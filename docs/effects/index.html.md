@@ -16,13 +16,15 @@ The order things happen in. Everything on a channel strip runs before the channe
 
 ## Character
 
-Chooses the oscillator that every partial uses, and is the first control in the group that sets up the series. All fourteen are sine oscillators. They differ in how each one fails to make a perfect sine. **Pure** is an ideal sine, purer than any real circuit produces. **Bulb** is a Wien bridge oscillator kept steady by a lamp. It stays a pure sine, but its level lags half a second behind every change of pitch, so it reacts to gestures. A vibrato is heard in the level as well as in the pitch, and a bend dips and then recovers as the lamp catches up. A steady held note sounds exactly like Pure, because the circuit's job is to hold the level steady. **Rail** is a phase-shift oscillator driven into its own supply rail. This hardens the tone with a third harmonic, and every harmonic it adds is odd. **Diode** is a triangle rounded into a sine by a pair of diodes, measured from a real diode clipper. It comes out close to a sine, its added harmonics mostly odd with the fifth the strongest, and each partial lands on a slightly different shade. **Valve** is a sine through a measured valve stage. The valve bends as a square law from rest, which adds an octave above the partial, and its knee adds a twelfth of about the same strength. The summing bus runs the mix through the same valve, so quiet playing there gets the octave alone.
+Chooses the oscillator that every partial uses, and is the first control in the group that sets up the series. All fourteen are sine oscillators. They differ in how each one fails to make a perfect sine. **Pure** is an ideal sine, purer than any real circuit produces. **Bulb** is a Wien bridge oscillator kept steady by a lamp. It stays a pure sine, but its level lags half a second behind every change of pitch, so it reacts to gestures. A vibrato is heard in the level as well as in the pitch, and a bend dips and then recovers as the lamp catches up. A steady held note sounds exactly like Pure, because the circuit's job is to hold the level steady. **Rail** is a phase-shift oscillator driven into its own supply rail. This hardens the tone with a third harmonic, and every harmonic it adds is odd. **Diode** is a triangle rounded into a sine by a pair of diodes, measured from a real diode clipper. It comes out close to a sine, its added harmonics mostly odd with the fifth the strongest, and each partial lands on a slightly different shade.
 
 The photos on this page show the equipment a character or machine was recorded from, measured from or tuned against.
 
 [Image: Small glass diodes with orange bodies soldered to a board of copper pads, between white and blue capacitors, with a chip in a socket behind them.]
 
 The hand-built diode clipper Diode was measured from.
+
+**Valve** is a sine through a measured valve stage. The valve bends as a square law from rest, which adds an octave above the partial, and its knee adds a twelfth of about the same strength. The summing bus runs the mix through the same valve, so quiet playing there gets the octave alone.
 
 [Image: Two glass valves glowing orange in a metal chassis, the nearer one in focus with its heater lit through the gaps in its plates.]
 
@@ -40,11 +42,13 @@ An op-amp chip in an effects pedal, the kind of circuit Op-amp is modelled on.
 
 The drawbars of the tonewheel organ Wheel was recorded from.
 
-**FM** is one operator of a frequency modulation synthesizer playing unmodulated, and **PD** is the oscillator of a phase distortion synthesizer with the distortion turned off. Both are nearly pure, with a second harmonic near -54 and -52 dB and weaker ones above it. That is about thirty decibels below Rail, so the difference from Pure is small, but it is there. Each note on them also carries the noise measured under the instrument's own notes, about 62 dB under the note on FM and 69 dB on PD, a second small step away from a perfect sine. It follows the notes, so the hiss stops when the notes stop. On FM most of the hiss above 6.4 kHz is a fixed part that follows only the loudest note, as on the instrument, so it hardly builds up as you add keys: five keys add about 3.6 dB of hiss up there, where the notes themselves add 7.
+**FM** is one operator of a frequency modulation synthesizer playing unmodulated, and **PD** is the oscillator of a phase distortion synthesizer with the distortion turned off. Both are nearly pure, with a second harmonic near -54 and -52 dB and weaker ones above it. That is about thirty decibels below Rail, so the difference from Pure is small, but it is there.
 
 [Image: Two rows of numbered green membrane buttons on a dark synthesizer panel, labelled in gold and lilac, with diagrams of operator layouts printed above them.]
 
 The membrane buttons of the frequency modulation synthesizer FM was recorded from.
+
+Each note on them also carries the noise measured under the instrument's own notes, about 62 dB under the note on FM and 69 dB on PD, a second small step away from a perfect sine. It follows the notes, so the hiss stops when the notes stop. On FM most of the hiss above 6.4 kHz is a fixed part that follows only the loudest note, as on the instrument, so it hardly builds up as you add keys: five keys add about 3.6 dB of hiss up there, where the notes themselves add 7.
 
 [Image: Cream buttons on the grey panel of a synthesizer, under blue headings for its two oscillators and the two parts that shape their waves.]
 
@@ -68,11 +72,13 @@ The waveform knob of the analogue synthesizer whose oscillator VCO was recorded 
 
 The levers of the transistor combo organ Combo was recorded from. Combo is its 8' lever.
 
-**Motor** and **Coil** are the two modes of a pedal synthesizer that makes its sound with an electric motor, whose coils an inductor picks up. In Motor the coils spin, and the pitch is how fast they turn. In Coil they are driven to sing while standing still. Every note on the pedal has its own tone, and it comes back the same every time the note is played, so both were recorded on every semitone and each partial takes the tone of its own place on the key played, as if every partial were its own motor or coil. Bend and pitch modulation carry that tone smoothly. **Motor** is led by its fundamental, with a second and third harmonic between -6 and -26 dB that change from one semitone to the next. **Coil** is a square, mostly odd harmonics, rounded off differently at every pitch, with the third harmonic at -6 dB on the low notes and about -13 dB above the middle of the keyboard. Motor's motor turns once for every three cycles of its note, so its notes also carry a tone at every third of the pitch, between the harmonics. Both ring modulate every partial with the two modulators measured on the nearest note, which puts tones a fixed distance either side of every harmonic, faint on the low notes and strong on the high ones, and a slow one makes the level waver. Both carry more noise than any other character, the motor's and the coils' own, which grows as a partial goes up and follows the notes, so it stops when they stop. The pedal plays one note at a time, so both sum cleanly on the bus. They cost about twice what Pure does.
+**Motor** and **Coil** are the two modes of a pedal synthesizer that makes its sound with an electric motor, whose coils an inductor picks up. In Motor the coils spin, and the pitch is how fast they turn. In Coil they are driven to sing while standing still. Every note on the pedal has its own tone, and it comes back the same every time the note is played, so both were recorded on every semitone and each partial takes the tone of its own place on the key played, as if every partial were its own motor or coil. Bend and pitch modulation carry that tone smoothly. **Motor** is led by its fundamental, with a second and third harmonic between -6 and -26 dB that change from one semitone to the next. Motor's motor turns once for every three cycles of its note, so its notes also carry a tone at every third of the pitch, between the harmonics.
 
 [Image: A spinning disc with red and grey stripes behind a window in a dark panel, above a row of white lamps with a green M lit beside them.]
 
 The spinning motor of the pedal synthesizer Motor and Coil were recorded from.
+
+**Coil** is a square, mostly odd harmonics, rounded off differently at every pitch, with the third harmonic at -6 dB on the low notes and about -13 dB above the middle of the keyboard. Both ring modulate every partial with the two modulators measured on the nearest note, which puts tones a fixed distance either side of every harmonic, faint on the low notes and strong on the high ones, and a slow one makes the level waver. Both carry more noise than any other character, the motor's and the coils' own, which grows as a partial goes up and follows the notes, so it stops when they stop. The pedal plays one note at a time, so both sum cleanly on the bus. They cost about twice what Pure does.
 
 [Image: An opened small electric motor: copper windings on a slotted iron core between two dark magnets, in a brushed metal housing.]
 
