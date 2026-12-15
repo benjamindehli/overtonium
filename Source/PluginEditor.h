@@ -147,11 +147,15 @@ private:
   void placeCaps(ovt::ui::Row, std::initializer_list<juce::Component *>,
                  const ovt::ui::RowBounds &, int headerBottom);
 
+  /// Where the KEYS button stands: across the foot of the column, as far from
+  /// the bottom as the tool button is from the top.
+  juce::Rectangle<int> keyboardButtonBounds(const ovt::ui::RowBounds &) const;
+
   ovt::ui::PointerTool tool = ovt::ui::PointerTool::Pointer;
   juce::Image toolIcon;
 
   /// Opens the keyboard along the bottom, standing in the foot of the gutter
-  /// above the maker's badge.
+  /// under the maker's badge.
   ovt::ui::GlowButton keyboardButton;
 
   /// The maker's badge, in the empty foot of the gutter.

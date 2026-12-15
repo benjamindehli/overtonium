@@ -827,10 +827,9 @@ const char *rowLabel(Row r) {
 
   case Row::TuneText:
     return "cents";
-  case Row::FaderText:
-    return "dB";
 
   case Row::Header:
+  case Row::FaderText:
   case Row::NumRows:
   default:
     return nullptr;
@@ -958,10 +957,9 @@ juce::String rowHelp(Row r) {
   case Row::Fader:
     return "Each partial's level, in decibels, with its meter inside the "
            "track.";
-  case Row::FaderText:
-    return "The level each fader is set to, in decibels.";
 
   case Row::Header:
+  case Row::FaderText:
   case Row::NumRows:
   default:
     return {};

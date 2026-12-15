@@ -18,9 +18,11 @@ using ovt::ui::kScrollBarThickness;
 /// Breathing room between the noise channel and the scrolling series.
 constexpr int kMasterGap = 8;
 
-/// How much of the foot of the gutter the maker's badge keeps for itself,
-/// under the KEYS button.
-constexpr int kBadgeRoom = 44;
+/// The space between the maker's badge and the KEYS button under it.
+constexpr int kBadgeGap = 8;
+
+/// How far the LEVEL caption reaches into the top of the fader row.
+constexpr int kLevelCaptionRoom = 20;
 
 /// The pointer tool button's height. It is taller than the header row it
 /// stands in, which is only as tall as the channel numbers need.
@@ -241,17 +243,24 @@ void RowGutter::resized() {
       header.withSizeKeepingCentre(header.getWidth() - 14, kToolButtonHeight));
   toolButton.toFront(false);
 
-  // Above the maker's badge, in the foot of the fader row, clear of the LEVEL
-  // caption, and hidden when the window is too short for it.
-  auto foot = rows[(size_t)Row::Fader];
-  foot.removeFromTop(20);
-  foot.removeFromBottom(kBadgeRoom);
-
-  const auto button =
-      juce::Rectangle<int>(7, foot.getBottom() - kToolButtonHeight,
-                           getWidth() - 14, kToolButtonHeight);
-  keyboardButton.setVisible(foot.getHeight() >= kToolButtonHeight);
+  // Under the maker's badge, and hidden when the window is too short to keep
+  // it clear of the LEVEL caption.
+  const auto button = keyboardButtonBounds(rows);
+  keyboardButton.setVisible(button.getY() >= rows[(size_t)Row::Fader].getY() +
+                                                 kLevelCaptionRoom);
   keyboardButton.setBounds(button);
+}
+
+juce::Rectangle<int>
+RowGutter::keyboardButtonBounds(const ovt::ui::RowBounds &rows) const {
+  // The tool button's place mirrored from the top of the column to its foot,
+  // so the two stand the same distance in from either end.
+  const auto header = rows[(size_t)Row::Header];
+  const auto fromTop = header.getCentreY() - kToolButtonHeight / 2;
+  const auto foot = rows[(size_t)Row::FaderText].getBottom() + kStripPadY;
+
+  return {7, foot - fromTop - kToolButtonHeight, getWidth() - 14,
+          kToolButtonHeight};
 }
 
 void RowGutter::setKeyboardOpen(bool open) {
@@ -470,12 +479,14 @@ void RowGutter::paint(juce::Graphics &g) {
   g.fillRect(getWidth() - 1, 0, 1, getHeight());
 
   // ---- the maker's badge ----------------------------------------------------
-  // A badge at the foot of the fader row, the one place with spare room.
+  // A badge in the foot of the fader row, the one place with spare room, over
+  // the KEYS button.
   if (makersMark == nullptr)
     return;
 
   auto foot = rows[(size_t)Row::Fader];
-  foot.removeFromTop(20); // clear of the LEVEL caption
+  foot.removeFromTop(kLevelCaptionRoom);
+  foot.setBottom(keyboardButtonBounds(rows).getY() - kBadgeGap);
 
   const auto art = makersMark->getDrawableBounds();
   const auto width = juce::jmin(getWidth() - 20, 58);
@@ -483,11 +494,11 @@ void RowGutter::paint(juce::Graphics &g) {
                                        juce::jmax(1.0f, art.getWidth()));
 
   // Drawn only when there is room.
-  if (foot.getHeight() < height + 12)
+  if (foot.getHeight() < height)
     return;
 
-  const juce::Rectangle<int> badge(
-      getWidth() - width - 10, foot.getBottom() - height - 6, width, height);
+  const juce::Rectangle<int> badge(getWidth() - width - 10,
+                                   foot.getBottom() - height, width, height);
 
   makersMark->drawWithin(g, badge.toFloat(), juce::RectanglePlacement::centred,
                          0.5f);
