@@ -279,9 +279,17 @@ header.nav-only .sections {
 /* Full strength rather than --text-dim: the dim tone is set for the page
    background, and over a picture at this scrim it stops carrying enough
    contrast to read at 15px. */
+/* The mark's glow leaves clear space under the letters, 57 of its 383 rows,
+   which at its full 600px is 21px. The tagline is pulled up by that much, so it
+   sits under the letters as the mark's own subtitle. The share is of this box's
+   width, which is the mark's width below 600px. */
 .hero .tagline {
-    margin-top: 22px;
+    margin-top: calc(10px - min(21.4px, 3.56%));
     color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
     text-shadow: 0 1px 10px rgba(11, 13, 16, 0.9);
 }
 
@@ -289,7 +297,7 @@ header.nav-only .sections {
    is read in a glance rather than settled into, and four lines glance better
    than five. */
 .hero .lead {
-    margin-top: 10px;
+    margin-top: 26px;
     max-width: 58ch;
     font-size: 19px;
     text-shadow: 0 1px 12px rgba(11, 13, 16, 0.8);
@@ -1046,6 +1054,13 @@ footer a:hover {
 
     .hero .lead {
         font-size: 17px;
+    }
+
+    /* Tighter, so it stays on one line under the mark on a phone. */
+    .hero .tagline {
+        font-size: clamp(10px, 3.05vw, 12px);
+        letter-spacing: 0.1em;
+        text-wrap: balance;
     }
 }
 
