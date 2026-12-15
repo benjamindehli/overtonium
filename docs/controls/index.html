@@ -65,7 +65,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-13",
+                "dateModified": "2026-12-15",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/controls/#breadcrumb"
                 }
@@ -295,6 +295,17 @@
                         while the fourth swells smoothly.
                     </p>
 
+                    <figure class="crop">
+                        <img
+                            loading="lazy"
+                            src="../overtonium-pitch-mod.webp"
+                            alt="The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the L, T and G buttons."
+                            width="382"
+                            height="173"
+                        />
+                        <figcaption>The first eight channels on the eight cycling pitch shapes.</figcaption>
+                    </figure>
+
                     <div class="scroll">
                         <table>
                             <thead>
@@ -363,6 +374,17 @@
                         shape starts a quarter of a cycle ahead. A note begins at full level and then dips. Starting from the middle of the cycle
                         would leave it half attenuated.
                     </p>
+
+                    <figure class="crop">
+                        <img
+                            loading="lazy"
+                            src="../overtonium-amp-mod.webp"
+                            alt="The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs."
+                            width="382"
+                            height="95"
+                        />
+                        <figcaption>The seven amplitude shapes, so the eighth channel starts again at the sine.</figcaption>
+                    </figure>
 
                     <p>
                         <strong>Another partial as the source.</strong> The Channel submenu under the amplitude shapes lets a channel take its
@@ -623,12 +645,71 @@
                         the release run from that level down to silence.
                     </p>
 
+                    <figure class="diagram stages">
+                        <svg
+                            class="envelope"
+                            viewBox="0 0 420 202"
+                            role="img"
+                            aria-labelledby="envelopeTitle envelopeDesc"
+                            xmlns="http://www.w3.org/2000/svg"
+                        >
+                            <title id="envelopeTitle">The two-part envelope</title>
+                            <desc id="envelopeDesc">
+                                While the key is down the partial waits for its delay, rises over its attack, falls over its decay and holds at its
+                                sustain. When the key comes up it moves over the swell time to the key-off level, then releases from there to silence.
+                                STRIKE moves the delay and the attack with how hard the key is struck.
+                            </desc>
+                            <text x="18" y="14" class="lane">envelope</text>
+                            <text x="256" y="14" class="lane">key off</text>
+                            <path d="M 250 22 L 250 168" class="keyup" />
+                            <text x="244" y="158" class="sub" text-anchor="end">key up</text>
+                            <path d="M 18 164 L 410 164" class="axis" />
+                            <path d="M 296 84 L 404 84" class="guide" />
+                            <text x="404" y="78" class="sub" text-anchor="end">level</text>
+                            <path
+                                d="M 18.0 164.0 L 66.0 164.0 L 68.5 153.5 L 71.0 143.5 L 73.5 134.0 L 76.0 125.1 L 78.5 116.8 L 81.0 108.9 L 83.5 101.6 L 86.0 94.9 L 88.5 88.7 L 91.0 83.0 L 93.5 77.9 L 96.0 73.3 L 98.5 69.2 L 101.0 65.7 L 103.5 62.8 L 106.0 60.3 L 108.5 58.4 L 111.0 57.1 L 113.5 56.3 L 116.0 56.0 L 117.8 62.7 L 119.6 68.6 L 121.4 73.8 L 123.2 78.3 L 125.0 82.3 L 126.8 85.7 L 128.6 88.8 L 130.4 91.4 L 132.2 93.7 L 134.0 95.8 L 135.8 97.5 L 137.6 99.1 L 139.4 100.5 L 141.2 101.6 L 143.0 102.7 L 144.8 103.6 L 146.6 104.4 L 148.4 105.1 L 150.2 105.7 L 152.0 106.2 L 153.8 106.7 L 155.6 107.1 L 157.4 107.5 L 159.2 107.8 L 161.0 108.1 L 162.8 108.3 L 164.6 108.5 L 166.4 108.7 L 168.2 108.9 L 170.0 109.0 L 250.0 110.0 L 253.1 106.6 L 256.1 103.5 L 259.2 100.6 L 262.3 98.0 L 265.3 95.6 L 268.4 93.4 L 271.5 91.4 L 274.5 89.7 L 277.6 88.2 L 280.7 86.9 L 283.7 85.8 L 286.8 85.0 L 289.9 84.5 L 292.9 84.1 L 296.0 84.0 L 298.7 94.3 L 301.4 103.3 L 304.1 111.2 L 306.8 118.1 L 309.5 124.1 L 312.2 129.4 L 314.9 134.0 L 317.6 138.0 L 320.3 141.5 L 323.0 144.5 L 325.7 147.2 L 328.4 149.5 L 331.1 151.5 L 333.8 153.2 L 336.5 154.8 L 339.2 156.1 L 341.9 157.2 L 344.6 158.2 L 347.3 159.0 L 350.0 159.8 L 352.7 160.4 L 355.4 161.0 L 358.1 161.4 L 360.8 161.8 L 363.5 162.2 L 366.2 162.5 L 368.9 162.8 L 371.6 163.0 L 374.3 163.2 L 377.0 163.3 L 379.7 163.4 L 382.4 163.6 L 385.1 163.7 L 387.8 163.7 L 390.5 163.8 L 393.2 163.9 L 395.9 163.9 L 398.6 163.9 L 401.3 164.0 L 404.0 164.0 L 404 164 Z"
+                                class="area"
+                            />
+                            <path
+                                d="M 18.0 164.0 L 66.0 164.0 L 68.5 153.5 L 71.0 143.5 L 73.5 134.0 L 76.0 125.1 L 78.5 116.8 L 81.0 108.9 L 83.5 101.6 L 86.0 94.9 L 88.5 88.7 L 91.0 83.0 L 93.5 77.9 L 96.0 73.3 L 98.5 69.2 L 101.0 65.7 L 103.5 62.8 L 106.0 60.3 L 108.5 58.4 L 111.0 57.1 L 113.5 56.3 L 116.0 56.0 L 117.8 62.7 L 119.6 68.6 L 121.4 73.8 L 123.2 78.3 L 125.0 82.3 L 126.8 85.7 L 128.6 88.8 L 130.4 91.4 L 132.2 93.7 L 134.0 95.8 L 135.8 97.5 L 137.6 99.1 L 139.4 100.5 L 141.2 101.6 L 143.0 102.7 L 144.8 103.6 L 146.6 104.4 L 148.4 105.1 L 150.2 105.7 L 152.0 106.2 L 153.8 106.7 L 155.6 107.1 L 157.4 107.5 L 159.2 107.8 L 161.0 108.1 L 162.8 108.3 L 164.6 108.5 L 166.4 108.7 L 168.2 108.9 L 170.0 109.0 L 250.0 110.0 L 253.1 106.6 L 256.1 103.5 L 259.2 100.6 L 262.3 98.0 L 265.3 95.6 L 268.4 93.4 L 271.5 91.4 L 274.5 89.7 L 277.6 88.2 L 280.7 86.9 L 283.7 85.8 L 286.8 85.0 L 289.9 84.5 L 292.9 84.1 L 296.0 84.0 L 298.7 94.3 L 301.4 103.3 L 304.1 111.2 L 306.8 118.1 L 309.5 124.1 L 312.2 129.4 L 314.9 134.0 L 317.6 138.0 L 320.3 141.5 L 323.0 144.5 L 325.7 147.2 L 328.4 149.5 L 331.1 151.5 L 333.8 153.2 L 336.5 154.8 L 339.2 156.1 L 341.9 157.2 L 344.6 158.2 L 347.3 159.0 L 350.0 159.8 L 352.7 160.4 L 355.4 161.0 L 358.1 161.4 L 360.8 161.8 L 363.5 162.2 L 366.2 162.5 L 368.9 162.8 L 371.6 163.0 L 374.3 163.2 L 377.0 163.3 L 379.7 163.4 L 382.4 163.6 L 385.1 163.7 L 387.8 163.7 L 390.5 163.8 L 393.2 163.9 L 395.9 163.9 L 398.6 163.9 L 401.3 164.0 L 404.0 164.0"
+                                class="curve"
+                            />
+                            <path d="M 66 48 L 66 44 L 116 44 L 116 48" class="bracket" />
+                            <text x="91" y="39" class="sub" text-anchor="middle">strike</text>
+                            <path d="M 18 168 L 18 172" class="tick" />
+                            <text x="42" y="186" class="stage" text-anchor="middle">delay</text>
+                            <path d="M 66 168 L 66 172" class="tick" />
+                            <text x="91" y="186" class="stage" text-anchor="middle">attack</text>
+                            <path d="M 116 168 L 116 172" class="tick" />
+                            <text x="143" y="186" class="stage" text-anchor="middle">decay</text>
+                            <path d="M 170 168 L 170 172" class="tick" />
+                            <text x="210" y="186" class="stage" text-anchor="middle">sustain</text>
+                            <path d="M 250 168 L 250 172" class="tick" />
+                            <text x="273" y="186" class="stage" text-anchor="middle">swell</text>
+                            <path d="M 296 168 L 296 172" class="tick" />
+                            <text x="350" y="186" class="stage" text-anchor="middle">release</text>
+                            <path d="M 404 168 L 404 172" class="tick" />
+                        </svg>
+                        <figcaption>The stages in order. STRIKE moves the delay and the attack with how hard the key is struck.</figcaption>
+                    </figure>
+
                     <p>
                         A key-off level above the sustain gives a release click or swell, like the sound of a damper landing or a hammer returning,
                         and it can be louder than the held note. <em>Drawbar Organ</em> uses it this way: the upper drawbars jump to 55% for two
                         milliseconds as the contacts break. A level below the sustain gives the fast drop into a long tail that a piano or a struck
                         bell has, which is probably the more common use. A key-off level of zero skips the stage and releases from the current level.
                     </p>
+
+                    <figure class="crop">
+                        <img
+                            loading="lazy"
+                            src="../overtonium-envelope.webp"
+                            alt="The ENVELOPE rows of the first eight channels, strike, delay, attack, decay and sustain, then the KEY OFF rows, swell, level and release, each row named once in the gutter."
+                            width="382"
+                            height="262"
+                        />
+                        <figcaption>The ENVELOPE and KEY OFF rows, with STRIKE at the top over the four rows of the first part.</figcaption>
+                    </figure>
 
                     <p>
                         <strong>How fast you release the key scales that tail</strong>, on a keyboard that can sense release velocity. The fastest
@@ -785,6 +866,17 @@
                         the Selected scope, so the next drag moves only those channels. The selection is kept with your session, and Clear selection
                         in the Link menu empties it.
                     </p>
+
+                    <figure class="crop">
+                        <img
+                            loading="lazy"
+                            src="../overtonium-selection.webp"
+                            alt="The tops of the first eight channels with channels 3, 5 and 6 picked, each with a short bar under its number. The tool button above the gutter is lit and shows the pointer with a chain link, for Link. Under the numbers are the TUNE knobs and the cents readouts."
+                            width="382"
+                            height="70"
+                        />
+                        <figcaption>Channels 3, 5 and 6 picked, which switched the tool to Link.</figcaption>
+                    </figure>
 
                     <div class="scroll">
                         <table>
@@ -958,6 +1050,17 @@
                         away.
                     </p>
 
+                    <figure class="crop">
+                        <img
+                            loading="lazy"
+                            src="../overtonium-output.webp"
+                            alt="The OUTPUT rows of the first eight channels with a chord sounding: the V, K and A lamps on the rule, the velocity row with its dB button, keyboard, aftertouch and pan, the mute and solo buttons, and the faders, each with its meter lit through the glass of the cap and a level readout under it. The KEYS button and the Dehli Musikk mark sit in the gutter."
+                            width="382"
+                            height="326"
+                        />
+                        <figcaption>The output rows and the faders. Each meter fills the track behind its fader.</figcaption>
+                    </figure>
+
                     <h3 id="colour-and-hover">Colour and hover</h3>
                     <p>
                         Channels are coloured by interval class, in chromatic order along a narrow range from blue at the octave, through magenta and
@@ -994,38 +1097,54 @@
                 <section id="noise">
                     <h2>The noise channel</h2>
 
-                    <p>
-                        A noise channel, marked with a noise trace where the others have a number, sits on the right, after the series. It has the
-                        same envelope, tremolo, velocity, keyboard, aftertouch, pan, mute, solo, level and meter as a partial, and takes part in solo
-                        alongside them. It stands outside the harmonic series, so COLOUR takes the place of the tuning row, and a string takes the
-                        place of pitch modulation and drift. It can be the source of a partial's amplitude or pitch modulation, and a partial can be
-                        the source of its amplitude modulation. See <a href="#modulators">the modulators</a>.
-                    </p>
+                    <div class="split slim">
+                        <div>
+                            <p>
+                                A noise channel, marked with a noise trace where the others have a number, sits on the right, after the series. It has
+                                the same envelope, tremolo, velocity, keyboard, aftertouch, pan, mute, solo, level and meter as a partial, and takes
+                                part in solo alongside them. It stands outside the harmonic series, so COLOUR takes the place of the tuning row, and a
+                                string takes the place of pitch modulation and drift. It can be the source of a partial's amplitude or pitch
+                                modulation, and a partial can be the source of its amplitude modulation. See <a href="#modulators">the modulators</a>.
+                            </p>
 
-                    <p>
-                        COLOUR tilts the noise from a dark rumble at one end, through flat in the middle, to a bright hiss at the other. The middle is
-                        fully flat. Each voice runs its own noise stream, so a chord layers eight different streams.
-                    </p>
+                            <p>
+                                COLOUR tilts the noise from a dark rumble at one end, through flat in the middle, to a bright hiss at the other. The
+                                middle is fully flat. Each voice runs its own noise stream, so a chord layers eight different streams.
+                            </p>
 
-                    <p>
-                        <strong>A string</strong> sits under COLOUR, where a partial's pitch modulation would be, for the noise to strike. It is a
-                        Karplus-Strong string: a delay line one period of the note long, fed back through a gentle low-pass filter, so a burst of
-                        noise sent into it comes out as a plucked note that loses its high frequencies first. It is tuned to the note and follows the
-                        pitch wheel, glide and Adaptive like the fundamental does. The noise strikes it after COLOUR and the envelope have shaped the
-                        noise, so a darker colour strikes it more softly. STRING crossfades from the noise alone to the string alone. DECAY sets how
-                        long the string rings while the key is down, DAMP how quickly it loses its high frequencies, and POINT where along the string
-                        the noise strikes. POINT runs from near the end, which keeps every harmonic, to the middle, which removes the even ones.
-                    </p>
+                            <p>
+                                <strong>A string</strong> sits under COLOUR, where a partial's pitch modulation would be, for the noise to strike. It
+                                is a Karplus-Strong string: a delay line one period of the note long, fed back through a gentle low-pass filter, so a
+                                burst of noise sent into it comes out as a plucked note that loses its high frequencies first. It is tuned to the note
+                                and follows the pitch wheel, glide and Adaptive like the fundamental does. The noise strikes it after COLOUR and the
+                                envelope have shaped the noise, so a darker colour strikes it more softly. STRING crossfades from the noise alone to
+                                the string alone. DECAY sets how long the string rings while the key is down, DAMP how quickly it loses its high
+                                frequencies, and POINT where along the string the noise strikes. POINT runs from near the end, which keeps every
+                                harmonic, to the middle, which removes the even ones.
+                            </p>
 
-                    <p>
-                        The envelope sets how the string is played. A noise envelope a few milliseconds long plucks the string and lets it ring, like
-                        the start of a harpsichord note, or of a guitar note under the organ. A noise held on a short, dark string blows into it,
-                        which gives a pitched breath. When the key is released, the channel's RELEASE damps the string. At the top of the keyboard,
-                        where the string is too short to tune, it fades back to plain noise. COLOUR and the string's four knobs belong only to the
-                        noise channel, so the row highlight stays off when you point at them. The
-                        <a href="../presets/#what-ships">Space Cowboy</a> preset plucks it for its tremolo guitar, and KarplusStrong strikes it beside
-                        a lone fundamental.
-                    </p>
+                            <p>
+                                The envelope sets how the string is played. A noise envelope a few milliseconds long plucks the string and lets it
+                                ring, like the start of a harpsichord note, or of a guitar note under the organ. A noise held on a short, dark string
+                                blows into it, which gives a pitched breath. When the key is released, the channel's RELEASE damps the string. At the
+                                top of the keyboard, where the string is too short to tune, it fades back to plain noise. COLOUR and the string's four
+                                knobs belong only to the noise channel, so the row highlight stays off when you point at them. The
+                                <a href="../presets/#what-ships">Space Cowboy</a> preset plucks it for its tremolo guitar, and KarplusStrong strikes
+                                it beside a lone fundamental.
+                            </p>
+                        </div>
+
+                        <figure class="crop">
+                            <img
+                                loading="lazy"
+                                src="../overtonium-noise.webp"
+                                alt="Partials 31 and 32 beside the noise channel, from their tops to their faders. Where the partials have a number, a TUNE knob, a cents readout and the pitch modulation rows, the noise channel has a noise trace, the COLOUR knob and the string's STRING, DECAY, DAMP and POINT knobs. Every row from the envelope down is the same on all three."
+                                width="122"
+                                height="944"
+                            />
+                            <figcaption>The noise channel, after partial 32.</figcaption>
+                        </figure>
+                    </div>
                 </section>
 
                 <div class="onward">

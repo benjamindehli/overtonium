@@ -165,6 +165,12 @@ public:
   /// converter readouts and the character. The host rate is passed in for the
   /// setting that follows the host.
   void updatePanelReadouts(double hostSampleRate);
+
+  /// Where the resonator's group sits on the bar, for the docs renderer's
+  /// picture of it.
+  juce::Rectangle<int> resonatorBounds() const {
+    return groupBounds[ResonatorGroup];
+  }
   void setOutputLevels(float l, float r) { meter.push(l, r); }
   void setZoomChoice(float zoom);
 

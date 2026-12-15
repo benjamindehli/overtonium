@@ -22,6 +22,7 @@
 #include "PluginProcessor.h"
 #include "Presets.h"
 #include "UI/ChannelStrip.h"
+#include "UI/MacroPanel.h"
 #include "UI/NoiseStrip.h"
 #include "UI/Theme.h"
 #include "UI/TopBar.h"
@@ -53,6 +54,10 @@ constexpr int kBlocks = 220;
 /// How many channels the strip detail shows beside the gutter. Six is as many
 /// as stay readable at the width the page gives it.
 constexpr int kDetailChannels = 6;
+
+/// How many channels the pictures of one group of rows show. Those are short,
+/// so the page can give them the width of eight.
+constexpr int kGroupChannels = 8;
 
 constexpr double kSampleRate = 48000.0;
 constexpr int kBlockSize = 512;
@@ -341,5 +346,127 @@ int main(int argc, char **argv) {
                       writePng(*editor, areaOf(*tuning.front()), scale,
                                png("overtonium-tuning-bar"));
 
-  return ok && barsOk ? 0 : 1;
+  // ---- one group of rows at a time ----------------------------------------
+  //
+  // For the controls page, which describes the strip a group at a time. The
+  // bars close again first, so the mixer has its full height back and every
+  // row shows. C7 is still held, so the meters and lamps have something to
+  // show. The first eight channels get eight different shapes on both
+  // modulators, so the shape screens each draw a different wave, and channels
+  // 3, 5 and 6 are selected, so the numbers show a selection for LINK.
+  playingButton->onClick();
+  tuningButton->onClick();
+
+  {
+    const auto set = [&plugin](const juce::String &id, float plain) {
+      if (auto *parameter = plugin.apvts.getParameter(id))
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(plain));
+    };
+
+    for (int i = 0; i < kGroupChannels; ++i) {
+      set(ovt::params::oscParamId(ovt::params::pmShapeSuffix, i), (float)i);
+      set(ovt::params::oscParamId(ovt::params::pmDepthSuffix, i), 12.0f);
+      set(ovt::params::oscParamId(ovt::params::pmRateSuffix, i), 5.0f);
+      set(ovt::params::oscParamId(ovt::params::amShapeSuffix, i),
+          (float)(i % 7));
+      set(ovt::params::oscParamId(ovt::params::amDepthSuffix, i), 0.4f);
+      set(ovt::params::oscParamId(ovt::params::amRateSuffix, i), 3.0f);
+    }
+
+    set(ovt::params::resonatorModeId, 1.0f);
+    set(ovt::params::resonatorMixId, 0.35f);
+  }
+
+  for (int channel : {2, 4, 5}) {
+    editor->selectionStarted(channel, {});
+    editor->selectionEnded();
+  }
+
+  for (int block = 0; block < kBlocks / 4; ++block) {
+    buffer.clear();
+    plugin.processBlock(buffer, midi);
+  }
+
+  for (int i = 0; i < ovt::kNumHarmonics; ++i) {
+    auto &strip = *strips[(size_t)i];
+
+    strip.setMeterLevel(plugin.getPartialLevel(i));
+    strip.setActivity(plugin.getPartialEnvelope(i), plugin.getPartialTremolo(i),
+                      plugin.getPartialPitch(i), plugin.getPartialVelocity(i),
+                      plugin.getPartialKeyboard(i),
+                      plugin.getPartialPressure(i), lamps);
+    lamps.clearQuick();
+  }
+
+  noise.front()->setMeterLevel(plugin.getNoiseLevel());
+  bars.front()->setOutputLevels(plugin.getOutputLevelLeft(),
+                                plugin.getOutputLevelRight());
+  bars.front()->updatePanelReadouts(plugin.getSampleRate());
+
+  // Where a run of rows sits in the window, from the top of the first to the
+  // bottom of the last, read off the first strip, which every column lines up
+  // with.
+  const auto rowsArea = [&](ovt::ui::Row first, ovt::ui::Row last, int x,
+                            int width) {
+    auto &strip = *strips.front();
+    const auto rows = ovt::ui::layoutRows(strip.getLocalBounds().reduced(
+        ovt::ui::kStripPadX, ovt::ui::kStripPadY));
+    const auto top = editor->getLocalArea(&strip, rows[(size_t)first]).getY();
+    const auto bottom =
+        editor->getLocalArea(&strip, rows[(size_t)last]).getBottom();
+
+    return juce::Rectangle<int>(x, top, width, bottom - top);
+  };
+
+  using ovt::ui::Row;
+  const int groupWidth =
+      ovt::ui::kGutterWidth + kGroupChannels * ovt::ui::kStripWidth;
+
+  // The last two channels and the noise channel, top to bottom.
+  const auto lastTwo = editor->getLocalArea(
+      strips[(size_t)ovt::kNumHarmonics - 2],
+      strips[(size_t)ovt::kNumHarmonics - 2]->getLocalBounds());
+  const auto noiseArea =
+      editor->getLocalArea(noise.front(), noise.front()->getLocalBounds());
+
+  auto macroPanels = descendantsOf<ovt::ui::MacroPanel>(*editor);
+
+  if (macroPanels.empty()) {
+    std::printf("the macro panel is not there\n");
+    return 1;
+  }
+
+  const bool groupsOk =
+      writePng(*editor,
+               rowsArea(Row::PitchModHeading, Row::Sync, 0, groupWidth), scale,
+               png("overtonium-pitch-mod")) &&
+      writePng(*editor,
+               rowsArea(Row::AmpModHeading, Row::AmDepth, 0, groupWidth), scale,
+               png("overtonium-amp-mod")) &&
+      writePng(*editor, rowsArea(Row::EnvHeading, Row::Release, 0, groupWidth),
+               scale, png("overtonium-envelope")) &&
+      writePng(*editor, rowsArea(Row::Header, Row::TuneText, 0, groupWidth),
+               scale, png("overtonium-selection")) &&
+      writePng(*editor,
+               rowsArea(Row::OutputHeading, Row::FaderText, 0, groupWidth),
+               scale, png("overtonium-output")) &&
+      writePng(*editor,
+               lastTwo.getUnion(noiseArea).withTop(barHeight).withBottom(
+                   windowHeight),
+               scale, png("overtonium-noise")) &&
+      writePng(
+          *editor,
+          editor->getLocalArea(bars.front(), bars.front()->resonatorBounds())
+              .expanded(4),
+          scale, png("overtonium-resonator"));
+
+  bars.front()->onMacrosClicked();
+
+  const bool macrosOk =
+      writePng(*editor,
+               editor->getLocalArea(macroPanels.front(),
+                                    macroPanels.front()->cardBounds()),
+               scale, png("overtonium-macros"));
+
+  return ok && barsOk && groupsOk && macrosOk ? 0 : 1;
 }
