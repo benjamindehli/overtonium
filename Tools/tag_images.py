@@ -5,6 +5,7 @@ Every image is first emptied of its metadata, keeping only what decides how
 its colours show, then given:
 
 - the creator, the credit and a copyright notice for the current year
+- the licence, Creative Commons Attribution 4.0, and what it asks
 - the place it comes from, as GPS and as city, region and country
 - a title and a description, read from the alt text the pages give it, or
   from the table below for an image the pages leave without one
@@ -69,6 +70,38 @@ TITLES = {
     "dehli-musikk.svg": "Dehli Musikk",
 }
 
+# The names of the characters and machines a photo can show, by the word its
+# file is named with: overtonium-photo-wheel.webp shows the organ Wheel was
+# recorded from. An effect's machine is named with its effect first, and a
+# machine with more than one photo has the part a photo shows after its name.
+PHOTOS = {
+    "wheel": "Wheel",
+    "fm": "FM",
+    "pd": "PD",
+    "6581": "6581",
+    "vco": "VCO",
+    "combo": "Combo",
+    "motor": "Motor",
+    "coil": "Coil",
+    "diode": "Diode",
+    "valve": "Valve",
+    "opamp": "Op-amp",
+    "console-transformer": "Console, transformer",
+    "console-compressor": "Console, compressor",
+    "cassette": "Cassette",
+    "preamp": "Preamp",
+    "echo-tape": "Tape echo",
+    "echo-bbd": "BBD echo",
+    "reverb-spring": "Spring reverb",
+}
+
+# The licence of every image in the repo, which the README gives as well.
+LICENCE = "https://creativecommons.org/licenses/by/4.0/"
+USAGE_TERMS = (
+    "Creative Commons Attribution 4.0. Credit Benjamin Dehli, link to the "
+    "licence and say if you changed the image."
+)
+
 # Descriptions for images the pages show without alt text, or not at all.
 DESCRIPTIONS = {
     "overtonium-hero-back.webp": "The Overtonium plugin window, the background of the front page.",
@@ -123,9 +156,20 @@ def readable(name):
     card = re.fullmatch(r"overtonium-card(?:-(.+))?", stem)
     if card:
         return "Overtonium" + (f", {card.group(1).capitalize()}" if card.group(1) else "")
+    photo = photo_name(name)
+    if photo:
+        return f"Overtonium, {PHOTOS[photo]}"
     if stem.startswith("overtonium-video"):
         return "Overtonium video"
     return stem.replace("-", " ").replace("_", " ").capitalize()
+
+
+def photo_name(name):
+    """The PHOTOS key an equipment photo is named with, or None."""
+    photo = re.fullmatch(r"overtonium-photo-(.+?)(?:-\d+)?\.webp", name)
+    if photo and photo.group(1) in PHOTOS:
+        return photo.group(1)
+    return None
 
 
 def tag_raster(path, title, description, copyright_notice):
@@ -164,7 +208,11 @@ def tag_raster(path, title, description, copyright_notice):
         f"-XMP-iptcCore:CountryCode={COUNTRY_CODE}",
         f"-XMP-iptcCore:CreatorWorkURL={WEBSITE}",
         "-XMP-xmpRights:Marked=True",
-        f"-XMP-xmpRights:WebStatement={WEBSITE}",
+        f"-XMP-xmpRights:WebStatement={LICENCE}",
+        f"-XMP-xmpRights:UsageTerms={USAGE_TERMS}",
+        f"-XMP-cc:License={LICENCE}",
+        f"-XMP-cc:AttributionName={CREATOR}",
+        f"-XMP-cc:AttributionURL={WEBSITE}",
         f"-XMP-exif:GPSLatitude={LATITUDE:.8f}",
         f"-XMP-exif:GPSLongitude={LONGITUDE:.8f}",
         f"-XMP-exif:GPSAltitude={ALTITUDE}",
@@ -217,7 +265,8 @@ def tag_svg(path, title, description, copyright_notice):
     block = (
         "<metadata>"
         '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"'
-        ' xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        ' xmlns:dc="http://purl.org/dc/elements/1.1/"'
+        ' xmlns:cc="http://creativecommons.org/ns#">'
         '<rdf:Description rdf:about="">'
         f"<dc:title>{escape(title)}</dc:title>"
         f"<dc:description>{escape(description)}</dc:description>"
@@ -225,6 +274,8 @@ def tag_svg(path, title, description, copyright_notice):
         f"<dc:publisher>{escape(CREDIT)}</dc:publisher>"
         f"<dc:rights>{escape(copyright_notice)}</dc:rights>"
         f"<dc:coverage>{escape(f'{CITY}, {STATE}, {COUNTRY}')}</dc:coverage>"
+        f'<cc:license rdf:resource="{escape(LICENCE)}"/>'
+        f"<cc:attributionName>{escape(CREATOR)}</cc:attributionName>"
         "</rdf:Description>"
         "</rdf:RDF>"
         "</metadata>"

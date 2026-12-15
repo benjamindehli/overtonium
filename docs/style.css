@@ -1205,6 +1205,18 @@ main h1 {
     max-width: 316px;
 }
 
+/* A photo of the equipment a character was recorded or measured from. As wide
+   as the text beside it, so a 16:9 photo stays under 470 pixels tall instead
+   of filling the page from side to side. The space below keeps its caption
+   apart from the paragraph that follows. */
+.photo {
+    margin-bottom: 28px;
+}
+
+.photo img {
+    max-width: var(--measure);
+}
+
 /* Icons inside a link button. currentColor rather than a fixed fill, so the
    mark follows the text through the hover and the accent state instead of
    staying black on a dark panel, which is what an SVG with no fill does. */
