@@ -1,6 +1,6 @@
 Page: Playing Overtonium: MPE, automation, macros and MIDI Learn
 URL: https://benjamindehli.github.io/overtonium/playing/
-Last changed: 2026-12-13
+Last changed: 2026-12-15
 
 # Playing Overtonium
 
@@ -257,6 +257,10 @@ All 918 as the host lists them, with a control that every partial or every macro
 **A macro is one parameter that moves a whole row.** Macros exist for automation. A Link drag across the tuning knobs moves 32 parameters, and a host records only the last one you touched, so a change across the row that you make by hand is lost to the recording. A macro gives that change a single control that a host can automate.
 
 The icon of three faders on the top bar, beside the settings cog, opens the macros over the mixer. Each macro is one line: a colour, the row it controls, which channels of that row it reaches, how the movement is shared between them, and the amount. Add a macro uses one of the eight, and the cross at the end of the line frees it again.
+
+[Image: The MACROS panel with three macros made, each on All partials and Uniform: Level in red at 45.0 percent, Pitch mod depth in green at minus 30.0 percent, and Release in blue at 70.0 percent. Each amount bar is lit in its macro's colour from the middle to the handle, and a cross ends each line. Add a macro and Done sit under them.]
+
+Three macros, each a line of colour, row, scope, curve and amount.
 
 **The eight macros are a pool.** A plugin declares its parameters once when it is created, and VST3 and AU both keep that list fixed from then on. So making a macro uses one of eight that already exist, and removing it frees it again. The panel shows the ones you have made, and your host's parameter list shows all eight, used and unused.
 

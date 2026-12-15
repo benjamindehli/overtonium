@@ -26,6 +26,10 @@ public:
   /// been made. Called when the panel opens and on the editor's timer.
   void refresh();
 
+  /// The card the strips sit on, in the panel's coordinates, for the docs
+  /// renderer's picture of it.
+  juce::Rectangle<int> cardBounds() const { return card; }
+
   /// Makes this macro if it is still unmade, pointed at the first row as Add a
   /// macro does, and shows it. For the Playing bar's knob of an unmade macro.
   void make(int macro);

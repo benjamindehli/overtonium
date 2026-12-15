@@ -1315,6 +1315,97 @@ main h1 {
     max-width: var(--measure);
 }
 
+/* A crop of the plugin rendered at its own size. Shown at that size, one image
+   pixel to one CSS pixel, so the knobs and the segment readouts stay as sharp
+   as they are in the plugin. The border sits outside the image for the same
+   reason. A narrow window still scales it down to fit. */
+.crop,
+.stages {
+    margin-bottom: 28px;
+}
+
+.crop img {
+    box-sizing: content-box;
+    width: auto;
+    max-width: calc(100% - 2px);
+}
+
+/* The noise channel's strip beside the paragraphs about it. */
+.split.slim {
+    grid-template-columns: minmax(0, var(--measure)) 124px;
+}
+
+.split.slim figure img {
+    max-width: 122px;
+}
+
+@media (max-width: 860px) {
+    .split.slim {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* The envelope's stages drawn in order, beside the paragraphs that list them.
+   Inline like the series drawing, at most a little over its own size, so its
+   labels read at about the size of a caption. */
+.envelope {
+    display: block;
+    width: 100%;
+    max-width: 520px;
+    height: auto;
+}
+
+.envelope text {
+    font:
+        400 11px/1 ui-sans-serif,
+        system-ui,
+        sans-serif;
+    fill: var(--text-dim);
+}
+
+.envelope .stage {
+    fill: var(--text);
+    font-weight: 600;
+}
+
+.envelope .lane {
+    fill: var(--accent);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.envelope .axis,
+.envelope .tick {
+    stroke: var(--text-dim);
+    stroke-width: 1;
+}
+
+.envelope .keyup,
+.envelope .guide {
+    stroke: var(--outline);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+}
+
+.envelope .bracket {
+    stroke: var(--hold);
+    stroke-width: 1;
+    fill: none;
+}
+
+.envelope .area {
+    fill: var(--accent);
+    fill-opacity: 0.12;
+}
+
+.envelope .curve {
+    stroke: var(--accent);
+    stroke-width: 2;
+    fill: none;
+    stroke-linejoin: round;
+}
+
 /* Icons inside a link button. currentColor rather than a fixed fill, so the
    mark follows the text through the hover and the accent state instead of
    staying black on a dark panel, which is what an SVG with no fill does. */

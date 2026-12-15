@@ -1,6 +1,6 @@
 Page: Overtonium controls: every knob on a channel strip
 URL: https://benjamindehli.github.io/overtonium/controls/
-Last changed: 2026-12-13
+Last changed: 2026-12-15
 
 # Overtonium controls
 
@@ -37,6 +37,10 @@ Hold the pointer over a row's name in the gutter to see what the row does. The t
 
 Both per-partial modulators have a shape as well as a rate and a depth. You pick the shape from a small drawing of the wave between the two knobs. Click it to see the list by name. Pitch has eight shapes that cycle and two that play once per note, and amplitude has seven. Each channel has its own, the noise channel included, so the fifth partial can switch on and off while the fourth swells smoothly.
 
+[Image: The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the L, T and G buttons.]
+
+The first eight channels on the eight cycling pitch shapes.
+
 | Shape                      | What it does                                                                                                                                                                           |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sine                       | The default                                                                                                                                                                            |
@@ -50,6 +54,10 @@ Both per-partial modulators have a shape as well as a rate and a depth. You pick
 **Fall and Rise are a pitch envelope.** Each starts when the note starts. DEPTH sets how far from the note the partial begins, up to an octave. RATE sets how long it takes to arrive, one period of the rate, so 2 Hz arrives in half a second. While Fall or Rise is chosen, RATE shows that time, from 33 ms to 100 s. The curve moves fast at first and slows as it arrives, like the envelope's decay. A key struck again starts the curve again, and a legato note carries it on with the envelope. Shared by all notes leaves Fall and Rise alone, since they belong to each note. A struck partial that bends into tune, a brass-like scoop from below and a falling drum all come from these.
 
 **Amplitude has only one square.** A tremolo only ever lowers the level set by the fader, so it already moves in one direction, as a unipolar shape does. The one square switches across the whole depth. For the same reason, every amplitude shape starts a quarter of a cycle ahead. A note begins at full level and then dips. Starting from the middle of the cycle would leave it half attenuated.
+
+[Image: The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs.]
+
+The seven amplitude shapes, so the eighth channel starts again at the sine.
 
 **Another partial as the source.** The Channel submenu under the amplitude shapes lets a channel take its amplitude modulation from another partial. It lists every partial, its own place unavailable, then the noise channel. That partial's wave multiplies this one sample by sample, which makes the sum and the difference of their two frequencies. On A3, partial 2 following partial 1 is 440 Hz times 220 Hz, which gives 220 Hz and 660 Hz. Every partial is a whole multiple of the note, so the two new frequencies are too, and the result stays in tune. DEPTH goes from the partial's own tone alone at 0% to the product alone at 100%, which is ring modulation. In between, the tone is still there with the two new ones beside it. RATE goes dark, as on a muted channel, since the source sets the rate. The screen shows the source's number on a two-digit display, lit in the source's colour.
 
@@ -121,7 +129,15 @@ It reads the key number, so pitch bend, TUNE, the temperament and drift leave th
 
 Delay, attack, decay and sustain while the key is down. Releasing the key runs a small envelope of its own before the fade. The KEY OFF rows set the level the sound moves to when the key is released, and how long it takes to get there. Only then does the release run from that level down to silence.
 
+[Diagram: The two-part envelope. While the key is down the partial waits for its delay, rises over its attack, falls over its decay and holds at its sustain. When the key comes up it moves over the swell time to the key-off level, then releases from there to silence. STRIKE moves the delay and the attack with how hard the key is struck. envelope key off key up level strike delay attack decay sustain swell release.]
+
+The stages in order. STRIKE moves the delay and the attack with how hard the key is struck.
+
 A key-off level above the sustain gives a release click or swell, like the sound of a damper landing or a hammer returning, and it can be louder than the held note. _Drawbar Organ_ uses it this way: the upper drawbars jump to 55% for two milliseconds as the contacts break. A level below the sustain gives the fast drop into a long tail that a piano or a struck bell has, which is probably the more common use. A key-off level of zero skips the stage and releases from the current level.
+
+[Image: The ENVELOPE rows of the first eight channels, strike, delay, attack, decay and sustain, then the KEY OFF rows, swell, level and release, each row named once in the gutter.]
+
+The ENVELOPE and KEY OFF rows, with STRIKE at the top over the four rows of the first part.
 
 **How fast you release the key scales that tail**, on a keyboard that can sense release velocity. The fastest release doubles the level, the slowest halves it, and 64 leaves it unchanged. It scales the level the tail starts from. On a patch with its own key-off level it changes that level, and on a patch whose key-off level is zero it changes the sustain. It works by itself, outside the patch's knobs and parameters, because like velocity it belongs to how you play. A partial already at full level stays there on a fast release, since the envelope stops at full scale.
 
@@ -164,6 +180,10 @@ While drawing is armed, every fader lights in the same accent colour as the butt
 | Selected       | the channels you picked by their numbers, whichever they are                                                         |
 
 To move any set of channels you choose, pick them. Cmd-click a channel's number on a Mac, or Ctrl-click on Windows and Linux, to pick it or put it back, and drag across the numbers to do the same to every channel you cross. A drag that starts on a picked channel takes channels away. Picked channels show a short bar under their number, and picking one switches to Link with the Selected scope, so the next drag moves only those channels. The selection is kept with your session, and Clear selection in the Link menu empties it.
+
+[Image: The tops of the first eight channels with channels 3, 5 and 6 picked, each with a short bar under its number. The tool button above the gutter is lit and shows the pointer with a chain link, for Link. Under the numbers are the TUNE knobs and the cents readouts.]
+
+Channels 3, 5 and 6 picked, which switched the tool to Link.
 
 | Curve               | How the drag is shared out                                                                                                   |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -215,6 +235,10 @@ The lamps read the voice pool, so they show what a note is doing, and they go st
 
 Each channel meters the actual output of its partial, on a decibel scale down to -48 dB. The envelope, tremolo, velocity, aftertouch and mute or solo all show in it, and you can watch the spectrum change as a note decays. The meter fills the fader's own track, and the fader cap is drawn as translucent glass so the meter shows through it. It shows the loudest instance of the partial across the sounding voices, so it shows the shape of the patch. A sum would hit the top as soon as you play a chord. On the noise channel with STRING up, it also shows the string ringing after the noise that struck it has died away.
 
+[Image: The OUTPUT rows of the first eight channels with a chord sounding: the V, K and A lamps on the rule, the velocity row with its dB button, keyboard, aftertouch and pan, the mute and solo buttons, and the faders, each with its meter lit through the glass of the cap and a level readout under it. The KEYS button and the Dehli Musikk mark sit in the gutter.]
+
+The output rows and the faders. Each meter fills the track behind its fader.
+
 ### Colour and hover
 
 Channels are coloured by interval class, in chromatic order along a narrow range from blue at the octave, through magenta and red, to yellow at the major seventh, so you can pick out octaves, fifths and thirds while you scroll. The range is narrow on purpose, so 32 channels look like one family, and the colours stay clear of the green and cyan of the global controls. Pointing at a knob highlights its row across the whole mixer and marks its channel, so the control where the two meet is the one a drag would move.
@@ -238,3 +262,7 @@ COLOUR tilts the noise from a dark rumble at one end, through flat in the middle
 **A string** sits under COLOUR, where a partial's pitch modulation would be, for the noise to strike. It is a Karplus-Strong string: a delay line one period of the note long, fed back through a gentle low-pass filter, so a burst of noise sent into it comes out as a plucked note that loses its high frequencies first. It is tuned to the note and follows the pitch wheel, glide and Adaptive like the fundamental does. The noise strikes it after COLOUR and the envelope have shaped the noise, so a darker colour strikes it more softly. STRING crossfades from the noise alone to the string alone. DECAY sets how long the string rings while the key is down, DAMP how quickly it loses its high frequencies, and POINT where along the string the noise strikes. POINT runs from near the end, which keeps every harmonic, to the middle, which removes the even ones.
 
 The envelope sets how the string is played. A noise envelope a few milliseconds long plucks the string and lets it ring, like the start of a harpsichord note, or of a guitar note under the organ. A noise held on a short, dark string blows into it, which gives a pitched breath. When the key is released, the channel's RELEASE damps the string. At the top of the keyboard, where the string is too short to tune, it fades back to plain noise. COLOUR and the string's four knobs belong only to the noise channel, so the row highlight stays off when you point at them. The [Space Cowboy](https://benjamindehli.github.io/overtonium/presets/#what-ships) preset plucks it for its tremolo guitar, and KarplusStrong strikes it beside a lone fundamental.
+
+[Image: Partials 31 and 32 beside the noise channel, from their tops to their faders. Where the partials have a number, a TUNE knob, a cents readout and the pitch modulation rows, the noise channel has a noise trace, the COLOUR knob and the string's STRING, DECAY, DAMP and POINT knobs. Every row from the envelope down is the same on all three.]
+
+The noise channel, after partial 32.
