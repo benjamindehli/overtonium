@@ -23,6 +23,13 @@
     --measure: 77ch;
     --page: 1180px;
 
+    /* The wordmark's own sweep, sampled from its letters, for the thin lines
+       that carry it into the page. --logo-light is the same sweep lifted until
+       every stop reads at 6.4:1 or better on the background, for the few small
+       words set in it. The true blue end is too dark for text. */
+    --logo: linear-gradient(90deg, #404ee9, #7353c0 20%, #cd5c77 40%, #d56770 60%, #d8af6d 80%, #d8c86c);
+    --logo-light: linear-gradient(90deg, #8c93ff, #b48cf0 25%, #e0708a 50%, #e8957a 75%, #e2c46f);
+
     /* The contents rail, on windows wide enough to hold one beside the page
        rather than instead of part of it. See the .contents rules. */
     --rail: 236px;
@@ -794,7 +801,20 @@ figcaption {
 
 /* ---- the row of facts ---------------------------------------------------- */
 
+/* A strip of the wordmark's sweep along the top edge, over the cells. */
+.facts::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    height: 3px;
+    background: var(--logo);
+}
+
 .facts {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     gap: 1px;
@@ -890,12 +910,25 @@ figcaption {
 
 /* ---- footer -------------------------------------------------------------- */
 
+/* The line over the footer is the wordmark's sweep, a little dimmed, so the
+   page closes on the colours it opened with. */
 footer {
+    position: relative;
     margin-top: 72px;
     padding-top: 28px;
-    border-top: 1px solid var(--outline);
     color: var(--text-dim);
     font-size: 15px;
+}
+
+footer::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--logo);
+    opacity: 0.8;
 }
 
 footer a {
@@ -1212,11 +1245,17 @@ td code {
     margin-left: auto;
     text-align: right;
 }
+/* Previous and next in the wordmark's sweep, lifted to read as small text. The
+   sweep spans the whole card, so Previous at its left end comes out violet and
+   Next at its right end gold, each taking the end of the sweep it points to. */
 .onward-label {
     font-size: 12px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    background: var(--logo-light);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
 }
 .onward-name {
     font-size: 17px;
