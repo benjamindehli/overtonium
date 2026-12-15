@@ -904,7 +904,9 @@ class Markdown(HTMLParser):
             self.skipping = 1
             return
 
-        hidden = a.get("aria-hidden") == "true" or "crumbs" in classes or "onward" in classes
+        # An upright drawing is the phone's copy of the wide one beside it,
+        # which has already said the same in words.
+        hidden = a.get("aria-hidden") == "true" or "crumbs" in classes or "onward" in classes or "upright" in classes
         if tag in self.SKIP or hidden or (tag == "svg" and a.get("role") != "img"):
             if tag not in self.VOID:
                 self.skipping = 1

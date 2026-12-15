@@ -333,6 +333,23 @@ header.nav-only .sections {
     color: var(--background);
 }
 
+/* On a phone the four buttons wrapped two, one and one, each as wide as its
+   own words. Stacked at one width they read as a list, with Download on top. */
+@media (max-width: 560px) {
+    .hero .links {
+        flex-direction: column;
+        align-items: stretch;
+        width: 100%;
+        max-width: 320px;
+        margin-inline: auto;
+    }
+
+    .hero .links a {
+        justify-content: center;
+        width: 100%;
+    }
+}
+
 /* ---- hero motion ----------------------------------------------------------
 
    Three movements: the picture drifts slowly on its own, it lags the page on
@@ -490,9 +507,17 @@ p {
     text-wrap: pretty;
 }
 
+/* The measure is in ch, which grows with the type, so at the lead's size it
+   would run a fifth wider than the paragraphs under it. Scaled back by the two
+   sizes, it ends where they do. */
 .lead {
+    max-width: calc(var(--measure) * 17 / 21);
     font-size: 21px;
     line-height: 1.55;
+}
+
+main h1 + .lead {
+    margin-top: 14px;
 }
 
 /* The pointer at the foot of a release, out to the notes that say the rest. It
@@ -722,6 +747,25 @@ figcaption {
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
+}
+
+/* The same chain stood on end, for a phone. The wide drawing scaled to a phone
+   puts its labels at about five pixels, so below 620 the page swaps it for this
+   one, whose labels stay at their own size. Both read the same title and
+   description, and the one not shown is out of the accessibility tree. */
+.chain.upright {
+    display: none;
+    max-width: 380px;
+}
+
+@media (max-width: 620px) {
+    .chain:not(.upright) {
+        display: none;
+    }
+
+    .chain.upright {
+        display: block;
+    }
 }
 
 /* A tall crop beside its text, which folds under on a narrow window. */
