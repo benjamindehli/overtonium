@@ -87,6 +87,7 @@ PHOTOS = {
     "valve": "Valve",
     "opamp": "Op-amp",
     "console-transformer": "Console, transformer",
+    "console-compressor": "Console, compressor",
     "cassette": "Cassette",
     "preamp": "Preamp",
     "echo-tape": "Tape echo",

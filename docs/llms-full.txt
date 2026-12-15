@@ -572,7 +572,7 @@ The envelope sets how the string is played. A noise envelope a few milliseconds 
 
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-13
+Last changed: 2026-12-15
 
 # Overtonium effects
 
@@ -716,17 +716,27 @@ Shown as two seven-segment readouts under the output meter. Turning the sample r
 
 Nine machines behind one button, on the finished output after the master fader, so the master fader sets how hard they are driven. The fader and the choice are both saved with the preset, so how hard a patch drives this stage is part of the patch. **Soft** is linear up to seven tenths and then rounds off, gradually and symmetrically. It is the default, and about half the factory presets use it. **Hard** is a wall at full scale: the signal passes unchanged until it reaches it. It sounds like a converter out of headroom. **Asymmetric** lets one half of the wave bend over before the other, as a single-ended stage does. Soft and Hard treat both halves the same and add odd harmonics. Asymmetric adds even ones, so it changes the sound as well as the level. **Limiter** keeps the shape of the wave. It turns the level down as the signal approaches the ceiling and lets it back up afterwards. **Fold** folds the wave back on itself, where the others flatten it. This makes far more harmonics than the others, and they move with the level, so it sounds tonal where the others crunch. These four are worked out at four times the sample rate past the point where they start to bend, so a loud high note stays clean of aliasing, and below that point the signal comes through exactly as it arrived.
 
-**Console** is a console's mix bus, measured from a real chain at the settings it is used at: a transformer, a bus compressor and a tape stage, into the Limiter with its ceiling at -0.1 dBFS. The transformer thickens the lows as you drive it, because its core saturates on low frequencies long before high ones. The compressor is 4:1 and linked, with its sidechain filtered at 120 Hz so the bass leaves its gain steady, and an automatic release that lets go fast after a short hit and slowly after a long one. The tape stage adds a steady third harmonic once it is driven, the lows first. It changes over time as well as by level, because a compressor does, and it is held at the same level as the others for a quiet signal, so choosing it keeps a patch at the same loudness.
+**Console** is a console's mix bus, measured from a real chain at the settings it is used at: a transformer, a bus compressor and a tape stage, into the Limiter with its ceiling at -0.1 dBFS. The transformer thickens the lows as you drive it, because its core saturates on low frequencies long before high ones.
 
 [Image: The undersides of two round metal transformers side by side, with red, green, white and black wires leading out through a grommet in each.]
 
 Transformers in the outboard chain Console was measured from.
+
+The compressor is 4:1 and linked, with its sidechain filtered at 120 Hz so the bass leaves its gain steady, and an automatic release that lets go fast after a short hit and slowly after a long one. The tape stage adds a steady third harmonic once it is driven, the lows first. It changes over time as well as by level, because a compressor does, and it is held at the same level as the others for a quiet signal, so choosing it keeps a patch at the same loudness.
+
+[Image: A lit amber meter on a black rack unit, its needle resting at 0 on a scale marked dB COMPRESSION from 0 to 20, with knobs beside it.]
+
+The meter of the bus compressor in the chain Console was measured from.
 
 **Cassette** is a four-track cassette recorder at 9.5 cm/s with Dolby B on a normal tape, measured by recording a test signal onto it and playing it back, into the Limiter with its ceiling at -0.1 dBFS. The lows saturate first, so a bass line thickens before anything else does, and the top rolls off gently, -3.6 dB at 12 kHz. Dolby lowers the tape's hiss by about 10 dB, and on this machine its two halves are slightly mismatched, so quiet highs come back a few decibels duller while loud ones pass almost untouched. The speed wanders by about a tenth of a percent, with flutter at 68 Hz and a slow wow, so a held chord moves very slightly in pitch. The hiss plays while the notes play, rising a little under loud highs as it does on tape, and stops when they stop. It is held at the same level as the others for a quiet signal.
 
 **Print** is Console printed to Cassette, as the outboard chain and the deck were patched: the transformer, the compressor and the tape stage, a limiter at -0.1 dBFS, then the cassette recorder, into the Limiter at the end. From moderate levels the console's tape stage adds its steady third harmonic, where the cassette alone is still clean. At the top the compressor turns the loudest parts down before they reach the deck, and the deck still saturates the lows first. The tape hiss sits 6 dB lower than on Cassette, as it does when the outboard chain puts the music onto the tape at a better level. It is held at the same level as the others for a quiet signal.
 
 **Preamp** is a microphone channel of a PA mixer, measured by playing a test signal into its microphone input and recording its output, into the Limiter with its ceiling at -0.1 dBFS. The tone controls are at a usual setting, the bass a little up and the treble a little more. A quiet signal picks up a little second harmonic from the first stage. Driven harder, the second stage clips one half of the wave flat while the other half rounds over, and its input capacitor charges on every peak, so a loud wave narrows into thin pulses and gets buzzier and thinner where the others get louder. After a burst loud enough to overdrive it hard, the channel goes quiet for a moment while the capacitor drains, then comes back. It runs at eight times the sample rate inside, so the hard clipping stays clean of aliasing. It is held at the same level as the others for a quiet signal.
+
+[Image: Black knobs marked BASS and TREBLE and black faders on the green panel of a mixer, with white scales and red outlines around each control.]
+
+The tone controls and faders of the PA mixer whose microphone channel Preamp was measured from.
 
 Off lets the output go past full scale and reach the host unchanged. Use it when something later in the chain catches the peaks. All nine keep the output within full scale. That limit is the purpose of the stage itself, and each shape stays within it however hard it is driven. The button shortens Asymmetric to ASYM, Limiter to LIMIT, Console to CNSL, Cassette to CASS, Print to PRNT and Preamp to PRE to fit, while the menu and your host's automation lane show the full names. It sits under the meter beside the converter readouts. The converter acts on the mix as soon as the channels are summed, and the output stage acts last, after the master fader. The switch is also in the Settings menu.
 
