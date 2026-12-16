@@ -4502,17 +4502,20 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
       {"Init", "INIT     "},
       {"Pendulum", "PENDULUM "},
       {"Motorium", "MOTORIUM "},
+      {"SyncMod", "SYNCMOD  "},
 
       // Exactly nine, which is the case that must come through as it is.
       {"Cathedral", "CATHEDRAL"},
       {"Equal Saw", "EQUAL SAW"},
       {"Soft Trio", "SOFT TRIO"},
+      {"Warmed Up", "WARMED UP"},
 
       // The space goes and everything else stays.
       {"Tape Choir", "TAPECHOIR"},
       {"Tape Pluck", "TAPEPLUCK"},
       {"Vibraphone", "VIBRAPHON"},
       {"Coil Piano", "COILPIANO"},
+      {"Rise & Fall", "RISE&FALL"},
 
       // The space, then vowels from the right.
       {"Glockenspiel", "GLOCKNSPL"},
@@ -4524,6 +4527,7 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
       {"Combo Organ", "COMBOORGN"},
       {"FM Perc Piano", "FMPERCPIN"},
       {"2MuchModulation", "2MCHMDLTN"},
+      {"FM Space Choir", "FMSPACCHR"},
 
       // And a cut on top of both, which is the longest name there is.
       {"2-bit Fuzz Organ", "2-BTFZZRG"},
@@ -7917,13 +7921,28 @@ void testSyncOnThePanel(OvertoniumProcessor &p) {
   }
 
   // ---- presets and older files --------------------------------------------
-  bool presetsOff = true;
+  // SyncMod syncs every partial and FM Space Choir its second. Every other
+  // factory preset loads with sync off.
+  bool presetsOff = true, syncModOn = true, choirSecond = false;
   for (int k = 0; k < ovt::presets::names().size(); ++k) {
     ovt::presets::apply(p.apvts, k);
-    for (int i = 0; i < ovt::kNumHarmonics; ++i)
-      presetsOff = presetsOff && !synced(i);
+    const auto name = ovt::presets::names()[k];
+
+    if (name == "SyncMod") {
+      for (int i = 0; i < ovt::kNumHarmonics; ++i)
+        syncModOn = syncModOn && synced(i);
+    } else if (name == "FM Space Choir") {
+      choirSecond = true;
+      for (int i = 0; i < ovt::kNumHarmonics; ++i)
+        choirSecond = choirSecond && synced(i) == (i == 1);
+    } else {
+      for (int i = 0; i < ovt::kNumHarmonics; ++i)
+        presetsOff = presetsOff && !synced(i);
+    }
   }
-  check(presetsOff, "every factory preset loads with sync off");
+  check(presetsOff, "the factory presets load with sync off, apart from two");
+  check(syncModOn, "SyncMod syncs every partial");
+  check(choirSecond, "and FM Space Choir syncs only its second");
 
   const auto older = params::valueInOlderFiles("h12_sync");
   check(older.has_value() && std::abs(*older) < 1.0e-6f,
