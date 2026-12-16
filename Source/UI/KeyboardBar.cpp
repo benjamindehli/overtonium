@@ -685,8 +685,9 @@ constexpr int kStepScreenHeight = 26;
 constexpr int kStepButton = 26;
 constexpr int kStepGap = 5;
 
-/// How wide each wheel's column stands, room for its caption.
-constexpr int kWheelColumn = 46;
+/// How wide each wheel's column stands. A caption may reach the control gap
+/// into either side, so PRESSURE fits with room to spare between captions.
+constexpr int kWheelColumn = 40;
 } // namespace
 
 int KeyboardBar::stepColumnWidth() const {
