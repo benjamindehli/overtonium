@@ -1542,11 +1542,25 @@ Logic and GarageBand look for new Audio Units only when they start, so quit and 
 
 Page: Overtonium releases: what changed in each version
 URL: https://benjamindehli.github.io/overtonium/releases/
-Last changed: 2026-12-02
+Last changed: 2026-12-16
 
 # Overtonium releases
 
 What changed in each version, newest first. Each one links to its full notes, which say more and carry the installing and upgrading detail as well.
+
+## 1.20.0, 17 December 2026
+
+**Sync and a pitch envelope (#201, #200).** A SYNC lamp on every channel restarts the partial on each cycle of its note, and G lets a glide sweep it. Fall and Rise, at the end of the PITCH MOD shapes, bend each note into pitch from above or below.
+
+**Measured from real equipment.** Preamp, a ninth CLIP machine from the microphone channel of my PA mixer. Diode and Valve now follow a diode clipper and a valve I measured, and Wheel's bus follows the valve. Soft, Hard, Asymmetric and Fold run without aliasing.
+
+**On the panel.** KEYS opens an on-screen keyboard with pitch, mod and pressure wheels, and the standalone plays from the computer keyboard. The shape screens follow RATE and DEPTH, and the plain lamps light in amber.
+
+**Four new presets.** FM Space Choir, Rise & Fall, SyncMod and Warmed Up make fifty-four presets.
+
+**Fixes.** Saved values load back exactly. 1.17 and 1.18 failed to start on macOS 10.13 and 10.14, and 1.19 and later start there. A double-click returns the noise fader to off. Built on JUCE 9.0.7.
+
+**Before upgrading.** Patches on Diode, Valve and Wheel sound different, and loud high notes on Soft, Hard and Asymmetric are slightly quieter. The latency grows by 18 samples, to 30. The PITCH MOD shape and CLIP lists grow, so automation drawn on them before can land on a different entry. MIDI program changes from 21 up land later. 918 parameters.
 
 ## 1.19.0, 2 December 2026
 
