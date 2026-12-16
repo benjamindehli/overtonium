@@ -83,10 +83,12 @@ jobs:
           # itself. A Linux program needs at least the glibc and libstdc++ of
           # the system it was built on, and ubuntu-latest moves to each new
           # Ubuntu, so a build made there loads only on systems as new as the
-          # runner. See glibc_floor.py, which checks the result.
+          # runner. See glibc_floor.py, which checks the result. The image is
+          # Canonical's, from its copy on Amazon's public registry, which
+          # allows far more anonymous pulls than Docker Hub.
           - name: Linux
             os: ubuntu-latest
-            container: ubuntu:22.04
+            container: public.ecr.aws/ubuntu/ubuntu:22.04
           - name: Windows
             os: windows-latest
 
