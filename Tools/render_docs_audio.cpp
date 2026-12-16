@@ -46,7 +46,9 @@ juce::String slugOf(const juce::String &name) {
   for (auto c : name.toLowerCase())
     if (juce::CharacterFunctions::isLetterOrDigit(c) || c == '-')
       out += juce::String::charToString(c);
-    else if (c == ' ')
+    else if (c == ' ' && !out.endsWith("-"))
+      // One hyphen per gap, so a dropped character between two spaces, as in
+      // Rise & Fall, leaves a single one.
       out += "-";
 
   return out;

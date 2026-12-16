@@ -8,7 +8,7 @@ Every page of https://benjamindehli.github.io/overtonium/ as Markdown, in the or
 
 Page: Overtonium, a free 32-partial additive synthesizer plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-12-06
+Last changed: 2026-12-16
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -45,11 +45,11 @@ The whole instrument. Thirty-two channels, a noise channel pinned on the right, 
 
 ## What it sounds like
 
-Eight of the fifty [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
+Eight of the fifty-four [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
 
 [Video: Karplus-Strong, Adaptive tuning, FM and AM in Overtonium](https://www.youtube.com/watch?v=6scfdVeF3D8)
 
-[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the fifty presets.
+[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the fifty-four presets.
 
 ## The control to try first
 
@@ -69,7 +69,7 @@ The tuning is computed. For harmonic `n` the just interval is `1200 * log2(n)` c
 
 - [**Tuning**TUNE, inharmonic stretch, eight historical temperaments, an adaptive one and Scala files on any root, and how the spectrum thins out higher up the keyboard.](https://benjamindehli.github.io/overtonium/tuning/)
 - [**Controls**Every knob on a channel strip, then the effects on the bar and how to play it from a keyboard, a host or a controller.](https://benjamindehli.github.io/overtonium/controls/)
-- [**Presets**The fifty that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
+- [**Presets**The fifty-four that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
 - [**Install**Installers for macOS and Windows, a zip for Linux, what to do when it is missing from a host, and building from source.](https://benjamindehli.github.io/overtonium/install/)
 
 What changed in each version, newest first, and what to know before upgrading are on [the releases page](https://benjamindehli.github.io/overtonium/releases/).
@@ -600,7 +600,7 @@ The noise channel, after partial 32.
 
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-15
+Last changed: 2026-12-16
 
 # Overtonium effects
 
@@ -690,7 +690,7 @@ Each character is also a rack of thirty-two oscillators, one per partial. Units 
 
 The button lights in the character's own colour, so you can tell which one is chosen at a glance. FM, PD and 6581 light in a colour of the instrument they were measured from: FM in the green of the synthesizer's membrane buttons, PD in the colour of the model name printed on the synthesizer, and 6581 in the blue of the startup screen of the computer the chip was made for. The others are placed as far apart from each other and from those three as they can be. Pure stays unlit, because it is the plain sine.
 
-Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-five of the fifty [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
+Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-eight of the fifty-four [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
 
 ## Wobble
 
@@ -708,7 +708,7 @@ The resonator in Piano.
 
 **MIX** goes from the instrument alone to the resonator alone, as on the echo and the reverb. On a held chord the level stays about the same as you turn it up. At 100 % only the resonator is left, so short notes lose their attack there. **DECAY** sets how long a free string rings, from 200 ms to 10 s. The level stays about the same at any setting. **DAMP** sets how quickly the high end dies away. A damper stops its string over 0.8 s at the bottom of the keyboard and 0.25 s at the top, or sooner if DECAY is shorter, so a released bass key leaves the short hum of a felt damper on a heavy string. A string freed only by the pedal gets much less of the signal than a held key's string, so the pedal adds a bloom under a chord and keeps its level.
 
-The resonator is part of the patch. Metallic Piano, Space Cowboy, KarplusStrong, Tape Pluck, 8-bit Choir, Soft Trio, Pendulum, Chapel, FM Perc Piano, Coil Piano and 2MuchModulation use it, and the other factory presets have it off. With eight voices it uses about one percent of a core with the pedal up, and about five percent with every string freed by the pedal.
+The resonator is part of the patch. Metallic Piano, Space Cowboy, KarplusStrong, Tape Pluck, 8-bit Choir, Soft Trio, Pendulum, Chapel, FM Perc Piano, Coil Piano, 2MuchModulation and Rise & Fall use it, and the other factory presets have it off. With eight voices it uses about one percent of a core with the pedal up, and about five percent with every string freed by the pedal.
 
 ## Bus drive
 
@@ -746,7 +746,7 @@ Shown as two seven-segment readouts under the output meter. Turning the sample r
 
 ## CLIP
 
-Nine machines behind one button, on the finished output after the master fader, so the master fader sets how hard they are driven. The fader and the choice are both saved with the preset, so how hard a patch drives this stage is part of the patch. **Soft** is linear up to seven tenths and then rounds off, gradually and symmetrically. It is the default, and about half the factory presets use it. **Hard** is a wall at full scale: the signal passes unchanged until it reaches it. It sounds like a converter out of headroom. **Asymmetric** lets one half of the wave bend over before the other, as a single-ended stage does. Soft and Hard treat both halves the same and add odd harmonics. Asymmetric adds even ones, so it changes the sound as well as the level. **Limiter** keeps the shape of the wave. It turns the level down as the signal approaches the ceiling and lets it back up afterwards. **Fold** folds the wave back on itself, where the others flatten it. This makes far more harmonics than the others, and they move with the level, so it sounds tonal where the others crunch. These four are worked out at four times the sample rate past the point where they start to bend, so a loud high note stays clean of aliasing, and below that point the signal comes through exactly as it arrived.
+Nine machines behind one button, on the finished output after the master fader, so the master fader sets how hard they are driven. The fader and the choice are both saved with the preset, so how hard a patch drives this stage is part of the patch. **Soft** is linear up to seven tenths and then rounds off, gradually and symmetrically. It is the default, and about two fifths of the factory presets use it. **Hard** is a wall at full scale: the signal passes unchanged until it reaches it. It sounds like a converter out of headroom. **Asymmetric** lets one half of the wave bend over before the other, as a single-ended stage does. Soft and Hard treat both halves the same and add odd harmonics. Asymmetric adds even ones, so it changes the sound as well as the level. **Limiter** keeps the shape of the wave. It turns the level down as the signal approaches the ceiling and lets it back up afterwards. **Fold** folds the wave back on itself, where the others flatten it. This makes far more harmonics than the others, and they move with the level, so it sounds tonal where the others crunch. These four are worked out at four times the sample rate past the point where they start to bend, so a loud high note stays clean of aliasing, and below that point the signal comes through exactly as it arrived.
 
 **Console** is a console's mix bus, measured from a real chain at the settings it is used at: a transformer, a bus compressor and a tape stage, into the Limiter with its ceiling at -0.1 dBFS. The transformer thickens the lows as you drive it, because its core saturates on low frequencies long before high ones.
 
@@ -1094,13 +1094,13 @@ Keys pressed with Cmd, Ctrl or Alt are left alone, so the shortcuts work as befo
 
 ---
 
-Page: Overtonium presets: the fifty that ship, and saving your own
+Page: Overtonium presets: the fifty-four that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-12-13
+Last changed: 2026-12-16
 
 # Overtonium presets
 
-Fifty presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
+Fifty-four presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
 
 ## Hear them played
 
@@ -1143,7 +1143,7 @@ Straight to one of them:
 
 ## What ships
 
-Fifty presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
+Fifty-four presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
 
 Each clip plays the same thing: a spread C major chord, played a note at a time and released all at once. This makes it easy to listen through them in order. The clips are rendered by the plugin, so they always match what it does. The levels are the ones each preset sets, each at its own level. A clip downloads when you press play.
 
@@ -1233,6 +1233,10 @@ A struck FM piano that follows velocity closely. Played softly it is close to a 
 
 The electric piano sound of an FM synthesizer such as the DX7, as the synthesizer plays it, on FM
 
+**FM Space Choir**
+
+A soft FM sound on Diode, with partials modulating each other's pitch and higher tones that step in pitch above it. The mod wheel blends in high voices like a choir. It goes into the tape echo and the room, through the converter at 22 kHz and 8 bits, and through Cassette
+
 **FM String Machine**
 
 A string machine on FM. The fundamental feeds back on its own pitch, which turns its sine into something close to a sawtooth, and it modulates the next three partials. The octave and the twelfth are panned apart and drift, so they waver like an ensemble, and aftertouch brings up the fourth partial. It goes into a bucket brigade echo and the modulated plate, at 10 bits through Cassette
@@ -1293,6 +1297,10 @@ The SonicStrings Voice 2 from a Suzuki Omnichord OM-84 System Two
 
 Every partial has its own tremolo and pitch movement, faster the higher it sits, and the fast ones die away first, so the movement slows as the note rings, like a pendulum coming to rest. It is on the 6581 character, with the partials spread left and right
 
+**Rise & Fall**
+
+A mid-range instrument on Wheel that sounds part electronic synthesizer and part acoustic instrument. Every note starts with the odd partials falling into pitch and the even ones rising into it. A key-off level and the noise channel give it the sound of the keys. The mod wheel brightens it and brings that key noise up. It goes into the resonator on Open, the tape echo and the room, through Print
+
 **Shimmer**
 
 Every partial rises and falls in level at its own rate, so the spectrum keeps changing
@@ -1329,6 +1337,10 @@ Higher partials fade first, which is what makes something sound struck. Play har
 
 Voice 3 of a Dubreq Stylophone S-1 with the vibrato on. Unlike the Stylophone it is polyphonic, but the vibrato is shared across the keyboard, as it is on the original with its single oscillator. Every partial's level moves on its own smooth random path
 
+**SyncMod**
+
+Every partial synced to the note, with a slapback tape echo. With the mod wheel down it stays fairly clean. With it up, Preamp distorts it hard, and it collapses when several notes are played together
+
 **Synth Ensemble**
 
 Strings and brass in one patch. Every part of it starts at its own moment, and how hard you play sets how far apart things start. A hard chord starts at once. A quiet one swells in over a couple of seconds, with the series drifting apart on the way
@@ -1344,6 +1356,10 @@ A plucked string on the VCO character, over a quiet pad that swells in behind it
 **Vibraphone**
 
 A fast strike where the fundamental rings for seconds and everything above it is gone within one second
+
+**Warmed Up**
+
+An FM patch on the FM character, run through effects that saturate like analogue equipment: the bucket brigade echo, the spring reverb and Preamp
 
 **Wurli**
 

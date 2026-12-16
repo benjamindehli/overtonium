@@ -36,10 +36,13 @@ namespace {
 /// show at the length the pages have always shown them at.
 constexpr int kPictureHeight = 1010;
 
-/// What the pages show. Big Saw puts a 1/n spectrum on the faders and its own
-/// table on the tuning knobs, so the mixer shows a shape across its
-/// channels.
-constexpr const char *kPreset = "Big Saw";
+/// What the pages show: a patch kept beside this file for the pictures alone,
+/// set up so the mixer, the lamps and the bar show a range of settings. It is
+/// left out of the factory presets, and the display shows it as kPresetName.
+/// To change the pictures, load it in the plugin, change it, and save it back
+/// over this file.
+constexpr const char *kPresetFile = "docs-preset.ovtpreset";
+constexpr const char *kPresetName = "Demo Patch";
 
 /// Held while the picture is taken, so the meters have something to show.
 constexpr int kChord[] = {48, 55, 64};
@@ -130,17 +133,22 @@ int main(int argc, char **argv) {
 
   OvertoniumProcessor plugin;
 
-  const int preset = ovt::presets::names().indexOf(kPreset);
-
-  if (preset < 0) {
-    std::printf("no preset called %s\n", kPreset);
-    return 1;
-  }
+  // Next to this source file, which is where the build finds it.
+  const auto presetFile =
+      juce::File(juce::String(__FILE__)).getSiblingFile(kPresetFile);
 
   // Before prepareToPlay, so the bar has a sample rate to report.
   plugin.setRateAndBufferSizeDetails(kSampleRate, kBlockSize);
   plugin.prepareToPlay(kSampleRate, kBlockSize);
-  plugin.applyFactoryPreset(preset);
+  juce::String presetError;
+
+  if (!ovt::presets::load(plugin.apvts, presetFile, presetError,
+                          &plugin.macroChannels())) {
+    std::printf("%s\n", presetError.toRawUTF8());
+    return 1;
+  }
+
+  plugin.setLoadedPresetName(kPresetName);
 
   std::unique_ptr<juce::AudioProcessorEditor> base(plugin.createEditor());
   auto *editor = dynamic_cast<OvertoniumEditor *>(base.get());
@@ -233,7 +241,7 @@ int main(int argc, char **argv) {
                 juce::String(scale, closeTo(scale, std::round(scale)) ? 0 : 1) +
                 "x";
 
-  std::printf("preset %s, %d voices, %.0f Hz, scale %g\n", kPreset,
+  std::printf("preset %s, %d voices, %.0f Hz, scale %g\n", kPresetName,
               plugin.getActiveVoiceCount(), plugin.getSampleRate(), scale);
 
   const auto png = [&](const char *stem) {

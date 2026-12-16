@@ -1,10 +1,10 @@
-Page: Overtonium presets: the fifty that ship, and saving your own
+Page: Overtonium presets: the fifty-four that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-12-13
+Last changed: 2026-12-16
 
 # Overtonium presets
 
-Fifty presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
+Fifty-four presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
 
 ## Hear them played
 
@@ -47,7 +47,7 @@ Straight to one of them:
 
 ## What ships
 
-Fifty presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
+Fifty-four presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
 
 Each clip plays the same thing: a spread C major chord, played a note at a time and released all at once. This makes it easy to listen through them in order. The clips are rendered by the plugin, so they always match what it does. The levels are the ones each preset sets, each at its own level. A clip downloads when you press play.
 
@@ -137,6 +137,10 @@ A struck FM piano that follows velocity closely. Played softly it is close to a 
 
 The electric piano sound of an FM synthesizer such as the DX7, as the synthesizer plays it, on FM
 
+**FM Space Choir**
+
+A soft FM sound on Diode, with partials modulating each other's pitch and higher tones that step in pitch above it. The mod wheel blends in high voices like a choir. It goes into the tape echo and the room, through the converter at 22 kHz and 8 bits, and through Cassette
+
 **FM String Machine**
 
 A string machine on FM. The fundamental feeds back on its own pitch, which turns its sine into something close to a sawtooth, and it modulates the next three partials. The octave and the twelfth are panned apart and drift, so they waver like an ensemble, and aftertouch brings up the fourth partial. It goes into a bucket brigade echo and the modulated plate, at 10 bits through Cassette
@@ -197,6 +201,10 @@ The SonicStrings Voice 2 from a Suzuki Omnichord OM-84 System Two
 
 Every partial has its own tremolo and pitch movement, faster the higher it sits, and the fast ones die away first, so the movement slows as the note rings, like a pendulum coming to rest. It is on the 6581 character, with the partials spread left and right
 
+**Rise & Fall**
+
+A mid-range instrument on Wheel that sounds part electronic synthesizer and part acoustic instrument. Every note starts with the odd partials falling into pitch and the even ones rising into it. A key-off level and the noise channel give it the sound of the keys. The mod wheel brightens it and brings that key noise up. It goes into the resonator on Open, the tape echo and the room, through Print
+
 **Shimmer**
 
 Every partial rises and falls in level at its own rate, so the spectrum keeps changing
@@ -233,6 +241,10 @@ Higher partials fade first, which is what makes something sound struck. Play har
 
 Voice 3 of a Dubreq Stylophone S-1 with the vibrato on. Unlike the Stylophone it is polyphonic, but the vibrato is shared across the keyboard, as it is on the original with its single oscillator. Every partial's level moves on its own smooth random path
 
+**SyncMod**
+
+Every partial synced to the note, with a slapback tape echo. With the mod wheel down it stays fairly clean. With it up, Preamp distorts it hard, and it collapses when several notes are played together
+
 **Synth Ensemble**
 
 Strings and brass in one patch. Every part of it starts at its own moment, and how hard you play sets how far apart things start. A hard chord starts at once. A quiet one swells in over a couple of seconds, with the series drifting apart on the way
@@ -248,6 +260,10 @@ A plucked string on the VCO character, over a quiet pad that swells in behind it
 **Vibraphone**
 
 A fast strike where the fundamental rings for seconds and everything above it is gone within one second
+
+**Warmed Up**
+
+An FM patch on the FM character, run through effects that saturate like analogue equipment: the bucket brigade echo, the spring reverb and Preamp
 
 **Wurli**
 

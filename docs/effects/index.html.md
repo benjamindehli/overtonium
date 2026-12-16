@@ -1,6 +1,6 @@
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-15
+Last changed: 2026-12-16
 
 # Overtonium effects
 
@@ -90,7 +90,7 @@ Each character is also a rack of thirty-two oscillators, one per partial. Units 
 
 The button lights in the character's own colour, so you can tell which one is chosen at a glance. FM, PD and 6581 light in a colour of the instrument they were measured from: FM in the green of the synthesizer's membrane buttons, PD in the colour of the model name printed on the synthesizer, and 6581 in the blue of the startup screen of the computer the chip was made for. The others are placed as far apart from each other and from those three as they can be. Pure stays unlit, because it is the plain sine.
 
-Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-five of the fifty [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
+Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-eight of the fifty-four [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
 
 ## Wobble
 
@@ -108,7 +108,7 @@ The resonator in Piano.
 
 **MIX** goes from the instrument alone to the resonator alone, as on the echo and the reverb. On a held chord the level stays about the same as you turn it up. At 100 % only the resonator is left, so short notes lose their attack there. **DECAY** sets how long a free string rings, from 200 ms to 10 s. The level stays about the same at any setting. **DAMP** sets how quickly the high end dies away. A damper stops its string over 0.8 s at the bottom of the keyboard and 0.25 s at the top, or sooner if DECAY is shorter, so a released bass key leaves the short hum of a felt damper on a heavy string. A string freed only by the pedal gets much less of the signal than a held key's string, so the pedal adds a bloom under a chord and keeps its level.
 
-The resonator is part of the patch. Metallic Piano, Space Cowboy, KarplusStrong, Tape Pluck, 8-bit Choir, Soft Trio, Pendulum, Chapel, FM Perc Piano, Coil Piano and 2MuchModulation use it, and the other factory presets have it off. With eight voices it uses about one percent of a core with the pedal up, and about five percent with every string freed by the pedal.
+The resonator is part of the patch. Metallic Piano, Space Cowboy, KarplusStrong, Tape Pluck, 8-bit Choir, Soft Trio, Pendulum, Chapel, FM Perc Piano, Coil Piano, 2MuchModulation and Rise & Fall use it, and the other factory presets have it off. With eight voices it uses about one percent of a core with the pedal up, and about five percent with every string freed by the pedal.
 
 ## Bus drive
 
@@ -146,7 +146,7 @@ Shown as two seven-segment readouts under the output meter. Turning the sample r
 
 ## CLIP
 
-Nine machines behind one button, on the finished output after the master fader, so the master fader sets how hard they are driven. The fader and the choice are both saved with the preset, so how hard a patch drives this stage is part of the patch. **Soft** is linear up to seven tenths and then rounds off, gradually and symmetrically. It is the default, and about half the factory presets use it. **Hard** is a wall at full scale: the signal passes unchanged until it reaches it. It sounds like a converter out of headroom. **Asymmetric** lets one half of the wave bend over before the other, as a single-ended stage does. Soft and Hard treat both halves the same and add odd harmonics. Asymmetric adds even ones, so it changes the sound as well as the level. **Limiter** keeps the shape of the wave. It turns the level down as the signal approaches the ceiling and lets it back up afterwards. **Fold** folds the wave back on itself, where the others flatten it. This makes far more harmonics than the others, and they move with the level, so it sounds tonal where the others crunch. These four are worked out at four times the sample rate past the point where they start to bend, so a loud high note stays clean of aliasing, and below that point the signal comes through exactly as it arrived.
+Nine machines behind one button, on the finished output after the master fader, so the master fader sets how hard they are driven. The fader and the choice are both saved with the preset, so how hard a patch drives this stage is part of the patch. **Soft** is linear up to seven tenths and then rounds off, gradually and symmetrically. It is the default, and about two fifths of the factory presets use it. **Hard** is a wall at full scale: the signal passes unchanged until it reaches it. It sounds like a converter out of headroom. **Asymmetric** lets one half of the wave bend over before the other, as a single-ended stage does. Soft and Hard treat both halves the same and add odd harmonics. Asymmetric adds even ones, so it changes the sound as well as the level. **Limiter** keeps the shape of the wave. It turns the level down as the signal approaches the ceiling and lets it back up afterwards. **Fold** folds the wave back on itself, where the others flatten it. This makes far more harmonics than the others, and they move with the level, so it sounds tonal where the others crunch. These four are worked out at four times the sample rate past the point where they start to bend, so a loud high note stays clean of aliasing, and below that point the signal comes through exactly as it arrived.
 
 **Console** is a console's mix bus, measured from a real chain at the settings it is used at: a transformer, a bus compressor and a tape stage, into the Limiter with its ceiling at -0.1 dBFS. The transformer thickens the lows as you drive it, because its core saturates on low frequencies long before high ones.
 
