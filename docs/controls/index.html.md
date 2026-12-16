@@ -10,7 +10,7 @@ This page covers the mixer. The bar across the top, from the oscillator characte
 
 ## A channel strip
 
-[Image: A close view of the first six channels, showing the row captions in the gutter with the pointer tool button above them, and the interval colour of each channel.]
+[Image: A close view of the first six channels, showing the row captions in the gutter with the pointer tool button above them and the KEYS button and the Dehli Musikk mark at their foot, and the interval colour of each channel.]
 
 Six channels and the caption gutter. Each row is named once, on the left.
 
