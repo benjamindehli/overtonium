@@ -344,49 +344,52 @@ juce::Colour reverbColour(ReverbType t) {
 }
 
 juce::Colour clipColour(dm::ClipType t) {
-  // Soft, Hard, Asymmetric, Limiter, Fold, Console, Cassette and Print, an
-  // eighth apart.
-  constexpr std::array<juce::uint32, 8> kLit{0xff00bbc3, 0xff43acfb, 0xffa492fb,
-                                             0xffdd7eca, 0xfff47a7d, 0xffe48e26,
-                                             0xffabac1d, 0xff43c07a};
+  // Soft, Hard, Asymmetric, Limiter, Fold, Console, Cassette, Print and
+  // Preamp, a ninth apart.
+  constexpr std::array<juce::uint32, 9> kLit{
+      0xff00bbc3, 0xff31aff8, 0xff9498ff, 0xffce83de, 0xffee79a0,
+      0xfff28057, 0xffd49806, 0xff99b235, 0xff2ec184};
   static_assert(kLit.size() == (size_t)dm::ClipType::NumTypes);
 
-  return juce::Colour(kLit[(size_t)std::clamp((int)t, 0, 7)]);
+  return juce::Colour(
+      kLit[(size_t)std::clamp((int)t, 0, (int)kLit.size() - 1)]);
 }
 
 namespace {
 // -1 marks the one flexible row (the fader), which absorbs any leftover height.
 // The two text rows are tall enough for seven-segment digits, which are as wide
-// as they are tall, to stay legible.
+// as they are tall, to stay legible. The knob rows are 29 pixels, which pays
+// for the SYNC row's 20 with all but 2.
 constexpr int kRowHeights[kNumRows] = {
     16, // Header
     38, // TuneKnob
     16, // TuneText
     15, // PitchModHeading
     22, // PmShape
-    30, // PmRate
-    30, // PmDepth
-    30, // Drift
-    30, // Glide
+    29, // PmRate
+    29, // PmDepth
+    29, // Drift
+    29, // Glide
+    20, // Sync
     15, // EnvHeading
-    30, // Strike
-    30, // Delay
-    30, // Attack
-    30, // Decay
-    30, // Sustain
+    29, // Strike
+    29, // Delay
+    29, // Attack
+    29, // Decay
+    29, // Sustain
     15, // KeyOffHeading
-    30, // Swell
-    30, // OffLevel
-    30, // Release
+    29, // Swell
+    29, // OffLevel
+    29, // Release
     15, // AmpModHeading
     22, // AmShape
-    30, // AmRate
-    30, // AmDepth
+    29, // AmRate
+    29, // AmDepth
     15, // OutputHeading
-    30, // Velocity
-    30, // Keyboard
-    30, // Aftertouch
-    30, // Pan
+    29, // Velocity
+    29, // Keyboard
+    29, // Aftertouch
+    29, // Pan
     20, // MuteSolo
     -1, // Fader
     16  // FaderText
@@ -447,6 +450,7 @@ Section sectionOf(Row r) {
   case Row::PmDepth:
   case Row::Drift:
   case Row::Glide:
+  case Row::Sync:
     return Section::PitchMod;
 
   case Row::EnvHeading:
@@ -630,6 +634,7 @@ bool rowHasControl(Row r) {
   case Row::PmDepth:
   case Row::Drift:
   case Row::Glide:
+  case Row::Sync:
   case Row::Strike:
   case Row::Delay:
   case Row::Attack:
@@ -692,7 +697,8 @@ Row controlRowAt(const RowBounds &rows, juce::Point<int> p) {
 }
 
 bool rowShowsHighlight(Row row) {
-  return row != kNoRow && row != Row::Fader && row != Row::MuteSolo;
+  return row != kNoRow && row != Row::Fader && row != Row::MuteSolo &&
+         row != Row::Sync;
 }
 
 void repaintRowHighlight(juce::Component &c, const RowBounds &rows, Row row) {
@@ -774,6 +780,8 @@ const char *rowLabel(Row r) {
     return "drift";
   case Row::Glide:
     return "glide";
+  case Row::Sync:
+    return "sync";
   case Row::EnvHeading:
     return "ENVELOPE";
   case Row::Strike:
@@ -819,10 +827,9 @@ const char *rowLabel(Row r) {
 
   case Row::TuneText:
     return "cents";
-  case Row::FaderText:
-    return "dB";
 
   case Row::Header:
+  case Row::FaderText:
   case Row::NumRows:
   default:
     return nullptr;
@@ -848,14 +855,18 @@ juce::String rowHelp(Row r) {
     return "The shape the vibrato traces. Click the drawing on a channel to "
            "choose one, or choose another partial or the noise channel, whose "
            "wave then moves this one's phase, as an FM synthesizer does. "
-           "Feedback moves it by its own wave.";
+           "Feedback moves it by its own wave. Fall and Rise play once per "
+           "note, from above or below onto the note.";
   case Row::PmRate:
-    return "How fast the vibrato moves, from 0.01 to 30 Hz. Not used while a "
-           "partial, the noise channel or feedback is the source.";
+    return "How fast the vibrato moves, from 0.01 to 30 Hz. With Fall or Rise, "
+           "how long the curve takes to reach the note, from 33 ms to 100 s. "
+           "Not used while a partial, the noise channel or feedback is the "
+           "source.";
   case Row::PmDepth:
-    return "How far the vibrato moves the partial, up to 1200 cents. With a "
-           "partial, the noise channel or feedback as the source, the "
-           "modulation index, from 0 to 12.";
+    return "How far the vibrato moves the partial, up to 1200 cents. With Fall "
+           "or Rise, how far from the note the curve starts. With a partial, "
+           "the noise channel or feedback as the source, the modulation index, "
+           "from 0 to 12.";
   case Row::Drift:
     return "A slow random wander in pitch, different for every partial, up to "
            "25 cents.";
@@ -863,6 +874,12 @@ juce::String rowHelp(Row r) {
     return "How long each partial takes to reach a new note, so the partials "
            "can arrive one at a time. L glides only legato, and T makes every "
            "glide take the same time.";
+  case Row::Sync:
+    return "Restarts the partial on every cycle of its note, as oscillator "
+           "sync does. Heard once TUNE, STRETCH, drift or pitch modulation "
+           "moves the partial off its harmonic. G makes a glide sweep the "
+           "sync. Drag across the lamps to set several, and right-click to "
+           "sync every channel or none.";
   case Row::EnvHeading:
     return "How each partial rises and falls while the key is down." + fold;
   case Row::Strike:
@@ -940,10 +957,9 @@ juce::String rowHelp(Row r) {
   case Row::Fader:
     return "Each partial's level, in decibels, with its meter inside the "
            "track.";
-  case Row::FaderText:
-    return "The level each fader is set to, in decibels.";
 
   case Row::Header:
+  case Row::FaderText:
   case Row::NumRows:
   default:
     return {};
@@ -1352,6 +1368,7 @@ bool roleForRow(Row r, Role &out) {
   case Row::KeyOffHeading:
   case Row::AmpModHeading:
   case Row::OutputHeading:
+  case Row::Sync:
   case Row::MuteSolo:
   case Row::FaderText:
   case Row::NumRows:

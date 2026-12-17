@@ -23,6 +23,13 @@
     --measure: 77ch;
     --page: 1180px;
 
+    /* The wordmark's own sweep, sampled from its letters, for the thin lines
+       that carry it into the page. --logo-light is the same sweep lifted until
+       every stop reads at 6.4:1 or better on the background, for the few small
+       words set in it. The true blue end is too dark for text. */
+    --logo: linear-gradient(90deg, #404ee9, #7353c0 20%, #cd5c77 40%, #d56770 60%, #d8af6d 80%, #d8c86c);
+    --logo-light: linear-gradient(90deg, #8c93ff, #b48cf0 25%, #e0708a 50%, #e8957a 75%, #e2c46f);
+
     /* The contents rail, on windows wide enough to hold one beside the page
        rather than instead of part of it. See the .contents rules. */
     --rail: 236px;
@@ -279,9 +286,17 @@ header.nav-only .sections {
 /* Full strength rather than --text-dim: the dim tone is set for the page
    background, and over a picture at this scrim it stops carrying enough
    contrast to read at 15px. */
+/* The mark's glow leaves clear space under the letters, 57 of its 383 rows,
+   which at its full 600px is 21px. The tagline is pulled up by that much, so it
+   sits under the letters as the mark's own subtitle. The share is of this box's
+   width, which is the mark's width below 600px. */
 .hero .tagline {
-    margin-top: 22px;
+    margin-top: calc(10px - min(21.4px, 3.56%));
     color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
     text-shadow: 0 1px 10px rgba(11, 13, 16, 0.9);
 }
 
@@ -289,7 +304,7 @@ header.nav-only .sections {
    is read in a glance rather than settled into, and four lines glance better
    than five. */
 .hero .lead {
-    margin-top: 10px;
+    margin-top: 26px;
     max-width: 58ch;
     font-size: 19px;
     text-shadow: 0 1px 12px rgba(11, 13, 16, 0.8);
@@ -331,6 +346,23 @@ header.nav-only .sections {
     border-color: var(--text);
     background: var(--text);
     color: var(--background);
+}
+
+/* On a phone the four buttons wrapped two, one and one, each as wide as its
+   own words. Stacked at one width they read as a list, with Download on top. */
+@media (max-width: 560px) {
+    .hero .links {
+        flex-direction: column;
+        align-items: stretch;
+        width: 100%;
+        max-width: 320px;
+        margin-inline: auto;
+    }
+
+    .hero .links a {
+        justify-content: center;
+        width: 100%;
+    }
 }
 
 /* ---- hero motion ----------------------------------------------------------
@@ -490,9 +522,17 @@ p {
     text-wrap: pretty;
 }
 
+/* The measure is in ch, which grows with the type, so at the lead's size it
+   would run a fifth wider than the paragraphs under it. Scaled back by the two
+   sizes, it ends where they do. */
 .lead {
+    max-width: calc(var(--measure) * 17 / 21);
     font-size: 21px;
     line-height: 1.55;
+}
+
+main h1 + .lead {
+    margin-top: 14px;
 }
 
 /* The pointer at the foot of a release, out to the notes that say the rest. It
@@ -724,6 +764,25 @@ figcaption {
     text-transform: uppercase;
 }
 
+/* The same chain stood on end, for a phone. The wide drawing scaled to a phone
+   puts its labels at about five pixels, so below 620 the page swaps it for this
+   one, whose labels stay at their own size. Both read the same title and
+   description, and the one not shown is out of the accessibility tree. */
+.chain.upright {
+    display: none;
+    max-width: 380px;
+}
+
+@media (max-width: 620px) {
+    .chain:not(.upright) {
+        display: none;
+    }
+
+    .chain.upright {
+        display: block;
+    }
+}
+
 /* A tall crop beside its text, which folds under on a narrow window. */
 .split {
     display: grid;
@@ -742,7 +801,20 @@ figcaption {
 
 /* ---- the row of facts ---------------------------------------------------- */
 
+/* A strip of the wordmark's sweep along the top edge, over the cells. */
+.facts::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    height: 3px;
+    background: var(--logo);
+}
+
 .facts {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     gap: 1px;
@@ -838,12 +910,25 @@ figcaption {
 
 /* ---- footer -------------------------------------------------------------- */
 
+/* The line over the footer is the wordmark's sweep, a little dimmed, so the
+   page closes on the colours it opened with. */
 footer {
+    position: relative;
     margin-top: 72px;
     padding-top: 28px;
-    border-top: 1px solid var(--outline);
     color: var(--text-dim);
     font-size: 15px;
+}
+
+footer::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--logo);
+    opacity: 0.8;
 }
 
 footer a {
@@ -1003,6 +1088,13 @@ footer a:hover {
     .hero .lead {
         font-size: 17px;
     }
+
+    /* Tighter, so it stays on one line under the mark on a phone. */
+    .hero .tagline {
+        font-size: clamp(10px, 3.05vw, 12px);
+        letter-spacing: 0.1em;
+        text-wrap: balance;
+    }
 }
 
 /* Section nav. The same list on every page, with the current one marked by
@@ -1153,11 +1245,17 @@ td code {
     margin-left: auto;
     text-align: right;
 }
+/* Previous and next in the wordmark's sweep, lifted to read as small text. The
+   sweep spans the whole card, so Previous at its left end comes out violet and
+   Next at its right end gold, each taking the end of the sweep it points to. */
 .onward-label {
     font-size: 12px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    background: var(--logo-light);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
 }
 .onward-name {
     font-size: 17px;
@@ -1203,6 +1301,109 @@ main h1 {
    capture of six channel strips is an upscaled blur. */
 .narrow img {
     max-width: 316px;
+}
+
+/* A photo of the equipment a character was recorded or measured from. As wide
+   as the text beside it, so a 16:9 photo stays under 470 pixels tall instead
+   of filling the page from side to side. The space below keeps its caption
+   apart from the paragraph that follows. */
+.photo {
+    margin-bottom: 28px;
+}
+
+.photo img {
+    max-width: var(--measure);
+}
+
+/* A crop of the plugin rendered at its own size. Shown at that size, one image
+   pixel to one CSS pixel, so the knobs and the segment readouts stay as sharp
+   as they are in the plugin. The border sits outside the image for the same
+   reason. A narrow window still scales it down to fit. */
+.crop,
+.stages {
+    margin-bottom: 28px;
+}
+
+.crop img {
+    box-sizing: content-box;
+    width: auto;
+    max-width: calc(100% - 2px);
+}
+
+/* The noise channel's strip beside the paragraphs about it. */
+.split.slim {
+    grid-template-columns: minmax(0, var(--measure)) 124px;
+}
+
+.split.slim figure img {
+    max-width: 122px;
+}
+
+@media (max-width: 860px) {
+    .split.slim {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* The envelope's stages drawn in order, beside the paragraphs that list them.
+   Inline like the series drawing, at most a little over its own size, so its
+   labels read at about the size of a caption. */
+.envelope {
+    display: block;
+    width: 100%;
+    max-width: 520px;
+    height: auto;
+}
+
+.envelope text {
+    font:
+        400 11px/1 ui-sans-serif,
+        system-ui,
+        sans-serif;
+    fill: var(--text-dim);
+}
+
+.envelope .stage {
+    fill: var(--text);
+    font-weight: 600;
+}
+
+.envelope .lane {
+    fill: var(--accent);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.envelope .axis,
+.envelope .tick {
+    stroke: var(--text-dim);
+    stroke-width: 1;
+}
+
+.envelope .keyup,
+.envelope .guide {
+    stroke: var(--outline);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+}
+
+.envelope .bracket {
+    stroke: var(--hold);
+    stroke-width: 1;
+    fill: none;
+}
+
+.envelope .area {
+    fill: var(--accent);
+    fill-opacity: 0.12;
+}
+
+.envelope .curve {
+    stroke: var(--accent);
+    stroke-width: 2;
+    fill: none;
+    stroke-linejoin: round;
 }
 
 /* Icons inside a link button. currentColor rather than a fixed fill, so the

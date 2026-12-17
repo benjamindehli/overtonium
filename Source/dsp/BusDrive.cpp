@@ -130,19 +130,10 @@ BusDrive::Recipe BusDrive::recipeFor(Character c, float amount,
     break;
 
   case Character::Diode:
-    // Two mismatched diodes, one for each half of the wave, so one side comes
-    // back rounder than the other. Both halves keep a slope of one where they
-    // meet. A mismatch of three makes the octave and the twelfth arrive
-    // together, as in the Diode tables.
-    {
-      constexpr double kMismatch = 3.0;
-
-      k.up.drive = drive;
-      k.up.scale = 1.0 / drive;
-
-      k.down.drive = drive * kMismatch;
-      k.down.scale = 1.0 / (drive * kMismatch);
-    }
+    // The measured diode pair, clean until a mix reaches the knee and sharp
+    // past it, the curve the Diode tables are rendered through.
+    evenly(drive);
+    k.shape = Shape::Diode;
     break;
 
   case Character::Opamp:
@@ -176,24 +167,14 @@ BusDrive::Recipe BusDrive::recipeFor(Character c, float amount,
   case Character::Bulb:
   case Character::Pure:
   case Character::NumCharacters:
-    // The triode, biased so one half of the wave leans over before the other,
-    // which puts an octave on top of every partial. Wheel's organ amplifier
-    // also uses valves.
+    // The measured valve, whose square law at rest puts an octave on every
+    // partial and sum and difference tones between them, the curve the Valve
+    // tables are rendered through. Wheel's organ amplifier also uses valves.
     //
     // The rest are listed so that adding a character is a compiler error here
     // until it has been decided. Each of them returns earlier.
     evenly(drive);
-    k.bias = 0.2;
-
-    {
-      const auto atRest = std::tanh(drive * k.bias);
-
-      k.offset = atRest;
-
-      // The slope at rest. Dividing it out keeps this an overtone control
-      // and leaves the volume to the faders.
-      k.up.scale = k.down.scale = 1.0 / (drive * (1.0 - atRest * atRest));
-    }
+    k.shape = Shape::Valve;
     break;
   }
 

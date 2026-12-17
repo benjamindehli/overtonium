@@ -83,10 +83,12 @@ jobs:
           # itself. A Linux program needs at least the glibc and libstdc++ of
           # the system it was built on, and ubuntu-latest moves to each new
           # Ubuntu, so a build made there loads only on systems as new as the
-          # runner. See glibc_floor.py, which checks the result.
+          # runner. See glibc_floor.py, which checks the result. The image is
+          # Canonical's, from its copy on Amazon's public registry, which
+          # allows far more anonymous pulls than Docker Hub.
           - name: Linux
             os: ubuntu-latest
-            container: ubuntu:22.04
+            container: public.ecr.aws/ubuntu/ubuntu:22.04
           - name: Windows
             os: windows-latest
 
@@ -167,6 +169,14 @@ jobs:
       # set from the same two variables and is lost the same quiet way. Expect
       # 10.13 for x86_64 and 11.0 for arm64, which is the floor the toolchain
       # raises that slice to and cannot go below.
+      #
+      # The x86_64 slice is also read for runtime functions that macOS 10.13
+      # and 10.14 do not have. The compiler checks the deployment target for
+      # most library calls, but not for the functions it calls on its own.
+      # 1.17.0 and 1.18.0 needed ___cxa_deleted_virtual, which the libc++ of
+      # those systems lacks, so every format stopped at launch there with
+      # "Symbol not found". It fills a vtable in place of a deleted virtual
+      # function, so the symbol coming back means a class gained one.
       - name: Check the macOS binaries are universal
         if: runner.os == 'macOS'
         shell: bash
@@ -186,6 +196,15 @@ jobs:
                 *" $want "*)
                   echo "  $want minos $(otool -l -arch "$want" "$binary" \
                     | awk '/minos/ { print $2; exit }')"
+
+                  if [ "$want" = x86_64 ]; then
+                    for symbol in ___cxa_deleted_virtual; do
+                      if nm -u -arch x86_64 "$binary" | grep -qx "$symbol"; then
+                        echo "::error::$binary needs $symbol, which macOS 10.13 and 10.14 do not have"
+                        status=1
+                      fi
+                    done
+                  fi
                   ;;
                 *)
                   echo "::error::$binary has no $want slice"

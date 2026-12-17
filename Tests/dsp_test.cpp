@@ -63,6 +63,13 @@ void check(bool ok, const std::string &what) {
 
 void section(const char *name) { std::printf("\n== %s ==\n", name); }
 
+/// How far under the note's harmonics what a synced partial folds back must
+/// stay, A6 with its third partial a whole tone and more off its harmonic,
+/// the hardest case in testSyncToTheNote. The polyBLEP and polyBLAMP leave
+/// -40 dB there at 44.1 kHz, -41 dB at 48 kHz and -48 dB at 96 kHz, where
+/// the restart left plain gives -27, -29 and -34.
+constexpr double kSyncAliasDb = -38.0;
+
 /// Single-bin DFT magnitude with a Hann window, whose low sidelobes keep a
 /// strong partial from hiding the low-level alias images being looked for.
 double binMagnitude(const std::vector<float> &x, double freq,
@@ -1974,12 +1981,19 @@ void testCharacter() {
             std::to_string(20.0 * std::log10(level(Character::Diode, 2))) +
             " dB");
 
-  // A valve is the one that leads with the second harmonic over the third,
-  // which is what makes it the one people call warm.
-  check(level(Character::Valve, 2) > level(Character::Valve, 3),
-        "Valve leads with its second harmonic (" +
+  // A valve is the one with an octave worth hearing. Its square law gives the
+  // second harmonic, far stronger than the diode pair's, and its table sits
+  // where the twelfth has caught up, within a few decibels of it.
+  check(level(Character::Valve, 2) > 4.0 * level(Character::Diode, 2),
+        "Valve has the strong octave (" +
             std::to_string(20.0 * std::log10(level(Character::Valve, 2))) +
-            " dB against " +
+            " dB against the diode pair's " +
+            std::to_string(20.0 * std::log10(level(Character::Diode, 2))) +
+            " dB)");
+
+  check(std::abs(20.0 * std::log10(level(Character::Valve, 2) /
+                                   level(Character::Valve, 3))) < 3.0,
+        "and its twelfth is level with it, within 3 dB (" +
             std::to_string(20.0 * std::log10(level(Character::Valve, 3))) +
             " dB for the third)");
 
@@ -2422,7 +2436,7 @@ void testDriveVariants() {
     int harmonic;
   } carries[] = {{Character::Rail, 3},
                  {Character::Diode, 2},
-                 {Character::Valve, 2},
+                 {Character::Valve, 3},
                  {Character::Opamp, 3}};
 
   for (const auto &probe : carries) {
@@ -11066,6 +11080,386 @@ void testLfoShapes() {
   }
 }
 
+/// Fall and Rise, the pitch envelope: they start the depth away from the note
+/// and arrive on it after one period of the rate, start again with every note,
+/// carry on through a legato note, and stay with each note when the keyboard
+/// shares one modulator.
+void testSyncToTheNote() {
+  section("Sync to the note");
+
+  // The left channel of a note's first `samples`, played in blocks of `block`.
+  const auto play = [](SynthEngine &engine, const SynthParams &p, int samples,
+                       int block = 256) {
+    std::vector<float> l((size_t)samples), r((size_t)samples);
+    for (int at = 0; at < samples; at += block) {
+      const int len = std::min(block, samples - at);
+      engine.render(l.data() + at, r.data() + at, len, p);
+    }
+    return l;
+  };
+
+  const auto note = [&](const SynthParams &p, double sr, int key, int samples,
+                        int block = 256) {
+    const auto owner = std::make_unique<SynthEngine>();
+    owner->prepare(sr);
+    owner->noteOn(key, 1.0f, p);
+    return play(*owner, p, samples, block);
+  };
+
+  const auto largestGap = [](const std::vector<float> &a,
+                             const std::vector<float> &b) {
+    double most = 0.0;
+    for (size_t n = 0; n < a.size() && n < b.size(); ++n)
+      most = std::max(most, (double)std::abs(a[n] - b[n]));
+    return most;
+  };
+
+  // ---- pure harmonic tuning ------------------------------------------------
+  //
+  // Every partial fits a whole number of cycles into the note's, so every
+  // restart lands where the cycle already was.
+  for (const auto character : {Character::Pure, Character::Motor}) {
+    auto p = makeFlatParams(0.0f);
+    p.global.character = character;
+    for (int i = 0; i < 8; ++i) {
+      p.osc[(size_t)i].volume = 0.1f;
+      p.osc[(size_t)i].tuneBlend = 1.0f;
+    }
+
+    const auto free = note(p, 48000.0, 57, 24000);
+    for (int i = 0; i < 8; ++i)
+      p.osc[(size_t)i].sync = true;
+    const auto synced = note(p, 48000.0, 57, 24000);
+
+    const double gap = largestGap(free, synced);
+    check(gap < 1.0e-5,
+          std::string("at pure harmonic tuning a synced partial plays the same "
+                      "samples as a free one on ") +
+              characterName(character) + " (" + std::to_string(gap) + ")");
+  }
+
+  // ---- a detuned partial repeats with its note -----------------------------
+  //
+  // The third partial held 238 cents above its harmonic: the unipolar square
+  // at its slowest stays at the top for fifty seconds.
+  const auto detuned = [](SynthParams p) {
+    p.osc[2].volume = 0.3f;
+    p.osc[2].tuneBlend = 1.0f;
+    p.osc[2].pmShape = LfoShape::UnipolarSquare;
+    p.osc[2].pmRateHz = 0.01f;
+    p.osc[2].pmDepthCents = 238.0f;
+    return p;
+  };
+
+  // A at 441 Hz at 44.1 kHz, a cycle of exactly 100 samples.
+  const auto at441 = [&] {
+    auto p = makeFlatParams(0.0f);
+    p.global.referenceHz = 441.0;
+    return detuned(p);
+  };
+
+  // The largest difference between a sample and the one a note's cycle later,
+  // across a second once the attack is over, against the largest sample.
+  const auto unrepeated = [](const std::vector<float> &x) {
+    double most = 0.0, peak = 0.0;
+    for (size_t n = 8820; n + 100 < x.size(); ++n) {
+      most = std::max(most, (double)std::abs(x[n + 100] - x[n]));
+      peak = std::max(peak, (double)std::abs(x[n]));
+    }
+    return most / std::max(peak, 1.0e-30);
+  };
+
+  {
+    auto p = at441();
+    const double free = unrepeated(note(p, 44100.0, 69, 52920));
+    p.osc[2].sync = true;
+    const double synced = unrepeated(note(p, 44100.0, 69, 52920));
+
+    check(free > 0.5 && synced < 1.0e-3,
+          "a synced partial off its harmonic repeats once per cycle of the "
+          "note, where a free one drifts across it (" +
+              std::to_string(synced) + " against " + std::to_string(free) +
+              ")");
+  }
+
+  // Played as a modulator only, muted, it passes on its synced wave, so the
+  // fundamental it ring modulates repeats with the note too.
+  {
+    auto p = at441();
+    p.osc[0].volume = 0.3f;
+    p.osc[0].amSource = 2;
+    p.osc[0].amDepth = 1.0f;
+    p.osc[2].audible = false;
+    const double free = unrepeated(note(p, 44100.0, 69, 52920));
+    p.osc[2].sync = true;
+    const double synced = unrepeated(note(p, 44100.0, 69, 52920));
+
+    check(free > 0.5 && synced < 1.0e-3,
+          "and passes on its synced wave to a partial it modulates (" +
+              std::to_string(synced) + " against " + std::to_string(free) +
+              ")");
+  }
+
+  // ---- aliasing ------------------------------------------------------------
+  //
+  // A6, 1760 Hz, with its third partial 238 cents up. A second of
+  // it holds exactly 1760 cycles of the note, so everything a synced partial
+  // makes lands on the note's harmonics, and whatever folds back from above
+  // Nyquist lands between them. The power between them, against the power on
+  // them, is the aliasing.
+  for (const double sr : {44100.0, 48000.0, 96000.0}) {
+    auto p = detuned(makeFlatParams(0.0f));
+
+    const auto aliasDb = [&](const SynthParams &patch) {
+      const int length = (int)sr;
+      const auto x = note(patch, sr, 93, length + (int)(0.2 * sr));
+      const std::vector<float> second(x.end() - length, x.end());
+
+      double total = 0.0;
+      for (const float v : second)
+        total += (double)v * (double)v;
+      total /= (double)length;
+
+      double harmonic = 0.0;
+      constexpr double kTwoPi = 6.283185307179586;
+      for (int k = 0; (double)k * 1760.0 < sr * 0.5; ++k) {
+        double re = 0.0, im = 0.0;
+        for (int n = 0; n < length; ++n) {
+          const double a = kTwoPi * 1760.0 * (double)k * (double)n / sr;
+          re += (double)second[(size_t)n] * std::cos(a);
+          im -= (double)second[(size_t)n] * std::sin(a);
+        }
+        const double power = (re * re + im * im) / ((double)length * length);
+        harmonic += k == 0 ? power : 2.0 * power;
+      }
+
+      return 10.0 * std::log10(std::max(total - harmonic, 1.0e-30) /
+                               std::max(harmonic, 1.0e-30));
+    };
+
+    p.osc[2].sync = true;
+    const double synced = aliasDb(p);
+
+    std::printf("  aliasing at %.0f Hz: %.1f dB\n", sr, synced);
+    check(synced < kSyncAliasDb,
+          "a synced partial at the top of the keyboard aliases under " +
+              std::to_string((int)kSyncAliasDb) + " dB at " +
+              std::to_string((int)sr) + " Hz (" + std::to_string(synced) +
+              " dB)");
+  }
+
+  // ---- a glide sweeps the sync, when asked --------------------------------
+  //
+  // With the glide sweeping the sync, the note is the new key at once, so
+  // while the partial glides down to A it already repeats with A's cycle of
+  // 100 samples, sweeping across A's harmonics, where a free partial drifts
+  // across the cycle as it glides. Off, the default, the note glides with the
+  // partial, so neither repeats with A yet.
+  {
+    auto p = at441();
+    p.osc[2].glideSeconds = 2.0f;
+
+    const auto midGlide = [&](bool synced, bool sweeps = true) {
+      auto patch = p;
+      patch.osc[2].sync = synced;
+      patch.global.glideSweepsSync = sweeps;
+      const auto owner = std::make_unique<SynthEngine>();
+      auto &engine = *owner;
+      engine.prepare(44100.0);
+      engine.setPolyphony(1);
+      engine.noteOn(72, 1.0f, patch);
+      play(engine, patch, 22050);
+      engine.noteOn(69, 1.0f, patch);
+      play(engine, patch, 4410);
+      auto x = play(engine, patch, 8820 + 2205);
+      return unrepeated(x);
+    };
+
+    const double free = midGlide(false);
+    const double synced = midGlide(true);
+
+    check(synced < 0.25 && free > 0.5,
+          "with the glide sweeping the sync, a gliding synced partial repeats "
+          "with the new key's cycle (" +
+              std::to_string(synced) + " against " + std::to_string(free) +
+              ")");
+
+    const double gliding = midGlide(true, false);
+    check(!SynthParams{}.global.glideSweepsSync && gliding > 0.5,
+          "off by default, the note glides with the partial (" +
+              std::to_string(gliding) + ")");
+  }
+
+  // ---- a new key and a bend with no click ---------------------------------
+  //
+  // The largest step from one sample to the next across a change of key and
+  // under a bend is no larger than on the notes either side, so neither adds a
+  // click of its own. Both keep the partial where it is against the note. A
+  // glide sweeps through other places, some with larger restarts, which is the
+  // sound of the sweep, and the sweep's own section checks it.
+  {
+    auto p = at441();
+    p.osc[2].sync = true;
+
+    const auto owner = std::make_unique<SynthEngine>();
+    auto &engine = *owner;
+    engine.prepare(44100.0);
+    engine.setPolyphony(1);
+    engine.noteOn(69, 1.0f, p);
+    const auto before = play(engine, p, 22050);
+    engine.noteOn(72, 1.0f, p);
+    const auto gliding = play(engine, p, 13230);
+    const auto after = play(engine, p, 22050);
+
+    p.global.bendSemitones = 2.0f;
+    const auto bent = play(engine, p, 4410, 32);
+
+    const auto steepest = [](const std::vector<float> &x, size_t from) {
+      double most = 0.0;
+      for (size_t n = from + 1; n < x.size(); ++n)
+        most = std::max(most, (double)std::abs(x[n] - x[n - 1]));
+      return most;
+    };
+
+    const double steady = std::max(steepest(before, 4410), steepest(after, 0));
+    const double moving = std::max(steepest(gliding, 0), steepest(bent, 0));
+
+    check(moving < steady * 1.25,
+          "a new key and a bend add no step larger than a steady note's (" +
+              std::to_string(moving) + " against " + std::to_string(steady) +
+              ")");
+  }
+}
+
+void testFallAndRise() {
+  section("Fall and Rise");
+
+  constexpr double sr = 48000.0;
+  constexpr int kBlock = 480; // 10 ms
+
+  check(std::abs(Lfo::oneShotLevel(0.0) - 1.0f) < 1.0e-6f &&
+            Lfo::oneShotLevel(1.0) == 0.0f && Lfo::oneShotLevel(5.0) == 0.0f,
+        "the curve runs from 1 at the note to 0 after one turn, and stays");
+
+  bool falling = true;
+  for (int i = 1; i <= 100; ++i)
+    falling = falling &&
+              Lfo::oneShotLevel(i / 100.0) < Lfo::oneShotLevel((i - 1) / 100.0);
+  check(falling, "and falls the whole way");
+
+  check(Lfo::oneShotLevel(0.25) < 0.2f,
+        "fast at first, like the envelope's decay: under a fifth left after a "
+        "quarter of the time (" +
+            std::to_string(Lfo::oneShotLevel(0.25)) + ")");
+
+  // Partial 1 alone, at full depth, arriving after half a second.
+  const auto paramsFor = [](LfoShape shape) {
+    auto p = makeFlatParams(0.0f);
+    p.osc[0].volume = 0.5f;
+    p.osc[0].pmShape = shape;
+    p.osc[0].pmRateHz = 2.0f;
+    p.osc[0].pmDepthCents = 1200.0f;
+    p.osc[0].driftCents = 0.0f;
+    return p;
+  };
+
+  // The pitch the engine reports for partial 1 after each 10 ms block. The
+  // value a block plays at is read when it starts, so a first block one control
+  // block long reports where the note starts.
+  const auto run = [&](SynthEngine &engine, const SynthParams &p, int blocks,
+                       int length = 0) {
+    const int size = length > 0 ? length : kBlock;
+    std::vector<float> l((size_t)size), r((size_t)size), cents;
+    for (int b = 0; b < blocks; ++b) {
+      engine.render(l.data(), r.data(), size, p);
+      cents.push_back(engine.getPartialPitch(0));
+    }
+    return cents;
+  };
+
+  for (auto shape : {LfoShape::Fall, LfoShape::Rise}) {
+    const auto name = std::string(shape == LfoShape::Fall ? "Fall" : "Rise");
+    const float sign = shape == LfoShape::Fall ? 1.0f : -1.0f;
+    const auto p = paramsFor(shape);
+
+    const auto owner = std::make_unique<SynthEngine>();
+    auto &engine = *owner;
+    engine.prepare(sr);
+    // One voice, so the next note plays on the voice that played this one.
+    engine.setPolyphony(1);
+    engine.noteOn(57, 1.0f, p);
+
+    const auto start = run(engine, p, 1, Voice::kControlBlock);
+    const auto cents = run(engine, p, 80);
+
+    check(std::abs(sign * start.front() - 1200.0f) < 1.0f,
+          name + " starts 1200 cents " +
+              (shape == LfoShape::Fall ? "above" : "below") + " the note (" +
+              std::to_string(start.front()) + ")");
+
+    bool towards = true;
+    for (size_t b = 1; b < 50; ++b)
+      towards = towards && sign * cents[b] < sign * cents[b - 1];
+    check(towards, name + " moves towards the note the whole way");
+
+    check(std::abs(cents[50]) < 1.0f && std::abs(cents.back()) < 1.0f,
+          name + " is within a cent of the note after half a second (" +
+              std::to_string(cents[50]) + ")");
+
+    // The key struck again while it still sounds starts the curve again. The
+    // partial carries on sounding, so only Fall and Rise's own restart can
+    // bring it back to the top. A voice that has gone silent starts clean
+    // anyway.
+    const auto &carryOn = p;
+    engine.noteOn(57, 1.0f, carryOn);
+    const auto again = run(engine, carryOn, 1, Voice::kControlBlock);
+    check(std::abs(sign * again.front() - 1200.0f) < 1.0f,
+          name + " starts again with the next note (" +
+              std::to_string(again.front()) + ")");
+  }
+
+  // Legato: the second key carries the envelope on, and the curve with it.
+  {
+    const auto p = paramsFor(LfoShape::Fall);
+    const auto owner = std::make_unique<SynthEngine>();
+    auto &engine = *owner;
+    engine.prepare(sr);
+    engine.setPolyphony(1);
+    engine.setLegato(true);
+    engine.noteOn(57, 1.0f, p);
+    const auto first = run(engine, p, 30);
+
+    engine.noteOn(60, 1.0f, p);
+    const auto second = run(engine, p, 1);
+
+    check(second.front() < first.back(),
+          "a legato note carries the curve on from where it was (" +
+              std::to_string(first.back()) + " then " +
+              std::to_string(second.front()) + ")");
+  }
+
+  // Shared by all notes leaves Fall and Rise with each note, so a note that
+  // starts late still starts at the top.
+  {
+    auto p = paramsFor(LfoShape::Fall);
+    p.global.pitchModInPhase = true;
+
+    const auto owner = std::make_unique<SynthEngine>();
+    auto &engine = *owner;
+    engine.prepare(sr);
+    engine.setPolyphony(8);
+    run(engine, p, 100);
+
+    engine.noteOn(57, 1.0f, p);
+    const auto cents = run(engine, p, 1, Voice::kControlBlock);
+
+    check(std::abs(cents.front() - 1200.0f) < 1.0f,
+          "with the modulator shared, a note a second in still starts at the "
+          "top (" +
+              std::to_string(cents.front()) + ")");
+  }
+}
+
 /// Every shape keeps the output step-free, the square ones included, since the
 /// gain ramps across a control block and an edge arrives as a slew of two
 /// thirds of a millisecond. Measured against the slope of the tone itself.
@@ -11078,7 +11472,9 @@ void testEveryAmpShapeIsClickFree() {
   int worstShape = -1;
   float aboveFader = 0.0f;
 
-  for (int s = 0; s < kNumLfoShapes; ++s) {
+  // The cycling shapes, which are the ones the tremolo offers. Fall and Rise
+  // are pitch shapes.
+  for (int s = 0; s < (int)LfoShape::Fall; ++s) {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
     engine.prepare(sr);
@@ -13323,8 +13719,10 @@ void testBusDriveIsSmooth() {
   }
 
   // Above zero, since Op-amp's curve meets its rail at a sharp bend, which
-  // comes to about 3e-5.
-  check(worstOverall < 1.0e-4,
+  // comes to about 3e-5, and the measured valve's knee is sharper still, about
+  // 1.1e-4 at the top of this range. Both grow steadily with level, where a
+  // fault would stand out at one level.
+  check(worstOverall < 1.5e-4,
         "no sample stands off the wave at any level the bus is driven to (" +
             std::to_string(worstOverall) + " at the worst)");
 
@@ -13611,13 +14009,16 @@ void testBusDrive() {
   }
 
   // ---- a loud one does ------------------------------------------------------
+  //
+  // A quarter of full scale at the full amount, loud enough to bend and still
+  // below the measured valve's knee, past which a twelfth leads.
   {
-    const auto loud = through({1000.0}, 0.8, Character::Valve, 1.0f);
+    const auto loud = through({1000.0}, 0.25, Character::Valve, 1.0f);
     const auto level = levelAt(loud, 1000.0);
     const auto second = dB(levelAt(loud, 2000.0), level);
     const auto third = dB(levelAt(loud, 3000.0), level);
 
-    std::printf("  at 80%% of full scale: second harmonic %.1f dB, third "
+    std::printf("  at 25%% of full scale: second harmonic %.1f dB, third "
                 "%.1f dB\n",
                 second, third);
 
@@ -13672,9 +14073,9 @@ void testBusDrive() {
           "and leaves the two halves of the wave as it found them (" +
               std::to_string(100.0 * readings[0].asymmetry) + "%)");
 
-    check(std::abs(readings[1].second - readings[1].third) < 3.0,
-          "a mismatched pair of diodes gives the octave and the twelfth "
-          "together (" +
+    check(readings[1].second < readings[1].third - 15.0,
+          "the measured diode pair is nearly matched, so it gives a twelfth "
+          "with the octave far under it (" +
               std::to_string(readings[1].second) + " against " +
               std::to_string(readings[1].third) + " dB)");
 
@@ -13682,11 +14083,18 @@ void testBusDrive() {
           "because it rounds one half of the wave more than the other (" +
               std::to_string(100.0 * readings[1].asymmetry) + "%)");
 
-    check(readings[2].second > readings[2].third,
-          "and so does a triode, which is the one that leans rather than "
-          "rounding (" +
-              std::to_string(readings[2].second) + " against " +
-              std::to_string(readings[2].third) + " dB)");
+    // Below its knee the valve is a square law, which leans one half of the
+    // wave rather than rounding both.
+    const auto quiet = through({1000.0}, 0.1, Character::Valve, 1.0f);
+    const auto quietLevel = levelAt(quiet, 1000.0);
+    const auto quietSecond = dB(levelAt(quiet, 2000.0), quietLevel);
+    const auto quietThird = dB(levelAt(quiet, 3000.0), quietLevel);
+
+    check(quietSecond > quietThird + 20.0,
+          "and a valve below its knee leads with the octave, which is the one "
+          "that leans rather than rounding (" +
+              std::to_string(quietSecond) + " against " +
+              std::to_string(quietThird) + " dB)");
   }
 
   // ---- and the op-amp gives way at a corner --------------------------------
@@ -15195,7 +15603,9 @@ void testLofi() {
   // restarted every block would make them drift. Counted past the latency of
   // the bus and output stages, whose leading silence would count as the
   // longest hold of all.
-  const int late = BusDrive::kLatency + dm::OutputStage::lookaheadSamples(sr);
+  const int late =
+      BusDrive::kLatency +
+      dm::OutputStage::latencySamples(sr, true, SynthEngine::kAliasFreeCurves);
 
   int longest = 1, run = 1;
   for (int n = late + 1; n < N; ++n) {
@@ -15523,6 +15933,8 @@ int main() {
   testLampsFollowNewestNote();
   testPoolExhaustion();
   testLfoShapes();
+  testFallAndRise();
+  testSyncToTheNote();
   testEveryAmpShapeIsClickFree();
   testModulation();
   testPartialAsAmpSource();

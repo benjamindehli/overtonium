@@ -16,6 +16,7 @@
         chainTitle: "../effects/",
         character: "../effects/",
         clip: "../effects/",
+        "computer-keyboard": "../playing/",
         converter: "../effects/",
         echo: "../effects/",
         "every-parameter": "../playing/",

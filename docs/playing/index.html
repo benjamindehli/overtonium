@@ -6,7 +6,7 @@
         <title>Playing Overtonium: MPE, automation, macros and MIDI Learn</title>
         <meta
             name="description"
-            content="Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 885 parameters, macros and MIDI Learn."
+            content="Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 918 parameters, macros and MIDI Learn."
         />
         <meta name="author" content="Benjamin Dehli" />
         <meta name="robots" content="max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -21,7 +21,7 @@
         <meta property="og:title" content="Playing Overtonium: MPE, automation, macros and MIDI Learn" />
         <meta
             property="og:description"
-            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 885 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
+            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 918 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
         />
         <meta property="og:image" content="https://benjamindehli.github.io/overtonium/overtonium-card-playing.jpg" />
         <meta property="og:image:type" content="image/jpeg" />
@@ -33,7 +33,7 @@
         <meta name="twitter:title" content="Playing Overtonium: MPE, automation, macros and MIDI Learn" />
         <meta
             name="twitter:description"
-            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 885 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
+            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 918 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
         />
         <meta name="twitter:image" content="https://benjamindehli.github.io/overtonium/overtonium-card-playing.jpg" />
         <meta name="twitter:image:alt" content="The Overtonium wordmark over the plugin window, captioned Playing." />
@@ -50,7 +50,7 @@
                 "@id": "https://benjamindehli.github.io/overtonium/playing/#webpage",
                 "url": "https://benjamindehli.github.io/overtonium/playing/",
                 "name": "Playing Overtonium: MPE, automation, macros and MIDI Learn",
-                "description": "Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 885 parameters, macros and MIDI Learn.",
+                "description": "Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 918 parameters, macros and MIDI Learn.",
                 "inLanguage": "en-GB",
                 "isPartOf": {
                     "@id": "https://benjamindehli.github.io/overtonium/#website"
@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-11-30",
+                "dateModified": "2026-12-15",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/playing/#breadcrumb"
                 }
@@ -220,6 +220,8 @@
                                     </li>
                                     <li><a href="#macros">Macros</a></li>
                                     <li><a href="#midi-learn">Playing it from a controller</a></li>
+                                    <li><a href="#keyboard">The on-screen keyboard</a></li>
+                                    <li><a href="#computer-keyboard">Playing it from the computer keyboard</a></li>
                                 </ul>
                             </nav>
                         </li>
@@ -237,8 +239,8 @@
 
                 <p class="lead">
                     How to play the instrument and control it from outside the window: MPE, legato and glide, the Playing and Tuning bars, the
-                    Settings menu, automation from a host with every parameter listed, macros that move a whole row from one control, and MIDI Learn
-                    for playing it from a controller.
+                    Settings menu, automation from a host with every parameter listed, macros that move a whole row from one control, MIDI Learn for
+                    playing it from a controller, and the on-screen and computer keyboards for playing it without one.
                 </p>
 
                 <section id="mpe">
@@ -673,7 +675,7 @@
                                     <td>on by default</td>
                                     <td>
                                         Whether the output stage at the end of the chain is on. Best left on when you push 32 faders up. Which of its
-                                        eight machines it uses is chosen on the bar, under the meter
+                                        nine machines it uses is chosen on the bar, under the meter
                                     </td>
                                 </tr>
                                 <tr>
@@ -681,12 +683,12 @@
                                     <td>off by default</td>
                                     <td>
                                         Whether the Limiter can look ahead at the incoming signal. On makes it smoother but adds two milliseconds of
-                                        latency on every shape. Only the Limiter, Console, Cassette and Print use the lookahead, but the latency has
-                                        to stay the same for every patch. The plugin always reports its latency to your host, so the host can line it
-                                        up with your other tracks: 12 samples for the bus stage, a quarter of a millisecond at 48 kHz, and two
-                                        milliseconds more with this on. Some hosts leave an instrument's latency uncompensated below a threshold:
-                                        Bitwig Studio does so under 64 samples, so it lines Overtonium up only with this on. The only setting here
-                                        that changes what it reports
+                                        latency on every shape. Only the Limiter, Console, Cassette, Print and Preamp use the lookahead, but the
+                                        latency has to stay the same for every patch. The plugin always reports its latency to your host, so the host
+                                        can line it up with your other tracks: 30 samples for the bus stage and the clean curves, under two thirds of
+                                        a millisecond at 48 kHz, and two milliseconds more with this on. Some hosts leave an instrument's latency
+                                        uncompensated below a threshold: Bitwig Studio does so under 64 samples, so it lines Overtonium up only with
+                                        this on. The only setting here that changes what it reports
                                     </td>
                                 </tr>
                                 <tr>
@@ -718,9 +720,9 @@
                         with the session too.
                     </p>
                     <p>
-                        The safety clip is the exception in this table, and the master fader is the exception outside it. The output stage has five
-                        shapes to choose from, and the master fader sets how hard the signal drives into it, so how hard a patch drives that stage is
-                        part of the patch. As a result,
+                        The safety clip is the exception in this table, and the master fader is the exception outside it. The output stage has nine
+                        machines to choose from, and the master fader sets how hard the signal drives into it, so how hard a patch drives that stage
+                        is part of the patch. As a result,
                         <strong>loading a preset changes your output level</strong>.
                     </p>
                 </section>
@@ -729,9 +731,10 @@
                     <h2>Automating it from the host</h2>
 
                     <p>
-                        Eight hundred and eighty-five parameters reach the host: forty-five global ones, twenty-four on each of the 32 partials,
+                        Nine hundred and eighteen parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials,
                         twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with
-                        the globals first, then each channel in turn, and the noise channel last.
+                        the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC,
+                        come after all of them, so automation written before they existed keeps its place.
                     </p>
 
                     <p>
@@ -774,8 +777,8 @@
                     </div>
 
                     <p>
-                        The noise channel has twenty-three, one fewer than a partial. It is unpitched, so in place of tuning, pitch modulation, drift
-                        and glide it has COLOUR and the four knobs of its string.
+                        The noise channel has twenty-three, two fewer than a partial. It is unpitched, so in place of tuning, pitch modulation, drift,
+                        glide and sync it has COLOUR and the four knobs of its string.
                     </p>
 
                     <p>
@@ -798,11 +801,11 @@
                     <section class="parameter-list">
                         <h3 id="every-parameter">Every parameter</h3>
                         <p>
-                            All 885 as the host lists them, with a control that every partial or every macro carries given one row for all of them.
+                            All 918 as the host lists them, with a control that every partial or every macro carries given one row for all of them.
                             The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is
                             <a href="../parameters.json">parameters.json</a>, written by the plugin itself.
                         </p>
-                        <p><strong>Global</strong>, forty-six of them.</p>
+                        <p><strong>Global</strong>, forty-seven of them.</p>
                         <div class="scroll">
                             <table>
                                 <thead>
@@ -1015,7 +1018,7 @@
                                     <tr>
                                         <td><code>Clip Type</code></td>
                                         <td><code>clipType</code></td>
-                                        <td>Soft, Hard, Asymmetric, Limiter, Fold, Console, Cassette, Print</td>
+                                        <td>Soft, Hard, Asymmetric, Limiter, Fold, Console, Cassette, Print, Preamp</td>
                                         <td>Soft</td>
                                     </tr>
                                     <tr>
@@ -1096,10 +1099,16 @@
                                         <td>Off or on</td>
                                         <td>On</td>
                                     </tr>
+                                    <tr>
+                                        <td><code>Glide Sweeps Sync</code></td>
+                                        <td><code>syncGlide</code></td>
+                                        <td>Off or on</td>
+                                        <td>Off</td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
-                        <p><strong>On every partial</strong>, twenty-four controls, each one on all 32 partials.</p>
+                        <p><strong>On every partial</strong>, twenty-five controls, each one on all 32 partials.</p>
                         <div class="scroll">
                             <table>
                                 <thead>
@@ -1137,7 +1146,7 @@
                                             Partial 2, Partial 3, Partial 4, Partial 5, Partial 6, Partial 7, Partial 8, Partial 9, Partial 10,
                                             Partial 11, Partial 12, Partial 13, Partial 14, Partial 15, Partial 16, Partial 17, Partial 18, Partial
                                             19, Partial 20, Partial 21, Partial 22, Partial 23, Partial 24, Partial 25, Partial 26, Partial 27,
-                                            Partial 28, Partial 29, Partial 30, Partial 31, Partial 32, Noise
+                                            Partial 28, Partial 29, Partial 30, Partial 31, Partial 32, Noise, Fall, Rise
                                         </td>
                                         <td>Sine</td>
                                     </tr>
@@ -1266,6 +1275,12 @@
                                         <td><code>h01_keyboard to h32_keyboard</code></td>
                                         <td>24 dB/oct above C-1 to 24 dB/oct below C9</td>
                                         <td>0 dB/oct</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>H1 Sync to H32 Sync</code></td>
+                                        <td><code>h01_sync to h32_sync</code></td>
+                                        <td>Off or on</td>
+                                        <td>Off</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -1504,6 +1519,17 @@
                         Add a macro uses one of the eight, and the cross at the end of the line frees it again.
                     </p>
 
+                    <figure class="crop">
+                        <img
+                            loading="lazy"
+                            src="../overtonium-macros.webp"
+                            alt="The MACROS panel with three macros made, each on All partials and Uniform: Level in red at 45.0 percent, Pitch mod depth in green at minus 30.0 percent, and Release in blue at 70.0 percent. Each amount bar is lit in its macro's colour from the middle to the handle, and a cross ends each line. Add a macro and Done sit under them."
+                            width="760"
+                            height="214"
+                        />
+                        <figcaption>Three macros, each a line of colour, row, scope, curve and amount.</figcaption>
+                    </figure>
+
                     <p>
                         <strong>The eight macros are a pool.</strong> A plugin declares its parameters once when it is created, and VST3 and AU both
                         keep that list fixed from then on. So making a macro uses one of eight that already exist, and removing it frees it again. The
@@ -1519,8 +1545,9 @@
                         Windows, before opening the panel, and the menu lists them. The macro keeps its own copy, so it keeps them when you pick other
                         channels afterwards. To change them, pick the new ones and choose Selected channels again. They are saved with the session and
                         with a preset of your own. <strong>Curve</strong> is Uniform or Taper. A taper has the most effect on a channel you pick, and
-                        less with distance on either side of it. Link's third curve, Spread, belongs to Link alone. It moves each strip in a direction
-                        based on your drag relative to the strip under the mouse, and both of those exist only during a drag.
+                        less with distance on either side of it. Link's third curve, Spread, belongs to Link alone. Dragging up moves each strip in a
+                        random direction picked when the drag starts, and dragging down gathers the strips onto the one under the mouse. Both exist
+                        only during a drag.
                     </p>
 
                     <p>
@@ -1579,7 +1606,7 @@
 
                     <p>
                         Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the
-                        knob itself, where a host has you find <code>H17 AM Rate</code> in a list of 885 parameters, and it works the same way in
+                        knob itself, where a host has you find <code>H17 AM Rate</code> in a list of 918 parameters, and it works the same way in
                         every host.
                     </p>
 
@@ -1609,6 +1636,44 @@
                         Two things to expect. A control jumps to the controller's current position, so a hardware knob turned to the top takes the
                         parameter there the moment you touch it. And undo covers changes made on the panel, and leaves changes from a controller in
                         place, for the same reason it leaves automation in place.
+                    </p>
+                </section>
+
+                <section id="keyboard">
+                    <h2>The on-screen keyboard</h2>
+
+                    <p>
+                        <strong>KEYS</strong>, the button under the Dehli Musikk logo at the bottom left, opens a keyboard along the bottom of the
+                        window. It works in the standalone and in a host, and the window remembers whether it is open. Click a key to play it. A click
+                        near the back of a key plays it softly and one near the front edge plays it hard, and dragging along the keys plays each key
+                        you pass. Every key held goes down and lights, brighter the harder it was played, whether the mouse, the computer keys or a
+                        MIDI controller is playing it.
+                    </p>
+
+                    <p>
+                        On the left, OCTAVE and VELOCITY set the computer keys, each a screen over its &minus; and + buttons. They do the same as Z,
+                        X, C and V, described below, and the screens follow either. On the right, PITCH, WHEEL and PRESSURE are wheels to drag up and
+                        down. PITCH bends the pitch and goes back to the middle when you let go. WHEEL is the mod wheel and stays where you leave it.
+                        PRESSURE is channel pressure on the keys held and goes back to nought when you let go. The wheels also show what a controller
+                        sends.
+                    </p>
+                </section>
+
+                <section id="computer-keyboard">
+                    <h2>Playing it from the computer keyboard</h2>
+
+                    <p>
+                        <strong>The standalone plays from the computer's keyboard</strong>, so you can try it without a MIDI controller. The keys are
+                        laid out as a piano. The middle letter row is the white keys, A for middle C up to L for the D above the next C, and the row
+                        above it is the black keys, W, E, T, Y, U, O and P. Z and X move an octave down and up, and C and V make the notes softer and
+                        harder, in six steps from velocity 20 to 127. The keys start at middle C and velocity 100. With the on-screen keyboard open,
+                        its OCTAVE and VELOCITY screens show where they are.
+                    </p>
+
+                    <p>
+                        Keys pressed with Cmd, Ctrl or Alt are left alone, so the shortcuts work as before. When the window loses the keyboard, for
+                        example to a menu or another program, every note it holds is let go, so no note is left hanging. A MIDI controller plays at
+                        the same time as the keys. In a host the keys are the host's, and most hosts have a typing keyboard of their own.
                     </p>
                 </section>
 
@@ -1642,7 +1707,8 @@
                 <p>
                     Released under the
                     <a href="https://github.com/benjamindehli/overtonium/blob/main/LICENSE">GNU Affero General Public License v3</a>, which follows
-                    from JUCE. Built with <a href="https://juce.com/">JUCE 9</a>.
+                    from JUCE. Built with <a href="https://juce.com/">JUCE 9</a>. The images are by Benjamin Dehli, under
+                    <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0</a>.
                 </p>
             </footer>
         </div>

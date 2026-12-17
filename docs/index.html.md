@@ -1,6 +1,6 @@
 Page: Overtonium, a free 32-partial additive synthesizer plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-12-01
+Last changed: 2026-12-16
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -37,11 +37,11 @@ The whole instrument. Thirty-two channels, a noise channel pinned on the right, 
 
 ## What it sounds like
 
-Eight of the fifty [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
+Eight of the fifty-four [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
 
 [Video: Karplus-Strong, Adaptive tuning, FM and AM in Overtonium](https://www.youtube.com/watch?v=6scfdVeF3D8)
 
-[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the fifty presets.
+[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the fifty-four presets.
 
 ## The control to try first
 
@@ -61,7 +61,7 @@ The tuning is computed. For harmonic `n` the just interval is `1200 * log2(n)` c
 
 - [**Tuning**TUNE, inharmonic stretch, eight historical temperaments, an adaptive one and Scala files on any root, and how the spectrum thins out higher up the keyboard.](https://benjamindehli.github.io/overtonium/tuning/)
 - [**Controls**Every knob on a channel strip, then the effects on the bar and how to play it from a keyboard, a host or a controller.](https://benjamindehli.github.io/overtonium/controls/)
-- [**Presets**The fifty that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
+- [**Presets**The fifty-four that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
 - [**Install**Installers for macOS and Windows, a zip for Linux, what to do when it is missing from a host, and building from source.](https://benjamindehli.github.io/overtonium/install/)
 
 What changed in each version, newest first, and what to know before upgrading are on [the releases page](https://benjamindehli.github.io/overtonium/releases/).
@@ -117,3 +117,19 @@ The second idea is about how the drawbars are tuned. A drawbar is a harmonic, bu
 You can hear the ancestry in the details. DRIFT is the cassette's random warble, per partial. WOBBLE is the same thing applied to the whole instrument. The tape echo's two paths, each with its own motor speed and its own random stream, are the double tracking. Its AGE control keeps a trace of wear at its lowest setting, for the same reason the two tape passes differed: a transport that held speed exactly would put the repeat back in mono, and every real transport wanders a little.
 
 All three earlier instruments are sample libraries with a plugin wrapper, sold at [Dehli Musikk](https://store.dehlimusikk.no/). This one is free software, and its code is separate from theirs.
+
+## How it is made
+
+Overtonium is made from code I write myself, code written with the help of Claude, an AI model from Anthropic, graphics I draw, and recordings of instruments and circuits I own.
+
+My background is in JavaScript. I often try out a part of the instrument first as a small web page in JavaScript, HTML and CSS, where I work fastest. Claude then helps me turn the prototype into the C++ the plugin is written in. That way I spend my time on the instrument itself, in the tools I know best. Every change is built and checked by the test suite on macOS, Windows and Linux before it is merged.
+
+I draw most of the panel in an image editor, and Claude helps me turn the drawings into the code that paints them. The knobs are drawn from photographs of hardware I own. Some of them were first made for my earlier plugin [MaskinTrommer](https://benjamindehli.github.io/MaskinTrommer/), and are used here in darker colours.
+
+The sound is set by ear. Many of the characters and output machines are modelled on digital and analogue instruments and equipment I own, among them Wheel, FM, PD, 6581, VCO, Combo, Motor, Coil, Diode, Valve, Console and Cassette. For each one I spend hours recording, trying settings and running test signals through the hardware. Claude helps analyse the recordings and suggests values to start from. I use those as a reference, then set and adjust everything by listening. I make every factory preset myself, without AI.
+
+Some of that hardware I built and soldered myself. Diode uses the limiter stage of my own [Dehli Musikk Fuzz Boost Limiter](https://www.dehlimusikk.no/en/equipment/effects/dehli-musikk-fuzz-boost-limiter/) pedal. Console and Print use [a FET compressor](https://www.dehlimusikk.no/en/equipment/effects/hairball-audio-fet-rack-revision-d/) and [a VCA bus compressor](https://www.dehlimusikk.no/en/equipment/effects/diy-recording-equipment-g-bus-vca-compressor/) that I built from kits.
+
+Much of the documentation is written with Claude's help. English is my second language, and writing documentation is the part of the work I enjoy least, so this makes it easier to write the pages and keep them up to date as the instrument changes.
+
+What the instrument does, how it looks and how it sounds are my decisions. AI is one of the tools I use to make it, along with programming, drawing, hardware and a lot of listening.

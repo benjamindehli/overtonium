@@ -70,7 +70,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-02",
+                "dateModified": "2026-12-16",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/releases/#breadcrumb"
                 }
@@ -125,6 +125,7 @@
                             <a href="../releases/" aria-current="page">Releases</a>
                             <nav class="contents" aria-label="On this page">
                                 <ul>
+                                    <li><a href="#v1-20-0">1.20.0</a></li>
                                     <li><a href="#v1-19-0">1.19.0</a></li>
                                     <li><a href="#v1-18-0">1.18.0</a></li>
                                     <li><a href="#v1-17-0">1.17.0</a></li>
@@ -165,6 +166,40 @@
                     What changed in each version, newest first. Each one links to its full notes, which say more and carry the installing and
                     upgrading detail as well.
                 </p>
+
+                <section id="v1-20-0">
+                    <h2>1.20.0, 17 December 2026</h2>
+
+                    <p>
+                        <strong>Sync and a pitch envelope (#201, #200).</strong> A SYNC lamp on every channel restarts the partial on each cycle of
+                        its note, and G lets a glide sweep it. Fall and Rise, at the end of the PITCH MOD shapes, bend each note into pitch from above
+                        or below.
+                    </p>
+
+                    <p>
+                        <strong>Measured from real equipment.</strong> Preamp, a ninth CLIP machine from the microphone channel of my PA mixer. Diode
+                        and Valve now follow a diode clipper and a valve I measured, and Wheel's bus follows the valve. Soft, Hard, Asymmetric and
+                        Fold run without aliasing.
+                    </p>
+
+                    <p>
+                        <strong>On the panel.</strong> KEYS opens an on-screen keyboard with pitch, mod and pressure wheels, and the standalone plays
+                        from the computer keyboard. The shape screens follow RATE and DEPTH, and the plain lamps light in amber.
+                    </p>
+
+                    <p><strong>Four new presets.</strong> FM Space Choir, Rise &amp; Fall, SyncMod and Warmed Up make fifty-four presets.</p>
+
+                    <p>
+                        <strong>Fixes.</strong> Saved values load back exactly. 1.17 and 1.18 failed to start on macOS 10.13 and 10.14, and 1.19 and
+                        later start there. A double-click returns the noise fader to off. Built on JUCE 9.0.7.
+                    </p>
+
+                    <p>
+                        <strong>Before upgrading.</strong> Patches on Diode, Valve and Wheel sound different, and loud high notes on Soft, Hard and
+                        Asymmetric are slightly quieter. The latency grows by 18 samples, to 30. The PITCH MOD shape and CLIP lists grow, so
+                        automation drawn on them before can land on a different entry. MIDI program changes from 21 up land later. 918 parameters.
+                    </p>
+                </section>
 
                 <section id="v1-19-0">
                     <h2>1.19.0, 2 December 2026</h2>
@@ -991,7 +1026,8 @@
                 <p>
                     Released under the
                     <a href="https://github.com/benjamindehli/overtonium/blob/main/LICENSE">GNU Affero General Public License v3</a>, which follows
-                    from JUCE. Built with <a href="https://juce.com/">JUCE 9</a>.
+                    from JUCE. Built with <a href="https://juce.com/">JUCE 9</a>. The images are by Benjamin Dehli, under
+                    <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0</a>.
                 </p>
             </footer>
         </div>

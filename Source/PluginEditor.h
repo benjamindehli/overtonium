@@ -8,8 +8,10 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "ChannelCopy.h"
+#include "ComputerKeys.h"
 #include "PluginProcessor.h"
 #include "UI/ChannelStrip.h"
+#include "UI/KeyboardBar.h"
 #include "UI/LookAndFeel.h"
 #include "UI/MacroPanel.h"
 #include "UI/NoiseStrip.h"
@@ -66,6 +68,13 @@ public:
   std::function<void()> onGlideLegatoClicked;
   std::function<void()> onGlideFixedTimeClicked;
 
+  /// The G switch beside the SYNC caption: whether a glide sweeps a synced
+  /// partial across its new note's harmonics. Part of the patch.
+  void setSyncGlide(bool on);
+
+  /// Fired when the G switch is clicked. The editor owns the parameter.
+  std::function<void()> onSyncGlideClicked;
+
   /// The dB switch beside the VELOCITY caption: whether every channel's
   /// velocity row works in decibels or on the Classic curve. Part of the patch.
   void setVelocityCurve(bool decibels);
@@ -88,6 +97,16 @@ public:
 
   /// Which tool the button shows, and the cursor for it.
   void setTool(ovt::ui::PointerTool, ovt::ui::LinkCurve);
+
+  /// Fired when the KEYS button is clicked. The editor opens and closes
+  /// the keyboard along the bottom.
+  std::function<void()> onKeyboardClicked;
+
+  /// Lights the KEYS button while the keyboard is open.
+  void setKeyboardOpen(bool);
+
+  /// The KEYS button, for the tests.
+  ovt::ui::GlowButton &keyboardToggle() noexcept { return keyboardButton; }
 
   void resized() override;
   void mouseDown(const juce::MouseEvent &) override;
@@ -112,6 +131,10 @@ private:
   /// The glide switches, a pair just left of the GLIDE caption. Lit is on.
   ovt::ui::ScreenSwitch glideLegato, glideFixedTime;
 
+  /// The switch just left of the SYNC caption. Lit is a glide sweeping the
+  /// sync.
+  ovt::ui::ScreenSwitch syncGlide;
+
   /// The velocity curve switch, just left of the VELOCITY caption. Lit is dB.
   ovt::ui::ScreenSwitch velocityDecibels;
 
@@ -124,8 +147,16 @@ private:
   void placeCaps(ovt::ui::Row, std::initializer_list<juce::Component *>,
                  const ovt::ui::RowBounds &, int headerBottom);
 
+  /// Where the KEYS button stands: across the foot of the column, as far from
+  /// the bottom as the tool button is from the top.
+  juce::Rectangle<int> keyboardButtonBounds(const ovt::ui::RowBounds &) const;
+
   ovt::ui::PointerTool tool = ovt::ui::PointerTool::Pointer;
   juce::Image toolIcon;
+
+  /// Opens the keyboard along the bottom, standing in the foot of the gutter
+  /// under the maker's badge.
+  ovt::ui::GlowButton keyboardButton;
 
   /// The maker's badge, in the empty foot of the gutter.
   std::unique_ptr<juce::Drawable> makersMark{ovt::ui::logoMakersMark()};
@@ -147,6 +178,14 @@ public:
   void resized() override;
 
   bool keyPressed(const juce::KeyPress &) override;
+  bool keyStateChanged(bool isKeyDown) override;
+
+  /// Whether the computer keyboard plays notes. On in the standalone only,
+  /// since in a host the keys are the host's. Public for the tests.
+  void setComputerKeysEnabled(bool on);
+
+  /// The keyboard along the bottom, for the tests.
+  ovt::ui::KeyboardBar &keyboard() noexcept { return keyboardBar; }
 
   // ---- ovt::ui::LinkTarget ----
   bool isLinkEnabled() const override;
@@ -435,6 +474,9 @@ private:
   /// bar. Both start closed.
   ovt::ui::PlayingBar playingBar;
   ovt::ui::TuningBar tuningBar;
+
+  /// The keyboard along the bottom of the window.
+  ovt::ui::KeyboardBar keyboardBar;
   RowGutter gutter;
   ovt::ui::NoiseStrip noiseStrip;
 
@@ -457,7 +499,7 @@ private:
   /// size and zoom.
   ovt::ui::SectionMask collapsedSections = 0;
 
-  /// Which of the two bars are open, as kPlayingBar and kTuningBar bits.
+  /// Which bars are open, as kPlayingBar, kTuningBar and kKeyboardBar bits.
   /// Remembered with the session, like the fold mask.
   int openBars = 0;
 
@@ -491,6 +533,23 @@ private:
 
   /// Steps back or forward through the history.
   void stepHistory(bool redo);
+
+  /// The notes held on the computer keyboard, and whether it plays at all.
+  ovt::ComputerKeys computerKeys;
+  bool computerKeysOn = false;
+
+  /// Hands a note from the computer keyboard to the processor.
+  void sendKeyboardNote(int note, int velocity);
+
+  /// Shows the computer keys' octave and velocity on the keyboard bar.
+  void showComputerKeys();
+
+  /// Hands the keyboard bar what the instrument is hearing.
+  void showKeyboardActivity();
+
+  /// Ends the notes of keys that are up, or of every key once the window has
+  /// lost the keyboard, which can happen without a key event to say so.
+  void followComputerKeys();
 
   // ---- juce::ComponentListener ----
   //

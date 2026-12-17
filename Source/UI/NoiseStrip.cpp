@@ -22,7 +22,8 @@ inline size_t rowIndex(Row r) { return (size_t)r; }
 bool ownRow(Row r) {
   return r == Row::TuneKnob || r == Row::TuneText ||
          r == Row::PitchModHeading || r == Row::PmShape || r == Row::PmRate ||
-         r == Row::PmDepth || r == Row::Drift || r == Row::Glide;
+         r == Row::PmDepth || r == Row::Drift || r == Row::Glide ||
+         r == Row::Sync;
 }
 
 } // namespace
@@ -75,6 +76,9 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
   setUpKnob(amDepth, params::amDepthSuffix, colour, "Tremolo depth");
 
   // A partial as the source sets its own rate, so the knob's lights go off.
+  amShape.followKnobs(params::noiseParamId(params::amRateSuffix),
+                      params::noiseParamId(params::amDepthSuffix));
+
   amShape.onChange = [this] {
     setIdle(amRate, amShape.selectedPartial() >= 0);
   };
@@ -129,6 +133,12 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
   sliderAttachments.push_back(std::make_unique<SliderAttachment>(
       apvts, params::noiseParamId(params::volumeSuffix), volume));
   learn::tag(volume, params::noiseParamId(params::volumeSuffix));
+
+  // Double-click restores the default, as on a partial's fader. For the noise
+  // that is off.
+  if (auto *p = apvts.getParameter(params::noiseParamId(params::volumeSuffix)))
+    volume.setDoubleClickReturnValue(
+        true, (double)p->convertFrom0to1(p->getDefaultValue()));
 
   addAndMakeVisible(meter);
   meter.toBack(); // the fader cap has to draw over it

@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-11-30",
+                "dateModified": "2026-12-13",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/tuning/#breadcrumb"
                 }
@@ -383,7 +383,7 @@
                         that to the nearest semitone to get the equal-tempered position. The remainder is the cent offset that the TUNE knob adds.
                     </p>
 
-                    <pre><code>semitoneOffset(n, blend) = round(1200*log2(n)/100) + blend * (1200*log2(n) mod 100) / 100</code></pre>
+                    <pre><code>semitoneOffset(n, blend) = round(1200*log2(n)/100) + blend * (1200*log2(n) - 100*round(1200*log2(n)/100)) / 100</code></pre>
 
                     <p>
                         At <code>blend = 1</code> this is exactly <code>n</code> times the fundamental, so the stack blends into one timbre. At
@@ -773,8 +773,8 @@
                     </p>
 
                     <p>
-                        STRETCH sets that stiffness. It is set by how far it moves the top partial. The stiffness value itself runs from 0.00003 to
-                        0.008 and is hard to read. At +150 cents, which is a real piano:
+                        STRETCH sets that stiffness. It is set by how far it moves the top partial. The stiffness value itself runs from about
+                        -0.0007, which squeezes the series together, to about +0.003, and is hard to read. At +150 cents, which is a real piano:
                     </p>
 
                     <div class="scroll">
@@ -1259,7 +1259,8 @@
                 <p>
                     Released under the
                     <a href="https://github.com/benjamindehli/overtonium/blob/main/LICENSE">GNU Affero General Public License v3</a>, which follows
-                    from JUCE. Built with <a href="https://juce.com/">JUCE 9</a>.
+                    from JUCE. Built with <a href="https://juce.com/">JUCE 9</a>. The images are by Benjamin Dehli, under
+                    <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0</a>.
                 </p>
             </footer>
         </div>

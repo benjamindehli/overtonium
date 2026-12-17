@@ -431,6 +431,25 @@ private:
     /// sidebands and the slow one, on Motor and Coil. See PedalRing.
     std::array<double, 3> ringTurns{};
 
+    /// Where its note is in its cycle: the key's pitch with bend, glide and
+    /// the temperament, before this partial's place in the series, TUNE,
+    /// STRETCH, drift and pitch modulation move it. Stepped whether or not
+    /// SYNC is on, so switching it on mid-note restarts on the note's cycle.
+    /// See OscParams::sync.
+    std::uint64_t notePhase = 0;
+
+    /// Where a synced partial starts each cycle of its note: its phase and
+    /// its motor turn when the note began, so at pure harmonic tuning every
+    /// restart lands where it already was. Motor's tables span three cycles,
+    /// so its turn restarts on every third, which `noteCycles` counts.
+    std::uint64_t syncPhase = 0;
+    std::uint64_t syncTurn = 0;
+    int noteCycles = 0;
+
+    /// The second half of the band-limited step a restart at the end of the
+    /// last block left for the first sample of this one.
+    float syncPending = 0.0f;
+
     /// Whether the table it read last block spans three cycles, so a block
     /// that cross-fades reads the old table at its own phase.
     bool lastWaveTurned = false;

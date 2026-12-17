@@ -240,8 +240,9 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
                  params::muteSuffix),
       soloButton(state, "S", params::oscParamId(params::soloSuffix, index0),
                  params::soloSuffix),
-      meter(colour), pitchLamp(colour), envLamp(colour), keyOffLamp(colour),
-      tremoloLamp(colour), outputLamp(colour) {
+      syncSwitch(state, index0), meter(colour), pitchLamp(colour),
+      envLamp(colour), keyOffLamp(colour), tremoloLamp(colour),
+      outputLamp(colour) {
   // The background fills the whole strip, so the strip is opaque.
   setOpaque(true);
 
@@ -292,6 +293,13 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
   setUpKnob(amRate, Role::AmRate, colour);
   setUpKnob(amDepth, Role::AmDepth, colour);
 
+  amShape.followKnobs(params::oscParamId(params::amRateSuffix, index0),
+                      params::oscParamId(params::amDepthSuffix, index0));
+  pmShape.followKnobs(params::oscParamId(params::pmRateSuffix, index0),
+                      params::oscParamId(params::pmDepthSuffix, index0));
+  pmShape.offerOneShots(params::kPitchOneShots, params::pitchOneShotNames(),
+                        params::pitchOneShotIndex(0));
+
   // A partial as the source sets its own rate, so the knob's lights go off.
   amShape.onChange = [this] {
     setIdle(amRate, amShape.selectedPartial() >= 0);
@@ -302,6 +310,17 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
     setIdle(pmRate, pmShape.selectedPartial() >= 0);
   };
   pmShape.onChange();
+
+  // With Fall or Rise, RATE is the time the curve takes, one period of the
+  // rate, which is what its popup shows. The host still shows the hertz it
+  // stores.
+  pmRate.textFromValueFunction =
+      [this, hertz = pmRate.textFromValueFunction](double value) {
+        if (pmShape.selectedOneShot() >= 0)
+          return params::oneShotTimeText((float)value);
+
+        return hertz != nullptr ? hertz(value) : juce::String(value);
+      };
 
   // With a partial moving the phase, DEPTH is the modulation index, which is
   // what its popup shows. The host still shows the cents it stores.
@@ -349,6 +368,11 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
 
   learn::tag(muteButton, params::oscParamId(params::muteSuffix, index));
   learn::tag(soloButton, params::oscParamId(params::soloSuffix, index));
+
+  addAndMakeVisible(syncSwitch);
+  syncAttachment = std::make_unique<ButtonAttachment>(
+      apvts, syncSwitch.parameterId(), syncSwitch);
+  learn::tag(syncSwitch, syncSwitch.parameterId());
 
   // Readouts, so clicks pass through to the strip underneath, which goes on
   // reporting which row the pointer is over.
@@ -781,6 +805,7 @@ void ChannelStrip::resized() {
   placeRow(pmDepth, Row::PmDepth, 1);
   placeRow(drift, Row::Drift, 1);
   placeRow(glide, Row::Glide, 1);
+  placeRow(syncSwitch, Row::Sync, 1);
   placeRow(strike, Row::Strike, 1);
   placeRow(delay, Row::Delay, 1);
   placeRow(attack, Row::Attack, 1);

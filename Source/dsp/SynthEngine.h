@@ -59,8 +59,13 @@ public:
     return adaptiveSnapshots.read(out);
   }
 
-  /// What the output stage's lookahead costs, in samples, for the host to be
-  /// told along with the bus stage's. Valid once prepare has run.
+  /// The output stage runs Soft, Hard, Asymmetric and Fold alias-free, which
+  /// costs every type dm::Curves::kLatency samples.
+  static constexpr bool kAliasFreeCurves = true;
+
+  /// What the output stage costs, in samples, its lookahead and its curves,
+  /// for the host to be told along with the bus stage's. Valid once prepare
+  /// has run.
   int outputLatency() const noexcept { return outputStage.latency(); }
 
   /// How many voices may sound at once, up to kMaxPolyphony.

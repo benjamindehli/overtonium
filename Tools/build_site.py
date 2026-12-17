@@ -676,7 +676,8 @@ def footer(page):
         "",
         "<p>",
         'Released under the <a href="https://github.com/benjamindehli/overtonium/blob/main/LICENSE">GNU Affero General Public License v3</a>, '
-        'which follows from JUCE. Built with <a href="https://juce.com/">JUCE 9</a>.',
+        'which follows from JUCE. Built with <a href="https://juce.com/">JUCE 9</a>. '
+        'The images are by Benjamin Dehli, under <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0</a>.',
         "</p>",
         "</footer>",
     ]
@@ -903,7 +904,9 @@ class Markdown(HTMLParser):
             self.skipping = 1
             return
 
-        hidden = a.get("aria-hidden") == "true" or "crumbs" in classes or "onward" in classes
+        # An upright drawing is the phone's copy of the wide one beside it,
+        # which has already said the same in words.
+        hidden = a.get("aria-hidden") == "true" or "crumbs" in classes or "onward" in classes or "upright" in classes
         if tag in self.SKIP or hidden or (tag == "svg" and a.get("role") != "img"):
             if tag not in self.VOID:
                 self.skipping = 1

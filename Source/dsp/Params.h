@@ -71,6 +71,14 @@ struct OscParams {
   /// new pitch. Per partial, so the series can arrive at different times. See
   /// Voice::startGlide.
   float glideSeconds = 0.0f;
+  /// Whether the partial restarts its cycle on every cycle of its note, as
+  /// oscillator sync does. The note is the key's pitch after the temperament,
+  /// bend and this partial's glide, or without the glide under
+  /// GlobalParams::glideSweepsSync. TUNE, STRETCH, drift and pitch modulation
+  /// move the partial off it, which is what sync is heard through, since at
+  /// pure harmonic tuning every restart lands where the cycle already was.
+  /// The restart is band-limited. See Voice::render.
+  bool sync = false;
 
   // Amplitude
   /// How much strike velocity moves the front of the envelope, -1 to 1.
@@ -245,6 +253,12 @@ struct GlobalParams {
   /// GlideTrigger and GlideMode.
   GlideTrigger glideTrigger = GlideTrigger::Always;
   GlideMode glideMode = GlideMode::Rate;
+
+  /// Whether a synced partial's glide sweeps it across the new note's
+  /// harmonics, the note there at once. Off, the note glides with the partial,
+  /// so a glide moves the pitch and leaves the sync where it is. See
+  /// OscParams::sync.
+  bool glideSweepsSync = false;
 
   /// How every channel's VELOCITY row turns velocity into level. Decibels for
   /// anything new. A session or preset made before the switch existed loads

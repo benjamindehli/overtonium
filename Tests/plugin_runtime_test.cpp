@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "ChannelCopy.h"
+#include "ComputerKeys.h"
 #include "PluginEditor.h"
 #include "PluginParameters.h"
 #include "PluginProcessor.h"
@@ -40,6 +41,8 @@
 #include "UI/Notice.h"
 #include "UI/SettingsMenus.h"
 #include "UI/ShapeButton.h"
+#include "UI/SyncMenu.h"
+#include "UI/SyncSwitch.h"
 #include "UI/Theme.h"
 #include "UI/TopBar.h"
 #include "UpdateCheck.h"
@@ -212,7 +215,7 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
       {ovt::params::slideDestId, 3},    {ovt::params::lofiRateId, 8},
       {ovt::params::lofiBitsId, 9},     {ovt::params::echoTypeId, 3},
       {ovt::params::reverbTypeId, 3},   {ovt::params::glideTriggerId, 2},
-      {ovt::params::glideModeId, 2},    {ovt::params::clipTypeId, 8},
+      {ovt::params::glideModeId, 2},    {ovt::params::clipTypeId, 9},
   };
 
   for (const auto &list : globals)
@@ -220,6 +223,15 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
           juce::String(list.id).toStdString() + " offers " +
               std::to_string(list.entries) + " and has " +
               std::to_string(entriesOf(list.id)));
+
+  // A host saves a choice as its index, so a new output machine goes on the
+  // end and every saved session keeps the machine it had.
+  if (auto *clip = dynamic_cast<juce::AudioParameterChoice *>(
+          p.apvts.getParameter(ovt::params::clipTypeId)))
+    check(clip->choices.size() == 9 && clip->choices[7] == "Print" &&
+              clip->choices[8] == "Preamp",
+          "Preamp is the last output machine, after Print, so saved sessions "
+          "keep theirs");
 
   // Retune is a time, from a jump to a second, with its default where the old
   // Fast was.
@@ -241,14 +253,14 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
 
   for (int i = 0; i < ovt::kNumHarmonics; ++i) {
     pitchShapes +=
-        entriesOf(ovt::params::oscParamId(ovt::params::pmShapeSuffix, i)) == 41;
+        entriesOf(ovt::params::oscParamId(ovt::params::pmShapeSuffix, i)) == 43;
     ampShapes +=
         entriesOf(ovt::params::oscParamId(ovt::params::amShapeSuffix, i)) == 40;
   }
 
   check(pitchShapes == ovt::kNumHarmonics,
-        "every channel's pitch modulator offers 8 shapes, 32 partials and "
-        "the noise channel (" +
+        "every channel's pitch modulator offers 8 shapes, 32 partials, the "
+        "noise channel, Fall and Rise (" +
             std::to_string(pitchShapes) + " of " +
             std::to_string(ovt::kNumHarmonics) + ")");
 
@@ -698,12 +710,14 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
   ids.push_back(noiseParamId(keySuffix));
 
   // On the end of the list when they came, so automation already written
-  // keeps its place, and only Follow MTS-ESP after them.
+  // keeps its place, and only Follow MTS-ESP, the SYNC switches and Glide
+  // Sweeps Sync after them.
   const auto &all = p.getParameters();
+  const int after = 1 + ovt::kNumHarmonics + 1;
   int onTheEnd = 0;
 
   for (size_t i = 0; i < ids.size(); ++i) {
-    const auto at = all.size() - 1 - (int)ids.size() + (int)i;
+    const auto at = all.size() - after - (int)ids.size() + (int)i;
     auto *ranged = dynamic_cast<juce::RangedAudioParameter *>(all[at]);
 
     if (ranged != nullptr && ranged->paramID == ids[i] &&
@@ -714,15 +728,15 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
       ++onTheEnd;
   }
 
-  check(onTheEnd == 33, "33 keyboard parameters before the last, each "
-                        "from -200% to 200% and starting at zero (" +
+  check(onTheEnd == 33, "33 keyboard parameters before Follow MTS-ESP, "
+                        "each from -200% to 200% and starting at zero (" +
                             std::to_string(onTheEnd) + ")");
 
-  check(all[all.size() - 34]->getName(64) == "H1 Keyboard" &&
-            all[all.size() - 2]->getName(64) == "Noise Keyboard" &&
-            all[all.size() - 1]->getName(64) == "Follow MTS-ESP",
-        "named after their channels, as the host lists them, and Follow "
-        "MTS-ESP last");
+  check(all[all.size() - after - 33]->getName(64) == "H1 Keyboard" &&
+            all[all.size() - after - 1]->getName(64) == "Noise Keyboard" &&
+            all[all.size() - after]->getName(64) == "Follow MTS-ESP",
+        "named after their channels, as the host lists them, with Follow "
+        "MTS-ESP after them");
 
   // The readout.
   const std::pair<float, const char *> readings[] = {
@@ -1332,10 +1346,10 @@ void testParameterWiring(OvertoniumProcessor &p) {
   // And six for each macro: the amount, the row it reaches, the channels it
   // reaches, how it is shared out, the channel a taper leans on, and its
   // colour. Then the velocity curve, the keyboard row on every channel and on
-  // noise, and Follow MTS-ESP.
+  // noise, Follow MTS-ESP, SYNC on every partial, and Glide Sweeps Sync.
   const int expected = ovt::kNumHarmonics * 23 + 20 + 18 + 10 + 4 + 2 + 1 + 1 +
                        1 + 1 + 4 + 4 + ovt::params::kNumMacros * 6 + 1 +
-                       ovt::kNumHarmonics + 1 + 1;
+                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics + 1;
 
   // No stack defaults to on. Asked of the parameter's default, so the answer
   // holds whatever an earlier test left in the tree.
@@ -1574,20 +1588,25 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
     return out;
   };
 
-  // Off by default, so the figure is the bus stage's few samples alone.
+  // Off by default, so the figure is the bus stage's few samples and the
+  // curves' alone.
+  const int unahead = ovt::BusDrive::kLatency +
+                      dm::OutputStage::latencySamples(
+                          48000.0, false, ovt::SynthEngine::kAliasFreeCurves);
   auto *ahead = p.apvts.getParameter(ovt::params::lookaheadId);
 
   check(ahead != nullptr && ahead->getDefaultValue() < 0.5f,
         "the lookahead is off by default");
-  check(p.getLatencySamples() == ovt::BusDrive::kLatency,
-        "so the plugin reports only the bus stage (" +
+  check(p.getLatencySamples() == unahead,
+        "so the plugin reports only the bus stage and the curves (" +
             std::to_string(p.getLatencySamples()) + " samples)");
 
   // Before any host has prepared it, since a host may ask that early.
   {
     const auto fresh = std::make_unique<OvertoniumProcessor>();
-    check(fresh->getLatencySamples() == ovt::BusDrive::kLatency,
-          "a new instance reports the bus stage before it is prepared (" +
+    check(fresh->getLatencySamples() == unahead,
+          "a new instance reports the bus stage and the curves before it is "
+          "prepared (" +
               std::to_string(fresh->getLatencySamples()) + " samples)");
   }
 
@@ -1623,10 +1642,11 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
             std::to_string(differs(valve, bulb)) + ")");
 
   // Every character, including None, costs the same few samples. The output
-  // stage's lookahead is in the figure too and is paid on every clip type and
-  // with the clipper off.
-  const auto expected =
-      ovt::BusDrive::kLatency + dm::OutputStage::lookaheadSamples(48000.0);
+  // stage's lookahead and its alias-free curves are in the figure too and are
+  // paid on every clip type and with the clipper off.
+  const auto expected = ovt::BusDrive::kLatency +
+                        dm::OutputStage::latencySamples(
+                            48000.0, true, ovt::SynthEngine::kAliasFreeCurves);
 
   check(idle == expected, "both stages' latency is reported (" +
                               std::to_string(idle) + " samples, expected " +
@@ -1636,7 +1656,7 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
         "and does not move when the character does (" +
             std::to_string(p.getLatencySamples()) + ")");
 
-  // The lookahead belongs to four of the eight types and is paid by all of
+  // The lookahead belongs to five of the nine types and is paid by all of
   // them, so switching the stage off has to leave the figure alone.
   auto *clip = p.apvts.getParameter(ovt::params::safetyClipId);
   clip->setValueNotifyingHost(0.0f);
@@ -1659,8 +1679,8 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
   ahead->setValueNotifyingHost(0.0f);
   p.prepareToPlay(48000.0, 512);
 
-  check(p.getLatencySamples() == ovt::BusDrive::kLatency,
-        "refusing it leaves only the bus stage (" +
+  check(p.getLatencySamples() == unahead,
+        "refusing it leaves only the bus stage and the curves (" +
             std::to_string(p.getLatencySamples()) + " samples)");
 
   ahead->setValueNotifyingHost(1.0f);
@@ -1674,6 +1694,277 @@ void testBusStageFollowsTheCharacter(OvertoniumProcessor &p) {
   ahead->setValueNotifyingHost(0.0f);
   p.prepareToPlay(48000.0, 512);
   p.applyFactoryPreset(presetIndex("Init"));
+}
+
+/// The computer keyboard plays the standalone: the keys keep what they
+/// started, and the notes reach the voices through the processor's queue.
+void testComputerKeys(OvertoniumProcessor &p) {
+  section("The computer keyboard");
+
+  {
+    ovt::ComputerKeys keys;
+    std::vector<std::pair<int, int>> sent;
+    const auto send = [&sent](int note, int velocity) {
+      sent.emplace_back(note, velocity);
+    };
+
+    check(keys.press('A', send) && sent.size() == 1 && sent[0].first == 60 &&
+              sent[0].second == 100,
+          "A plays middle C at velocity 100");
+    check(keys.press('A', send) && sent.size() == 1,
+          "a repeated key starts nothing");
+    check(keys.press('P', send) && sent.back().first == 75,
+          "P plays the D# an octave and a third up");
+    check(!keys.press('Q', send) && !keys.press('1', send),
+          "keys outside the layout are left to others");
+
+    keys.press('X', send);
+    keys.press('V', send);
+    keys.press('W', send);
+    check(sent.back().first == 73 && sent.back().second == 127,
+          "X moves an octave up and V raises the velocity");
+
+    // A, P and W are held. Lifting A after the octave change ends middle C.
+    keys.releaseLifted([](int code) { return code != 'A'; }, send);
+    check(sent.back() == std::make_pair(60, 0) && keys.anyHeld(),
+          "a lifted key ends the note it started, whatever the octave");
+
+    keys.releaseAll(send);
+    check(!keys.anyHeld() && sent.size() == 6, "and every note can be ended");
+
+    for (int i = 0; i < 20; ++i)
+      keys.press('Z', send);
+    check(keys.currentOctave() == ovt::ComputerKeys::kLowestOctave,
+          "the octave stops at the lowest");
+
+    for (int i = 0; i < 20; ++i)
+      keys.press('C', send);
+    check(keys.velocity() == ovt::ComputerKeys::kVelocities.front(),
+          "and the velocity at the softest");
+  }
+
+  p.applyFactoryPreset(presetIndex("Init"));
+  p.prepareToPlay(48000.0, 512);
+  renderBlocks(p, 200, 512);
+
+  auto editor = openEditor(p);
+  if (editor == nullptr)
+    return;
+
+  // Off, as in a host.
+  check(!editor->keyPressed(juce::KeyPress('a')),
+        "outside the standalone the keys are left to the host");
+  renderBlocks(p, 4, 512);
+  check(p.getActiveVoiceCount() == 0, "and play nothing");
+
+  editor->setComputerKeysEnabled(true);
+  check(editor->keyPressed(juce::KeyPress('a')),
+        "in the standalone a note key is taken");
+  check(!editor->keyPressed(
+            juce::KeyPress('s', juce::ModifierKeys::commandModifier, 0)),
+        "but a shortcut is not");
+
+  const auto sounding = renderBlocks(p, 20, 512);
+  check(p.getActiveVoiceCount() == 1 && sounding.peak > 0.01f,
+        "the key sounds a note");
+
+  editor->setComputerKeysEnabled(false);
+  renderBlocks(p, 200, 512);
+  check(p.getActiveVoiceCount() == 0, "turning the keys off ends it");
+
+  editor->setComputerKeysEnabled(true);
+  editor->keyPressed(juce::KeyPress('d'));
+  renderBlocks(p, 4, 512);
+  editor.reset();
+  renderBlocks(p, 200, 512);
+  check(p.getActiveVoiceCount() == 0,
+        "closing the window ends a held key's note");
+}
+
+/// The keyboard along the bottom: KEYS opens it and it is remembered, the
+/// keys fill the row and play through the processor, they light for notes
+/// from anywhere, and bend, wheel and pressure reach the instrument.
+void testKeyboardBar(OvertoniumProcessor &p) {
+  section("The keyboard along the bottom");
+
+  p.applyFactoryPreset(presetIndex("Init"));
+  p.prepareToPlay(48000.0, 512);
+  renderBlocks(p, 200, 512);
+
+  auto editor = openEditor(p);
+  if (editor == nullptr)
+    return;
+
+  auto &bar = editor->keyboard();
+  auto &keys = bar.keys();
+
+  check(!bar.isVisible(), "it starts closed");
+
+  juce::TextButton *toggle = nullptr;
+  for (auto *b : descendantsOf<juce::TextButton>(*editor))
+    if (b->getTitle() == "Keyboard")
+      toggle = b;
+
+  check(toggle != nullptr && toggle->isVisible(),
+        "the KEYS button stands in the foot of the row names");
+  if (toggle == nullptr)
+    return;
+
+  const auto before = editor->getHeight();
+  toggle->onClick();
+
+  check(bar.isVisible() && toggle->getToggleState(),
+        "KEYS opens it and lights");
+  check(bar.getHeight() == 90,
+        "it is 90 px tall (" + std::to_string(bar.getHeight()) + " px)");
+  check(bar.getBottom() == bar.getParentHeight(),
+        "it stands along the bottom of the window");
+  check(editor->getHeight() >= before,
+        "and the window makes room for it rather than shrinking");
+  check(((int)p.apvts.state.getProperty("openBars", 0) & 4) != 0,
+        "and the session remembers it open");
+
+  // Six octaves fit across at the width that shows every channel.
+  editor->fitAllChannels();
+  const auto octaves = (keys.highestShown() - keys.lowestShown() + 1) / 12;
+  check(octaves >= 5 && keys.lowestShown() % 12 == 0 &&
+            keys.highestShown() % 12 == 11,
+        "the keys fill the row in whole octaves (" + std::to_string(octaves) +
+            ")");
+  check(keys.lowestShown() <= 60 && keys.highestShown() >= 75,
+        "and show every key the computer keys reach");
+
+  // A click on middle C, softly at the back of the key and hard at the front.
+  const auto c4 = [&keys]() {
+    for (int x = 0; x < keys.getWidth(); ++x)
+      if (keys.noteAt({(float)x + 0.5f, (float)keys.getHeight() - 2.0f}) == 60)
+        return (float)x + 3.0f;
+    return -1.0f;
+  }();
+  check(c4 >= 0.0f, "middle C is on the keys");
+  check(keys.velocityAt({c4, 1.0f}) < 30 &&
+            keys.velocityAt({c4, (float)keys.getHeight() - 1.0f}) > 120,
+        "a click at the back of a key is soft and at the front hard");
+  check(keys.noteAt({c4 + 1000.0f, -5.0f}) == -1,
+        "a click off the keys plays nothing");
+
+  // A held key's lamp comes up quickly and dies away slowly after it.
+  {
+    std::array<juce::uint8, 128> lit{};
+    lit[60] = 127;
+    keys.setHeld(lit);
+    keys.advanceGlow(0.01);
+    const auto warming = keys.glowOf(60);
+    keys.advanceGlow(0.2);
+    check(warming > 0.0f && warming < 1.0f && keys.glowOf(60) >= 1.0f,
+          "a held key's lamp comes up over a moment");
+    check(keys.pressOf(60) >= 1.0f, "and the key goes down");
+
+    keys.setHeld({});
+    keys.advanceGlow(0.05);
+    check(keys.glowOf(60) > 0.3f && keys.glowOf(60) < 1.0f,
+          "and glows on a little after it is let go");
+    keys.advanceGlow(1.0);
+    check(keys.glowOf(60) <= 0.0f, "then goes dark");
+    check(keys.pressOf(60) <= 0.0f, "and the key is back up");
+  }
+
+  // Harder notes light brighter.
+  {
+    std::array<juce::uint8, 128> lit{};
+    lit[60] = 20;
+    lit[62] = 127;
+    keys.setHeld(lit);
+    keys.advanceGlow(1.0);
+    check(keys.glowOf(60) > 0.0f && keys.glowOf(60) < 0.25f * keys.glowOf(62),
+          "a soft note lights far dimmer than a hard one");
+    check(ovt::ui::PianoKeys::brightnessFor(0) <= 0.0f &&
+              ovt::ui::PianoKeys::brightnessFor(127) > 1.0f,
+          "from dark at nought to past full at 127");
+    keys.setHeld({});
+    keys.advanceGlow(1.0);
+  }
+
+  // Played as the mouse plays it.
+  keys.onNote(60, 100);
+  renderBlocks(p, 20, 512);
+  check(p.getActiveVoiceCount() == 1 && p.isKeyHeld(60),
+        "a key played on it sounds, and the instrument counts it held");
+
+  keys.onNote(60, 0);
+  renderBlocks(p, 2, 512);
+  check(!p.isKeyHeld(60), "and lets it go");
+  renderBlocks(p, 200, 512);
+
+  // A controller's note is held too, which is what lights the key.
+  renderBlocks(p, 2, 512, noteOnAt(67, 0.8f, 0));
+  check(p.isKeyHeld(67), "a controller's note counts as held");
+  check(std::abs(p.keyVelocity(67) - 102) <= 1,
+        "with its velocity, for its lamp (" +
+            std::to_string(p.keyVelocity(67)) + ")");
+  {
+    juce::MidiBuffer off;
+    off.addEvent(juce::MidiMessage::noteOff(1, 67), 0);
+    juce::AudioBuffer<float> buffer(2, 512);
+    p.processBlock(buffer, off);
+  }
+  check(!p.isKeyHeld(67), "until its note-off");
+  renderBlocks(p, 200, 512);
+
+  // The octave buttons move the computer keys and the screen says where.
+  check(bar.octaveDisplay().getReading().trim() == "C4",
+        "the octave screen reads C4");
+  bar.octaveUp().onClick();
+  check(bar.octaveDisplay().getReading().trim() == "C5",
+        "+ moves it an octave up (" +
+            bar.octaveDisplay().getReading().toStdString() + ")");
+  bar.octaveDown().onClick();
+  bar.octaveDown().onClick();
+  check(bar.octaveDisplay().getReading().trim() == "C3", "and - down");
+  bar.octaveUp().onClick();
+
+  // Each screen stands over its two square buttons.
+  for (auto *pair : {&bar.octaveDown(), &bar.octaveUp(), &bar.velocityDown(),
+                     &bar.velocityUp()})
+    check(pair->getWidth() == pair->getHeight(),
+          "the - and + buttons are square");
+  check(bar.octaveDown().getY() > bar.octaveDisplay().getBottom() &&
+            bar.octaveUp().getY() > bar.octaveDisplay().getBottom() &&
+            bar.velocityDown().getY() > bar.velocityDisplay().getBottom(),
+        "and stand under their screens");
+
+  // The wheels stand upright, the top end at the top.
+  auto &modWheel = bar.modWheel();
+  check(modWheel.getHeight() > 2 * ovt::ui::PlayWheel::kWheelWidth,
+        "the wheels stand upright");
+  check(modWheel.valueAt(0.0f) > 0.99f &&
+            modWheel.valueAt((float)modWheel.getHeight()) < 0.01f &&
+            std::abs(bar.bendWheel().valueAt(
+                (float)bar.bendWheel().getHeight() * 0.5f)) < 0.05f,
+        "and read from the bottom up, bend centred in the middle");
+
+  // Bend, wheel and pressure, as a drag sends them.
+  bar.bendWheel().onMove(0.5f);
+  bar.modWheel().onMove(0.25f);
+  bar.pressureWheel().onMove(0.75f);
+  renderBlocks(p, 2, 512);
+  check(std::abs(p.getBendPosition() - 0.5f) < 0.01f,
+        "the bend reaches the instrument");
+  check(std::abs(p.getWheelPosition() - 0.25f) < 0.01f, "and the mod wheel");
+  check(std::abs(p.getPressurePosition() - 0.75f) < 0.01f, "and pressure");
+
+  bar.bendWheel().onMove(0.0f);
+  bar.modWheel().onMove(0.0f);
+  bar.pressureWheel().onMove(0.0f);
+  renderBlocks(p, 2, 512);
+  check(std::abs(p.getBendPosition()) < 0.01f && p.getWheelPosition() < 0.01f &&
+            p.getPressurePosition() < 0.01f,
+        "and all three come back to rest");
+
+  toggle->onClick();
+  check(!bar.isVisible() && !toggle->getToggleState() &&
+            ((int)p.apvts.state.getProperty("openBars", 0) & 4) == 0,
+        "KEYS closes it again");
 }
 
 /// A note renders finite, audible and within full scale, frees its voice after
@@ -3872,10 +4163,11 @@ void testSegmentReadouts(OvertoniumProcessor &p) {
   // the noise strip, and one per macro in the panel. Then five in the Playing
   // bar (the voices, the voices in use, bend range, aftertouch and slide) and
   // sixteen in the Tuning bar (the temperament, root, reference, the twelve
-  // pitch classes and the drift). The macro, bar and source displays are built
-  // whether they are in use or idle.
-  check(displays.size() ==
-            3 + 4 * ovt::kNumHarmonics + 2 + ovt::params::kNumMacros + 5 + 16,
+  // pitch classes and the drift), and two on the keyboard (the octave and the
+  // velocity). The macro, bar and source displays are built whether they are
+  // in use or idle.
+  check(displays.size() == 3 + 4 * ovt::kNumHarmonics + 2 +
+                               ovt::params::kNumMacros + 5 + 16 + 2,
         "every readout is a segment display now (" +
             std::to_string(displays.size()) + ")");
 
@@ -4210,17 +4502,20 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
       {"Init", "INIT     "},
       {"Pendulum", "PENDULUM "},
       {"Motorium", "MOTORIUM "},
+      {"SyncMod", "SYNCMOD  "},
 
       // Exactly nine, which is the case that must come through as it is.
       {"Cathedral", "CATHEDRAL"},
       {"Equal Saw", "EQUAL SAW"},
       {"Soft Trio", "SOFT TRIO"},
+      {"Warmed Up", "WARMED UP"},
 
       // The space goes and everything else stays.
       {"Tape Choir", "TAPECHOIR"},
       {"Tape Pluck", "TAPEPLUCK"},
       {"Vibraphone", "VIBRAPHON"},
       {"Coil Piano", "COILPIANO"},
+      {"Rise & Fall", "RISE&FALL"},
 
       // The space, then vowels from the right.
       {"Glockenspiel", "GLOCKNSPL"},
@@ -4232,6 +4527,7 @@ void testThePresetDisplaySpells(OvertoniumProcessor &) {
       {"Combo Organ", "COMBOORGN"},
       {"FM Perc Piano", "FMPERCPIN"},
       {"2MuchModulation", "2MCHMDLTN"},
+      {"FM Space Choir", "FMSPACCHR"},
 
       // And a cut on top of both, which is the longest name there is.
       {"2-bit Fuzz Organ", "2-BTFZZRG"},
@@ -7446,6 +7742,415 @@ void testModulatorsInPhase(OvertoniumProcessor &p) {
 
   check(!value(ovt::params::pmInPhaseId) && !value(ovt::params::amInPhaseId),
         "and both go back off for whatever runs next");
+}
+
+/// Fall and Rise on the panel: where the parameter keeps them, the shape menu
+/// and its "Set every channel to" list, and RATE reading as a time while one is
+/// chosen.
+void testSyncOnThePanel(OvertoniumProcessor &p) {
+  section("SYNC on the panel");
+
+  namespace params = ovt::params;
+  using ovt::ui::Row;
+  using ovt::ui::SyncSwitch;
+
+  // ---- the row
+  // ---------------------------------------------------------------
+  check(ovt::ui::rowHeight(Row::Sync) == 20 &&
+            ovt::ui::sectionOf(Row::Sync) == ovt::ui::Section::PitchMod,
+        "a 20-pixel SYNC row in PITCH MOD");
+
+  bool knobRows = true;
+  for (Row r : {Row::PmRate, Row::PmDepth, Row::Drift, Row::Glide, Row::Strike,
+                Row::Delay, Row::Attack, Row::Decay, Row::Sustain, Row::Swell,
+                Row::OffLevel, Row::Release, Row::AmRate, Row::AmDepth,
+                Row::Velocity, Row::Keyboard, Row::Aftertouch, Row::Pan})
+    knobRows = knobRows && ovt::ui::rowHeight(r) == 29;
+  check(knobRows, "every knob row is 29 pixels");
+
+  check((int)Row::Sync == (int)Row::Glide + 1,
+        "under glide, at the foot of PITCH MOD");
+
+  check(ovt::ui::rowIsCollapsed(
+            Row::Sync, ovt::ui::sectionBit(ovt::ui::Section::PitchMod)),
+        "and folding with it");
+
+  check(std::string(ovt::ui::rowLabel(Row::Sync)) == "sync" &&
+            ovt::ui::rowHelp(Row::Sync).contains("every cycle of its note"),
+        "captioned and explained in the gutter");
+
+  // ---- the lamps
+  // -------------------------------------------------------------
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
+
+  // Shown, as a host shows it, since a drag finds the lamps it crosses by
+  // where they are on screen, and a hidden window has nothing there.
+  auto editor = openEditor(p);
+  editor->updateNotice().setVisible(false);
+  editor->fitAllChannels();
+  editor->setVisible(true);
+
+  const auto lamps = descendantsOf<SyncSwitch>(*editor);
+  check((int)lamps.size() == ovt::kNumHarmonics,
+        "a lamp on each partial and none on the noise channel (" +
+            std::to_string(lamps.size()) + ")");
+
+  if ((int)lamps.size() != ovt::kNumHarmonics)
+    return;
+
+  const auto synced = [&p](int i) {
+    return p.apvts
+               .getRawParameterValue(params::oscParamId(params::syncSuffix, i))
+               ->load() > 0.5f;
+  };
+
+  check(lamps[6]->getTitle() == "Harmonic 7 sync" &&
+            ovt::ui::learn::parameterIdAt(lamps[6]) == "h07_sync" &&
+            lamps[6]->isVisible() && !lamps[6]->getBounds().isEmpty(),
+        "named for a screen reader, reachable by MIDI Learn and on screen");
+
+  check(lamps[6]->findColour(juce::TextButton::textColourOnId) ==
+            ovt::ui::lampLit,
+        "lit in the amber every plain cap lights in");
+
+  check(lamps[6]->getHeight() == 18,
+        "the cap fills its row less a pixel each side (" +
+            std::to_string(lamps[6]->getHeight()) + ")");
+
+  // A drag from the third lamp across to the sixth.
+  const auto event = [](SyncSwitch &on, juce::Point<float> at) {
+    const auto now = juce::Time::getCurrentTime();
+    return juce::MouseEvent(
+        juce::Desktop::getInstance().getMainMouseSource(), at,
+        juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),
+        juce::MouseInputSource::defaultPressure,
+        juce::MouseInputSource::defaultOrientation,
+        juce::MouseInputSource::defaultRotation,
+        juce::MouseInputSource::defaultTiltX,
+        juce::MouseInputSource::defaultTiltY, &on, &on, now, at, now, 1, false);
+  };
+
+  auto &first = *lamps[2];
+  const auto from = first.getLocalBounds().getCentre().toFloat();
+  const auto to =
+      first.getLocalPoint(lamps[5], lamps[5]->getLocalBounds().getCentre())
+          .toFloat();
+
+  first.mouseDown(event(first, from));
+  first.mouseDrag(event(first, to));
+  first.mouseUp(event(first, to));
+
+  check(!synced(1) && synced(2) && synced(3) && synced(4) && synced(5) &&
+            !synced(6),
+        "a drag syncs every lamp it crosses and no other");
+
+  check(lamps[4]->getToggleState(), "and the lamps light");
+
+  check(p.undo().undo() && !synced(2) && !synced(5) && !p.undo().canUndo(),
+        "one undo takes the whole drag back");
+
+  // A drag from a lit lamp clears.
+  p.undo().redo();
+  lamps[3]->mouseDown(
+      event(*lamps[3], lamps[3]->getLocalBounds().getCentre().toFloat()));
+  lamps[3]->mouseUp(
+      event(*lamps[3], lamps[3]->getLocalBounds().getCentre().toFloat()));
+  check(synced(2) && !synced(3) && synced(4),
+        "a click switches one lamp, off from on");
+
+  // ---- the menu ------------------------------------------------------------
+  juce::PopupMenu menu;
+  check(ovt::ui::sync::appendItems(menu, p.apvts, "h04_sync") &&
+            !ovt::ui::sync::appendItems(menu, p.apvts, "h04_glide"),
+        "a right-click on a lamp adds the sync items, and on a knob it does "
+        "not");
+
+  p.undo().clearUndoHistory();
+  check(ovt::ui::sync::applyChoice(ovt::ui::sync::kEvery, p.apvts),
+        "Sync every channel is taken");
+
+  bool every = true;
+  for (int i = 0; i < ovt::kNumHarmonics; ++i)
+    every = every && synced(i);
+  check(every && p.undo().undo() && synced(2) && !synced(3) &&
+            !p.undo().canUndo(),
+        "syncs every channel as one undo step");
+
+  ovt::ui::sync::applyChoice(ovt::ui::sync::kNone, p.apvts);
+  bool none = true;
+  for (int i = 0; i < ovt::kNumHarmonics; ++i)
+    none = none && !synced(i);
+  check(none, "Sync no channel clears them");
+
+  check(!ovt::ui::sync::applyChoice(ovt::ui::learn::kLearn, p.apvts),
+        "and leaves the learn items to the learn menu");
+
+  // ---- whether a glide sweeps the sync -------------------------------------
+  auto *sweep = p.apvts.getParameter(params::syncGlideId);
+  check(sweep != nullptr && sweep->getDefaultValue() < 0.5f &&
+            sweep->getName(64) == "Glide Sweeps Sync" &&
+            p.getParameters().getLast() == sweep,
+        "Glide Sweeps Sync is last in the list and off by default");
+
+  const auto gutters = descendantsOf<RowGutter>(*editor);
+  auto *g = gutters.empty()
+                ? nullptr
+                : dynamic_cast<ovt::ui::ScreenSwitch *>(
+                      gutters.front()->findChildWithID("syncGlide"));
+  check(g != nullptr && g->getButtonText() == "G" &&
+            g->getTitle() == "Glide sweeps sync" && g->isVisible(),
+        "a G beside the sync caption, named for a screen reader");
+
+  if (g != nullptr && sweep != nullptr) {
+    p.undo().clearUndoHistory();
+    g->onClick();
+    check(sweep->getValue() > 0.5f && p.undo().canUndo(),
+          "clicking it makes a glide sweep the sync, as an undo step");
+
+    juce::PopupMenu withSweep;
+    ovt::ui::sync::appendItems(withSweep, p.apvts, "h01_sync");
+    bool ticked = false;
+    for (juce::PopupMenu::MenuItemIterator it(withSweep); it.next();)
+      if (it.getItem().itemID == ovt::ui::sync::kGlideSweeps)
+        ticked = it.getItem().isTicked;
+    check(ticked, "and the lamps' menu shows it ticked");
+
+    ovt::ui::sync::applyChoice(ovt::ui::sync::kGlideSweeps, p.apvts);
+    check(sweep->getValue() < 0.5f, "where choosing it switches it off");
+  }
+
+  // ---- presets and older files --------------------------------------------
+  // SyncMod syncs every partial and FM Space Choir its second. Every other
+  // factory preset loads with sync off.
+  bool presetsOff = true, syncModOn = true, choirSecond = false;
+  for (int k = 0; k < ovt::presets::names().size(); ++k) {
+    ovt::presets::apply(p.apvts, k);
+    const auto name = ovt::presets::names()[k];
+
+    if (name == "SyncMod") {
+      for (int i = 0; i < ovt::kNumHarmonics; ++i)
+        syncModOn = syncModOn && synced(i);
+    } else if (name == "FM Space Choir") {
+      choirSecond = true;
+      for (int i = 0; i < ovt::kNumHarmonics; ++i)
+        choirSecond = choirSecond && synced(i) == (i == 1);
+    } else {
+      for (int i = 0; i < ovt::kNumHarmonics; ++i)
+        presetsOff = presetsOff && !synced(i);
+    }
+  }
+  check(presetsOff, "the factory presets load with sync off, apart from two");
+  check(syncModOn, "SyncMod syncs every partial");
+  check(choirSecond, "and FM Space Choir syncs only its second");
+
+  const auto older = params::valueInOlderFiles("h12_sync");
+  check(older.has_value() && std::abs(*older) < 1.0e-6f,
+        "a file saved before SYNC existed loads with it off");
+
+  editor.reset();
+  p.undo().clearUndoHistory();
+}
+
+void testFallAndRiseOnThePanel(OvertoniumProcessor &p) {
+  section("Fall and Rise on the panel");
+
+  namespace params = ovt::params;
+  using ovt::LfoShape;
+
+  const auto names = params::pitchSourceNames();
+
+  check(names.size() == (int)params::kPitchShapes.size() + ovt::kNumHarmonics +
+                            1 + (int)params::kPitchOneShots.size(),
+        "the pitch list holds the shapes, the partials, the noise channel and "
+        "the one-shot shapes");
+
+  check(names[0] == "Sine" &&
+            names[params::pitchSourceIndex(0)] == "Partial 1" &&
+            names[params::pitchSourceIndex(ovt::kNoiseSource)] == "Noise",
+        "every older entry keeps its place, so saved sessions read the same");
+
+  check(names[params::pitchOneShotIndex(0)] == "Fall" &&
+            names[params::pitchOneShotIndex(1)] == "Rise",
+        "Fall and Rise come last");
+
+  check(params::pitchSourcePartial(params::pitchOneShotIndex(0)) == -1 &&
+            params::pitchSourcePartial(params::pitchOneShotIndex(1)) == -1,
+        "and neither reads as a partial to follow");
+
+  struct NoLink final : ovt::ui::LinkTarget {
+    bool isLinkEnabled() const override { return false; }
+    void linkDragStarted(ovt::ui::Role, int) override {}
+    void linkValueChanged(ovt::ui::Role, int, float) override {}
+    void linkDragEnded(ovt::ui::Role, int) override {}
+    void showLinkMenu(const juce::String &) override {}
+    bool scrollParameters(int) override { return false; }
+    bool drawStarted(juce::Point<int>) override { return false; }
+    void drawMovedTo(juce::Point<int>) override {}
+    void drawEnded() override {}
+  };
+
+  struct NoHover final : ovt::ui::HoverTarget {
+    void hoverChanged(int, ovt::ui::Row) override {}
+  };
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
+
+  NoLink link;
+  NoHover hover;
+  juce::Component popupParent;
+  ovt::ui::ChannelStrip strip(p.apvts, link, hover, popupParent, 0);
+  auto &button = strip.getPmShape();
+
+  const auto stored = [&](int channel) {
+    auto *param = p.apvts.getParameter(
+        params::oscParamId(params::pmShapeSuffix, channel));
+    return juce::roundToInt(param->convertFrom0to1(param->getValue()));
+  };
+
+  // The menu's own entries and the "Set every channel to" list, by name.
+  struct Found {
+    int fall = 0, rise = 0, everyRise = 0;
+    bool fallTicked = false;
+  };
+
+  const auto read = [&button] {
+    Found f;
+    auto menu = button.buildMenu();
+
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
+      const auto &item = it.getItem();
+
+      if (item.text == "Fall") {
+        f.fall = item.itemID;
+        f.fallTicked = item.isTicked;
+      }
+
+      if (item.text == "Rise")
+        f.rise = item.itemID;
+
+      if (item.text == "Set every channel to" && item.subMenu != nullptr)
+        for (juce::PopupMenu::MenuItemIterator sub(*item.subMenu); sub.next();)
+          if (sub.getItem().text == "Rise")
+            f.everyRise = sub.getItem().itemID;
+    }
+
+    return f;
+  };
+
+  const auto before = read();
+
+  check(before.fall > 0 && before.rise > 0 && before.everyRise > 0,
+        "the pitch shape menu offers Fall and Rise, and so does its \"Set "
+        "every channel to\" list");
+
+  check(strip.getPmRate().textFromValueFunction(2.0) == "2.00 Hz",
+        "with a cycling shape, RATE reads in hertz");
+
+  button.chooseFromMenu(before.fall);
+
+  check(stored(0) == params::pitchOneShotIndex(0),
+        "picking Fall stores it at its place at the end of the list");
+
+  check(button.selectedShape() == LfoShape::Fall &&
+            button.selectedOneShot() == 0 && button.selectedPartial() == -1 &&
+            button.currentName() == "Fall",
+        "and the button reads it as Fall, with no partial followed");
+
+  check(read().fallTicked, "and ticks it in the menu");
+
+  check(strip.getPmRate().textFromValueFunction(2.0) == "500 ms" &&
+            strip.getPmRate().textFromValueFunction(0.5) == "2.00 s",
+        "with Fall, RATE reads as the time one period takes (" +
+            strip.getPmRate().textFromValueFunction(2.0).toStdString() + ")");
+
+  p.undo().clearUndoHistory();
+  button.chooseFromMenu(read().everyRise);
+
+  bool allRise = true;
+  for (int i = 0; i < ovt::kNumHarmonics; ++i)
+    allRise = allRise && stored(i) == params::pitchOneShotIndex(1);
+
+  check(allRise, "\"Set every channel to\" Rise sets it on all 32 channels");
+
+  check(p.undo().undo() && stored(1) == 0 &&
+            stored(0) == params::pitchOneShotIndex(0) && !p.undo().canUndo(),
+        "and one undo puts every channel back");
+
+  button.setBounds(0, 0, 34, 22);
+  auto image = button.createComponentSnapshot(button.getLocalBounds());
+  check(image.isValid(), "and the screen paints the curve");
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
+}
+
+/// The shape display's trace follows its rate and depth knobs: more turns as
+/// the rate goes up, a flat line at no depth growing to full height. Out of a
+/// window it shows the knob's depth straight away, so a rendered picture shows
+/// the real value.
+void testShapeTraceFollowsTheKnobs(OvertoniumProcessor &p) {
+  section("Shape trace follows the knobs");
+
+  using ovt::ui::ShapeButton;
+  namespace params = ovt::params;
+
+  auto *shape =
+      p.apvts.getParameter(params::oscParamId(params::amShapeSuffix, 0));
+  auto *rate =
+      p.apvts.getParameter(params::oscParamId(params::amRateSuffix, 0));
+  auto *depth =
+      p.apvts.getParameter(params::oscParamId(params::amDepthSuffix, 0));
+
+  if (shape == nullptr || rate == nullptr || depth == nullptr) {
+    check(false, "the first channel's amp modulator parameters exist");
+    return;
+  }
+
+  const auto shapeWas = shape->getValue();
+  const auto rateWas = rate->getValue();
+  const auto depthWas = depth->getValue();
+
+  ShapeButton button(p.apvts, params::oscParamId(params::amShapeSuffix, 0),
+                     params::amShapeSuffix, params::kAmpShapes,
+                     params::ampShapeNames(), 0);
+  button.setBounds(0, 0, 34, 22);
+
+  check(std::abs(button.shownTurns() - 1.0f) < 1.0e-4f &&
+            std::abs(button.shownDepth() - 1.0f) < 1.0e-4f,
+        "without knobs to follow it draws one turn at full height");
+
+  button.followKnobs(params::oscParamId(params::amRateSuffix, 0),
+                     params::oscParamId(params::amDepthSuffix, 0));
+
+  rate->setValueNotifyingHost(0.0f);
+  const auto slowest = button.shownTurns();
+  rate->setValueNotifyingHost(1.0f);
+  const auto fastest = button.shownTurns();
+
+  check(slowest > 0.0f && slowest < 1.0f && fastest > 3.0f,
+        "the bottom of the rate knob shows part of a turn, the top several");
+
+  depth->setValueNotifyingHost(0.0f);
+  check(button.shownDepth() < 1.0e-4f, "no depth draws a flat line");
+
+  depth->setValueNotifyingHost(0.5f);
+  check(std::abs(button.shownDepth() - 0.5f) < 1.0e-4f,
+        "half the depth knob's travel draws half the height");
+
+  // A new shape out of a window keeps the knob's depth, with no full-height
+  // moment, so the docs renderer's pictures show the real value.
+  shape->setValueNotifyingHost(shape->convertTo0to1(1.0f));
+  check(std::abs(button.shownDepth() - 0.5f) < 1.0e-4f,
+        "a new shape off screen shows the knob's depth straight away");
+
+  auto image = button.createComponentSnapshot(button.getLocalBounds());
+  check(image.isValid(), "and it paints");
+
+  shape->setValueNotifyingHost(shapeWas);
+  rate->setValueNotifyingHost(rateWas);
+  depth->setValueNotifyingHost(depthWas);
 }
 
 /// What the SETTINGS menu is, and the order it says it in. The menu is
@@ -13311,7 +14016,11 @@ void testChannelCopyAndPaste(OvertoniumProcessor &p) {
       continue;
 
     const auto value = std::fmod(0.13f + 0.37f * (float)++step, 1.0f);
-    param->setValueNotifyingHost(value);
+
+    // A switch on or off, since it keeps a value in between as it was sent.
+    const bool aSwitch =
+        dynamic_cast<juce::AudioParameterBool *>(param) != nullptr;
+    param->setValueNotifyingHost(aSwitch ? std::round(value) : value);
   }
 
   if (auto *mute = apvts.getParameter("h03_mute"))
@@ -14820,6 +15529,75 @@ void testStateRoundTrip(OvertoniumProcessor &p) {
       std::abs(p.apvts.getRawParameterValue(ovt::params::masterGainId)->load() +
                3.0f) < 0.05f,
       "invalid state is ignored");
+}
+
+/// A saved state, loaded into a fresh instance and saved again, comes back
+/// byte for byte, as clap-validator's state-reproducibility-binary checks.
+/// Each value goes to travel and back on the way, so every float parameter's
+/// range has to give back exactly the value it was given.
+void testStateSavesTheSameTwice() {
+  section("State saves the same twice");
+
+  auto p = std::make_unique<OvertoniumProcessor>();
+  std::mt19937 rng(7);
+  std::uniform_real_distribution<float> travel(0.0f, 1.0f);
+  constexpr int kEven = 4000;
+  constexpr int kRandom = 4000;
+  std::vector<std::string> drifting;
+
+  for (auto *base : p->getParameters()) {
+    auto *param = dynamic_cast<juce::RangedAudioParameter *>(base);
+
+    if (param == nullptr)
+      continue;
+
+    const auto savedAt = [param](float n) {
+      param->setValue(n);
+      return param->convertFrom0to1(param->getValue());
+    };
+
+    for (int i = 0; i <= kEven + kRandom; ++i) {
+      const auto n = i <= kEven ? (float)i / (float)kEven : travel(rng);
+      const auto once = savedAt(n);
+
+      if (!ovt::exactly(savedAt(param->convertTo0to1(once)), once)) {
+        drifting.push_back(param->getParameterID().toStdString());
+        break;
+      }
+    }
+  }
+
+  check(drifting.empty(),
+        "every parameter's saved value survives a reload exactly (" +
+            std::to_string(drifting.size()) + " drift, first " +
+            (drifting.empty() ? std::string("none") : drifting.front()) + ")");
+
+  // The whole state, as the validator does it: random values everywhere,
+  // saved, loaded into a fresh instance and saved again.
+  constexpr int kStates = 20;
+  int differing = 0;
+
+  for (int s = 0; s < kStates; ++s) {
+    auto first = std::make_unique<OvertoniumProcessor>();
+
+    for (auto *base : first->getParameters())
+      base->setValueNotifyingHost(travel(rng));
+
+    juce::MemoryBlock once;
+    first->getStateInformation(once);
+
+    auto second = std::make_unique<OvertoniumProcessor>();
+    second->setStateInformation(once.getData(), (int)once.getSize());
+
+    juce::MemoryBlock twice;
+    second->getStateInformation(twice);
+
+    differing += once == twice ? 0 : 1;
+  }
+
+  check(differing == 0, "a random state saves the same after a reload (" +
+                            std::to_string(differing) + " of " +
+                            std::to_string(kStates) + " differ)");
 }
 
 /// The factory presets as the host sees them.
@@ -16373,6 +17151,8 @@ int main(int argc, char **argv) {
   testANoticeCanReplaceItself();
   testChoiceParameterCounts(processor);
   testRendering(processor);
+  testComputerKeys(processor);
+  testKeyboardBar(processor);
   testReleaseVelocity(processor);
   testBusStageFollowsTheCharacter(processor);
   testPresets(processor);
@@ -16400,6 +17180,9 @@ int main(int argc, char **argv) {
   testTopBarLayout();
   testOctaveChannelsSayTuneDoesNothing(processor);
   testModulatorsInPhase(processor);
+  testShapeTraceFollowsTheKnobs(processor);
+  testFallAndRiseOnThePanel(processor);
+  testSyncOnThePanel(processor);
   testSettingsMenu(processor);
   testFitAllChannels(processor);
   testZoomTickFollowsTheZoom(processor);
@@ -16468,6 +17251,7 @@ int main(int argc, char **argv) {
   testUndersizedBuffer();
   testMonoOutput();
   testStateRoundTrip(processor);
+  testStateSavesTheSameTwice();
   testTheSessionSurvivesAHostSavingUnderIt();
   testPrograms(processor);
   testProgramChangeMidi(processor);

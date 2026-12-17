@@ -1,0 +1,37 @@
+name: macOS
+
+# The macOS build and tests, in a run of their own. The steps are in
+# platform.yml, and the reason macOS runs apart from Linux and Windows is given
+# at the top of that file. The triggers are the build workflow's, so each push
+# gets all three platforms.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # The same time as the build workflow's weekly run, so pluginval gets a seed
+  # nobody chose on macOS too.
+  schedule:
+    - cron: "17 6 * * 1"
+
+# Read only, as in the build workflow.
+permissions:
+  contents: read
+
+# As in the build workflow: a new push to a pull request cancels the run for
+# the push before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: macOS
+    uses: ./.github/workflows/platform.yml
+    with:
+      name: macOS
+      os: macos-latest
+      # A universal binary is what a release wants and doubles the time a
+      # build takes. The runner's own architecture is enough to compile and
+      # test against.
+      extra: -DCMAKE_OSX_ARCHITECTURES=arm64

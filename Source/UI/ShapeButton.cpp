@@ -1,6 +1,7 @@
 #include "ShapeButton.h"
 #include "SettingsMenus.h"
 
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <vector>
@@ -11,13 +12,34 @@
 namespace ovt::ui {
 
 namespace {
-/// How many points one turn is drawn with. The square shapes are drawn from
-/// their corners.
+/// How many points one turn of a curve is drawn with. The other shapes are
+/// drawn from their corners.
 constexpr int kCurvePoints = 48;
 
 /// A fixed sequence drawn for the random shapes, so the glyph stays the same
-/// on every repaint.
-constexpr float kRandomPoints[] = {-0.6f, 0.35f, -0.15f, 0.8f, -0.45f};
+/// on every repaint. One turn reads the first five. More turns read further
+/// along, so the pattern keeps changing at the top of the rate knob.
+constexpr float kRandomPoints[] = {
+    -0.6f, 0.35f, -0.15f, 0.8f,   -0.45f, 0.55f,  -0.85f, 0.1f,
+    0.7f,  -0.3f, 0.25f,  -0.7f,  0.9f,   -0.05f, 0.45f,  -0.55f,
+    0.15f, 0.75f, -0.9f,  0.3f,   -0.2f,  0.6f,   -0.65f, 0.05f,
+    0.85f, -0.4f, 0.4f,   -0.75f, 0.2f,   0.65f,  -0.1f,  -0.5f};
+
+/// How many steps of the random shapes one turn holds.
+constexpr int kRandomSteps = 5;
+
+float randomPoint(int i) {
+  return kRandomPoints[(size_t)i % std::size(kRandomPoints)];
+}
+
+/// The turns drawn at the bottom and top of the rate knob. Indicative only.
+constexpr float kFewestTurns = 0.5f;
+constexpr float kMostTurns = 4.0f;
+
+/// After a new shape is picked, it is shown at full depth for kFlashHoldMs,
+/// then eases to the depth knob's over kFlashFallMs.
+constexpr double kFlashHoldMs = 350.0;
+constexpr double kFlashFallMs = 450.0;
 
 /// Menu ids well past any shape's index, so every id stays distinct from the
 /// shapes'.
@@ -30,6 +52,11 @@ constexpr int kEveryChannelTo = 2000;
 /// The first id of the partials in the "Channel" submenu, one per partial.
 constexpr int kPartialFrom = 3000;
 
+/// The first id of the one-shot shapes, and of the same shapes in the "Set
+/// every channel to" submenu.
+constexpr int kOneShotFrom = 4000;
+constexpr int kEveryChannelOneShot = 5000;
+
 /// Following its own partial, and setting every channel to follow its own.
 constexpr int kFeedback = 1002;
 constexpr int kEveryChannelFeedback = 1003;
@@ -40,94 +67,140 @@ constexpr int kEveryChannelNoise = 1005;
 } // namespace
 
 void ShapeButton::drawShape(juce::Graphics &g, juce::Rectangle<float> area,
-                            LfoShape shape, juce::Colour colour) {
-  const auto midY = area.getCentreY();
-  const auto amp = area.getHeight() * 0.5f;
-  const auto x0 = area.getX();
-  const auto w = area.getWidth();
+                            LfoShape shape, juce::Colour colour, float turns,
+                            float depth) {
+  turns = juce::jmax(0.05f, turns);
+  depth = juce::jlimit(0.0f, 1.0f, depth);
 
-  const auto at = [&](float t, float v) {
-    return juce::Point<float>(x0 + t * w, midY - v * amp);
-  };
-
-  juce::Path path;
+  // The trace is built in turns along x and -1 to 1 up y, then fitted to the
+  // area.
+  std::vector<juce::Point<float>> points;
+  const auto add = [&points](float x, float v) { points.push_back({x, v}); };
+  const auto wholeTurns = (int)std::ceil(turns);
 
   switch (shape) {
   case LfoShape::BipolarSquare:
   case LfoShape::UnipolarSquare: {
     const float low = shape == LfoShape::BipolarSquare ? -1.0f : 0.0f;
 
-    path.startNewSubPath(at(0.0f, 1.0f));
-    path.lineTo(at(0.5f, 1.0f));
-    path.lineTo(at(0.5f, low));
-    path.lineTo(at(1.0f, low));
+    for (int k = 0; k < wholeTurns; ++k) {
+      add((float)k, 1.0f);
+      add((float)k + 0.5f, 1.0f);
+      add((float)k + 0.5f, low);
+      add((float)k + 1.0f, low);
+    }
     break;
   }
 
   case LfoShape::Sawtooth:
-    path.startNewSubPath(at(0.0f, -1.0f));
-    path.lineTo(at(1.0f, 1.0f));
-    break;
+  case LfoShape::ReverseSawtooth: {
+    const float from = shape == LfoShape::Sawtooth ? -1.0f : 1.0f;
 
-  case LfoShape::ReverseSawtooth:
-    path.startNewSubPath(at(0.0f, 1.0f));
-    path.lineTo(at(1.0f, -1.0f));
+    for (int k = 0; k < wholeTurns; ++k) {
+      add((float)k, from);
+      add((float)k + 1.0f, -from);
+    }
     break;
+  }
 
   case LfoShape::Triangle:
-    path.startNewSubPath(at(0.0f, 0.0f));
-    path.lineTo(at(0.25f, 1.0f));
-    path.lineTo(at(0.75f, -1.0f));
-    path.lineTo(at(1.0f, 0.0f));
+    for (int k = 0; k < wholeTurns; ++k) {
+      add((float)k, 0.0f);
+      add((float)k + 0.25f, 1.0f);
+      add((float)k + 0.75f, -1.0f);
+      add((float)k + 1.0f, 0.0f);
+    }
     break;
 
   case LfoShape::SampleAndHold: {
-    const int steps = (int)std::size(kRandomPoints);
+    const auto step = 1.0f / (float)kRandomSteps;
 
-    for (int i = 0; i < steps; ++i) {
-      const auto a = (float)i / (float)steps;
-      const auto b = (float)(i + 1) / (float)steps;
-
-      if (i == 0)
-        path.startNewSubPath(at(a, kRandomPoints[i]));
-      else
-        path.lineTo(at(a, kRandomPoints[i]));
-
-      path.lineTo(at(b, kRandomPoints[i]));
+    for (int i = 0; i < wholeTurns * kRandomSteps; ++i) {
+      add((float)i * step, randomPoint(i));
+      add((float)(i + 1) * step, randomPoint(i));
     }
     break;
   }
 
   case LfoShape::Random: {
-    // The same points the stepped one uses, joined by lines.
-    const int steps = (int)std::size(kRandomPoints);
+    // The same points the stepped one uses, eased from one to the next. One
+    // turn spans the first five, so it has four gaps.
+    constexpr int perGap = 12;
+    const auto gap = 1.0f / (float)(kRandomSteps - 1);
 
-    path.startNewSubPath(at(0.0f, kRandomPoints[0]));
+    for (int i = 0; i < wholeTurns * (kRandomSteps - 1); ++i)
+      for (int j = 0; j < perGap; ++j) {
+        const auto u = (float)j / (float)perGap;
+        const auto eased = u * u * (3.0f - 2.0f * u);
+        add(((float)i + u) * gap,
+            juce::jmap(eased, randomPoint(i), randomPoint(i + 1)));
+      }
 
-    for (int i = 1; i < steps; ++i) {
-      const auto t = (float)i / (float)(steps - 1);
-      const auto prev = (float)(i - 1) / (float)(steps - 1);
+    add((float)(wholeTurns * (kRandomSteps - 1)) * gap,
+        randomPoint(wholeTurns * (kRandomSteps - 1)));
+    break;
+  }
 
-      path.cubicTo(at(prev + 0.5f / (float)(steps - 1), kRandomPoints[i - 1]),
-                   at(t - 0.5f / (float)(steps - 1), kRandomPoints[i]),
-                   at(t, kRandomPoints[i]));
+  case LfoShape::Fall:
+  case LfoShape::Rise: {
+    // The curve from the note's start. The screen spans a quarter as many
+    // periods of the rate as a cycling shape shows turns, from an eighth of
+    // the time at the bottom of the knob to the whole time at the top. The
+    // curve is steep, and a longer span would show it arrived early at every
+    // rate.
+    const float sign = shape == LfoShape::Fall ? 1.0f : -1.0f;
+    constexpr int kSteps = 96;
+    constexpr float kSpan = 0.25f;
+
+    for (int i = 0; i <= kSteps; ++i) {
+      const auto x = turns * (float)i / (float)kSteps;
+      add(x, sign * Lfo::oneShotLevel((double)(x * kSpan)));
     }
     break;
   }
 
   case LfoShape::Sine:
   case LfoShape::NumShapes:
-  default:
-    for (int i = 0; i <= kCurvePoints; ++i) {
-      const auto t = (float)i / (float)kCurvePoints;
-      const auto v = std::sin(t * 6.283185307179586f);
+  default: {
+    const auto count = (int)std::ceil(turns * (float)kCurvePoints);
 
-      if (i == 0)
-        path.startNewSubPath(at(t, v));
-      else
-        path.lineTo(at(t, v));
+    for (int i = 0; i <= count; ++i) {
+      const auto x = (float)i / (float)kCurvePoints;
+      add(x, std::sin(x * 6.283185307179586f));
     }
     break;
+  }
+  }
+
+  const auto midY = area.getCentreY();
+  const auto amp = area.getHeight() * 0.5f * depth;
+  const auto at = [&](juce::Point<float> p) {
+    return juce::Point<float>(area.getX() + p.x / turns * area.getWidth(),
+                              midY - p.y * amp);
+  };
+
+  // Cut at the last part turn, so the trace ends partway through a cycle.
+  juce::Path path;
+
+  for (size_t i = 0; i < points.size(); ++i) {
+    auto p = points[i];
+
+    if (p.x > turns) {
+      if (i == 0)
+        break;
+
+      const auto prev = points[i - 1];
+      const auto f = (turns - prev.x) / (p.x - prev.x);
+      p = {turns, prev.y + (p.y - prev.y) * f};
+    }
+
+    if (i == 0)
+      path.startNewSubPath(at(p));
+    else
+      path.lineTo(at(p));
+
+    if (p.x >= turns)
+      break;
   }
 
   strokeGlowing(g, path, colour, 1.3f);
@@ -152,11 +225,103 @@ ShapeButton::ShapeButton(juce::AudioProcessorValueTreeState &state,
     attachment =
         std::make_unique<juce::ParameterAttachment>(*param, [this](float) {
           showSource();
+          startFlash();
           repaint();
 
           if (onChange != nullptr)
             onChange();
         });
+}
+
+void ShapeButton::offerOneShots(juce::Span<const LfoShape> shapes,
+                                juce::StringArray shapeNames, int fromIndex) {
+  oneShots = shapes;
+  oneShotNames = std::move(shapeNames);
+  oneShotFrom = fromIndex;
+  repaint();
+}
+
+int ShapeButton::selectedOneShot() const {
+  if (oneShotFrom < 0)
+    return -1;
+
+  const auto k = settings::choiceIndex(apvts, id) - oneShotFrom;
+  return k >= 0 && k < (int)oneShots.size() ? k : -1;
+}
+
+void ShapeButton::followKnobs(const juce::String &rateId,
+                              const juce::String &depthId) {
+  rateParam = apvts.getParameter(rateId);
+  depthParam = apvts.getParameter(depthId);
+
+  const auto redraw = [this](float) { repaint(); };
+
+  rateAttachment.reset();
+  depthAttachment.reset();
+
+  if (rateParam != nullptr)
+    rateAttachment =
+        std::make_unique<juce::ParameterAttachment>(*rateParam, redraw);
+
+  if (depthParam != nullptr)
+    depthAttachment =
+        std::make_unique<juce::ParameterAttachment>(*depthParam, redraw);
+
+  repaint();
+}
+
+float ShapeButton::shownTurns() const {
+  if (rateParam == nullptr)
+    return 1.0f;
+
+  // The knob's travel, so the count grows evenly as it turns.
+  return kFewestTurns *
+         std::pow(kMostTurns / kFewestTurns, rateParam->getValue());
+}
+
+float ShapeButton::shownDepth() const {
+  // The knob's travel. Pitch depth is skewed toward small values, and its
+  // cents would leave the trace almost flat over most of the knob.
+  const auto target = depthParam != nullptr ? depthParam->getValue() : 1.0f;
+
+  if (flashStartMs < 0.0)
+    return target;
+
+  const auto elapsed = juce::Time::getMillisecondCounterHiRes() - flashStartMs;
+
+  if (elapsed < kFlashHoldMs)
+    return 1.0f;
+
+  const auto u =
+      (float)juce::jmin(1.0, (elapsed - kFlashHoldMs) / kFlashFallMs);
+  const auto eased = u * u * (3.0f - 2.0f * u);
+
+  return juce::jmap(eased, 1.0f, target);
+}
+
+void ShapeButton::startFlash() {
+  // Only worth it where the trace is drawn below full height, and only in a
+  // window on screen. The screenshot renderers draw without one, so their
+  // pictures show the knob's own depth.
+  if (depthParam == nullptr || selectedPartial() >= 0 ||
+      depthParam->getValue() >= 0.999f || !isShowing())
+    return;
+
+  flashStartMs = juce::Time::getMillisecondCounterHiRes();
+  startTimerHz(60);
+}
+
+void ShapeButton::timerCallback() {
+  const auto elapsed = juce::Time::getMillisecondCounterHiRes() - flashStartMs;
+
+  if (elapsed >= kFlashHoldMs + kFlashFallMs) {
+    flashStartMs = -1.0;
+    stopTimer();
+  }
+
+  // Nothing moves while the full trace is held.
+  if (elapsed >= kFlashHoldMs)
+    repaint();
 }
 
 int ShapeButton::selectedIndex() const {
@@ -165,6 +330,9 @@ int ShapeButton::selectedIndex() const {
 }
 
 LfoShape ShapeButton::selectedShape() const {
+  if (const auto k = selectedOneShot(); k >= 0)
+    return oneShots[(size_t)k];
+
   return offered[(size_t)selectedIndex()];
 }
 
@@ -202,6 +370,9 @@ juce::String ShapeButton::currentName() const {
   if (partial == kNoiseSource)
     return "Noise";
 
+  if (const auto k = selectedOneShot(); k >= 0)
+    return oneShotNames[k];
+
   return partial >= 0 ? "Partial " + juce::String(partial + 1)
                       : names[selectedIndex()];
 }
@@ -214,8 +385,11 @@ void ShapeButton::paint(juce::Graphics &g) {
 
   LookKey key;
   key.add(selectedIndex())
+      .add(selectedOneShot())
       .add(selectedPartial())
       .add(hovered)
+      .add(std::round(shownTurns() * 256.0f))
+      .add(std::round(shownDepth() * 256.0f))
       .add(getProperties());
 
   looks.paint(g, *this, key,
@@ -277,7 +451,8 @@ void ShapeButton::paintShape(juce::Graphics &g) {
   }
 
   // The same accent the tuning digits light in.
-  drawShape(g, area.reduced(3.0f, 2.5f), selectedShape(), ink);
+  drawShape(g, area.reduced(3.0f, 2.5f), selectedShape(), ink, shownTurns(),
+            shownDepth());
 }
 
 juce::PopupMenu ShapeButton::buildMenu() const {
@@ -285,10 +460,19 @@ juce::PopupMenu ShapeButton::buildMenu() const {
 
   const auto partial = selectedPartial();
   const auto feedback = feedsBack();
-  const auto current = partial >= 0 ? -1 : selectedIndex();
+  const auto oneShot = selectedOneShot();
+  const auto current = partial >= 0 || oneShot >= 0 ? -1 : selectedIndex();
 
   for (int i = 0; i < (int)offered.size(); ++i)
     m.addItem(i + 1, names[i], true, i == current);
+
+  // The one-shot shapes, apart from the cycling ones.
+  if (!oneShots.empty()) {
+    m.addSeparator();
+
+    for (int k = 0; k < (int)oneShots.size(); ++k)
+      m.addItem(kOneShotFrom + k, oneShotNames[k], true, k == oneShot);
+  }
 
   // Another channel's wave, on a channel that can follow one: every partial,
   // then the noise channel. A partial's own place in the list is Feedback
@@ -330,6 +514,9 @@ juce::PopupMenu ShapeButton::buildMenu() const {
 
   for (int i = 0; i < (int)offered.size(); ++i)
     every.addItem(kEveryChannelTo + i, names[i]);
+
+  for (int k = 0; k < (int)oneShots.size(); ++k)
+    every.addItem(kEveryChannelOneShot + k, oneShotNames[k]);
 
   if (offersNoise())
     every.addItem(kEveryChannelNoise, "Noise");
@@ -450,6 +637,8 @@ void ShapeButton::chooseFromMenu(int result) {
       applyFeedbackToEveryChannel();
     else if (selectedPartial() == kNoiseSource && offersNoise())
       applyNoiseToEveryChannel();
+    else if (selectedOneShot() >= 0)
+      applyToEveryChannel(oneShotFrom + selectedOneShot());
     else if (selectedPartial() < 0)
       applyToEveryChannel(selectedIndex());
 
@@ -492,6 +681,18 @@ void ShapeButton::chooseFromMenu(int result) {
   if (result >= kEveryChannelTo &&
       result < kEveryChannelTo + (int)offered.size())
     return applyToEveryChannel(result - kEveryChannelTo);
+
+  if (result >= kEveryChannelOneShot &&
+      result < kEveryChannelOneShot + (int)oneShots.size())
+    return applyToEveryChannel(oneShotFrom + result - kEveryChannelOneShot);
+
+  if (result >= kOneShotFrom && result < kOneShotFrom + (int)oneShots.size()) {
+    if (attachment != nullptr)
+      attachment->setValueAsCompleteGesture(
+          (float)(oneShotFrom + result - kOneShotFrom));
+
+    return;
+  }
 
   if (result >= kPartialFrom && result < kPartialFrom + kNumHarmonics) {
     if (partialOf >= 0 && attachment != nullptr)

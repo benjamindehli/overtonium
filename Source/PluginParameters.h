@@ -32,7 +32,7 @@ inline constexpr const char *tuningRootId = "tuningRoot";
 inline constexpr const char *referenceHzId = "referenceHz";
 inline constexpr const char *safetyClipId = "safetyClip";
 
-/// Which of the eight machines the output stage uses, when it is on. Kept
+/// Which of the nine machines the output stage uses, when it is on. Kept
 /// beside the safetyClip switch, as echoTypeId is beside echoOn.
 inline constexpr const char *clipTypeId = "clipType";
 
@@ -40,7 +40,7 @@ inline constexpr const char *clipTypeId = "clipType";
 ///
 /// A session parameter in kSessionParamIds, so the latency belongs to the
 /// session and presets leave it alone. Off by default, since only the Limiter,
-/// Console, Cassette and Print use the lookahead.
+/// Console, Cassette, Print and Preamp use the lookahead.
 inline constexpr const char *lookaheadId = "lookahead";
 inline constexpr const char *mpeId = "mpe";
 inline constexpr const char *lofiRateId = "lofiRate";
@@ -77,6 +77,9 @@ inline constexpr const char *adaptiveHomeId = "adaptiveHome";
 /// the project, in place of the temperament. On by default. A session
 /// setting. See ovt::mts.
 inline constexpr const char *mtsFollowId = "mtsFollow";
+/// Whether a glide sweeps a synced partial across its new note's harmonics,
+/// where off the note glides with the partial. Part of the patch.
+inline constexpr const char *syncGlideId = "syncGlide";
 
 /// The longest a retune can take, in seconds.
 inline constexpr float kMaxAdaptiveRetuneSeconds = 1.0f;
@@ -148,6 +151,8 @@ inline constexpr const char *muteSuffix = "mute";
 inline constexpr const char *soloSuffix = "solo";
 inline constexpr const char *volumeSuffix = "volume";
 inline constexpr const char *panSuffix = "pan";
+/// Whether a partial restarts on every cycle of its note. Partials only.
+inline constexpr const char *syncSuffix = "sync";
 
 // ---- macros -----------------------------------------------------------------
 
@@ -271,9 +276,16 @@ inline const std::array<LfoShape, 7> kAmpShapes{
     LfoShape::BipolarSquare, LfoShape::SampleAndHold,
     LfoShape::Random};
 
+/// The pitch modulator's one-shot shapes, a pitch envelope. The parameter
+/// stores them at the end of its list, after the noise channel, so every older
+/// index keeps its meaning. The menu shows them with the shapes.
+inline const std::array<LfoShape, 2> kPitchOneShots{LfoShape::Fall,
+                                                    LfoShape::Rise};
+
 /// What the menus call them. Indexed the same as the lists above.
 juce::StringArray pitchShapeNames();
 juce::StringArray ampShapeNames();
+juce::StringArray pitchOneShotNames();
 
 /// What a harmonic channel's amplitude modulator can follow: the shapes in
 /// kAmpShapes, then each of the partials, "Partial 1" to "Partial 32", then
@@ -296,13 +308,22 @@ inline int ampSourceIndex(int index0) {
 }
 
 /// The same for the pitch modulator: the shapes in kPitchShapes, then each of
-/// the partials, then the noise channel.
+/// the partials, then the noise channel, then the shapes in kPitchOneShots.
 juce::StringArray pitchSourceNames();
 int pitchSourcePartial(int index);
 
 inline int pitchSourceIndex(int index0) {
   return (int)kPitchShapes.size() + index0;
 }
+
+/// The stored index of kPitchOneShots[@p k].
+inline int pitchOneShotIndex(int k) {
+  return pitchSourceIndex(kNoiseSource) + 1 + k;
+}
+
+/// The time a one-shot shape takes at a rate of @p hz, one period, as the RATE
+/// readout shows it while Fall or Rise is chosen.
+juce::String oneShotTimeText(float hz);
 
 /// "h07_tune" for index0 == 6. Zero-padded so the IDs sort naturally.
 juce::String oscParamId(const char *suffix, int index0);
@@ -413,6 +434,7 @@ struct Cache {
     std::atomic<float> *solo = nullptr;
     std::atomic<float> *volume = nullptr;
     std::atomic<float> *pan = nullptr;
+    std::atomic<float> *sync = nullptr;
   };
 
   std::array<Osc, kNumHarmonics> osc{};
@@ -509,6 +531,7 @@ struct Cache {
   std::atomic<float> *adaptiveSeventh = nullptr;
   std::atomic<float> *adaptiveHome = nullptr;
   std::atomic<float> *mtsFollow = nullptr;
+  std::atomic<float> *syncGlide = nullptr;
   std::atomic<float> *glideMode = nullptr;
   std::atomic<float> *velocityCurve = nullptr;
 
@@ -608,7 +631,8 @@ inline const std::array<const char *, 16> kSessionParamIds{
 /// default, and a preset file leaves it at whatever the last patch set. The
 /// velocity curve reads as Classic, since every patch made before it existed
 /// was made on Classic and a new one starts on dB. The KEYBOARD rows read as
-/// zero, so an old preset file is level across the keys. Returns a plain value.
+/// zero, so an old preset file is level across the keys, and SYNC and Glide
+/// Sweeps Sync read as off. Returns a plain value.
 std::optional<float> valueInOlderFiles(juce::StringRef id);
 
 /// Whether `id` is one of those.

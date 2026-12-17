@@ -8,17 +8,17 @@ There are three layers, and the boundary between the first two is the important 
 
 **A DSP core in plain C++.** Everything under `Source/dsp/` compiles from a bare compiler, with the standard library and dehli-musikk-plugin-core as its only dependencies. A CI job checks this. It builds the core with `c++ -std=c++17 -Wall -Wextra -Werror` and runs its tests, so an accidental `#include <juce_core/...>` fails the build. This means the part that does the arithmetic can be tested with a compiler alone.
 
-**A JUCE layer** that owns parameters, MIDI, state and the editor. `PluginProcessor` handles notes and rendering, `PluginParameters` declares the 885 parameters and flattens them into a plain snapshot the audio thread can read, and `Presets` holds the fifty factory patches.
+**A JUCE layer** that owns parameters, MIDI, state and the editor. `PluginProcessor` handles notes and rendering, `PluginParameters` declares the 918 parameters and flattens them into a plain snapshot the audio thread can read, and `Presets` holds the fifty-four factory patches.
 
 **A UI layer** under `Source/UI/`, which draws the mixer and leaves how sound is made to the DSP core.
 
-The output stage lives in a library of its own. The eight machines at the end of the signal chain, with Console and Cassette among them, and the small filters the effects share, are in [dehli-musikk-plugin-core](https://github.com/benjamindehli/dehli-musikk-plugin-core), the library the Dehli Musikk plugins share. It is plain C++17 that uses only the standard library, so the DSP core still compiles from a bare compiler with it. CMakeLists.txt pins it by commit and checks the archive's hash, as it does JUCE.
+The output stage lives in a library of its own. The nine machines at the end of the signal chain, with Console, Cassette and Preamp among them, and the small filters the effects share, are in [dehli-musikk-plugin-core](https://github.com/benjamindehli/dehli-musikk-plugin-core), the library the Dehli Musikk plugins share. It is plain C++17 that uses only the standard library, so the DSP core still compiles from a bare compiler with it. CMakeLists.txt pins it by commit and checks the archive's hash, as it does JUCE.
 
 The look is shared the same way. The look and feel, the knobs, the lamp buttons, the segment readouts, the meters, the paint cache, the grain and the palette are in the library's `dm_gui` JUCE module, which each plugin compiles with its own JUCE settings. `Source/UI/Theme.h` brings them into `ovt::ui` under the names the editor uses.
 
 ## Threading
 
-There are two threads, and each carries on whatever the other is doing.
+Two threads matter for the sound, and each carries on whatever the other is doing. The update check runs on a third thread of its own, in the background.
 
 The audio thread reads a snapshot of the parameters, copied from the `AudioProcessorValueTreeState`. It makes zero allocations. A host may hand over a bigger block than the one it promised in `prepareToPlay`. Growing a buffer to fit would take the allocator's lock on the audio thread, where whatever the message thread is doing can make it wait. So the block is cut into pieces that fit the existing scratch buffers. A test renders the same passage through both paths and compares them sample by sample.
 
@@ -46,6 +46,9 @@ Source/
     Character.h     the oscillator characters, as band-limited tables
     Measured.h      what the eight recorded characters were measured to be
     MeasuredPedal.h the motor pedal's tables and ring modulators, by note
+    MeasuredCurves.h  the measured diode and valve curves, read with their
+                    integral
+    MeasuredCurveData.h  the points those curves are stored as
     Drift.h         seeded PRNG and the smooth random contour
     Lfo.h           the LFO shapes
     Envelope.h      per-partial delay, ADSR and the two-stage key-off
@@ -73,9 +76,14 @@ Source/
     SynthEngine.*   voice pool, allocation, stealing, effects, master stage
     AdaptiveSnapshot.h  Adaptive's result for the held chord, and the
                     triple buffer that hands it to the editor
-  PluginParameters.*  APVTS layout, 885 parameters, and the audio-thread snapshot
+  PluginParameters.*  APVTS layout, 918 parameters, and the audio-thread snapshot
   Presets.*           factory presets
   MidiLearn.*         which controller moves which control
+  ComputerKeys.h      playing notes from the computer keyboard
+  ChannelCopy.*       copying and pasting a channel's settings
+  Scala.*             reading Scala scale files
+  MtsEsp.*            following an MTS-ESP master, and MtsEspClient.cpp,
+                      which compiles ODDSound's client
   PluginProcessor.*   MIDI handling, sample-accurate rendering, state
   PluginEditor.*      window, zoom, LINK, gutter
   UpdateCheck.*       the opt-in check for a new version, in the background,
@@ -87,6 +95,8 @@ Source/
                       release are shown in
     StripColumn.*     what the channel strips and the noise strip share: rows,
                       scroll, folding, hover, the drawn fader and solo dimming
+ThirdParty/
+  MTS-ESP/            ODDSound's MTS-ESP client, as published
 Tests/
   dsp_test.cpp            standalone DSP tests and CPU benchmark
   plugin_runtime_test.cpp headless plugin integration tests
@@ -139,4 +149,4 @@ The factory presets are generated C++, converted from patches saved on the panel
 
 ## Formats
 
-`juce_add_plugin` builds VST3 and standalone everywhere, an Audio Unit on macOS and LV2 on Linux. With `OVERTONIUM_CLAP` on, as CI and the release have it, clap-juce-extensions wraps the same plugin as a CLAP on all three, since JUCE's own build covers the other formats. Most of the plugin runs the same in every format, with one deliberate exception. `getNumPrograms` reports the fifty factory presets to the Audio Unit alone, because Logic reads its preset menu from there. A program count above one would make the VST3 wrapper publish an automatable parameter that rewrites every other parameter when it moves.
+`juce_add_plugin` builds VST3 and standalone everywhere, an Audio Unit on macOS and LV2 on Linux. With `OVERTONIUM_CLAP` on, as CI and the release have it, clap-juce-extensions wraps the same plugin as a CLAP on all three, since JUCE's own build covers the other formats. Most of the plugin runs the same in every format, with one deliberate exception. `getNumPrograms` reports the fifty-four factory presets to the Audio Unit alone, because Logic reads its preset menu from there. A program count above one would make the VST3 wrapper publish an automatable parameter that rewrites every other parameter when it moves.

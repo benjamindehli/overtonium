@@ -2,6 +2,7 @@
 #include "GlideMenu.h"
 #include "LearnMenu.h"
 #include "SettingsMenus.h"
+#include "SyncMenu.h"
 
 #include "../PluginParameters.h"
 #include "../Presets.h"
@@ -307,7 +308,7 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
   macroButton.setTooltip("Single host parameters that each move a whole row of "
                          "knobs, so a row can be automated as one lane.");
   macroButton.setTitle("Macros");
-  macroButton.setColour(juce::TextButton::textColourOnId, colours::accent);
+  macroButton.setColour(juce::TextButton::textColourOnId, lampLit);
   macroButton.onClick = [this] {
     if (onMacrosClicked != nullptr)
       onMacrosClicked();
@@ -321,9 +322,9 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
 
   settingsButton.setButtonText("SETTINGS");
 
-  // The cap takes its colour from the lamp, so this one names the accent to
-  // match MACROS, although its own click leaves it unlit.
-  settingsButton.setColour(juce::TextButton::textColourOnId, colours::accent);
+  // The cap takes its colour from the lamp, so this one names the lamp colour
+  // to match MACROS, although its own click leaves it unlit.
+  settingsButton.setColour(juce::TextButton::textColourOnId, lampLit);
 
   // A gear, to save width. See kGroupMinWidth.
   settingsButton.onIcon = [](juce::Graphics &g, juce::Rectangle<float> area,
@@ -355,7 +356,7 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
     b.button.setButtonText(b.word);
     b.button.setTitle(b.title);
     b.button.setTooltip(b.tooltip);
-    b.button.setColour(juce::TextButton::textColourOnId, colours::accent);
+    b.button.setColour(juce::TextButton::textColourOnId, lampLit);
     b.button.onIcon = b.icon;
 
     const auto callback = b.callback;
@@ -395,8 +396,9 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
               "peaks, Hard cuts them flat, Asymmetric bends one half of the "
               "wave first, Limiter turns the level down, Fold folds the "
               "wave back, Console is a mixing console's bus, Cassette a "
-              "cassette recorder and Print the console printed to the "
-              "cassette. Off lets the output go past full scale.");
+              "cassette recorder, Print the console printed to the "
+              "cassette and Preamp a PA mixer's microphone channel. Off "
+              "lets the output go past full scale.");
 
   clipButton.onClick = [this] {
     showMenuUnder(clipButton, buildClipMenu(),
@@ -538,6 +540,7 @@ void TopBar::showLinkMenu(juce::Component *anchor,
 
   // The glide switches first, on a glide knob only.
   glide::appendItems(m, apvts, parameterId);
+  sync::appendItems(m, apvts, parameterId);
 
   if (map != nullptr)
     learn::appendItems(m, *map, parameter);
@@ -575,6 +578,9 @@ void TopBar::showLinkMenu(juce::Component *anchor,
       return;
 
     if (glide::applyChoice(result, self->apvts))
+      return;
+
+    if (sync::applyChoice(result, self->apvts))
       return;
 
     if (isClearSelectionChoice(result)) {

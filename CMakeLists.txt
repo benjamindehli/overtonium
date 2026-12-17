@@ -15,7 +15,7 @@ if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build architectures")
 endif()
 
-project(Overtonium VERSION 1.19.0 LANGUAGES C CXX)
+project(Overtonium VERSION 1.20.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,7 +27,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # By default JUCE is downloaded at configure time. Point -DJUCE_PATH=/path/to/JUCE at a
 # local checkout to skip the download (useful offline or for CI caching).
 #
-# JUCE 9.0.6, fetched as the archive of the commit its tag points to and checked against
+# JUCE 9.0.7, fetched as the archive of the commit its tag points to and checked against
 # that archive's hash. A tag can be moved and a commit cannot, and the hash fails the
 # configure if what arrives is not what was checked.
 # ------------------------------------------------------------------------------------------
@@ -45,8 +45,8 @@ else()
 
     include(FetchContent)
     FetchContent_Declare(JUCE
-        URL      https://github.com/juce-framework/JUCE/archive/654bdbc7a9db0dae90849b44abe91f339e9f0768.tar.gz
-        URL_HASH SHA256=152ac7a137bf738454ee49309ae969d0ae3abdeef7ebf1fb0c479c1f9ccc39b9)
+        URL      https://github.com/juce-framework/JUCE/archive/ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a.tar.gz
+        URL_HASH SHA256=3c9aff1431b167a504db8d1723a535eb6a8179058505eaa619f6043a715a3235)
     FetchContent_MakeAvailable(JUCE)
 endif()
 
@@ -61,8 +61,8 @@ endif()
 # ------------------------------------------------------------------------------------------
 include(FetchContent)
 FetchContent_Declare(dm_plugin_core
-    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/a9fb9da08467e674e131af22ce92d80a0e67822c.tar.gz
-    URL_HASH SHA256=fcf0fb8bd87b0712d5846463162826588797b0ffbafe9c7a498b951acc4ddfcc)
+    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/d95fef09ef6fbeac4d49b27d9513514dbca12e70.tar.gz
+    URL_HASH SHA256=f532f834c8c3834fbe6dab3fa6de75ba978850107b0318858528d1d291879aed)
 FetchContent_MakeAvailable(dm_plugin_core)
 
 # ------------------------------------------------------------------------------------------
@@ -152,8 +152,10 @@ set(OVERTONIUM_SOURCES
     Source/UI/ChannelStrip.cpp
     Source/UI/LookAndFeel.cpp
     Source/UI/MuteSoloButton.cpp
+    Source/UI/SyncSwitch.cpp
     Source/UI/Notice.cpp
     Source/UI/NoiseStrip.cpp
+    Source/UI/KeyboardBar.cpp
     Source/UI/OptionBars.cpp
     Source/UI/SettingsMenus.cpp
     Source/UI/ShapeButton.cpp
