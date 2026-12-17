@@ -12,7 +12,7 @@ Two videos of them played live. The clips further down are one chord each, the s
 
 Both are played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. The newer one plays eight of them and shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials.
 
-[Video: Karplus-Strong, Adaptive tuning, FM and AM in Overtonium](https://www.youtube.com/watch?v=6scfdVeF3D8)
+[Video: Karplus-Strong, Adaptive Tuning, FM and AM in Overtonium](https://www.youtube.com/watch?v=6scfdVeF3D8)
 
 Straight to one of them:
 
