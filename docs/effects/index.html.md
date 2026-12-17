@@ -12,7 +12,7 @@ Everything on the bar along the top of the window affects the whole instrument a
 
 The order things happen in. Everything on a channel strip runs before the channels are mixed. On the bar, the character, STRETCH and TRACK shape every partial before the mix, and everything else on the bar runs on the mix. This is why a channel meter and the output meter disagree while a tail is ringing.
 
-[Image: The top bar: four icon buttons in two rows, settings and macros above the buttons that open the Playing and Tuning bars, then the wordmark over the loaded preset on a fourteen-segment display, the oscillator character, the stretch, track and wobble controls, the resonator with its mode and three knobs, the echo, the reverb, and the output meter with the master fader across it, two seven-segment converter readouts reading kilohertz and bits, and the output stage reading Soft.]
+[Image: The top bar: four icon buttons in two rows, settings and macros above the buttons that open the Playing and Tuning bars, then the wordmark over the loaded preset on a fourteen-segment display, the oscillator character, the stretch, track and wobble controls, the resonator with its mode and three knobs, the echo, the reverb, and the output meter with the master fader across it, two seven-segment converter readouts reading kilohertz and bits, and the output stage reading CNSL, for Console.]
 
 ## Character
 
