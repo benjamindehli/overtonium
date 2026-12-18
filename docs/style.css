@@ -602,6 +602,12 @@ figure {
     margin: 28px 0 0;
 }
 
+/* A paragraph after a figure keeps the same distance from the caption as the
+   figure keeps from the paragraph above it. */
+figure + p {
+    margin-top: 28px;
+}
+
 figure img {
     display: block;
     width: 100%;
