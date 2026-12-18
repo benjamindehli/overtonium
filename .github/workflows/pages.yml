@@ -16,10 +16,16 @@ name: Pages
 # until the release workflow has published the release and written its version
 # into docs/latest.json. A push from a workflow starts no other workflow, so
 # the release workflow calls this one itself once it has pushed.
+#
+# The front page shows how many times the plugin has been downloaded. That
+# number is put in at publishing time, so it also publishes once a day, under
+# the same version check, to keep the number current.
 on:
   push:
     branches: [main]
     paths: ["docs/**"]
+  schedule:
+    - cron: "17 4 * * *"
   workflow_call:
     inputs:
       ref:
@@ -128,8 +134,15 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
-      # The pages are committed as they are served, so there is nothing to
-      # build. Hidden files stay out, which only drops .nojekyll, and a site
+      # The pages are committed as they are served, apart from the download
+      # count on the front page, which is put in here. When GitHub cannot be
+      # reached the committed count stays and the run carries a warning.
+      - name: Put in the current download count
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/download_count.py
+
+      # Hidden files stay out, which only drops .nojekyll, and a site
       # published from an artefact is never run through Jekyll anyway.
       - uses: actions/upload-pages-artifact@v5
         with:

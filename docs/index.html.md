@@ -1,6 +1,6 @@
 Page: Overtonium, a free 32-partial additive synthesizer plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-12-16
+Last changed: 2026-12-18
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -13,6 +13,14 @@ An additive synthesizer laid out like a 32-channel mixer. Every channel is one s
 - [Star the repo](https://github.com/login?return_to=%2Fbenjamindehli%2Fovertonium)
 - [Follow @benjamindehli](https://github.com/login?return_to=%2Fbenjamindehli)
 
+**Version**
+
+1.20.0
+
+**Downloads**
+
+6,706
+
 **Formats**
 
 VST3, CLAP, Standalone, AU on macOS, LV2 on Linux
@@ -20,10 +28,6 @@ VST3, CLAP, Standalone, AU on macOS, LV2 on Linux
 **Platforms**
 
 macOS, Windows, Linux
-
-**Partials**
-
-32, plus a noise channel
 
 **Licence**
 
@@ -60,7 +64,9 @@ The tuning is computed. For harmonic `n` the just interval is `1200 * log2(n)` c
 ## Where to go next
 
 - [**Tuning**TUNE, inharmonic stretch, eight historical temperaments, an adaptive one and Scala files on any root, and how the spectrum thins out higher up the keyboard.](https://benjamindehli.github.io/overtonium/tuning/)
-- [**Controls**Every knob on a channel strip, then the effects on the bar and how to play it from a keyboard, a host or a controller.](https://benjamindehli.github.io/overtonium/controls/)
+- [**Controls**Every knob on a channel strip, the two-part envelope, LINK for ganging channels, the lamps and meters, and the noise channel.](https://benjamindehli.github.io/overtonium/controls/)
+- [**Effects**The bar across the top: the oscillator characters, wobble, the resonator, the echo and reverb machines, the converter and CLIP on the output.](https://benjamindehli.github.io/overtonium/effects/)
+- [**Playing**MPE, legato and glide, the Settings menu, automation, macros and MIDI Learn, and playing it from a controller, the computer keyboard or the on-screen keys.](https://benjamindehli.github.io/overtonium/playing/)
 - [**Presets**The fifty-four that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
 - [**Install**Installers for macOS and Windows, a zip for Linux, what to do when it is missing from a host, and building from source.](https://benjamindehli.github.io/overtonium/install/)
 

@@ -553,7 +553,7 @@ main h1 + .lead {
    into left-aligned prose. */
 .intro {
     max-width: 62ch;
-    margin: 30px auto 0;
+    margin: 48px auto;
     font-size: 19px;
     line-height: 1.6;
     text-align: center;
@@ -600,6 +600,12 @@ pre code {
 
 figure {
     margin: 28px 0 0;
+}
+
+/* A paragraph after a figure keeps the same distance from the caption as the
+   figure keeps from the paragraph above it. */
+figure + p {
+    margin-top: 28px;
 }
 
 figure img {
@@ -813,22 +819,37 @@ figcaption {
     background: var(--logo);
 }
 
+/* One row on a full-width page. Each cell is as wide as its words, and the
+   formats cell takes what is left over and wraps its list inside it. On a
+   narrower page the cells wrap onto more rows, and each row grows to fill the
+   width, so no row has a gap at its end. */
+/* The row of facts belongs with the hero, so it sits as close under it as the
+   hero sits under the header. */
+.hero + section {
+    padding-top: 28px;
+}
+
 .facts {
     position: relative;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 1px;
     background: var(--outline);
     border: 1px solid var(--outline);
     border-radius: 6px;
     overflow: hidden;
-    margin: 28px 0 0;
+    margin: 0;
     padding: 0;
 }
 
 .facts > div {
+    flex: 1 1 auto;
     background: var(--panel);
     padding: 18px 20px;
+}
+
+.facts > .wide {
+    flex: 999 1 14em;
 }
 
 .facts dt {
@@ -1148,6 +1169,13 @@ footer a:hover {
     padding: 0;
     list-style: none;
 }
+/* At most three to a row. Each column is at least a third of the row, less the
+   two gaps, so a fourth never fits. Below three times 240 pixels it falls to
+   two and then one, as the rule above does. */
+.cards.three {
+    grid-template-columns: repeat(auto-fit, minmax(max(240px, calc((100% - 28px) / 3)), 1fr));
+}
+
 /* The line under a card list, on the front page and the page-not-found page,
    which would otherwise sit flush against the last row: the list has a top
    margin and no bottom one, and a paragraph has a bottom margin and no top. */
@@ -1315,10 +1343,11 @@ main h1 {
     max-width: var(--measure);
 }
 
-/* A crop of the plugin rendered at its own size. Shown at that size, one image
-   pixel to one CSS pixel, so the knobs and the segment readouts stay as sharp
-   as they are in the plugin. The border sits outside the image for the same
-   reason. A narrow window still scales it down to fit. */
+/* A crop of the plugin rendered at twice its own size, since at its own size a
+   few channels fill well under half the column. Shown one image pixel to one
+   CSS pixel, so the knobs and the segment readouts are a real redraw at that
+   size rather than a stretched picture. The border sits outside the image for
+   the same reason. A narrow window still scales it down to fit. */
 .crop,
 .stages {
     margin-bottom: 28px;
