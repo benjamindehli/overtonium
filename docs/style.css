@@ -813,12 +813,14 @@ figcaption {
     background: var(--logo);
 }
 
-/* Six cells, at most three to a row. The page is at most 964 pixels wide, and
-   260 pixels a cell keeps it to three, two or one, so every row is full. */
+/* One row on a full-width page. Each cell is as wide as its words, and the
+   formats cell takes what is left over and wraps its list inside it. On a
+   narrower page the cells wrap onto more rows, and each row grows to fill the
+   width, so no row has a gap at its end. */
 .facts {
     position: relative;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 1px;
     background: var(--outline);
     border: 1px solid var(--outline);
@@ -829,8 +831,13 @@ figcaption {
 }
 
 .facts > div {
+    flex: 1 1 auto;
     background: var(--panel);
     padding: 18px 20px;
+}
+
+.facts > .wide {
+    flex: 999 1 14em;
 }
 
 .facts dt {

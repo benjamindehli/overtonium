@@ -37,10 +37,6 @@ VST3, CLAP, Standalone, AU on macOS, LV2 on Linux
 
 macOS, Windows, Linux
 
-**Partials**
-
-32, plus a noise channel
-
 **Licence**
 
 AGPLv3
