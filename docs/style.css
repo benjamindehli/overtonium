@@ -1330,10 +1330,11 @@ main h1 {
     max-width: var(--measure);
 }
 
-/* A crop of the plugin rendered at its own size. Shown at that size, one image
-   pixel to one CSS pixel, so the knobs and the segment readouts stay as sharp
-   as they are in the plugin. The border sits outside the image for the same
-   reason. A narrow window still scales it down to fit. */
+/* A crop of the plugin rendered at twice its own size, since at its own size a
+   few channels fill well under half the column. Shown one image pixel to one
+   CSS pixel, so the knobs and the segment readouts are a real redraw at that
+   size rather than a stretched picture. The border sits outside the image for
+   the same reason. A narrow window still scales it down to fit. */
 .crop,
 .stages {
     margin-bottom: 28px;
