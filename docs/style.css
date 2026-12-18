@@ -813,10 +813,12 @@ figcaption {
     background: var(--logo);
 }
 
+/* Six cells, at most three to a row. The page is at most 964 pixels wide, and
+   260 pixels a cell keeps it to three, two or one, so every row is full. */
 .facts {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 1px;
     background: var(--outline);
     border: 1px solid var(--outline);

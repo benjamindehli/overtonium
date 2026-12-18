@@ -1,6 +1,6 @@
 Page: Overtonium, a free 32-partial additive synthesizer plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-12-16
+Last changed: 2026-12-18
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -12,6 +12,14 @@ An additive synthesizer laid out like a 32-channel mixer. Every channel is one s
 - [Source on GitHub](https://github.com/benjamindehli/overtonium)
 - [Star the repo](https://github.com/login?return_to=%2Fbenjamindehli%2Fovertonium)
 - [Follow @benjamindehli](https://github.com/login?return_to=%2Fbenjamindehli)
+
+**Version**
+
+1.20.0
+
+**Downloads**
+
+6,706
 
 **Formats**
 

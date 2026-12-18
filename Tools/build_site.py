@@ -116,9 +116,12 @@ MODIFIED = {}
 def said(main):
     """What a page says: its <main> minus the trail above its title and the
     previous and next links at its foot. Those are navigation the generator
-    writes, and keeping them would date every page whenever the rail changed."""
+    writes, and keeping them would date every page whenever the rail changed.
+    The download count on the front page is left out too, since the Pages
+    workflow puts the current one in each time it publishes."""
     main = re.sub(r'<p class="crumbs">.*?</p>', "", main, flags=re.S)
     main = re.sub(r'<div class="onward">.*?</div>', "", main, flags=re.S)
+    main = re.sub(r'<dd class="downloads">.*?</dd>', "", main, flags=re.S)
     return plain(main)
 
 
@@ -736,6 +739,7 @@ def build(page, text, path, dates, changed):
         text = replace(text, r'<ul class="cards">', "</ul>", cards(page, "card_404"), path)
     elif page["path"] == "":
         text = replace(text, r'<ul class="cards">', "</ul>", cards(page, "card"), path)
+        text = replace(text, r'<dd class="version">', "</dd>", f'<dd class="version">{version()}</dd>', path)
     if not not_found and page.get("questions"):
         text = replace(text, r'<dl class="qa">', "</dl>", questions(page), path)
     if not not_found:

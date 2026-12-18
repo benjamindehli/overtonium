@@ -256,7 +256,7 @@ The Windows installer is unsigned, so SmartScreen tells the user the publisher i
 
 ### The project page
 
-`docs/` is the site, with one folder per URL so it has addresses like `/tuning/`. It is published by `.github/workflows/pages.yml` exactly as it is committed.
+`docs/` is the site, with one folder per URL so it has addresses like `/tuning/`. It is published by `.github/workflows/pages.yml` as it is committed, with one exception. The download count on the front page is put in by `.github/scripts/download_count.py` just before publishing, as the sum of every download of every release file. The workflow also runs once a day to keep that number current. When GitHub cannot be reached, the committed number is published and the run carries a warning. Run the script by hand now and then so the committed number stays close. `Tools/build_site.py` leaves the count out of the words it dates a page by, so a new count keeps the front page's last-changed day.
 
 **The site is published only while it names the version that is out.** A push to `main` that changes `docs/` publishes it when the version in `project(Overtonium VERSION ...)` is the one in `docs/latest.json`. Between releases the two agree, so a fix to a page goes out within a minute or two. Once a release branch is merged they differ, and the site stays as it was until the release workflow has published the release, written its version into `docs/latest.json` and pushed that. A push from a workflow leaves other workflows idle, so the release workflow then calls the Pages workflow itself. A run that skips publishing says why in a notice on the run. The Pages workflow can also be run by hand from the Actions tab, with the same check.
 
