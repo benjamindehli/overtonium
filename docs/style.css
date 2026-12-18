@@ -1169,6 +1169,13 @@ footer a:hover {
     padding: 0;
     list-style: none;
 }
+/* At most three to a row. Each column is at least a third of the row, less the
+   two gaps, so a fourth never fits. Below three times 240 pixels it falls to
+   two and then one, as the rule above does. */
+.cards.three {
+    grid-template-columns: repeat(auto-fit, minmax(max(240px, calc((100% - 28px) / 3)), 1fr));
+}
+
 /* The line under a card list, on the front page and the page-not-found page,
    which would otherwise sit flush against the last row: the list has a top
    margin and no bottom one, and a paragraph has a bottom margin and no top. */

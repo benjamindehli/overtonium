@@ -546,7 +546,10 @@ def onward(page):
 
 
 def cards(page, field):
-    lines = ['<ul class="cards">']
+    # The front page has six cards, so it is kept to three a row, where a wide
+    # window would fit four and leave two on the second row. The page-not-found
+    # page has eight, which four a row divides evenly.
+    lines = ['<ul class="cards three">' if field == "card" else '<ul class="cards">']
     for other in data.PAGES:
         if other[field] is None:
             continue
@@ -736,9 +739,9 @@ def build(page, text, path, dates, changed):
     if not not_found:
         text = replace(text, r'<div class="onward">', "</div>", onward(page), path)
     if not_found:
-        text = replace(text, r'<ul class="cards">', "</ul>", cards(page, "card_404"), path)
+        text = replace(text, r'<ul class="cards[ "]', "</ul>", cards(page, "card_404"), path)
     elif page["path"] == "":
-        text = replace(text, r'<ul class="cards">', "</ul>", cards(page, "card"), path)
+        text = replace(text, r'<ul class="cards[ "]', "</ul>", cards(page, "card"), path)
         text = replace(text, r'<dd class="version">', "</dd>", f'<dd class="version">{version()}</dd>', path)
     if not not_found and page.get("questions"):
         text = replace(text, r'<dl class="qa">', "</dl>", questions(page), path)
