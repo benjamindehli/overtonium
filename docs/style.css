@@ -553,7 +553,7 @@ main h1 + .lead {
    into left-aligned prose. */
 .intro {
     max-width: 62ch;
-    margin: 30px auto 0;
+    margin: 48px auto;
     font-size: 19px;
     line-height: 1.6;
     text-align: center;
@@ -817,6 +817,12 @@ figcaption {
    formats cell takes what is left over and wraps its list inside it. On a
    narrower page the cells wrap onto more rows, and each row grows to fill the
    width, so no row has a gap at its end. */
+/* The row of facts belongs with the hero, so it sits as close under it as the
+   hero sits under the header. */
+.hero + section {
+    padding-top: 28px;
+}
+
 .facts {
     position: relative;
     display: flex;
@@ -826,7 +832,7 @@ figcaption {
     border: 1px solid var(--outline);
     border-radius: 6px;
     overflow: hidden;
-    margin: 28px 0 0;
+    margin: 0;
     padding: 0;
 }
 
