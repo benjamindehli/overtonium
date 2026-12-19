@@ -112,6 +112,9 @@ def plain(markup):
 
 MODIFIED = {}
 
+# The images each page shows, for its entry in the sitemap.
+IMAGES = {}
+
 
 def said(main):
     """What a page says: its <main> minus the trail above its title and the
@@ -753,6 +756,7 @@ def build(page, text, path, dates, changed):
     # and the parts above can change those words.
     if not not_found:
         MODIFIED[page["path"]] = dated(page, main_of(text), dates, changed)
+        IMAGES[page["path"]] = images_in(page, main_of(text))
     return replace(text, r"<head>", "</head>", head_not_found() if not_found else head(page), path)
 
 
@@ -803,8 +807,41 @@ def moved(written):
     ) + "\n"
 
 
+class Images(HTMLParser):
+    """Collects the src of every <img> that has alt text."""
+
+    def __init__(self):
+        super().__init__()
+        self.found = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "img" and attrs.get("src") and (attrs.get("alt") or "").strip():
+            self.found.append(attrs["src"])
+
+    handle_startendtag = handle_starttag
+
+
+def images_in(page, main):
+    """The images a page shows in its <main>, as full addresses, each once and
+    in the order they appear. An image with empty alt text is decoration and
+    is left out. The src is the full-size file, and the smaller copies in a
+    srcset are left out, so a search engine indexes one copy of each."""
+    parser = Images()
+    parser.feed(main)
+    found = []
+    for src in parser.found:
+        url = urljoin(data.BASE + page["path"], src)
+        if url not in found:
+            found.append(url)
+    return found
+
+
 def sitemap():
-    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+    ]
     for page in data.PAGES:
         lines += [
             "  <url>",
@@ -812,8 +849,10 @@ def sitemap():
             f"    <lastmod>{MODIFIED[page['path']]}</lastmod>",
             "    <changefreq>monthly</changefreq>",
             f"    <priority>{page['priority']}</priority>",
-            "  </url>",
         ]
+        for url in IMAGES[page["path"]]:
+            lines += ["    <image:image>", f"      <image:loc>{html.escape(url)}</image:loc>", "    </image:image>"]
+        lines.append("  </url>")
     lines.append("</urlset>")
     return "\n".join(lines) + "\n"
 
