@@ -131,6 +131,8 @@ ls -d /Library/Audio/Plug-Ins/Components/Overtonium.component \
 
 Logic shows the version it loaded next to the plugin name. That is the quickest way to tell whether it is using your build.
 
+Every build on macOS also looks for an `Overtonium.component`, `Overtonium.vst3` or, with `-DOVERTONIUM_CLAP=ON`, `Overtonium.clap` under `/Library/Audio/Plug-Ins`, and prints a CMake warning with both versions and the command that removes the installed copy.
+
 The build produces a universal arm64 and x86_64 binary. For a faster local build, add `-DCMAKE_OSX_ARCHITECTURES=arm64`.
 
 ### Windows

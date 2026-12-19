@@ -367,6 +367,39 @@ if(OVERTONIUM_CLAP)
 endif()
 
 # ------------------------------------------------------------------------------------------
+# A second installed copy
+#
+# The build copies into the user plugin folders, and the installer into the system ones. A
+# host sees both and may load either, so after each build on macOS this says so when the
+# system folder also holds Overtonium. A target of its own, which runs on every build, so the
+# warning comes back for as long as the copy is there. It only warns, since removing the copy
+# needs admin rights.
+# ------------------------------------------------------------------------------------------
+if(APPLE AND OVERTONIUM_INSTALL_AFTER_BUILD)
+    set(OVERTONIUM_COPY_CHECKS "")
+    set(OVERTONIUM_COPY_FORMATS AU:Components VST3:VST3)
+
+    if(OVERTONIUM_CLAP)
+        list(APPEND OVERTONIUM_COPY_FORMATS CLAP:CLAP)
+    endif()
+
+    foreach(pair IN LISTS OVERTONIUM_COPY_FORMATS)
+        string(REPLACE ":" ";" pair "${pair}")
+        list(GET pair 0 format)
+        list(GET pair 1 folder)
+
+        list(APPEND OVERTONIUM_COPY_CHECKS COMMAND "${CMAKE_COMMAND}"
+            "-DBUILT=$<TARGET_BUNDLE_DIR:Overtonium_${format}>"
+            "-DSYSTEM_DIR=/Library/Audio/Plug-Ins/${folder}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/WarnSystemCopy.cmake")
+        list(APPEND OVERTONIUM_COPY_TARGETS Overtonium_${format})
+    endforeach()
+
+    add_custom_target(Overtonium_system_copies ALL ${OVERTONIUM_COPY_CHECKS} VERBATIM)
+    add_dependencies(Overtonium_system_copies ${OVERTONIUM_COPY_TARGETS})
+endif()
+
+# ------------------------------------------------------------------------------------------
 # Sanitizers
 #
 # Address and undefined behaviour, for the test targets. The gates that already run say
