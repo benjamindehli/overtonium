@@ -298,7 +298,7 @@ PAGES = [
     {
         "path": "",
         "nav": "Overview",
-        "title": "Overtonium, a free 32-partial additive synthesizer plugin",
+        "title": "Overtonium, a free additive synthesizer VST3, AU and CLAP plugin",
         "description": "A free additive synthesizer laid out like a 32-channel mixer, one sine partial per channel, with TUNE sweeping between equal and just. VST3, AU, CLAP and LV2.",
         "social": "A free additive synthesizer laid out like a 32-channel mixer. Every channel is one sine partial with its own tuning, envelope, modulation and pan, and TUNE sweeps the whole series between equal temperament and just intonation. VST3, AU, CLAP and LV2 for macOS, Windows and Linux.",
         "image": "overtonium-card.jpg",
