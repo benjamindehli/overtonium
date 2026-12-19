@@ -31,6 +31,7 @@ using dm::ui::LabelledKnob;
 using dm::ui::LevelMeter;
 using dm::ui::logoMakersMark;
 using dm::ui::LookKey;
+using dm::ui::machineColour;
 using dm::ui::makeFont;
 using dm::ui::meterLamp;
 using dm::ui::meterSegments;
@@ -79,12 +80,12 @@ juce::Colour bandColour(float t);
 /// The colour each oscillator character lights in. Pure stays dark.
 juce::Colour characterColour(Character);
 
-/// The colour each machine of the resonator, the echo, the reverb and the
-/// output stage lights in, spread as far apart in hue as each set allows.
+/// The colour each machine of the resonator, the echo and the reverb lights
+/// in, spread as far apart in hue as each set allows. The output stage's come
+/// from the library, as machineColour, since its plugins show them too.
 juce::Colour resonatorColour(ResonatorMode);
 juce::Colour echoColour(EchoType);
 juce::Colour reverbColour(ReverbType);
-juce::Colour clipColour(dm::ClipType);
 
 enum class PointerTool : int;
 
