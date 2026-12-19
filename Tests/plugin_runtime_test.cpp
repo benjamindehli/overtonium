@@ -16153,7 +16153,7 @@ void testCharacterControl(OvertoniumProcessor &p) {
       reverb.push_back(ovt::ui::reverbColour((ovt::ReverbType)t));
 
     for (int t = 0; t < (int)dm::ClipType::NumTypes; ++t)
-      clip.push_back(ovt::ui::clipColour((dm::ClipType)t));
+      clip.push_back(ovt::ui::machineColour((dm::ClipType)t));
 
     beside = echo;
     beside.insert(beside.end(), reverb.begin(), reverb.end());

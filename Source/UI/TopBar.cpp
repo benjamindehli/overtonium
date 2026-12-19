@@ -1263,7 +1263,7 @@ void TopBar::updatePanelReadouts(double hostSampleRate) {
 
     // Named after the caption on the bar.
     showMachine(clipButton, "Clip", running, dm::clipTypeName(which),
-                dm::clipTypeShortName(which), clipColour(which));
+                dm::clipTypeShortName(which), machineColour(which));
   }
 
   // In capitals, like every other word on the bar.
