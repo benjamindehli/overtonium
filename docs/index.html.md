@@ -1,4 +1,4 @@
-Page: Overtonium, a free 32-partial additive synthesizer plugin
+Page: Overtonium, a free additive synthesizer VST3, AU and CLAP plugin
 URL: https://benjamindehli.github.io/overtonium/
 Last changed: 2026-12-18
 

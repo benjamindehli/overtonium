@@ -264,20 +264,20 @@ This needs two settings on GitHub. Under Settings, Pages, the source is "GitHub 
 
 **The parts every page shares are generated.** `python3 Tools/build_site.py` rewrites them in place, from `Tools/site_data.py` and from what the source code already contains:
 
-| Generated                                                     | From                                                              |
-| ------------------------------------------------------------- | ----------------------------------------------------------------- |
-| each page's `<head>`: title, descriptions, cards, JSON-LD     | `PAGES`, `PRODUCT`, `VIDEOS` and `QUESTIONS` in the data          |
-| the header, the section list and the page's contents rail     | the page list, and the page's own `<h2>` and `<h3>` ids           |
-| the trail above the title and the links at the foot           | `nav` and `onward` per page                                       |
-| the footer                                                    | `FOOTER_LINKS`                                                    |
-| the cards on the front page and on `404.html`                 | `card` and `card_404` per page                                    |
-| the questions on the front page and their `FAQPage` copy      | `QUESTIONS`, so the visible and structured answers match          |
-| the version, the release day, the preset and parameter counts | `CMakeLists.txt`, `RELEASED`, `kNames` and `docs/parameters.json` |
-| `sitemap.xml`, with each page's last-modified day             | `priority` per page, and `Tools/site_dates.json`                  |
-| `llms.txt`                                                    | `llms` per page and the `LLMS_` lists                             |
-| `llms-full.txt`, every page's content as Markdown             | each page's `<main>`                                              |
-| the parameter list on the playing page                        | `docs/parameters.json`                                            |
-| each page's clips as `AudioObject`s in its JSON-LD            | the page's `<audio>` elements and the text that describes each    |
+| Generated                                                     | From                                                                         |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| each page's `<head>`: title, descriptions, cards, JSON-LD     | `PAGES`, `PRODUCT`, `VIDEOS` and `QUESTIONS` in the data                     |
+| the header, the section list and the page's contents rail     | the page list, and the page's own `<h2>` and `<h3>` ids                      |
+| the trail above the title and the links at the foot           | `nav` and `onward` per page                                                  |
+| the footer                                                    | `FOOTER_LINKS`                                                               |
+| the cards on the front page and on `404.html`                 | `card` and `card_404` per page                                               |
+| the questions on the front page and their `FAQPage` copy      | `QUESTIONS`, so the visible and structured answers match                     |
+| the version, the release day, the preset and parameter counts | `CMakeLists.txt`, `RELEASED`, `kNames` and `docs/parameters.json`            |
+| `sitemap.xml`, with each page's last-modified day and images  | `priority` per page, `Tools/site_dates.json`, and each `<img>` with alt text |
+| `llms.txt`                                                    | `llms` per page and the `LLMS_` lists                                        |
+| `llms-full.txt`, every page's content as Markdown             | each page's `<main>`                                                         |
+| the parameter list on the playing page                        | `docs/parameters.json`                                                       |
+| each page's clips as `AudioObject`s in its JSON-LD            | the page's `<audio>` elements and the text that describes each               |
 
 Everything between those parts is ordinary HTML that you edit directly. An edit inside a generated part is overwritten by the next build, so change the data file. The contents rail lists every `<section id>` that starts with an `<h2>`, with each `<h3 id>` inside it as a sub-entry, so giving a new section an id adds it to the rail. The generator runs the pinned Prettier over each page, so run `npm ci` first. The format job runs it with `--check` and fails if the result differs from what is committed.
 
