@@ -211,11 +211,12 @@ public:
   /// Which macro drives this row, as its colour, or transparent for none.
   ///
   /// The ring goes to the macro's colour while the pointer keeps the
-  /// channel's.
+  /// channel's, and the macro's number shows beside the control.
   ///
   /// @param result  where the row ends up once the macro has had its say, as
   ///                a proportion of the control's travel.
-  void setMacroTint(Role, juce::Colour, float result);
+  /// @param number  the macro's number, counted from 1.
+  void setMacroTint(Role, juce::Colour, float result, int number);
 
 private:
   using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -244,6 +245,9 @@ private:
 
   /// And where the macro has taken that row, for the same reason.
   std::array<float, (size_t)kNumRoles> macroResult{};
+
+  /// And which macro it is, since two macros can wear the same colour.
+  std::array<int, (size_t)kNumRoles> macroNumber{};
 
   juce::AudioProcessorValueTreeState &apvts;
   LinkTarget &link;

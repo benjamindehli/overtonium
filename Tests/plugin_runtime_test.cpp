@@ -2946,6 +2946,94 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
         set(ovt::params::macroColourId(0), 0.0f);
       }
 
+      // ---- and its reading names the macro ------------------------------
+      //
+      // The colour is never the only sign of which macro drives a control.
+      // The reading, which the value bubble shows and a screen reader reads
+      // as the value, carries the macro's number. Still macro 1 on decay, on
+      // All partials, now wearing None.
+      {
+        const auto sliderFor = [&](const juce::String &id) {
+          return dynamic_cast<juce::Slider *>(
+              ovt::ui::learn::controlFor(*editor, id));
+        };
+
+        auto *decay =
+            sliderFor(ovt::params::oscParamId(ovt::params::decaySuffix, 0));
+        auto *strike =
+            sliderFor(ovt::params::oscParamId(ovt::params::strikeSuffix, 0));
+        auto *noiseDecay =
+            sliderFor(ovt::params::noiseParamId(ovt::params::decaySuffix));
+
+        const auto reads = [](juce::Slider *s) {
+          return s != nullptr ? s->getTextFromValue(s->getValue())
+                              : juce::String();
+        };
+
+        check(decay != nullptr && strike != nullptr && noiseDecay != nullptr,
+              "the decay, strike and noise decay knobs are there");
+
+        if (decay != nullptr && strike != nullptr && noiseDecay != nullptr) {
+          editor->followMacroTints();
+
+          check(reads(decay).endsWith(", Macro 1"),
+                "a knob a macro drives names the macro in its reading, even "
+                "with the macro wearing None (" +
+                    reads(decay).toStdString() + ")");
+
+          set(ovt::params::macroColourId(0), 1.0f);
+          editor->followMacroTints();
+
+          check(reads(decay).endsWith(", Macro 1"),
+                "and with a colour (" + reads(decay).toStdString() + ")");
+
+          // A screen reader hears the same text: JUCE's slider handler reads
+          // its value through getTextFromValue. The handler is only made for a
+          // component on a real window, which this test has none of.
+
+          // STRIKE sets a reading of its own, which keeps its words and gains
+          // the macro's.
+          const auto plain = reads(strike);
+          const int strikeRow = 6;
+
+          set(ovt::params::macroRowId(1), (float)strikeRow);
+          editor->followMacroTints();
+
+          check(!plain.contains("Macro") &&
+                    reads(strike) == plain + ", Macro 2",
+                "a knob with a reading of its own keeps it and adds the "
+                "macro (" +
+                    reads(strike).toStdString() + ")");
+
+          check(!reads(noiseDecay).contains("Macro"),
+                "a macro on All partials leaves the noise knob's reading "
+                "alone (" +
+                    reads(noiseDecay).toStdString() + ")");
+
+          set(ovt::params::macroScopeId(0),
+              (float)(int)ovt::params::MacroScope::AllChannels);
+          editor->followMacroTints();
+
+          check(reads(noiseDecay).endsWith(", Macro 1"),
+                "and on All channels names it there too (" +
+                    reads(noiseDecay).toStdString() + ")");
+
+          set(ovt::params::macroRowId(0), 0.0f);
+          set(ovt::params::macroRowId(1), 0.0f);
+          editor->followMacroTints();
+
+          check(!reads(decay).contains("Macro") && reads(strike) == plain &&
+                    !reads(noiseDecay).contains("Macro"),
+                "and letting go takes the macro out of the reading (" +
+                    reads(decay).toStdString() + ")");
+
+          set(ovt::params::macroRowId(0), (float)decayRow);
+          set(ovt::params::macroScopeId(0),
+              (float)(int)ovt::params::MacroScope::All);
+          set(ovt::params::macroColourId(0), 0.0f);
+        }
+      }
+
       set(ovt::params::macroAmountId(0), 0.0f);
       set(ovt::params::macroRowId(0), 0.0f);
       set(ovt::params::macroCurveId(0), 0.0f);

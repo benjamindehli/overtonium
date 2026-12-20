@@ -10,12 +10,22 @@
 namespace ovt::ui {
 
 bool StripColumn::applyMacroTint(juce::Slider &slider, juce::Colour tint,
-                                 float result) {
+                                 float result, int number) {
   auto &props = slider.getProperties();
+
+  // The number is kept for a macro wearing None too, which leaves the colour
+  // alone and still drives the control.
+  const bool numberChanged =
+      (int)props.getWithDefault("macroNumber", 0) != number;
+
+  if (number > 0)
+    props.set("macroNumber", number);
+  else
+    props.remove("macroNumber");
 
   if (tint.isTransparent()) {
     if (!props.contains("macroColour") && !props.contains("macroResult"))
-      return false;
+      return numberChanged;
 
     props.remove("macroColour");
     props.remove("macroResult");
@@ -24,7 +34,7 @@ bool StripColumn::applyMacroTint(juce::Slider &slider, juce::Colour tint,
 
     if (props.contains("macroColour") && (int)props["macroColour"] == argb &&
         std::abs((double)props["macroResult"] - (double)result) < 1.0e-4)
-      return false;
+      return numberChanged;
 
     props.set("macroColour", argb);
     props.set("macroResult", (double)result);
@@ -32,6 +42,18 @@ bool StripColumn::applyMacroTint(juce::Slider &slider, juce::Colour tint,
 
   slider.repaint();
   return true;
+}
+
+void StripColumn::showMacroInReading(juce::Slider &slider) {
+  // The slider owns the function, so the reference cannot outlive it.
+  slider.textFromValueFunction = [plain = slider.textFromValueFunction,
+                                  &slider](double value) {
+    const auto text = plain != nullptr ? plain(value) : juce::String(value, 2);
+    const int number =
+        (int)slider.getProperties().getWithDefault("macroNumber", 0);
+
+    return number > 0 ? text + ", Macro " + juce::String(number) : text;
+  };
 }
 
 RowBounds StripColumn::currentRows() const {

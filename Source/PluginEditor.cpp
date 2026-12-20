@@ -1735,6 +1735,7 @@ void OvertoniumEditor::followMacroTints() {
         continue;
 
       juce::Colour wearing;
+      int number = 0;
       auto result = q->getValue();
 
       // The lowest-numbered macro reaching this control colours it.
@@ -1749,6 +1750,7 @@ void OvertoniumEditor::followMacroTints() {
 
         // A macro wearing None drives the control and leaves its colour.
         wearing = reach.colour;
+        number = (int)(&reach - macros.data()) + 1;
 
         // Where the engine will put it, by the snapshot's arithmetic. See
         // Cache::snapshot.
@@ -1759,7 +1761,7 @@ void OvertoniumEditor::followMacroTints() {
         break;
       }
 
-      strips[(size_t)i]->setMacroTint((Role)r, wearing, result);
+      strips[(size_t)i]->setMacroTint((Role)r, wearing, result, number);
     }
   }
 
@@ -1776,6 +1778,7 @@ void OvertoniumEditor::followMacroTints() {
       continue;
 
     juce::Colour wearing;
+    int number = 0;
     auto result = q->getValue();
 
     for (const auto &reach : macros) {
@@ -1784,11 +1787,12 @@ void OvertoniumEditor::followMacroTints() {
         continue;
 
       wearing = reach.colour;
+      number = (int)(&reach - macros.data()) + 1;
       result = juce::jlimit(0.0f, 1.0f, q->getValue() + reach.amount);
       break;
     }
 
-    noiseStrip.setMacroTint((Role)r, wearing, result);
+    noiseStrip.setMacroTint((Role)r, wearing, result, number);
   }
 }
 
