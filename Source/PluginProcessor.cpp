@@ -1026,13 +1026,23 @@ void OvertoniumProcessor::setStateInformation(const void *data,
       // params::valueInOlderFiles.
       std::vector<std::pair<juce::RangedAudioParameter *, float>> older;
 
+      // And those that take another parameter's value instead, read once the
+      // state is in. See params::sourceInOlderFiles.
+      std::vector<std::pair<juce::RangedAudioParameter *, juce::String>> copied;
+
       for (auto *parameter : getParameters())
         if (auto *ranged =
                 dynamic_cast<juce::RangedAudioParameter *>(parameter))
-          if (!tree.getChildWithProperty("id", ranged->paramID).isValid())
+          if (!tree.getChildWithProperty("id", ranged->paramID).isValid()) {
             if (const auto value =
                     ovt::params::valueInOlderFiles(ranged->paramID))
               older.emplace_back(ranged, *value);
+
+            if (const auto source =
+                    ovt::params::sourceInOlderFiles(ranged->paramID);
+                source.isNotEmpty())
+              copied.emplace_back(ranged, source);
+          }
 
       {
         // Everything here that getStateInformation reads, changed under the
@@ -1084,6 +1094,12 @@ void OvertoniumProcessor::setStateInformation(const void *data,
       for (const auto &entry : older)
         entry.first->setValueNotifyingHost(
             entry.first->convertTo0to1(entry.second));
+
+      for (const auto &entry : copied)
+        if (auto *source = dynamic_cast<juce::RangedAudioParameter *>(
+                apvts.getParameter(entry.second)))
+          entry.first->setValueNotifyingHost(entry.first->convertTo0to1(
+              source->convertFrom0to1(source->getValue())));
 
       // The history belongs to the patch that was just replaced. The undo
       // manager is single-threaded, so a restore on another thread leaves it to

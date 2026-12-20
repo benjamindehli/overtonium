@@ -572,6 +572,137 @@ void testGlideControls(OvertoniumProcessor &p) {
   p.applyFactoryPreset(presetIndex("Init"));
 }
 
+/// The noise channel's glide: a parameter of its own, off by default, which
+/// reaches the engine, a macro on the Glide row and the glide menu. A session
+/// or preset file from before it gives it partial 1's glide time, which the
+/// string followed then, and the two factory presets that glide partial 1
+/// with the string up give it the same.
+void testNoiseGlide(OvertoniumProcessor &p) {
+  section("The noise channel's glide");
+
+  namespace pp = ovt::params;
+
+  p.applyFactoryPreset(presetIndex("Init"));
+
+  const auto noiseId = pp::noiseParamId(pp::glideSuffix);
+  const auto firstId = pp::oscParamId(pp::glideSuffix, 0);
+
+  auto *noise =
+      dynamic_cast<juce::RangedAudioParameter *>(p.apvts.getParameter(noiseId));
+  auto *first =
+      dynamic_cast<juce::RangedAudioParameter *>(p.apvts.getParameter(firstId));
+
+  check(noise != nullptr && first != nullptr &&
+            noise->getName(100) == "Noise Glide" &&
+            noise->getText(noise->getDefaultValue(), 100) == "Off" &&
+            std::abs(noise->getNormalisableRange().end -
+                     first->getNormalisableRange().end) < 1.0e-6f,
+        "the noise channel has a glide time, Off by default, with a partial's "
+        "range");
+  if (noise == nullptr || first == nullptr)
+    return;
+
+  const auto plainOf = [](juce::RangedAudioParameter *q) {
+    return q->convertFrom0to1(q->getValue());
+  };
+  const auto setPlain = [](juce::RangedAudioParameter *q, float plain) {
+    q->setValueNotifyingHost(q->convertTo0to1(plain));
+  };
+  const auto snapshot = [&p] {
+    ovt::SynthParams out;
+    p.parameters().snapshot(out, 0.0f);
+    return out;
+  };
+
+  setPlain(noise, 0.3f);
+  check(std::abs(snapshot().noise.glideSeconds - 0.3f) < 0.01f,
+        "and it reaches the engine");
+
+  // A macro on the Glide row on All channels takes the noise channel too.
+  setPlain(noise, 0.0f);
+  const auto set = [&p](const juce::String &id, float plain) {
+    if (auto *q = p.apvts.getParameter(id))
+      q->setValueNotifyingHost(q->convertTo0to1(plain));
+  };
+  set(pp::macroRowId(0), 2.0f);
+  set(pp::macroScopeId(0), (float)(int)pp::MacroScope::AllChannels);
+  set(pp::macroAmountId(0), 0.5f);
+  const auto macroed = snapshot().noise.glideSeconds;
+  set(pp::macroAmountId(0), 0.0f);
+  set(pp::macroRowId(0), 0.0f);
+  set(pp::macroScopeId(0), (float)(int)pp::MacroScope::All);
+
+  check(pp::noiseMacroParamId(2) == noiseId && macroed > 0.01f,
+        "a macro on the Glide row moves it (" + std::to_string(macroed) +
+            " s)");
+
+  juce::PopupMenu menu;
+  check(ovt::ui::glide::appendItems(menu, p.apvts, noiseId),
+        "and its knob's menu carries the glide switches");
+
+  // A session from before it existed. Partial 1 glides, and the instance has
+  // the noise channel's glide somewhere else.
+  setPlain(first, 0.25f);
+  setPlain(noise, 0.0f);
+
+  juce::MemoryBlock saved;
+  p.getStateInformation(saved);
+
+  auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(),
+                                                    (int)saved.getSize());
+  juce::XmlElement *gone = nullptr;
+  if (xml != nullptr)
+    for (auto *child : xml->getChildIterator())
+      if (child->getStringAttribute("id") == noiseId)
+        gone = child;
+
+  check(gone != nullptr, "an old session can be made from a new one");
+  if (xml == nullptr || gone == nullptr)
+    return;
+
+  xml->removeChildElement(gone, true);
+  juce::MemoryBlock older;
+  juce::AudioProcessor::copyXmlToBinary(*xml, older);
+
+  setPlain(noise, 0.9f);
+  p.setStateInformation(older.getData(), (int)older.getSize());
+
+  check(std::abs(plainOf(noise) - 0.25f) < 1.0e-3f,
+        "a session from before it gives it partial 1's glide time (" +
+            std::to_string(plainOf(noise)) + " s)");
+
+  // And a preset file from before it.
+  if (auto file = ovt::presets::capture(p.apvts, "Then")) {
+    for (auto *child : file->getChildWithTagNameIterator("PARAM"))
+      if (child->getStringAttribute("id") == noiseId) {
+        file->removeChildElement(child, true);
+        break;
+      }
+
+    setPlain(noise, 0.9f);
+    ovt::presets::restore(p.apvts, *file);
+
+    check(std::abs(plainOf(noise) - 0.25f) < 1.0e-3f,
+          "so does a preset file from before it (" +
+              std::to_string(plainOf(noise)) + " s)");
+  } else {
+    check(false, "a preset can be captured");
+  }
+
+  // The factory presets that glide partial 1 with the string up keep the
+  // string's glide where it was.
+  bool kept = true;
+  for (const auto *name : {"2MuchModulation", "8-bit Choir"}) {
+    p.applyFactoryPreset(presetIndex(name));
+    kept &= plainOf(noise) > 0.0f &&
+            std::abs(plainOf(noise) - plainOf(first)) < 1.0e-4f;
+  }
+  check(kept, "2MuchModulation and 8-bit Choir give it partial 1's glide");
+
+  p.applyFactoryPreset(presetIndex("Init"));
+  check(plainOf(noise) < 1.0e-6f, "and Init puts it back to Off");
+}
+
 /// The ATTACK row reaching below its shortest time into where a partial starts
 /// in its cycle. The sound is measured in the DSP suite. This holds the
 /// parameter to it: what it reads, what typing into it does, that the range
@@ -710,10 +841,10 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
   ids.push_back(noiseParamId(keySuffix));
 
   // On the end of the list when they came, so automation already written
-  // keeps its place, and only Follow MTS-ESP, the SYNC switches and Glide
-  // Sweeps Sync after them.
+  // keeps its place, and only Follow MTS-ESP, the SYNC switches, Glide Sweeps
+  // Sync and Noise Glide after them.
   const auto &all = p.getParameters();
-  const int after = 1 + ovt::kNumHarmonics + 1;
+  const int after = 1 + ovt::kNumHarmonics + 1 + 1;
   int onTheEnd = 0;
 
   for (size_t i = 0; i < ids.size(); ++i) {
@@ -1346,10 +1477,11 @@ void testParameterWiring(OvertoniumProcessor &p) {
   // And six for each macro: the amount, the row it reaches, the channels it
   // reaches, how it is shared out, the channel a taper leans on, and its
   // colour. Then the velocity curve, the keyboard row on every channel and on
-  // noise, Follow MTS-ESP, SYNC on every partial, and Glide Sweeps Sync.
+  // noise, Follow MTS-ESP, SYNC on every partial, Glide Sweeps Sync, and the
+  // noise channel's glide.
   const int expected = ovt::kNumHarmonics * 23 + 20 + 18 + 10 + 4 + 2 + 1 + 1 +
                        1 + 1 + 4 + 4 + ovt::params::kNumMacros * 6 + 1 +
-                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics + 1;
+                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics + 1 + 1;
 
   // No stack defaults to on. Asked of the parameter's default, so the answer
   // holds whatever an earlier test left in the tree.
@@ -7888,10 +8020,12 @@ void testSyncOnThePanel(OvertoniumProcessor &p) {
 
   // ---- whether a glide sweeps the sync -------------------------------------
   auto *sweep = p.apvts.getParameter(params::syncGlideId);
+  const auto &listed = p.getParameters();
   check(sweep != nullptr && sweep->getDefaultValue() < 0.5f &&
             sweep->getName(64) == "Glide Sweeps Sync" &&
-            p.getParameters().getLast() == sweep,
-        "Glide Sweeps Sync is last in the list and off by default");
+            listed[listed.size() - 2] == sweep,
+        "Glide Sweeps Sync comes after the SYNC switches, with only Noise "
+        "Glide after it, and is off by default");
 
   const auto gutters = descendantsOf<RowGutter>(*editor);
   auto *g = gutters.empty()
@@ -10648,8 +10782,10 @@ void testNoiseString(OvertoniumProcessor &p) {
   p.applyFactoryPreset(presetIndex("Init"));
 }
 
-/// The noise strip's string knobs: named, wired to their parameters, and
-/// standing in order in the block under colour, gone when that block is
+/// The noise strip's column of small knobs: colour, the string's four and its
+/// glide, named, wired to their parameters, each the size of a knob in a row,
+/// standing in order and evenly down the tuning and pitch modulation blocks,
+/// with the colour knob alone in the tuning rows when pitch modulation is
 /// folded away.
 void testNoiseStringKnobs(OvertoniumProcessor &p) {
   section("The noise strip's string knobs");
@@ -10664,69 +10800,70 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
   ovt::ui::NoiseStrip strip(p.apvts, hover, popupParent);
   strip.setSize(40, 1000);
 
-  const char *const titles[] = {"Noise string", "Noise string decay",
-                                "Noise string damp", "Noise string point"};
-  const char *const suffixes[] = {
-      ovt::params::stringSuffix, ovt::params::stringDecaySuffix,
-      ovt::params::stringDampSuffix, ovt::params::stringPointSuffix};
+  constexpr size_t kKnobs = 6;
+  const char *const titles[kKnobs] = {"Noise colour",       "Noise string",
+                                      "Noise string decay", "Noise string damp",
+                                      "Noise string point", "Noise glide"};
+  const char *const suffixes[kKnobs] = {
+      ovt::params::colourSuffix,      ovt::params::stringSuffix,
+      ovt::params::stringDecaySuffix, ovt::params::stringDampSuffix,
+      ovt::params::stringPointSuffix, ovt::params::glideSuffix};
 
-  std::array<juce::Slider *, 4> knobs{};
-  const juce::Component *colourCaption = nullptr;
-  for (auto *c : strip.getChildren()) {
-    if (auto *sl = dynamic_cast<juce::Slider *>(c))
-      for (size_t i = 0; i < 4; ++i)
+  std::array<juce::Slider *, kKnobs> knobs{};
+  juce::Slider *attackKnob = nullptr;
+  for (auto *c : strip.getChildren())
+    if (auto *sl = dynamic_cast<juce::Slider *>(c)) {
+      for (size_t i = 0; i < kKnobs; ++i)
         if (sl->getTitle() == titles[i])
           knobs[i] = sl;
-    if (auto *label = dynamic_cast<juce::Label *>(c))
-      if (label->getText() == "colour")
-        colourCaption = label;
-  }
+      if (sl->getTitle() == "Noise attack")
+        attackKnob = sl;
+    }
 
   const bool all = std::all_of(knobs.begin(), knobs.end(),
                                [](auto *k) { return k != nullptr; });
-  check(all && colourCaption != nullptr,
-        "the noise strip has string, decay, damp and point, named");
-  if (!all || colourCaption == nullptr)
+  check(all && attackKnob != nullptr,
+        "the noise strip has colour, string, decay, damp, point and glide, "
+        "named");
+  if (!all || attackKnob == nullptr)
     return;
 
   // Each moves its own parameter.
   bool wired = true;
-  for (size_t i = 0; i < 4; ++i) {
+  for (size_t i = 0; i < kKnobs; ++i) {
     auto *param = p.apvts.getParameter(ovt::params::noiseParamId(suffixes[i]));
-    const auto before = param->getValue();
     knobs[i]->setValue(knobs[i]->getMaximum(), juce::sendNotificationSync);
-    wired &= param->getValue() > before + 0.01f || before > 0.99f;
+    wired &= param->getValue() > 0.99f;
     knobs[i]->setValue(knobs[i]->getMinimum(), juce::sendNotificationSync);
     wired &= param->getValue() < 0.01f;
   }
   check(wired, "and each turns its own parameter");
   p.applyFactoryPreset(presetIndex("Init"));
 
-  // In order down the block under colour, evenly, each the size every knob in a
-  // row is, each clear of the next.
-  bool ordered = knobs[0]->getY() >= colourCaption->getBottom();
+  // In order down the column, evenly, each the size every knob in a row is,
+  // each clear of the next.
+  bool ordered = true, sized = true;
   std::vector<int> gaps;
-  for (size_t i = 1; i < 4; ++i) {
-    ordered &= knobs[i]->getY() >= knobs[i - 1]->getBottom();
-    gaps.push_back(knobs[i]->getY() - knobs[i - 1]->getY());
+  for (size_t i = 0; i < kKnobs; ++i) {
+    sized &= knobs[i]->getHeight() == attackKnob->getHeight();
+    if (i > 0) {
+      ordered &= knobs[i]->getY() >= knobs[i - 1]->getBottom();
+      gaps.push_back(knobs[i]->getY() - knobs[i - 1]->getY());
+    }
   }
   const auto [lo, hi] = std::minmax_element(gaps.begin(), gaps.end());
   check(ordered && *hi - *lo <= 1,
-        "they stand in order under colour, evenly spaced (" +
+        "they stand in order down the column, evenly spaced (" +
             std::to_string(*lo) + " to " + std::to_string(*hi) + " px apart)");
+  check(sized, "each the size of a knob in a row (" +
+                   std::to_string(knobs[0]->getHeight()) + " px, attack " +
+                   std::to_string(attackKnob->getHeight()) + ")");
 
   // Colour and the string belong to this strip alone, so hovering them leaves
   // the rows across the mixer dark, and a row lit from elsewhere stays off
   // them. Attack is still shared.
   {
-    juce::Slider *colourKnob = nullptr, *attack = nullptr;
-    for (auto *c : strip.getChildren())
-      if (auto *sl = dynamic_cast<juce::Slider *>(c)) {
-        if (sl->getTitle() == "Noise colour")
-          colourKnob = sl;
-        if (sl->getTitle() == "Noise attack")
-          attack = sl;
-      }
+    auto *const attack = attackKnob;
 
     const auto hoverOver = [&](juce::Component &c) {
       const auto at = c.getBounds().getCentre().toFloat();
@@ -10742,8 +10879,7 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
       return hover.last;
     };
 
-    bool quiet = colourKnob != nullptr && attack != nullptr &&
-                 hoverOver(*colourKnob) == ovt::ui::kNoRow;
+    bool quiet = true;
     for (auto *k : knobs)
       quiet &= hoverOver(*k) == ovt::ui::kNoRow;
     const bool shared =
@@ -10765,7 +10901,8 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
       return true;
     };
 
-    const auto block = knobs[0]->getBounds().getUnion(knobs[3]->getBounds());
+    const auto block =
+        knobs[1]->getBounds().getUnion(knobs[kKnobs - 1]->getBounds());
     const bool untouched = same(picture(ovt::ui::kNoRow, block),
                                 picture(ovt::ui::Row::PmRate, block));
     const bool attackLit =
@@ -10779,14 +10916,19 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
           "attack's still is");
   }
 
-  // Folding the pitch block folds them away with it.
+  // Folding the pitch block folds the string's away with it, and leaves the
+  // colour knob in the tuning rows, the same size.
+  const auto open = knobs[0]->getBounds();
   strip.setCollapsedSections(ovt::ui::sectionBit(ovt::ui::Section::PitchMod));
-  const bool folded = std::none_of(knobs.begin(), knobs.end(),
+  const bool folded = std::none_of(knobs.begin() + 1, knobs.end(),
                                    [](auto *k) { return k->isVisible(); });
+  const bool colourStays =
+      knobs[0]->isVisible() && knobs[0]->getBounds() == open;
   strip.setCollapsedSections(0);
   const bool back = std::all_of(knobs.begin(), knobs.end(),
                                 [](auto *k) { return k->isVisible(); });
-  check(folded && back, "and fold away with the block they stand in");
+  check(folded && back, "the string's fold away with the block they stand in");
+  check(colourStays, "and the colour knob stays where it was");
 }
 
 /// The resonator's parameters: the mode lists every mode by name,
@@ -14843,8 +14985,12 @@ void testKnobSizes(OvertoniumProcessor &p) {
         "a channel strip uses two sizes, the headline row and the rest (" +
             list(channel) + ")");
 
-  check(noise == channel,
-        "and the noise strip uses exactly the same two (" + list(noise) + ")");
+  // One on the noise strip: its colour knob is one of the column of small
+  // knobs, so every knob there is the size of the channels' smaller one.
+  check(noise.size() == 1 && channel.size() == 2 &&
+            *noise.begin() == *channel.begin(),
+        "and the noise strip uses only the smaller of the two (" + list(noise) +
+            ")");
 }
 
 /// Every parameter responds across the whole of its knob's travel, bottom
@@ -17144,6 +17290,7 @@ int main(int argc, char **argv) {
   testTheParameterListIsCurrent(processor);
   testReadoutsAreWrittenAsAPersonWould(processor);
   testGlideControls(processor);
+  testNoiseGlide(processor);
   testAttackReachesIntoThePhase(processor);
   testLegatoSwitch(processor);
   testGlideCaps();

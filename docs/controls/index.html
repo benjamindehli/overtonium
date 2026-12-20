@@ -65,7 +65,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-15",
+                "dateModified": "2026-12-20",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/controls/#breadcrumb"
                 }
@@ -1102,9 +1102,9 @@
                             <p>
                                 A noise channel, marked with a noise trace where the others have a number, sits on the right, after the series. It has
                                 the same envelope, tremolo, velocity, keyboard, aftertouch, pan, mute, solo, level and meter as a partial, and takes
-                                part in solo alongside them. It stands outside the harmonic series, so COLOUR takes the place of the tuning row, and a
-                                string takes the place of pitch modulation and drift. It can be the source of a partial's amplitude or pitch
-                                modulation, and a partial can be the source of its amplitude modulation. See <a href="#modulators">the modulators</a>.
+                                part in solo alongside them. It stands outside the harmonic series, so COLOUR and a string take the place of tuning,
+                                pitch modulation and drift. It can be the source of a partial's amplitude or pitch modulation, and a partial can be
+                                the source of its amplitude modulation. See <a href="#modulators">the modulators</a>.
                             </p>
 
                             <p>
@@ -1116,18 +1116,19 @@
                                 <strong>A string</strong> sits under COLOUR, where a partial's pitch modulation would be, for the noise to strike. It
                                 is a Karplus-Strong string: a delay line one period of the note long, fed back through a gentle low-pass filter, so a
                                 burst of noise sent into it comes out as a plucked note that loses its high frequencies first. It is tuned to the note
-                                and follows the pitch wheel, glide and Adaptive like the fundamental does. The noise strikes it after COLOUR and the
-                                envelope have shaped the noise, so a darker colour strikes it more softly. STRING crossfades from the noise alone to
-                                the string alone. DECAY sets how long the string rings while the key is down, DAMP how quickly it loses its high
-                                frequencies, and POINT where along the string the noise strikes. POINT runs from near the end, which keeps every
-                                harmonic, to the middle, which removes the even ones.
+                                and follows the pitch wheel and Adaptive like the fundamental does. The noise strikes it after COLOUR and the envelope
+                                have shaped the noise, so a darker colour strikes it more softly. STRING crossfades from the noise alone to the string
+                                alone. DECAY sets how long the string rings while the key is down, DAMP how quickly it loses its high frequencies, and
+                                POINT where along the string the noise strikes. POINT runs from near the end, which keeps every harmonic, to the
+                                middle, which removes the even ones. GLIDE sets how long the string takes to reach a new note, as a partial's GLIDE
+                                does, with the same L and T switches, and the channel's KEYBOARD row follows the same glide.
                             </p>
 
                             <p>
                                 The envelope sets how the string is played. A noise envelope a few milliseconds long plucks the string and lets it
                                 ring, like the start of a harpsichord note, or of a guitar note under the organ. A noise held on a short, dark string
                                 blows into it, which gives a pitched breath. When the key is released, the channel's RELEASE damps the string. At the
-                                top of the keyboard, where the string is too short to tune, it fades back to plain noise. COLOUR and the string's four
+                                top of the keyboard, where the string is too short to tune, it fades back to plain noise. COLOUR and the string's five
                                 knobs belong only to the noise channel, so the row highlight stays off when you point at them. The
                                 <a href="../presets/#what-ships">Space Cowboy</a> preset plucks it for its tremolo guitar, and KarplusStrong strikes
                                 it beside a lone fundamental.
@@ -1138,7 +1139,7 @@
                             <img
                                 loading="lazy"
                                 src="../overtonium-noise.webp"
-                                alt="Partials 31 and 32 beside the noise channel, from their tops to their faders. Where the partials have a number, a TUNE knob, a cents readout and the pitch modulation rows, the noise channel has a noise trace, the COLOUR knob and the string's STRING, DECAY, DAMP and POINT knobs. Every row from the envelope down is the same on all three."
+                                alt="Partials 31 and 32 beside the noise channel, from their tops to their faders. Where the partials have a number, a TUNE knob, a cents readout and the pitch modulation rows, the noise channel has a noise trace, the COLOUR knob and the string's STRING, DECAY, DAMP, POINT and GLIDE knobs. Every row from the envelope down is the same on all three."
                                 width="122"
                                 height="944"
                             />

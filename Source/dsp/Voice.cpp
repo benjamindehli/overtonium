@@ -451,6 +451,8 @@ void Voice::reset() noexcept {
 
   noise.env.reset();
   noise.ampLfo.reset();
+  noise.glideSemis = 0.0;
+  noise.glideStep = 0.0;
   noise.lowpassState = 0.0f;
   noise.lastGain = 0.0f;
   noise.gainPrimed = false;
@@ -640,6 +642,10 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
   {
     const auto &np = p.noise;
 
+    // At its own pitch, as the partials start. See above.
+    noise.glideSemis = 0.0;
+    noise.glideStep = 0.0;
+
     noise.velGain = velocityGain(np.velAmount, vel, p.global.velocityCurve);
 
     noise.delayScale = strikeDelayScale(np.strikeAmount, vel);
@@ -708,6 +714,7 @@ Voice::Pitches Voice::notePitches() const noexcept {
   for (int i = 0; i < kNumHarmonics; ++i)
     out[(size_t)i] = at + partials[(size_t)i].glideSemis;
 
+  out[(size_t)kNumHarmonics] = at + noise.glideSemis;
   return out;
 }
 
@@ -722,14 +729,18 @@ void Voice::startGlide(const Pitches &from,
   const double to = 12.0 * std::log2(baseFreq);
   const double blocksPerSecond = sampleRate / (double)kControlBlock;
 
-  for (int i = 0; i < kNumHarmonics; ++i) {
-    auto &pt = partials[(size_t)i];
+  // The partials, then the noise channel.
+  for (int i = 0; i <= kNumHarmonics; ++i) {
+    auto &semis =
+        i < kNumHarmonics ? partials[(size_t)i].glideSemis : noise.glideSemis;
+    auto &step =
+        i < kNumHarmonics ? partials[(size_t)i].glideStep : noise.glideStep;
     const double seconds = (double)glide.seconds[(size_t)i];
     const double offset = from[(size_t)i] - to;
 
     if (seconds <= 0.0 || std::abs(offset) < 1.0e-6) {
-      pt.glideSemis = 0.0;
-      pt.glideStep = 0.0;
+      semis = 0.0;
+      step = 0.0;
       continue;
     }
 
@@ -739,8 +750,8 @@ void Voice::startGlide(const Pitches &from,
                             ? seconds * std::abs(offset) / 12.0
                             : seconds;
 
-    pt.glideSemis = offset;
-    pt.glideStep = std::abs(offset) / std::max(1.0, span * blocksPerSecond);
+    semis = offset;
+    step = std::abs(offset) / std::max(1.0, span * blocksPerSecond);
   }
 }
 
@@ -2460,10 +2471,19 @@ bool Voice::renderNoise(float *left, float *right, int len,
           : tremoloGain(shared.amp != nullptr ? shared.amp[at + 1] : ownEnd,
                         np.amDepth);
 
-  // The noise is unpitched, so it takes its key from the first
-  // partial's, glide and all, as the resonator does.
-  const float keyGain = noise.keyboard.at(
-      np.keyAmount, (double)midiNote + partials[0].glideSemis);
+  // A block's step of its glide, taken before the block's pitch and key are
+  // read. The noise is drawn after the partials, which have taken this
+  // block's step by then, so a string given a partial's glide time keeps step
+  // with that partial.
+  if (!exactly(noise.glideSemis, 0.0)) {
+    const double remaining = std::abs(noise.glideSemis) - noise.glideStep;
+    noise.glideSemis =
+        remaining > 0.0 ? std::copysign(remaining, noise.glideSemis) : 0.0;
+  }
+
+  // The key it reads, carried by its own glide, as a partial's is.
+  const float keyGain =
+      noise.keyboard.at(np.keyAmount, (double)midiNote + noise.glideSemis);
 
   const float level =
       std::clamp(np.volume * noise.velGain +
@@ -2501,7 +2521,7 @@ bool Voice::renderNoise(float *left, float *right, int len,
   const double stringPitch =
       baseFreq *
       std::exp2(((double)(p.global.bendSemitones + noteBendSemitones) +
-                 partials[0].glideSemis + retuneSemis) /
+                 noise.glideSemis + retuneSemis) /
                 12.0);
   noise.lastFreq = stringOn ? stringPitch : 0.0;
 

@@ -4997,6 +4997,47 @@ void testGlide() {
           "is still travelling");
   }
 
+  // ---- the noise channel's string glides on its own time -------------------
+  {
+    // The string's pitch 0.2 s into a legato move up an octave on one voice,
+    // with the given glide times on the noise channel and on partial 1.
+    const auto stringHz = [&](float noiseGlide, float partialGlide) {
+      auto p = makeFlatParams(0.0f);
+      p.noise.volume = 0.5f;
+      p.noise.stringAmount = 1.0f;
+      p.noise.glideSeconds = noiseGlide;
+      p.osc[0].glideSeconds = partialGlide;
+      p.global.glideMode = GlideMode::Time;
+
+      Voice v;
+      v.prepare(sr, 1);
+      std::vector<float> vl((size_t)(0.2 * sr)), vr(vl.size());
+
+      v.noteOn(1, 48, 1.0f, p);
+      v.render(vl.data(), vr.data(), (int)(0.1 * sr), p, SharedModulation{});
+
+      const auto from = v.notePitches();
+      v.retune(1, 60, midiHz(60.0));
+      v.startGlide(from, GlideSettings::of(p));
+      v.render(vl.data(), vr.data(), (int)vl.size(), p, SharedModulation{});
+
+      return v.getStringFrequency();
+    };
+
+    const auto halfway = semisOff(stringHz(0.4f, 0.0f), 54.0);
+    const auto landed = semisOff(stringHz(0.0f, 0.4f), 60.0);
+
+    std::printf("  the string 0.2 s into an octave: %+.2f st off F#3 on a "
+                "0.4 s glide of its own, %+.2f off C4 with only partial 1 "
+                "gliding\n",
+                halfway, landed);
+
+    check(std::abs(halfway) < 0.1,
+          "the noise channel's string glides on its own time");
+    check(std::abs(landed) < 0.001,
+          "and lands at once when only partial 1 glides");
+  }
+
   // ---- a new note mid-glide starts from where the glide had got to ---------
   {
     auto p = base(0);

@@ -126,6 +126,7 @@ struct Applier {
         params::kStringDecayDefault);
     set(params::noiseParamId(params::stringDampSuffix), 0.4f);
     set(params::noiseParamId(params::stringPointSuffix), 0.25f);
+    set(params::noiseParamId(params::glideSuffix), 0.0f);
 
     // Every factory preset is voiced on the dB velocity curve.
     set(params::velocityCurveId, (float)VelocityCurve::Decibels);
@@ -463,6 +464,15 @@ int restore(APVTS &apvts, const juce::XmlElement &doc,
 
     if (const auto older = params::valueInOlderFiles(ranged->paramID))
       ranged->setValueNotifyingHost(ranged->convertTo0to1(*older));
+
+    // One that used to follow another takes that one's value from this file,
+    // which has been applied above. See params::sourceInOlderFiles.
+    if (const auto source = params::sourceInOlderFiles(ranged->paramID);
+        source.isNotEmpty())
+      if (auto *from = dynamic_cast<juce::RangedAudioParameter *>(
+              apvts.getParameter(source)))
+        ranged->setValueNotifyingHost(
+            ranged->convertTo0to1(from->convertFrom0to1(from->getValue())));
   }
 
   return applied;
@@ -835,6 +845,7 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.set("noise_amShape", 5.0f);
     ap.set("noise_attack", 0.1511f);
     ap.set("noise_colour", 0.2092f);
+    ap.set("noise_glide", 0.0643f);
     ap.set("noise_string", 0.069f);
     ap.set("noise_stringDamp", 0.7154f);
     ap.set("noise_stringDecay", 5.5012f);
@@ -1226,6 +1237,7 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.set("noise_colour", 0.4559f);
     ap.set("noise_decay", 2.8207f);
     ap.set("noise_delay", 0.0004f);
+    ap.set("noise_glide", 0.0272f);
     ap.set("noise_keyboard", 0.5297f);
     ap.set("noise_release", 0.8588f);
     ap.set("noise_strike", 0.0029f);

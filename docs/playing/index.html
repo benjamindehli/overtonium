@@ -6,7 +6,7 @@
         <title>Playing Overtonium: MPE, automation, macros and MIDI Learn</title>
         <meta
             name="description"
-            content="Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 918 parameters, macros and MIDI Learn."
+            content="Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 919 parameters, macros and MIDI Learn."
         />
         <meta name="author" content="Benjamin Dehli" />
         <meta name="robots" content="max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -21,7 +21,7 @@
         <meta property="og:title" content="Playing Overtonium: MPE, automation, macros and MIDI Learn" />
         <meta
             property="og:description"
-            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 918 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
+            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 919 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
         />
         <meta property="og:image" content="https://benjamindehli.github.io/overtonium/overtonium-card-playing.jpg" />
         <meta property="og:image:type" content="image/jpeg" />
@@ -33,7 +33,7 @@
         <meta name="twitter:title" content="Playing Overtonium: MPE, automation, macros and MIDI Learn" />
         <meta
             name="twitter:description"
-            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 918 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
+            content="MPE with pitch bend and pressure per note, legato, a glide on every channel with each partial on its own time, every entry in the Settings menu, automating Overtonium from a host with all 919 parameters listed by name and id, eight macros that each move a whole row of channels, and MIDI Learn on every control."
         />
         <meta name="twitter:image" content="https://benjamindehli.github.io/overtonium/overtonium-card-playing.jpg" />
         <meta name="twitter:image:alt" content="The Overtonium wordmark over the plugin window, captioned Playing." />
@@ -50,7 +50,7 @@
                 "@id": "https://benjamindehli.github.io/overtonium/playing/#webpage",
                 "url": "https://benjamindehli.github.io/overtonium/playing/",
                 "name": "Playing Overtonium: MPE, automation, macros and MIDI Learn",
-                "description": "Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 918 parameters, macros and MIDI Learn.",
+                "description": "Playing Overtonium: MPE, legato, glide on every channel, the Settings menu, automation with all 919 parameters, macros and MIDI Learn.",
                 "inLanguage": "en-GB",
                 "isPartOf": {
                     "@id": "https://benjamindehli.github.io/overtonium/#website"
@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-15",
+                "dateModified": "2026-12-20",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/playing/#breadcrumb"
                 }
@@ -731,8 +731,8 @@
                     <h2>Automating it from the host</h2>
 
                     <p>
-                        Nine hundred and eighteen parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials,
-                        twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with
+                        Nine hundred and nineteen parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials,
+                        twenty-four on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with
                         the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC,
                         come after all of them, so automation written before they existed keeps its place.
                     </p>
@@ -777,8 +777,8 @@
                     </div>
 
                     <p>
-                        The noise channel has twenty-three, two fewer than a partial. It is unpitched, so in place of tuning, pitch modulation, drift,
-                        glide and sync it has COLOUR and the four knobs of its string.
+                        The noise channel has twenty-four, one fewer than a partial. In place of tuning, pitch modulation, drift and sync it has
+                        COLOUR and the four knobs of its string. Its GLIDE is for the string, which has a pitch of its own.
                     </p>
 
                     <p>
@@ -801,7 +801,7 @@
                     <section class="parameter-list">
                         <h3 id="every-parameter">Every parameter</h3>
                         <p>
-                            All 918 as the host lists them, with a control that every partial or every macro carries given one row for all of them.
+                            All 919 as the host lists them, with a control that every partial or every macro carries given one row for all of them.
                             The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is
                             <a href="../parameters.json">parameters.json</a>, written by the plugin itself.
                         </p>
@@ -1285,7 +1285,7 @@
                                 </tbody>
                             </table>
                         </div>
-                        <p><strong>On the noise channel</strong>, twenty-three of them.</p>
+                        <p><strong>On the noise channel</strong>, twenty-four of them.</p>
                         <div class="scroll">
                             <table>
                                 <thead>
@@ -1440,6 +1440,12 @@
                                         <td><code>noise_keyboard</code></td>
                                         <td>24 dB/oct above C-1 to 24 dB/oct below C9</td>
                                         <td>0 dB/oct</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>Noise Glide</code></td>
+                                        <td><code>noise_glide</code></td>
+                                        <td>Off to 5.00 s</td>
+                                        <td>Off</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -1606,7 +1612,7 @@
 
                     <p>
                         Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the
-                        knob itself, where a host has you find <code>H17 AM Rate</code> in a list of 918 parameters, and it works the same way in
+                        knob itself, where a host has you find <code>H17 AM Rate</code> in a list of 919 parameters, and it works the same way in
                         every host.
                     </p>
 

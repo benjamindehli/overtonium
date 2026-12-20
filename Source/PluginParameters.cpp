@@ -543,7 +543,7 @@ juce::String noiseMacroParamId(int row) {
   const juce::String suffix = kMacroRows[(size_t)(row - 1)];
 
   for (const auto *pitched :
-       {tuneSuffix, glideSuffix, pmRateSuffix, pmDepthSuffix, driftSuffix})
+       {tuneSuffix, pmRateSuffix, pmDepthSuffix, driftSuffix})
     if (suffix == pitched)
       return {};
 
@@ -1520,6 +1520,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<BoolP>(juce::ParameterID{syncGlideId, 1},
                                      "Glide Sweeps Sync", false));
 
+  // The noise channel's glide, for its string and its KEYBOARD row, on the end
+  // so existing automation keeps its place. The same range as a partial's.
+  // Part of the patch. See sourceInOlderFiles.
+  layout.add(std::make_unique<FloatP>(
+      juce::ParameterID{noiseParamId(glideSuffix), 1}, "Noise Glide",
+      expRange(0.0f, kMaxGlideSeconds, 0.4f), 0.0f,
+      FAttr()
+          .withStringFromValueFunction(glideText)
+          .withValueFromStringFunction(glideValue)));
+
   return layout;
 }
 
@@ -1535,6 +1545,13 @@ std::optional<float> valueInOlderFiles(juce::StringRef id) {
     return 0.0f;
 
   return std::nullopt;
+}
+
+juce::String sourceInOlderFiles(juce::StringRef id) {
+  if (id == juce::StringRef(noiseParamId(glideSuffix)))
+    return oscParamId(glideSuffix, 0);
+
+  return {};
 }
 
 namespace {
@@ -1609,6 +1626,7 @@ constexpr NoiseRow kNoiseRows[] = {
      &NoiseParams::stringDamp},
     {stringPointSuffix, &Cache::NoiseChannel::stringPoint,
      &NoiseParams::stringPoint},
+    {glideSuffix, &Cache::NoiseChannel::glide, &NoiseParams::glideSeconds},
 };
 
 // Every pointer the cache keeps for a channel is in its table.

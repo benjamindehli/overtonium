@@ -228,8 +228,8 @@ bool macroReaches(int scope, int index0, std::uint32_t selected = 0);
 bool macroReachesNoise(int scope);
 
 /// Which of the noise channel's parameters a macro row drives, such as
-/// "noise_attack", or an empty string for a row it lacks: TUNE, glide, PITCH
-/// MOD rate and depth and drift.
+/// "noise_attack", or an empty string for a row it lacks: TUNE, PITCH MOD rate
+/// and depth and drift.
 juce::String noiseMacroParamId(int row);
 
 /// This channel's share of a macro. Shared by the snapshot and the window so
@@ -463,6 +463,7 @@ struct Cache {
     std::atomic<float> *stringDecay = nullptr;
     std::atomic<float> *stringDamp = nullptr;
     std::atomic<float> *stringPoint = nullptr;
+    std::atomic<float> *glide = nullptr;
   };
 
   NoiseChannel noise{};
@@ -634,6 +635,13 @@ inline const std::array<const char *, 16> kSessionParamIds{
 /// zero, so an old preset file is level across the keys, and SYNC and Glide
 /// Sweeps Sync read as off. Returns a plain value.
 std::optional<float> valueInOlderFiles(juce::StringRef id);
+
+/// The parameter whose value another takes when a saved session or preset file
+/// comes from before it existed, for one that used to follow another. The
+/// noise channel's glide takes partial 1's, which its string and KEYBOARD row
+/// followed until it had its own. Returns an empty string for every other
+/// parameter.
+juce::String sourceInOlderFiles(juce::StringRef id);
 
 /// Whether `id` is one of those.
 inline bool isSessionParam(juce::StringRef id) {
