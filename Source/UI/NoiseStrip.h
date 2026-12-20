@@ -58,7 +58,7 @@ public:
 
   /// As ChannelStrip::setMacroTint, for the rows the noise channel has. A
   /// role it lacks is ignored.
-  void setMacroTint(Role, juce::Colour, float result);
+  void setMacroTint(Role, juce::Colour, float result, int number);
 
   /// The knob for a role, or nullptr for one the noise channel lacks. The
   /// tuning row's knob is COLOUR, which stays outside the macros' reach, so it

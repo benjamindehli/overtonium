@@ -184,6 +184,11 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
   setTooltip("Noise channel. Same envelope, tremolo, velocity, keyboard and "
              "aftertouch as a partial, and a string it can strike, tuned to "
              "the note.");
+
+  // Last, after the reading STRIKE sets for itself.
+  for (int r = 0; r < kNumRoles; ++r)
+    if (auto *slider = sliderForRole((Role)r))
+      showMacroInReading(*slider);
 }
 
 void NoiseStrip::setUpKnob(juce::Slider &s, const char *suffix,
@@ -511,9 +516,10 @@ juce::Slider *NoiseStrip::sliderForRole(Role role) {
   return nullptr;
 }
 
-void NoiseStrip::setMacroTint(Role role, juce::Colour tint, float result) {
+void NoiseStrip::setMacroTint(Role role, juce::Colour tint, float result,
+                              int number) {
   if (auto *slider = sliderForRole(role))
-    applyMacroTint(*slider, tint, result);
+    applyMacroTint(*slider, tint, result, number);
 }
 
 } // namespace ovt::ui

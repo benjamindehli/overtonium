@@ -271,6 +271,8 @@ Three macros, each a line of colour, row, scope, curve and amount.
 
 With a macro at rest the two are in the same place, so a macro you have assigned and left at rest looks the same as an unassigned one.
 
+**Pointing at a control names its macro.** The popup shows the macro's number after the value, as in _250 ms, Macro 3_, so the number tells you which macro it is as well as the colour. It does so on a silenced channel, where the ring is dark, and with a macro that wears no colour. A screen reader reads the same with the control's value.
+
 On a [silenced channel](https://benjamindehli.github.io/overtonium/controls/#silenced) the macro's ring and columns go dark with the rest of the strip, and only the pointer and the fader cap still show the patch's value.
 
 The amount runs from -1 to +1 whatever it controls, so a macro can always push a control either way from the patch's value. It moves each control by a proportion of its own range. This matters most on a row like decay, which runs from a thousandth of a second to twenty seconds. Adding the same number of seconds would be a twentyfold change at one end and a barely audible change at the other.

@@ -30,7 +30,7 @@ These are described as what you would run into.
 
 **The plugin's own window needs a pointer.** Its controls are reached with a mouse or trackpad. Keyboard focus stays on the editor as a whole, and the only keys it handles are undo and redo. Moving between controls with Tab and a focus indicator are both still to be built. Every control can be reached from the host's generic parameter view, and from MIDI Learn, but that is a way around the problem. This is the largest barrier in the project, and solving it is still a long way off.
 
-**Which macro controls a knob is shown only by colour.** A knob under a macro lights its ring in that macro's colour, and that colour is the only cue. On a channel that is muted or silenced by a solo the ring goes dark, so the colour is gone there too. If the eight colours look alike to you, the macro panel lists which rows and channels each macro reaches, and the macro knobs in the Playing bar name the row each one targets. The knob itself shows only the colour.
+**At a glance, which macro controls a knob is shown by colour.** A knob under a macro lights its ring in that macro's colour. On a channel that is muted or silenced by a solo the ring goes dark, so the colour is gone there too. Pointing at a knob or a fader names the macro after the value in its popup, as in "250 ms, Macro 3", on a silenced channel too, and a screen reader reads the same with the control's value. The macro panel lists which rows and channels each macro reaches, and the macro knobs in the Playing bar name the row each one targets.
 
 **The window keeps its own size when the operating system's text size changes.** It has its own zoom, in the Settings menu, which scales the whole window, text and controls together.
 
@@ -42,7 +42,7 @@ These are described as what you would run into.
 
 [WCAG 2.2 Level AA](https://www.w3.org/TR/WCAG22) is the target for the site. It guides the work, and meeting it is still the aim.
 
-The plugin needs goals of its own, because WCAG is written for web content and a plugin window is native desktop software. The goals for the plugin are keyboard navigation of the mixer, a focus indicator that works on a panel this dense, and a second cue for the macro colours.
+The plugin needs goals of its own, because WCAG is written for web content and a plugin window is native desktop software. The goals for the plugin are keyboard navigation of the mixer, a focus indicator that works on a panel this dense, and a second cue for the macro colours that shows without pointing at a control.
 
 ## If you contribute
 

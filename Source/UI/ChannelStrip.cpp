@@ -406,6 +406,12 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
              intervalName(info.pitchClass) + "\n" +
              juce::String(info.etSemitones) +
              " semitones above the played note\n" + tuning);
+
+  // Last, after the readings STRIKE and the pitch modulation knobs set for
+  // themselves.
+  for (int r = 0; r < kNumRoles; ++r)
+    if (auto *slider = sliderForRole((Role)r))
+      showMacroInReading(*slider);
 }
 
 void ChannelStrip::setUpKnob(LinkableSlider &s, Role role, juce::Colour fill) {
@@ -640,7 +646,8 @@ LinkableSlider *ChannelStrip::sliderForRole(Role role) {
   }
 }
 
-void ChannelStrip::setMacroTint(Role role, juce::Colour tint, float result) {
+void ChannelStrip::setMacroTint(Role role, juce::Colour tint, float result,
+                                int number) {
   const auto at = (size_t)role;
 
   if (at >= macroTint.size())
@@ -654,13 +661,14 @@ void ChannelStrip::setMacroTint(Role role, juce::Colour tint, float result) {
   const bool sameColour = macroTint[at] == tint;
   const bool sameResult = std::abs(macroResult[at] - result) < 1.0e-4f;
 
-  if (sameColour && sameResult)
+  if (sameColour && sameResult && macroNumber[at] == number)
     return;
 
   macroTint[at] = tint;
   macroResult[at] = result;
+  macroNumber[at] = number;
 
-  applyMacroTint(*slider, tint, result);
+  applyMacroTint(*slider, tint, result, number);
 }
 
 void ChannelStrip::setLinkGlow(Role role, float amount, bool accent) {

@@ -16,10 +16,20 @@ class StripColumn : public juce::Component, public juce::SettableTooltipClient {
 public:
   /// Colours a knob's ring for the macro driving it and marks where the macro
   /// puts it, or clears both for a transparent @p tint. Read by the look and
-  /// feel. See drawRotarySlider.
+  /// feel. See drawRotarySlider. Also keeps the macro's number for the
+  /// control's reading. See showMacroInReading.
   /// @param result  where the macro puts the control, 0 to 1 of its travel.
-  /// @returns true when anything changed and the knob was repainted.
-  static bool applyMacroTint(juce::Slider &, juce::Colour tint, float result);
+  /// @param number  the macro driving it, counted from 1, or 0 for none.
+  /// @returns true when anything changed.
+  static bool applyMacroTint(juce::Slider &, juce::Colour tint, float result,
+                             int number);
+
+  /// Adds the number of the macro driving @p slider to its reading, as in
+  /// "250 ms, Macro 3", so the colour is never the only sign of which macro
+  /// it is. The reading is what the value bubble shows while the pointer is
+  /// on the control, and what a screen reader reads as its value. Call after
+  /// the slider's attachment, which sets the plain reading.
+  static void showMacroInReading(juce::Slider &);
 
   /// Which groups of rows are folded away. Set by the editor on every column
   /// at once, since the rows are shared across the whole mixer.
