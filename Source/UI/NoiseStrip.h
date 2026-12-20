@@ -95,17 +95,16 @@ private:
       offLevel, release, amRate, amDepth, velocity, keyboard, aftertouch, pan,
       volume;
 
-  /// The string the noise strikes, in the rows a partial's pitch modulation
-  /// takes. Each has its own caption, since the gutter names those rows for
-  /// the partials.
-  juce::Slider stringAmount, stringDecay, stringDamp, stringPoint;
-  std::array<juce::Rectangle<int>, 4> stringCaptions{};
+  /// The string the noise strikes and its glide, under the colour knob in the
+  /// rows a partial's tuning and pitch modulation take. Each of the six has
+  /// its own caption, since the gutter names those rows for the partials.
+  juce::Slider stringAmount, stringDecay, stringDamp, stringPoint, glide;
+  std::array<juce::Rectangle<int>, 6> captions{};
   /// The tremolo's shape.
   ShapeButton amShape;
 
   MuteSoloButton muteButton, soloButton;
-  /// COLOUR is a word, so it is a label. The level is drawn as a partial's is.
-  juce::Label colourReadout;
+  /// The level, drawn as a partial's is.
   SegmentDisplay levelReadout{{}};
   LevelMeter meter;
   ActivityLamp envLamp, keyOffLamp, tremoloLamp;

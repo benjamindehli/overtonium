@@ -168,6 +168,11 @@ struct NoiseParams {
   float stringDamp = 0.4f;   ///< 0 bright to 1 dark
   float stringPoint = 0.25f; ///< 0 struck near the end to 1 in the middle
 
+  /// How long the string takes to reach a new note, or how long an octave
+  /// takes under Rate, as OscParams::glideSeconds is for a partial. The
+  /// channel's KEYBOARD row follows the same glide. See Voice::startGlide.
+  float glideSeconds = 0.0f;
+
   bool audible = true;
 };
 

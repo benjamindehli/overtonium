@@ -1,6 +1,6 @@
 Page: Playing Overtonium: MPE, automation, macros and MIDI Learn
 URL: https://benjamindehli.github.io/overtonium/playing/
-Last changed: 2026-12-15
+Last changed: 2026-12-20
 
 # Playing Overtonium
 
@@ -107,7 +107,7 @@ The safety clip is the exception in this table, and the master fader is the exce
 
 ## Automating it from the host
 
-Nine hundred and eighteen parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials, twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
+Nine hundred and nineteen parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials, twenty-four on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
 
 Every per-channel name includes its channel, so you can search a parameter list either way. Type `H7` to find that partial, or type `Tune` to find that row across the whole mixer. A screen reader reads the same names, which is why they are words.
 
@@ -119,7 +119,7 @@ Every per-channel name includes its channel, so you can search a parameter list 
 | The noise channel's brightness  | `Noise Colour`         |
 | How long the echo's repeats are | `Echo Time`            |
 
-The noise channel has twenty-three, two fewer than a partial. It is unpitched, so in place of tuning, pitch modulation, drift, glide and sync it has COLOUR and the four knobs of its string.
+The noise channel has twenty-four, one fewer than a partial. In place of tuning, pitch modulation, drift and sync it has COLOUR and the four knobs of its string. Its GLIDE is for the string, which has a pitch of its own.
 
 Everything in Settings is in the list too, even though presets leave it alone. The temperament, the polyphony and the bend range can all be automated, so a host can change the temperament partway through a piece.
 
@@ -129,7 +129,7 @@ LINK is a mouse tool, outside the sound, and it lives in the panel alone. A LINK
 
 ### Every parameter
 
-All 918 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
+All 919 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
 
 **Global**, forty-seven of them.
 
@@ -213,7 +213,7 @@ All 918 as the host lists them, with a control that every partial or every macro
 | `H1 Keyboard to H32 Keyboard`               | `h01_keyboard to h32_keyboard`     | 24 dB/oct above C-1 to 24 dB/oct below C9                                                                                                                                                                                                                                                                                                                                                                                                                                                        | 0 dB/oct                                           |
 | `H1 Sync to H32 Sync`                       | `h01_sync to h32_sync`             | Off or on                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Off                                                |
 
-**On the noise channel**, twenty-three of them.
+**On the noise channel**, twenty-four of them.
 
 | What the host calls it  | Id                  | Range                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Default  |
 | ----------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
@@ -240,6 +240,7 @@ All 918 as the host lists them, with a control that every partial or every macro
 | `Noise String Damp`     | `noise_stringDamp`  | 0 % to 100 %                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 40 %     |
 | `Noise String Point`    | `noise_stringPoint` | 0 % to 100 %                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 25 %     |
 | `Noise Keyboard`        | `noise_keyboard`    | 24 dB/oct above C-1 to 24 dB/oct below C9                                                                                                                                                                                                                                                                                                                                                                                                                        | 0 dB/oct |
+| `Noise Glide`           | `noise_glide`       | Off to 5.00 s                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Off      |
 
 **On every macro**, six controls, each one on all eight macros.
 
@@ -282,7 +283,7 @@ A full sweep reaches the ends of the range, so if the patch value is already nea
 
 **Right-click any control and choose MIDI Learn**, then move something on your controller. A violet ring marks the control while it waits, so you can see which control is listening at a glance. Only one control can wait at a time. Right-click the same control afterwards and the menu shows which controller moves it, with options to remove the binding or bind a different one. In the mixer these items are below the LINK settings in the right-click menu. On the top bar, the Playing and Tuning bars and the noise channel, they have a menu of their own, because all of these sit outside the series LINK gangs.
 
-Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 918 parameters, and it works the same way in every host.
+Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 919 parameters, and it works the same way in every host.
 
 **Eighteen controllers are reserved**, because the instrument already uses them and your playing depends on them. Controller 1 is the mod wheel, which can drive aftertouch. 64 and 66 are the sustain and sostenuto pedals. 74 is the slide axis, the easiest to bind by accident because it moves whenever a finger moves on an MPE keyboard. Controllers 6, 38, 98, 99, 100 and 101 are how a keyboard tells the instrument what kind of keyboard it is. 120 to 127 are the channel mode messages, which stop notes, reset controllers and switch modes. Some hosts send 121 when the transport stops. If you arm a knob and then touch the slide to steady a note, the note is steadied and the knob keeps waiting.
 
