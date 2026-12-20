@@ -1,6 +1,6 @@
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-16
+Last changed: 2026-12-20
 
 # Overtonium effects
 
@@ -129,6 +129,8 @@ AGE means something different on each machine. On the tape it is wear: the high 
 [Image: A bucket brigade delay chip in a socket on an orange circuit board, among capacitors, resistors and two white trimmers, one marked BIAS.]
 
 A bucket brigade chip in a delay, the kind of line BBD is modelled on.
+
+**Time follows tempo**, at the foot of the echo menu, sets the repeats to a note value timed by the host's tempo. The time knob's caption then reads BEAT, and the knob goes from 1/32 at the left end, through the dotted and triplet values, to 1/1 at the right end. Its reading names the value, such as 1/8 dotted. When the host changes tempo, the repeats slide to the new time the same way they do when you turn the knob. A host that sends no tempo leaves it at 120 BPM. The setting is part of the patch, so a preset saves it.
 
 ## Reverb
 

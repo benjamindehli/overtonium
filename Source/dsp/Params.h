@@ -52,6 +52,9 @@ struct OscParams {
   // Pitch
   float tuneBlend = 0.0f; ///< 0 = equal temperament, 1 = just intonation
   float pmRateHz = 4.0f;
+  /// The note value the pitch modulator follows, in quarter notes, or 0 when
+  /// it runs at pmRateHz. See tempo::follow.
+  float pmBeats = 0.0f;
   LfoShape pmShape = LfoShape::Sine;
   float pmDepthCents = 0.0f;
   /// The partial, 0 to 31, or the noise channel at kNoiseSource, whose wave
@@ -99,6 +102,8 @@ struct OscParams {
   float swell = 0.005f;
   float offLevel = 0.0f;
   float amRateHz = 4.0f;
+  /// As pmBeats, for the amplitude modulator.
+  float amBeats = 0.0f;
   LfoShape amShape = LfoShape::Sine;
   float amDepth = 0.0f; ///< 0..1 tremolo depth
   /// The partial, 0 to 31, or the noise channel at kNoiseSource, whose wave
@@ -150,6 +155,8 @@ struct NoiseParams {
   float offLevel = 0.0f;
   float release = 0.400f;
   float amRateHz = 4.0f;
+  /// As OscParams::amBeats.
+  float amBeats = 0.0f;
   LfoShape amShape = LfoShape::Sine;
   float amDepth = 0.0f;
   /// The partial, 0 to 31, whose wave multiplies the channel in place of the
@@ -179,6 +186,10 @@ struct NoiseParams {
 /// A per-block snapshot of everything outside the channel strips.
 struct GlobalParams {
   float masterGain = 0.25f; ///< linear
+
+  /// The host's tempo, in quarter notes a minute, which the note values in
+  /// pmBeats, amBeats and the echo's beats are played at. See tempo::follow.
+  double tempoBpm = 120.0;
 
   /// How the keyboard is tuned, as opposed to how the partials above each note
   /// are. See Temperament.h.
@@ -309,7 +320,10 @@ struct EchoParams {
   EchoType type = EchoType::Tape;
   float mix = 0.25f;         ///< 0 dry, 1 fully wet
   float timeSeconds = 0.35f; ///< distance between the heads
-  float feedback = 0.35f;    ///< 0..0.95, how much goes round again
+  /// The note value the time follows, in quarter notes, or 0 when it is
+  /// timeSeconds. See tempo::follow.
+  float beats = 0.0f;
+  float feedback = 0.35f; ///< 0..0.95, how much goes round again
   /// How worn the machine is, 0 to 1.
   ///
   /// On tape: less top end on every pass, more motor wander and more

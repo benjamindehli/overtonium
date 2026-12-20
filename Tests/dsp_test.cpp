@@ -40,6 +40,7 @@
 #include "dsp/SynthEngine.h"
 #include "dsp/TapeEcho.h"
 #include "dsp/Temperament.h"
+#include "dsp/Tempo.h"
 #include "dsp/Voice.h"
 #include "dsp/Wobble.h"
 
@@ -11501,6 +11502,139 @@ void testFallAndRise() {
   }
 }
 
+/// The note values the rates and the echo time follow: the knob's travel picks
+/// one, the tempo turns it into a rate or a time, and a shared modulator lines
+/// up with the song while the host plays.
+void testTempo() {
+  section("Following the tempo");
+
+  // ---- the tables ---------------------------------------------------------
+  bool faster = true;
+  for (size_t i = 1; i < tempo::kRateValues.size(); ++i)
+    faster =
+        faster && tempo::kRateValues[i].beats < tempo::kRateValues[i - 1].beats;
+
+  bool longer = true;
+  for (size_t i = 1; i < tempo::kEchoValues.size(); ++i)
+    longer =
+        longer && tempo::kEchoValues[i].beats > tempo::kEchoValues[i - 1].beats;
+
+  check(faster && longer, "the rates get faster and the echo times longer "
+                          "along the knob's travel");
+
+  check(std::string(tempo::at(tempo::kRateValues, 0.0).name) == "4 bars" &&
+            std::string(tempo::at(tempo::kRateValues, 1.0).name) == "1/32" &&
+            std::string(tempo::at(tempo::kEchoValues, 0.0).name) == "1/32" &&
+            std::string(tempo::at(tempo::kEchoValues, 1.0).name) == "1/1",
+        "the ends of the knob are the ends of each table");
+
+  // Equal steps: each value takes a sixteenth of a RATE knob's travel.
+  check(std::string(tempo::at(tempo::kRateValues, 7.5 / 16.0).name) == "1/4" &&
+            std::string(tempo::at(tempo::kRateValues, 10.5 / 16.0).name) ==
+                "1/8",
+        "the knob picks a value in equal steps");
+
+  // ---- rates and times ----------------------------------------------------
+  {
+    auto p = makeFlatParams(0.0f);
+    p.osc[0].pmBeats = 1.0f;
+    p.osc[1].amBeats = 0.5f;
+    p.osc[2].pmRateHz = 3.0f;
+    p.noise.amBeats = 4.0f;
+    p.echo.beats = 0.75f;
+    tempo::follow(p, 120.0);
+
+    check(std::abs(p.osc[0].pmRateHz - 2.0f) < 1.0e-5f &&
+              std::abs(p.osc[1].amRateHz - 4.0f) < 1.0e-5f &&
+              std::abs(p.noise.amRateHz - 0.5f) < 1.0e-5f &&
+              std::abs(p.osc[2].pmRateHz - 3.0f) < 1.0e-6f,
+          "at 120 BPM a quarter note is 2 Hz, an eighth 4 Hz and a bar "
+          "0.5 Hz, and a channel without a note value keeps its hertz");
+
+    check(std::abs(p.echo.timeSeconds - 0.375f) < 1.0e-5f,
+          "a dotted eighth at 120 BPM is 375 ms of echo (" +
+              std::to_string(p.echo.timeSeconds) + ")");
+
+    p.echo.beats = 4.0f;
+    tempo::follow(p, 30.0);
+    check(std::abs(p.echo.timeSeconds - echo::kMaxTimeSeconds) < 1.0e-6f,
+          "and a note value longer than the echo holds is held at its "
+          "longest");
+  }
+
+  // ---- the phase ----------------------------------------------------------
+  {
+    Xorshift rng{1u};
+    Lfo lfo;
+    lfo.reset();
+    lfo.moveTo(rng, 0.3);
+    const auto forward = lfo.value(LfoShape::Sawtooth);
+    lfo.moveTo(rng, 0.1);
+    const auto back = lfo.value(LfoShape::Sawtooth);
+
+    check(std::abs(forward - (2.0f * 0.3f - 1.0f)) < 1.0e-5f &&
+              std::abs(back - (2.0f * 0.1f - 1.0f)) < 1.0e-5f,
+          "a modulator moves to the song's phase, forward and back");
+  }
+
+  // A shared tremolo on a quarter note, half a beat apart in the song, is half
+  // a cycle apart: one starts at full level, the other at the bottom of its
+  // dip. Stopped, the two run alike.
+  {
+    constexpr double sr = 48000.0;
+
+    const auto levelAt = [&](double songBeats, bool playing) {
+      const auto owner = std::make_unique<SynthEngine>();
+      auto &engine = *owner;
+      engine.prepare(sr);
+      engine.setPolyphony(8);
+
+      auto p = makeFlatParams(0.0f);
+      for (auto &o : p.osc)
+        o.audible = false;
+
+      p.osc[0].audible = true;
+      p.osc[0].volume = 1.0f;
+      p.osc[0].amDepth = 1.0f;
+      p.osc[0].amShape = LfoShape::Sine;
+      p.osc[0].amBeats = 1.0f;
+      p.global.ampModInPhase = true;
+      tempo::follow(p, 120.0);
+
+      engine.noteOn(57, 1.0f, p);
+
+      // Past the attack, then a sixteenth of the beat measured.
+      std::vector<float> l(512, 0.0f), r(512, 0.0f);
+      for (int b = 0; b < 4; ++b) {
+        engine.setTransport(songBeats, playing);
+        engine.render(l.data(), r.data(), 512, p);
+      }
+
+      engine.setTransport(songBeats, playing);
+      engine.render(l.data(), r.data(), 512, p);
+
+      double sum = 0.0;
+      for (auto x : l)
+        sum += (double)x * (double)x;
+
+      return std::sqrt(sum / (double)l.size());
+    };
+
+    const auto onBeat = levelAt(0.0, true);
+    const auto offBeat = levelAt(0.5, true);
+    const auto stoppedA = levelAt(0.0, false);
+    const auto stoppedB = levelAt(0.5, false);
+
+    check(onBeat > 4.0 * offBeat,
+          "playing, a shared quarter-note tremolo is at full level on the "
+          "beat and at the bottom of its dip half a beat later (" +
+              std::to_string(onBeat) + " and " + std::to_string(offBeat) + ")");
+
+    check(std::abs(stoppedA - stoppedB) < 1.0e-6 * (1.0 + stoppedA),
+          "stopped, the song's position leaves it alone");
+  }
+}
+
 /// Every shape keeps the output step-free, the square ones included, since the
 /// gain ramps across a control block and an edge arrives as a slew of two
 /// thirds of a millisecond. Measured against the slope of the tone itself.
@@ -15959,6 +16093,7 @@ int main() {
   testVoiceAllocation();
   testLegato();
   testGlide();
+  testTempo();
   testTopLineLegato();
   testOneVoicePerKey();
   testPerNoteChannels();

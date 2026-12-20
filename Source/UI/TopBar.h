@@ -244,6 +244,10 @@ public:
   /// The version line the Settings menu shows. Public for the tests.
   static juce::String versionLine();
 
+  /// Applies what buildEchoMenu came back with. Zero means dismissed. Public
+  /// so a test can choose an item.
+  void chooseEcho(int id);
+
 private:
   /// Whether an effect's knobs show a lit ring, which they do only while the
   /// stage is in the signal.
@@ -252,9 +256,6 @@ private:
   /// The colour a group's rings light in, which is its button's.
   static void setRingColour(juce::Slider &, juce::Colour);
   static void setRingColour(std::vector<Control> &controls, juce::Colour);
-
-  /// Applies what buildEchoMenu came back with. Zero means dismissed.
-  void chooseEcho(int id);
 
   /// The same for the reverb.
   void chooseReverb(int id);

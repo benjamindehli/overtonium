@@ -372,7 +372,7 @@ Hold the pointer over a row's name in the gutter to see what the row does. The t
 
 Both per-partial modulators have a shape as well as a rate and a depth. You pick the shape from a small drawing of the wave between the two knobs. Click it to see the list by name. Pitch has eight shapes that cycle and two that play once per note, and amplitude has seven. Each channel has its own, the noise channel included, so the fifth partial can switch on and off while the fourth swells smoothly.
 
-[Image: The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the L, T and G buttons.]
+[Image: The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the shared switch beside shape, the tempo switch beside rate, and the L, T and G buttons.]
 
 The first eight channels on the eight cycling pitch shapes.
 
@@ -390,7 +390,7 @@ The first eight channels on the eight cycling pitch shapes.
 
 **Amplitude has only one square.** A tremolo only ever lowers the level set by the fader, so it already moves in one direction, as a unipolar shape does. The one square switches across the whole depth. For the same reason, every amplitude shape starts a quarter of a cycle ahead. A note begins at full level and then dips. Starting from the middle of the cycle would leave it half attenuated.
 
-[Image: The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs.]
+[Image: The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs. The caption gutter on the left holds the shared switch beside shape and the tempo switch beside rate.]
 
 The seven amplitude shapes, so the eighth channel starts again at the sine.
 
@@ -419,6 +419,16 @@ LINK works on values. It moves a value across the series along a weighted curve,
 Each channel keeps its own rate and shape either way. Sharing gives one modulator per channel, so a patch built on thirty-two unrelated rates still sounds the same with the switch on. The switch is part of the patch, so a preset saves it. Both switches stay off until a patch turns them on.
 
 The switch lights when its modulator is shared, so a preset with a shared tremolo shows it on the panel as well as in the menu. There is one switch per modulator, and it applies to all thirty-three channels.
+
+## Following the tempo
+
+Each of the two modulators has a switch beside its RATE caption on the left of the mixer, marked with a crotchet. Lit, every channel's RATE for that modulator follows the host's tempo, and the knob picks a note value in place of a frequency. It goes from 4 bars at the left end, through 1/1, 1/2, 1/4 and their dotted and triplet values, to 1/32 at the right end. The knob's reading names the value, such as 1/4 or 1/8 dotted, and so does the parameter in the host.
+
+The switch uses the same RATE knob and the same parameter, so turning it on and off moves no knob. A knob at the middle that reads a few hertz with the switch off reads a quarter or an eighth with it on. A macro on RATE steps through the note values. While Fall or Rise is chosen, RATE is a time that follows the tempo too, so a fall can take exactly one beat.
+
+With **Shared by all notes** on as well, the modulator keeps in step with the song while the host plays, so a quarter-note tremolo dips on every beat wherever playback starts. Stopped, it runs freely at the same rate. A modulator that each note starts for itself keeps the rate and starts with its key. A host that sends no tempo leaves it at 120 BPM.
+
+The switches are part of the patch, so a preset saves them. Both are off until you turn them on, and each applies to all thirty-three channels. The echo's time has a switch of its own, in the echo menu. See [Echo](https://benjamindehli.github.io/overtonium/effects/#echo).
 
 ## Sync to the note
 
@@ -606,7 +616,7 @@ The noise channel, after partial 32.
 
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-16
+Last changed: 2026-12-20
 
 # Overtonium effects
 
@@ -735,6 +745,8 @@ AGE means something different on each machine. On the tape it is wear: the high 
 [Image: A bucket brigade delay chip in a socket on an orange circuit board, among capacitors, resistors and two white trimmers, one marked BIAS.]
 
 A bucket brigade chip in a delay, the kind of line BBD is modelled on.
+
+**Time follows tempo**, at the foot of the echo menu, sets the repeats to a note value timed by the host's tempo. The time knob's caption then reads BEAT, and the knob goes from 1/32 at the left end, through the dotted and triplet values, to 1/1 at the right end. Its reading names the value, such as 1/8 dotted. When the host changes tempo, the repeats slide to the new time the same way they do when you turn the knob. A host that sends no tempo leaves it at 120 BPM. The setting is part of the patch, so a preset saves it.
 
 ## Reverb
 
@@ -901,7 +913,7 @@ The safety clip is the exception in this table, and the master fader is the exce
 
 ## Automating it from the host
 
-Nine hundred and nineteen parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials, twenty-four on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
+Nine hundred and twenty-two parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials, twenty-four on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
 
 Every per-channel name includes its channel, so you can search a parameter list either way. Type `H7` to find that partial, or type `Tune` to find that row across the whole mixer. A screen reader reads the same names, which is why they are words.
 
@@ -923,9 +935,9 @@ LINK is a mouse tool, outside the sound, and it lives in the panel alone. A LINK
 
 ### Every parameter
 
-All 919 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
+All 922 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
 
-**Global**, forty-seven of them.
+**Global**, fifty of them.
 
 | What the host calls it | Id | Range | Default |
 |---|---|---|---|
@@ -976,6 +988,9 @@ All 919 as the host lists them, with a control that every partial or every macro
 | `Velocity Curve` | `velocityCurve` | Classic, dB | dB |
 | `Follow MTS-ESP` | `mtsFollow` | Off or on | On |
 | `Glide Sweeps Sync` | `syncGlide` | Off or on | Off |
+| `Pitch Mod Rate Follows Tempo` | `pmTempo` | Off or on | Off |
+| `Amp Mod Rate Follows Tempo` | `amTempo` | Off or on | Off |
+| `Echo Time Follows Tempo` | `echoTempo` | Off or on | Off |
 
 **On every partial**, twenty-five controls, each one on all 32 partials.
 
@@ -1079,7 +1094,7 @@ A full sweep reaches the ends of the range, so if the patch value is already nea
 
 **Right-click any control and choose MIDI Learn**, then move something on your controller. A violet ring marks the control while it waits, so you can see which control is listening at a glance. Only one control can wait at a time. Right-click the same control afterwards and the menu shows which controller moves it, with options to remove the binding or bind a different one. In the mixer these items are below the LINK settings in the right-click menu. On the top bar, the Playing and Tuning bars and the noise channel, they have a menu of their own, because all of these sit outside the series LINK gangs.
 
-Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 919 parameters, and it works the same way in every host.
+Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 922 parameters, and it works the same way in every host.
 
 **Eighteen controllers are reserved**, because the instrument already uses them and your playing depends on them. Controller 1 is the mod wheel, which can drive aftertouch. 64 and 66 are the sustain and sostenuto pedals. 74 is the slide axis, the easiest to bind by accident because it moves whenever a finger moves on an MPE keyboard. Controllers 6, 38, 98, 99, 100 and 101 are how a keyboard tells the instrument what kind of keyboard it is. 120 to 127 are the channel mode messages, which stop notes, reset controllers and switch modes. Some hosts send 121 when the transport stops. If you arm a knob and then touch the slide to steady a note, the note is steadied and the knob keeps waiting.
 

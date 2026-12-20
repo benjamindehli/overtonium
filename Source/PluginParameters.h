@@ -81,6 +81,13 @@ inline constexpr const char *mtsFollowId = "mtsFollow";
 /// where off the note glides with the partial. Part of the patch.
 inline constexpr const char *syncGlideId = "syncGlide";
 
+/// Whether every channel's pitch modulator, its amplitude modulator, or the
+/// echo follows the host's tempo, where the RATE and TIME knobs pick a note
+/// value. Part of the patch. See ovt::tempo.
+inline constexpr const char *pmTempoId = "pmTempo";
+inline constexpr const char *amTempoId = "amTempo";
+inline constexpr const char *echoTempoId = "echoTempo";
+
 /// The longest a retune can take, in seconds.
 inline constexpr float kMaxAdaptiveRetuneSeconds = 1.0f;
 
@@ -526,6 +533,15 @@ struct Cache {
   std::atomic<float> *lofiBits = nullptr;
   std::atomic<float> *pmInPhase = nullptr;
   std::atomic<float> *amInPhase = nullptr;
+  std::atomic<float> *pmTempo = nullptr;
+  std::atomic<float> *amTempo = nullptr;
+  std::atomic<float> *echoTempo = nullptr;
+
+  /// The RATE and TIME ranges, read once, for the note value a knob picks.
+  /// Every channel's RATE has the same range, the noise channel's included.
+  juce::NormalisableRange<float> pmRateRange{0.0f, 1.0f};
+  juce::NormalisableRange<float> amRateRange{0.0f, 1.0f};
+  juce::NormalisableRange<float> echoTimeRange{0.0f, 1.0f};
   std::atomic<float> *glideTrigger = nullptr;
   std::atomic<float> *legato = nullptr;
   std::atomic<float> *adaptiveRetune = nullptr;

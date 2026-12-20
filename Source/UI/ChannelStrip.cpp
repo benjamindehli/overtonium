@@ -5,6 +5,7 @@
 
 #include "../PluginParameters.h"
 #include "LookAndFeel.h"
+#include "SettingsMenus.h"
 
 namespace ovt::ui {
 
@@ -313,10 +314,12 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
 
   // With Fall or Rise, RATE is the time the curve takes, one period of the
   // rate, which is what its popup shows. The host still shows the hertz it
-  // stores.
+  // stores. Following the tempo, the note value is the time as well as the
+  // period, so the parameter's own reading says it.
   pmRate.textFromValueFunction =
       [this, hertz = pmRate.textFromValueFunction](double value) {
-        if (pmShape.selectedOneShot() >= 0)
+        if (pmShape.selectedOneShot() >= 0 &&
+            !settings::isOn(apvts, params::pmTempoId))
           return params::oneShotTimeText((float)value);
 
         return hertz != nullptr ? hertz(value) : juce::String(value);

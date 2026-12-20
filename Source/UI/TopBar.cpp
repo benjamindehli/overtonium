@@ -29,6 +29,9 @@ juce::StringArray namesOf(const char *(*name)(E), int count) {
   return out;
 }
 
+/// The echo menu's tempo item, clear of the machine ids.
+constexpr int kEchoTempoItem = 100;
+
 /// The menu of a machine with an on switch and a type: Off, then one item
 /// per type, the running one ticked.
 juce::PopupMenu machineMenu(const juce::AudioProcessorValueTreeState &apvts,
@@ -668,11 +671,21 @@ void TopBar::chooseClip(int id) {
 }
 
 juce::PopupMenu TopBar::buildEchoMenu() {
-  return machineMenu(apvts, params::echoOnId, params::echoTypeId,
-                     namesOf(echoTypeName, (int)EchoType::NumTypes));
+  auto m = machineMenu(apvts, params::echoOnId, params::echoTypeId,
+                       namesOf(echoTypeName, (int)EchoType::NumTypes));
+  m.addSeparator();
+  m.addItem(kEchoTempoItem, "Time follows tempo", true,
+            settings::isOn(apvts, params::echoTempoId));
+  return m;
 }
 
 void TopBar::chooseEcho(int id) {
+  if (id == kEchoTempoItem) {
+    if (auto *p = apvts.getParameter(params::echoTempoId))
+      p->setValueNotifyingHost(p->getValue() > 0.5f ? 0.0f : 1.0f);
+    return;
+  }
+
   chooseMachine(apvts, params::echoOnId, params::echoTypeId, id);
 }
 
@@ -1216,6 +1229,13 @@ void TopBar::updatePanelReadouts(double hostSampleRate) {
 
     setRingColour(echoControls, echoColour(which));
     setRingsLive(echoControls, running);
+
+    // The bar has no room for a switch, so the menu turns it on and the
+    // caption says BEAT while TIME follows the tempo.
+    // The TIME knob is the second of the four.
+    if (echoControls.size() > 1)
+      echoControls[1].knob->setCaption(
+          settings::isOn(apvts, params::echoTempoId) ? "BEAT" : "TIME");
   }
 
   // ---- and what the resonator is tuned to, by the same rule ----------------

@@ -196,6 +196,29 @@ RowGutter::RowGutter() {
   setUpInPhase(ampInPhase, "Amp modulation", "ampInPhase",
                &RowGutter::onAmpInPhaseClicked);
 
+  // The tempo switch on each rate row, a crotchet for a note value.
+  const auto setUpTempo = [this](ovt::ui::ScreenSwitch &b, const char *which,
+                                 const char *id,
+                                 std::function<void()> RowGutter::*callback) {
+    b.onIcon = ovt::ui::drawNoteIcon;
+    b.setTooltip(juce::String(which) +
+                 " rate follows the tempo: the RATE knob picks a note value, "
+                 "from 4 bars to 1/32, timed by the host's tempo. While the "
+                 "host plays, a shared modulator keeps in step with the song.");
+    b.setTitle(juce::String(which) + " rate follows tempo");
+    b.setComponentID(id);
+    b.onClick = [this, callback] {
+      if (this->*callback != nullptr)
+        (this->*callback)();
+    };
+    addAndMakeVisible(b);
+  };
+
+  setUpTempo(pitchTempo, "Pitch modulation", "pitchTempo",
+             &RowGutter::onPitchTempoClicked);
+  setUpTempo(ampTempo, "Amp modulation", "ampTempo",
+             &RowGutter::onAmpTempoClicked);
+
   headerCap.onPaint = [this](juce::Graphics &g) { paintHeaderBand(g); };
   addAndMakeVisible(headerCap);
 }
@@ -231,7 +254,9 @@ void RowGutter::resized() {
   placeCaps(Row::PmShape, {&pitchInPhase}, rows, headerBottom);
   placeCaps(Row::Glide, {&glideLegato, &glideFixedTime}, rows, headerBottom);
   placeCaps(Row::Sync, {&syncGlide}, rows, headerBottom);
+  placeCaps(Row::PmRate, {&pitchTempo}, rows, headerBottom);
   placeCaps(Row::AmShape, {&ampInPhase}, rows, headerBottom);
+  placeCaps(Row::AmRate, {&ampTempo}, rows, headerBottom);
   placeCaps(Row::Velocity, {&velocityDecibels}, rows, headerBottom);
 
   headerCap.toFront(false);
@@ -339,6 +364,11 @@ void RowGutter::setGlideSwitches(bool legato, bool fixedTime) {
 
 void RowGutter::setSyncGlide(bool on) {
   syncGlide.setToggleState(on, juce::dontSendNotification);
+}
+
+void RowGutter::setTempoSwitches(bool pitch, bool amp) {
+  pitchTempo.setToggleState(pitch, juce::dontSendNotification);
+  ampTempo.setToggleState(amp, juce::dontSendNotification);
 }
 
 void RowGutter::setSharedModulators(bool pitch, bool amp) {
@@ -809,6 +839,8 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   gutter.onSyncGlideClicked = [flip] { flip(ovt::params::syncGlideId); };
   gutter.onPitchInPhaseClicked = [flip] { flip(ovt::params::pmInPhaseId); };
   gutter.onAmpInPhaseClicked = [flip] { flip(ovt::params::amInPhaseId); };
+  gutter.onPitchTempoClicked = [flip] { flip(ovt::params::pmTempoId); };
+  gutter.onAmpTempoClicked = [flip] { flip(ovt::params::amTempoId); };
 
   // More than a flip: every channel's amount is converted with it.
   gutter.onVelocityCurveClicked = [this] {
@@ -2311,6 +2343,7 @@ void OvertoniumEditor::syncSharedModulators() {
   gutter.setSharedModulators(on(cache.pmInPhase), on(cache.amInPhase));
   gutter.setGlideSwitches(on(cache.glideTrigger), on(cache.glideMode));
   gutter.setSyncGlide(on(cache.syncGlide));
+  gutter.setTempoSwitches(on(cache.pmTempo), on(cache.amTempo));
   gutter.setVelocityCurve(on(cache.velocityCurve));
 }
 

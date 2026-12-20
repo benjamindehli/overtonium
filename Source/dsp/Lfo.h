@@ -102,6 +102,31 @@ public:
     return value(shape, offsetTurns);
   }
 
+  /// Puts the phase at @p turns, 0 to 1, for a modulator lined up with the
+  /// host's beat. A move forward wraps as advance does, drawing the random
+  /// shapes' new points. A move back, which a host jumping back in the song
+  /// asks for, sets the phase and keeps the points.
+  void moveTo(Xorshift &rng, double turns) noexcept {
+    auto ahead = turns - phase;
+    ahead -= std::floor(ahead);
+
+    if (ahead >= 0.5) {
+      phase = turns - std::floor(turns);
+      return;
+    }
+
+    phase += ahead;
+
+    while (phase >= 1.0) {
+      phase -= 1.0;
+
+      points[0] = points[1];
+      points[1] = points[2];
+      points[2] = points[3];
+      points[3] = rng.bipolar();
+    }
+  }
+
   /// Where it is sitting. The phase stays where it is.
   ///
   /// @param offsetTurns  added to the phase before the shape is read. The
