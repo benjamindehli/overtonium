@@ -49,6 +49,7 @@
 #include "dm/dsp/OutputStage.h"
 #include "dsp/Exact.h"
 #include "dsp/TapeEcho.h"
+#include "dsp/Tempo.h"
 
 namespace {
 
@@ -577,6 +578,140 @@ void testGlideControls(OvertoniumProcessor &p) {
 /// or preset file from before it gives it partial 1's glide time, which the
 /// string followed then, and the two factory presets that glide partial 1
 /// with the string up give it the same.
+void testTempoFollowing(OvertoniumProcessor &p) {
+  section("Following the tempo");
+
+  namespace pp = ovt::params;
+
+  p.applyFactoryPreset(presetIndex("Init"));
+
+  auto *pmSwitch = p.apvts.getParameter(pp::pmTempoId);
+  auto *amSwitch = p.apvts.getParameter(pp::amTempoId);
+  auto *echoSwitch = p.apvts.getParameter(pp::echoTempoId);
+
+  check(pmSwitch != nullptr && amSwitch != nullptr && echoSwitch != nullptr &&
+            pmSwitch->getValue() < 0.5f && amSwitch->getValue() < 0.5f &&
+            echoSwitch->getValue() < 0.5f &&
+            pmSwitch->getName(100) == "Pitch Mod Rate Follows Tempo" &&
+            amSwitch->getName(100) == "Amp Mod Rate Follows Tempo" &&
+            echoSwitch->getName(100) == "Echo Time Follows Tempo",
+        "three switches, named for the host, off in Init");
+
+  check(pp::valueInOlderFiles(pp::pmTempoId) == 0.0f &&
+            pp::valueInOlderFiles(pp::amTempoId) == 0.0f &&
+            pp::valueInOlderFiles(pp::echoTempoId) == 0.0f,
+        "and off for a session or preset saved before they existed");
+
+  if (pmSwitch == nullptr || amSwitch == nullptr || echoSwitch == nullptr)
+    return;
+
+  auto *rate = dynamic_cast<juce::RangedAudioParameter *>(
+      p.apvts.getParameter(pp::oscParamId(pp::pmRateSuffix, 4)));
+  auto *tremolo = dynamic_cast<juce::RangedAudioParameter *>(
+      p.apvts.getParameter(pp::oscParamId(pp::amRateSuffix, 4)));
+  auto *noiseTremolo = dynamic_cast<juce::RangedAudioParameter *>(
+      p.apvts.getParameter(pp::noiseParamId(pp::amRateSuffix)));
+  auto *time = dynamic_cast<juce::RangedAudioParameter *>(
+      p.apvts.getParameter(pp::echoTimeId));
+
+  check(rate != nullptr && tremolo != nullptr && noiseTremolo != nullptr &&
+            time != nullptr,
+        "the RATE and TIME parameters are there");
+
+  if (rate == nullptr || tremolo == nullptr || noiseTremolo == nullptr ||
+      time == nullptr)
+    return;
+
+  // In the middle of the quarter note's step, and of the dotted eighth's.
+  const auto quarter = 7.5f / 16.0f;
+  const auto dottedEighth = 7.5f / 14.0f;
+  rate->setValueNotifyingHost(quarter);
+  tremolo->setValueNotifyingHost(quarter);
+  noiseTremolo->setValueNotifyingHost(quarter);
+  time->setValueNotifyingHost(dottedEighth);
+
+  const auto hertzReading = rate->getText(quarter, 100);
+  check(hertzReading.endsWith(" Hz"),
+        "off, RATE reads in hertz (" + hertzReading.toStdString() + ")");
+
+  const auto snapshot = [&p](double bpm) {
+    ovt::SynthParams out;
+    p.parameters().snapshot(out, 0.0f);
+    ovt::tempo::follow(out, bpm);
+    return out;
+  };
+
+  const auto hertzBefore = snapshot(120.0).osc[4].pmRateHz;
+
+  pmSwitch->setValueNotifyingHost(1.0f);
+  amSwitch->setValueNotifyingHost(1.0f);
+  echoSwitch->setValueNotifyingHost(1.0f);
+
+  check(rate->getText(quarter, 100) == "1/4" &&
+            tremolo->getText(quarter, 100) == "1/4" &&
+            noiseTremolo->getText(quarter, 100) == "1/4" &&
+            time->getText(dottedEighth, 100) == "1/8 dotted",
+        "on, the same knobs read as note values (" +
+            rate->getText(quarter, 100).toStdString() + ", " +
+            time->getText(dottedEighth, 100).toStdString() + ")");
+
+  const auto at90 = snapshot(90.0);
+  check(std::abs(at90.osc[4].pmRateHz - 1.5f) < 1.0e-4f &&
+            std::abs(at90.osc[4].amRateHz - 1.5f) < 1.0e-4f &&
+            std::abs(at90.noise.amRateHz - 1.5f) < 1.0e-4f &&
+            std::abs(at90.echo.timeSeconds - 0.5f) < 1.0e-4f,
+        "and play at the host's tempo: a quarter note at 90 BPM is 1.5 Hz and "
+        "a dotted eighth 500 ms (" +
+            std::to_string(at90.osc[4].pmRateHz) + " Hz, " +
+            std::to_string(at90.echo.timeSeconds) + " s)");
+
+  // A macro on RATE moves the knob's travel, so it steps through the note
+  // values. Row 3 is pitch mod rate.
+  const auto setPlain = [&p](const juce::String &id, float plain) {
+    if (auto *q = p.apvts.getParameter(id))
+      q->setValueNotifyingHost(q->convertTo0to1(plain));
+  };
+  setPlain(pp::macroRowId(0), 3.0f);
+  setPlain(pp::macroAmountId(0), 3.0f / 16.0f);
+  const auto moved = snapshot(120.0).osc[4].pmRateHz;
+  check(std::abs(moved - 4.0f) < 1.0e-4f,
+        "a macro on RATE steps through the note values, three steps from a "
+        "quarter note to an eighth (" +
+            std::to_string(moved) + " Hz)");
+  setPlain(pp::macroRowId(0), 0.0f);
+  setPlain(pp::macroAmountId(0), 0.0f);
+
+  // The strip's popup reads the parameter, with Fall's time as a note value
+  // too.
+  {
+    auto base = openEditor(p);
+    auto *editor = base.get();
+
+    auto *knob = editor != nullptr
+                     ? dynamic_cast<juce::Slider *>(ovt::ui::learn::controlFor(
+                           *editor, pp::oscParamId(pp::pmRateSuffix, 4)))
+                     : nullptr;
+
+    check(knob != nullptr && knob->getTextFromValue(knob->getValue()) == "1/4",
+          "the knob's popup shows the note value (" +
+              (knob != nullptr
+                   ? knob->getTextFromValue(knob->getValue()).toStdString()
+                   : std::string("no knob")) +
+              ")");
+  }
+
+  pmSwitch->setValueNotifyingHost(0.0f);
+  amSwitch->setValueNotifyingHost(0.0f);
+  echoSwitch->setValueNotifyingHost(0.0f);
+
+  const auto back = snapshot(90.0);
+  check(std::abs(back.osc[4].pmRateHz - hertzBefore) < 1.0e-5f &&
+            back.osc[4].pmBeats <= 0.0f && back.echo.beats <= 0.0f,
+        "and turned off, the knob is back at the hertz it stood at");
+
+  p.applyFactoryPreset(presetIndex("Init"));
+}
+
 void testNoiseGlide(OvertoniumProcessor &p) {
   section("The noise channel's glide");
 
@@ -842,9 +977,9 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
 
   // On the end of the list when they came, so automation already written
   // keeps its place, and only Follow MTS-ESP, the SYNC switches, Glide Sweeps
-  // Sync and Noise Glide after them.
+  // Sync, Noise Glide and the three tempo switches after them.
   const auto &all = p.getParameters();
-  const int after = 1 + ovt::kNumHarmonics + 1 + 1;
+  const int after = 1 + ovt::kNumHarmonics + 1 + 1 + 3;
   int onTheEnd = 0;
 
   for (size_t i = 0; i < ids.size(); ++i) {
@@ -1477,11 +1612,12 @@ void testParameterWiring(OvertoniumProcessor &p) {
   // And six for each macro: the amount, the row it reaches, the channels it
   // reaches, how it is shared out, the channel a taper leans on, and its
   // colour. Then the velocity curve, the keyboard row on every channel and on
-  // noise, Follow MTS-ESP, SYNC on every partial, Glide Sweeps Sync, and the
-  // noise channel's glide.
+  // noise, Follow MTS-ESP, SYNC on every partial, Glide Sweeps Sync, the
+  // noise channel's glide, and the three tempo switches.
   const int expected = ovt::kNumHarmonics * 23 + 20 + 18 + 10 + 4 + 2 + 1 + 1 +
                        1 + 1 + 4 + 4 + ovt::params::kNumMacros * 6 + 1 +
-                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics + 1 + 1;
+                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics + 1 + 1 +
+                       3;
 
   // No stack defaults to on. Asked of the parameter's default, so the answer
   // holds whatever an earlier test left in the tree.
@@ -8111,9 +8247,9 @@ void testSyncOnThePanel(OvertoniumProcessor &p) {
   const auto &listed = p.getParameters();
   check(sweep != nullptr && sweep->getDefaultValue() < 0.5f &&
             sweep->getName(64) == "Glide Sweeps Sync" &&
-            listed[listed.size() - 2] == sweep,
+            listed[listed.size() - 5] == sweep,
         "Glide Sweeps Sync comes after the SYNC switches, with only Noise "
-        "Glide after it, and is off by default");
+        "Glide and the tempo switches after it, and is off by default");
 
   const auto gutters = descendantsOf<RowGutter>(*editor);
   auto *g = gutters.empty()
@@ -17379,6 +17515,7 @@ int main(int argc, char **argv) {
   testReadoutsAreWrittenAsAPersonWould(processor);
   testGlideControls(processor);
   testNoiseGlide(processor);
+  testTempoFollowing(processor);
   testAttackReachesIntoThePhase(processor);
   testLegatoSwitch(processor);
   testGlideCaps();

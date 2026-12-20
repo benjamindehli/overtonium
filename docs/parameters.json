@@ -917,5 +917,8 @@
     {"id": "h31_sync", "name": "H31 Sync", "type": "switch", "default": "Off"},
     {"id": "h32_sync", "name": "H32 Sync", "type": "switch", "default": "Off"},
     {"id": "syncGlide", "name": "Glide Sweeps Sync", "type": "switch", "default": "Off"},
-    {"id": "noise_glide", "name": "Noise Glide", "type": "continuous", "min": "Off", "max": "5.00 s", "default": "Off"}
+    {"id": "noise_glide", "name": "Noise Glide", "type": "continuous", "min": "Off", "max": "5.00 s", "default": "Off"},
+    {"id": "pmTempo", "name": "Pitch Mod Rate Follows Tempo", "type": "switch", "default": "Off"},
+    {"id": "amTempo", "name": "Amp Mod Rate Follows Tempo", "type": "switch", "default": "Off"},
+    {"id": "echoTempo", "name": "Echo Time Follows Tempo", "type": "switch", "default": "Off"}
 ]

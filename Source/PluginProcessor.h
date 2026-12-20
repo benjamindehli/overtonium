@@ -512,6 +512,16 @@ private:
   /// Registered with MTS-ESP for as long as the instance lives.
   std::unique_ptr<ovt::mts::Connection> mts = ovt::mts::connect();
 
+  /// Reads the host's tempo, song position and play state, turns the note
+  /// values in the block's parameters into rates and a time, and tells the
+  /// engine where the song is. 120 BPM when the host sends no tempo. Audio
+  /// thread. See ovt::tempo.
+  void followHostTempo();
+
+  /// The tempo the last block played at, for getTailLengthSeconds, which the
+  /// host asks from its own thread.
+  std::atomic<double> hostBpm{120.0};
+
   /// Fills the block's key table from an MTS-ESP master when Follow MTS-ESP
   /// is on and one is there, and turns it off when not. Audio thread.
   void followMtsMaster() noexcept;

@@ -143,6 +143,13 @@ struct Applier {
     // Each modulator runs per note unless a patch shares it.
     set(params::pmInPhaseId, 0.0f);
     set(params::amInPhaseId, 0.0f);
+
+    // The rates and the echo time are in hertz and seconds unless a patch
+    // follows the tempo.
+    set(params::pmTempoId, 0.0f);
+    set(params::amTempoId, 0.0f);
+    set(params::echoTempoId, 0.0f);
+
     set(params::glideTriggerId, (float)(int)GlideTrigger::Always);
     set(params::glideModeId, (float)(int)GlideMode::Rate);
     set(params::syncGlideId, 0.0f);

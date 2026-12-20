@@ -1559,10 +1559,17 @@ SynthEngine::advanceSharedModulators(int numFrames,
   const auto fill =
       [&](std::array<Lfo, kNumHarmonics + 1> &modulators,
           std::array<float, (kNumHarmonics + 1) * kModBoundaries> &table,
-          int channel, float rateHz, LfoShape shape, double offsetTurns) {
+          int channel, float rateHz, float beats, LfoShape shape,
+          double offsetTurns) {
         auto &lfo = modulators[(size_t)channel];
         const double increment = (double)rateHz / renderRate;
         const auto at = (size_t)(channel * kModBoundaries);
+
+        // On a note value while the song plays, the phase is where the song
+        // says, so a quarter note turns on every beat. The rate already
+        // matches the tempo, so within the chunk it keeps time.
+        if (beats > 0.0f && transportPlaying)
+          lfo.moveTo(sharedRandom, transportBeats / (double)beats);
 
         table[at] = lfo.value(shape, offsetTurns);
 
@@ -1578,7 +1585,7 @@ SynthEngine::advanceSharedModulators(int numFrames,
   if (p.global.pitchModInPhase) {
     for (int i = 0; i < kNumHarmonics; ++i)
       fill(pitchModulators, sharedPitch, i, p.osc[(size_t)i].pmRateHz,
-           p.osc[(size_t)i].pmShape, 0.0);
+           p.osc[(size_t)i].pmBeats, p.osc[(size_t)i].pmShape, 0.0);
 
     // The noise channel is unpitched, so its slot stays where it is.
     out.pitch = sharedPitch.data();
@@ -1587,10 +1594,10 @@ SynthEngine::advanceSharedModulators(int numFrames,
   if (p.global.ampModInPhase) {
     for (int i = 0; i < kNumHarmonics; ++i)
       fill(ampModulators, sharedAmp, i, p.osc[(size_t)i].amRateHz,
-           p.osc[(size_t)i].amShape, kAmpShapeOffset);
+           p.osc[(size_t)i].amBeats, p.osc[(size_t)i].amShape, kAmpShapeOffset);
 
     fill(ampModulators, sharedAmp, kNumHarmonics, p.noise.amRateHz,
-         p.noise.amShape, kAmpShapeOffset);
+         p.noise.amBeats, p.noise.amShape, kAmpShapeOffset);
 
     out.amp = sharedAmp.data();
   }
@@ -1611,6 +1618,9 @@ void SynthEngine::sumVoices(float *left, float *right, int numFrames,
 
     sumChunk(left + done, right + done, len, p, into, shared);
     done += len;
+
+    // The song moves on whether or not anything follows it.
+    transportBeats += (double)len * p.global.tempoBpm / (60.0 * renderRate);
   }
 }
 

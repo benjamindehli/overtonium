@@ -68,6 +68,15 @@ public:
   /// has run.
   int outputLatency() const noexcept { return outputStage.latency(); }
 
+  /// Where the host's song is at the start of the next block, in quarter
+  /// notes, and whether it is playing. While it plays, a shared modulator
+  /// that follows the tempo lines its phase up with the song, so a note value
+  /// lands on the beat. Call before each block. See advanceSharedModulators.
+  void setTransport(double songBeats, bool playing) noexcept {
+    transportBeats = songBeats;
+    transportPlaying = playing;
+  }
+
   /// How many voices may sound at once, up to kMaxPolyphony.
   void setPolyphony(int n) noexcept;
 
@@ -406,6 +415,12 @@ private:
   /// @param numFrames  at most kModChunk, which is what the table holds.
   SharedModulation advanceSharedModulators(int numFrames,
                                            const SynthParams &p) noexcept;
+
+  /// The song position at the start of the frames about to be rendered, and
+  /// whether the host is playing, as setTransport left them. sumVoices moves
+  /// the position on as it renders.
+  double transportBeats = 0.0;
+  bool transportPlaying = false;
 
   /// Stores what a render pass gathered into the atomics the editor reads.
   void publish(const Activity &) noexcept;

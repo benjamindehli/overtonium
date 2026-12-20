@@ -1,7 +1,10 @@
 #include "PluginProcessor.h"
+
 #include "Presets.h"
 #include "Scala.h"
+#include "dsp/Tempo.h"
 
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -349,6 +352,7 @@ double OvertoniumProcessor::getTailLengthSeconds() const {
   // or Key-off swell counts.
   ovt::SynthParams now;
   paramCache.snapshot(now, 0.0f);
+  ovt::tempo::follow(now, hostBpm.load());
 
   // The longest release currently dialled in, so offline bounces end close to
   // the last sound. The worst case the ranges allow would pad them with
@@ -700,6 +704,34 @@ void OvertoniumProcessor::renderSegment(int scratchOffset, int numSamples) {
                 currentParams);
 }
 
+void OvertoniumProcessor::followHostTempo() {
+  auto bpm = ovt::tempo::kDefaultBpm;
+  auto beats = 0.0;
+  auto playing = false;
+
+  if (auto *head = getPlayHead())
+    if (const auto position = head->getPosition()) {
+      if (const auto said = position->getBpm())
+        bpm = *said;
+
+      if (const auto at = position->getPpqPosition())
+        beats = *at;
+
+      playing = position->getIsPlaying();
+    }
+
+  // A host that sends nonsense still gets a usable tempo.
+  bpm = std::isfinite(bpm) ? juce::jlimit(20.0, 999.0, bpm)
+                           : ovt::tempo::kDefaultBpm;
+
+  if (!std::isfinite(beats))
+    beats = 0.0;
+
+  hostBpm.store(bpm);
+  ovt::tempo::follow(currentParams, bpm);
+  engine.setTransport(beats, playing);
+}
+
 void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,
                                        juce::MidiBuffer &midi) {
   juce::ScopedNoDenormals noDenormals;
@@ -713,6 +745,7 @@ void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,
     setMpeEnabled(on);
 
   paramCache.snapshot(currentParams, pitchBendNormalised);
+  followHostTempo();
   followMtsMaster();
   publishPedal();
   updateAftertouch();
