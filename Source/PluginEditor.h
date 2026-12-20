@@ -75,6 +75,16 @@ public:
   /// Fired when the G switch is clicked. The editor owns the parameter.
   std::function<void()> onSyncGlideClicked;
 
+  /// The switch beside each modulator's RATE caption: whether that rate
+  /// follows the host's tempo, so the knob picks a note value. Part of the
+  /// patch.
+  void setTempoSwitches(bool pitch, bool amp);
+
+  /// Fired when one of the tempo switches is clicked. The editor owns the
+  /// parameter.
+  std::function<void()> onPitchTempoClicked;
+  std::function<void()> onAmpTempoClicked;
+
   /// The dB switch beside the VELOCITY caption: whether every channel's
   /// velocity row works in decibels or on the Classic curve. Part of the patch.
   void setVelocityCurve(bool decibels);
@@ -141,6 +151,10 @@ private:
   /// The in-phase switches, one just left of each shape caption. Lit is one
   /// modulator shared by the whole keyboard.
   ovt::ui::ScreenSwitch pitchInPhase, ampInPhase;
+
+  /// The tempo switches, one just left of each rate caption. Lit is the rate
+  /// following the host's tempo.
+  ovt::ui::ScreenSwitch pitchTempo, ampTempo;
 
   /// Puts a run of switches right up against a row's caption, or hides them
   /// with it.

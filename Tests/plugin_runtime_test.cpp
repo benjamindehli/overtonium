@@ -698,6 +698,67 @@ void testTempoFollowing(OvertoniumProcessor &p) {
                    ? knob->getTextFromValue(knob->getValue()).toStdString()
                    : std::string("no knob")) +
               ")");
+
+    // The switches on the panel: a crotchet beside each rate caption, and an
+    // item in the echo menu that turns TIME's caption into BEAT.
+    const auto gutters = descendantsOf<RowGutter>(*editor);
+    const auto gutterSwitch = [&gutters](const char *id) {
+      return gutters.empty() ? nullptr
+                             : dynamic_cast<ovt::ui::ScreenSwitch *>(
+                                   gutters.front()->findChildWithID(id));
+    };
+    auto *pitchLamp = gutterSwitch("pitchTempo");
+    auto *ampLamp = gutterSwitch("ampTempo");
+
+    check(pitchLamp != nullptr && ampLamp != nullptr &&
+              pitchLamp->getToggleState() && ampLamp->getToggleState() &&
+              pitchLamp->getTitle() == "Pitch modulation rate follows tempo" &&
+              ampLamp->getTitle() == "Amp modulation rate follows tempo" &&
+              pitchLamp->isVisible() && ampLamp->isVisible(),
+          "a lit switch beside each rate caption, named for a screen reader");
+
+    if (pitchLamp != nullptr) {
+      p.undo().clearUndoHistory();
+      pitchLamp->onClick();
+      check(pmSwitch->getValue() < 0.5f && !pitchLamp->getToggleState() &&
+                p.undo().canUndo(),
+            "clicking it turns the pitch rate back to hertz, as an undo step");
+      pitchLamp->onClick();
+    }
+
+    auto *bar = findTopBar(*editor);
+    const auto timeCaption = [bar]() -> juce::String {
+      if (bar != nullptr)
+        for (auto *child : bar->getChildren())
+          if (auto *k = dynamic_cast<ovt::ui::LabelledKnob *>(child))
+            if (k->slider.getTitle() == "Echo time")
+              return k->getCaption();
+      return {};
+    };
+
+    if (bar != nullptr) {
+      bar->updatePanelReadouts(48000.0);
+      auto menu = bar->buildEchoMenu();
+      int item = 0;
+      bool ticked = false;
+      for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        if (it.getItem().text == "Time follows tempo") {
+          item = it.getItem().itemID;
+          ticked = it.getItem().isTicked;
+        }
+
+      check(item != 0 && ticked && timeCaption() == "BEAT",
+            "the echo menu ticks Time follows tempo, and TIME reads BEAT (" +
+                timeCaption().toStdString() + ")");
+
+      bar->chooseEcho(item);
+      bar->updatePanelReadouts(48000.0);
+      check(echoSwitch->getValue() < 0.5f && timeCaption() == "TIME",
+            "choosing it again turns it off, and the caption says TIME");
+      bar->chooseEcho(item);
+    } else {
+      check(false, "the editor has a top bar");
+    }
   }
 
   pmSwitch->setValueNotifyingHost(0.0f);

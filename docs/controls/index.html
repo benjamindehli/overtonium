@@ -117,6 +117,7 @@
                                 <ul>
                                     <li><a href="#channel-strip">A channel strip</a></li>
                                     <li><a href="#modulators">What the modulators trace</a></li>
+                                    <li><a href="#tempo">Following the tempo</a></li>
                                     <li><a href="#sync">Sync to the note</a></li>
                                     <li><a href="#velocity-and-pressure">Velocity and pressure, per partial</a></li>
                                     <li><a href="#keyboard">Following the keyboard, per partial</a></li>
@@ -299,7 +300,7 @@
                         <img
                             loading="lazy"
                             src="../overtonium-pitch-mod.webp"
-                            alt="The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the L, T and G buttons."
+                            alt="The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the shared switch beside shape, the tempo switch beside rate, and the L, T and G buttons."
                             width="764"
                             height="346"
                         />
@@ -379,7 +380,7 @@
                         <img
                             loading="lazy"
                             src="../overtonium-amp-mod.webp"
-                            alt="The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs."
+                            alt="The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs. The caption gutter on the left holds the shared switch beside shape and the tempo switch beside rate."
                             width="764"
                             height="190"
                         />
@@ -502,6 +503,35 @@
                     <p>
                         The switch lights when its modulator is shared, so a preset with a shared tremolo shows it on the panel as well as in the
                         menu. There is one switch per modulator, and it applies to all thirty-three channels.
+                    </p>
+                </section>
+
+                <section id="tempo">
+                    <h2>Following the tempo</h2>
+
+                    <p>
+                        Each of the two modulators has a switch beside its RATE caption on the left of the mixer, marked with a crotchet. Lit, every
+                        channel's RATE for that modulator follows the host's tempo, and the knob picks a note value in place of a frequency. It goes
+                        from 4 bars at the left end, through 1/1, 1/2, 1/4 and their dotted and triplet values, to 1/32 at the right end. The knob's
+                        reading names the value, such as 1/4 or 1/8 dotted, and so does the parameter in the host.
+                    </p>
+
+                    <p>
+                        The switch uses the same RATE knob and the same parameter, so turning it on and off moves no knob. A knob at the middle that
+                        reads a few hertz with the switch off reads a quarter or an eighth with it on. A macro on RATE steps through the note values.
+                        While Fall or Rise is chosen, RATE is a time that follows the tempo too, so a fall can take exactly one beat.
+                    </p>
+
+                    <p>
+                        With <strong>Shared by all notes</strong> on as well, the modulator keeps in step with the song while the host plays, so a
+                        quarter-note tremolo dips on every beat wherever playback starts. Stopped, it runs freely at the same rate. A modulator that
+                        each note starts for itself keeps the rate and starts with its key. A host that sends no tempo leaves it at 120 BPM.
+                    </p>
+
+                    <p>
+                        The switches are part of the patch, so a preset saves them. Both are off until you turn them on, and each applies to all
+                        thirty-three channels. The echo's time has a switch of its own, in the echo menu. See
+                        <a href="../effects/#echo">Echo</a>.
                     </p>
                 </section>
 

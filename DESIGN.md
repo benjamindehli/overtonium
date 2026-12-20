@@ -252,6 +252,20 @@ The bar fits on one row at 1285 px, and the window opens at 1350, which leaves 6
 
 Seven of the factory presets use it. _Wurli_, _Tape Pluck_, _Soft Trio_, _Coil Piano_ and _Rise & Fall_ share their tremolo, and _StyloPoly_ and _Combo Organ_ their vibrato.
 
+### Following the tempo
+
+Each modulator has a switch that sets every channel's RATE to follow the host's tempo, and the echo has one for TIME. A rate that follows the tempo is a note value, from 4 bars to 1/32 for the modulators and from 1/32 to 1/1 for the echo. Dotted and triplet values are among them, sorted by length, so the knob never steps back. The echo leaves the bars out, since at most tempos they are longer than the two seconds it holds.
+
+**The same knob and the same parameter.** While a switch is on, the knob's travel picks a note value from the table in equal steps. The parameter keeps the value it always had. So automation, LINK, a macro and MIDI Learn move it as they did, and turning the switch off puts the knob back on the hertz it stood at. A second parameter for the note value would have added 67 parameters and left the panel with two knobs where there is room for one. The cost is that the switch changes what a position means. The reading says which, since the parameter's own text names the note value while the switch is on, and the knob's popup and the host both read it.
+
+**Three switches, appended last.** The two modulator switches each cover all thirty-three channels, like Shared by all notes, since a groove is the whole patch's. They come after every other parameter, so automation written before they existed keeps its place, and a file saved before them loads with all three off.
+
+**Shared modulators follow the song position.** A shared modulator's phase is the host's song position divided by its note value, set at every control block while the host plays. A quarter-note tremolo then dips on every beat wherever playback starts. A move forward of under half a turn wraps as the modulator would, so the random shapes draw their next points in order. A larger move, which is a jump in the song, sets the phase and keeps the points. When the host stops, the modulator runs on from where it is at the same rate. Inside a block the engine counts the beats on from the tempo, so each pass through a long block stays in step. A modulator that each note starts for itself starts with its key, so it keeps the rate and leaves the phase alone. A host that sends no tempo leaves it at 120 BPM.
+
+**Fall and Rise take a note value as their time.** Their time is one period of the rate, so a quarter note at 120 BPM is a fall of half a second, one beat. The knob's popup names the note value in place of the time.
+
+**The echo's switch is in the echo menu.** The top bar has no room for a switch beside TIME, so the menu turns it on and the knob's caption reads BEAT while it is on. A tempo change moves the repeats as a turn of the knob does, with the same 90 ms slide, so the repeats bend in pitch on the way.
+
 ### Stretch
 
 TUNE chooses how the series is spelled. STRETCH decides whether the partials form a harmonic series at all.
