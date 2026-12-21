@@ -12,6 +12,7 @@
 #include "PluginProcessor.h"
 #include "UI/ChannelStrip.h"
 #include "UI/KeyboardBar.h"
+#include "UI/KeyboardFocus.h"
 #include "UI/LookAndFeel.h"
 #include "UI/MacroPanel.h"
 #include "UI/NoiseStrip.h"
@@ -200,6 +201,9 @@ public:
 
   /// The keyboard along the bottom, for the tests.
   ovt::ui::KeyboardBar &keyboard() noexcept { return keyboardBar; }
+
+  /// Where Tab, the arrows and F6 take the focus, for the tests.
+  ovt::ui::FocusNavigator &focusNavigator() noexcept { return navigator; }
 
   // ---- ovt::ui::LinkTarget ----
   bool isLinkEnabled() const override;
@@ -476,6 +480,10 @@ private:
 
   juce::TooltipWindow tooltips{this, 600};
 
+  /// Moves the focus from the keyboard. Declared before the controls, which
+  /// hold it as a key listener, so it outlives them.
+  ovt::ui::FocusNavigator navigator;
+
   /// The standalone's window, once dressed. Held so the component listener
   /// can be removed, since a listener is a raw pointer.
   juce::Component::SafePointer<juce::DocumentWindow> standaloneWindow;
@@ -499,6 +507,10 @@ private:
 
   /// The two questions the update check asks, over everything else.
   ovt::ui::Notice notice;
+
+  /// The mark on the control that has the keyboard focus, over the whole
+  /// window while the keyboard is in use.
+  ovt::ui::FocusIndicator focusIndicator;
 
   // Declared before the viewport that displays it, so the viewport is
   // destroyed first.

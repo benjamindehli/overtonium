@@ -16418,6 +16418,315 @@ void testLitPanel(OvertoniumProcessor &p) {
 }
 
 /// The standalone's window, which the editor dresses and then undresses.
+void testKeyboardFocus(OvertoniumProcessor &p) {
+  section("Moving between the controls from the keyboard");
+
+  using Nav = ovt::ui::FocusNavigator;
+  using Move = Nav::Move;
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  // Narrow and short, so the mixer scrolls both ways. The size it opened at
+  // is put back at the end, since the session keeps it.
+  const auto openedAt = editor->getBounds();
+  sizeEditor(*editor, 900);
+
+  auto &nav = editor->focusNavigator();
+  const auto strips = descendantsOf<ovt::ui::ChannelStrip>(*editor);
+  auto *gutter = firstOf<RowGutter>(*editor);
+  auto *noise = firstOf<ovt::ui::NoiseStrip>(*editor);
+  auto *topBar = findTopBar(*editor);
+
+  check(strips.size() == (size_t)ovt::kNumHarmonics && gutter != nullptr &&
+            noise != nullptr && topBar != nullptr,
+        "the editor has its strips, gutter, noise channel and top bar");
+  if (strips.size() != (size_t)ovt::kNumHarmonics || gutter == nullptr ||
+      noise == nullptr || topBar == nullptr)
+    return;
+
+  // Every control takes the focus from the keyboard, and a click leaves it.
+  // Counted among the enabled ones, since JUCE reports a disabled control as
+  // not wanting the focus.
+  {
+    int controls = 0, ready = 0;
+
+    for (auto *c : descendantsOf<juce::Component>(*editor)) {
+      if (!Nav::isControl(*c) ||
+          c->findParentComponentOfClass<ovt::ui::MacroPanel>() != nullptr ||
+          c->findParentComponentOfClass<ovt::ui::Notice>() != nullptr ||
+          !c->isEnabled())
+        continue;
+
+      ++controls;
+      if (c->getWantsKeyboardFocus() && !c->getMouseClickGrabsKeyboardFocus())
+        ++ready;
+    }
+
+    check(controls > 32 * 20 && ready == controls,
+          "every one of the " + std::to_string(controls) +
+              " controls takes the focus from the keys and none from a click "
+              "(" +
+              std::to_string(ready) + ")");
+  }
+
+  check(firstOf<ovt::ui::FocusIndicator>(*editor) != nullptr,
+        "the window has a focus mark");
+
+  const Nav::Area mixer{strips.front()->getParentComponent(), true, true};
+
+  // Whether the rows and the mixer show the whole of a control.
+  const auto inView = [](juce::Component &c, juce::Component &column) {
+    for (auto *at = &c; at != &column; at = at->getParentComponent())
+      if (at == nullptr || !at->isVisible())
+        return false;
+
+    const auto at = column.getLocalArea(&c, c.getLocalBounds());
+    const auto *cap = firstOf<ovt::ui::HeaderCap>(column);
+    const int top = cap != nullptr ? cap->getBottom() : 0;
+
+    if (at.getY() < top || at.getBottom() > column.getHeight())
+      return false;
+
+    if (auto *viewport = c.findParentComponentOfClass<juce::Viewport>())
+      if (auto *viewed = viewport->getViewedComponent())
+        return viewport->getViewArea().contains(
+            viewed->getLocalArea(&c, c.getLocalBounds()));
+
+    return true;
+  };
+
+  const auto inStrip = [&](juce::Component *c, size_t index) {
+    return c != nullptr && strips[index]->isParentOf(c);
+  };
+
+  // The controls a channel has, all of them reachable once scrolled to.
+  const auto controlsOf = [](juce::Component &strip) {
+    int count = 0;
+    for (auto *c : descendantsOf<juce::Component>(strip))
+      if (Nav::isControl(*c) && c->isEnabled())
+        ++count;
+    return count;
+  };
+
+  // Tab from the top of channel 1 down to the first control of channel 2.
+  const auto walkDown = [&](std::vector<juce::Component *> &visited,
+                            bool &allInView) {
+    nav.scrollRowsBy(-100000);
+    visited.clear();
+    allInView = true;
+
+    auto *at = nav.controlsIn(mixer).front();
+    visited.push_back(at);
+
+    for (int i = 0; i < 200 && inStrip(at, 0); ++i) {
+      at = nav.move(at, Move::Next);
+      if (at == nullptr)
+        break;
+
+      auto *column = at;
+      while (column != nullptr && column->getParentComponent() != mixer.root)
+        column = column->getParentComponent();
+
+      allInView = allInView && column != nullptr && inView(*at, *column);
+      if (inStrip(at, 0))
+        visited.push_back(at);
+      else
+        return at;
+    }
+
+    return (juce::Component *)nullptr;
+  };
+
+  std::vector<juce::Component *> visited;
+  bool allInView = false;
+
+  auto *first = nav.controlsIn(mixer).front();
+  check(inStrip(first, 0), "the mixer starts at channel 1");
+
+  auto *next = walkDown(visited, allInView);
+  const std::set<juce::Component *> distinct(visited.begin(), visited.end());
+  const int wanted = controlsOf(*strips[0]);
+
+  check(distinct.size() == visited.size(),
+        "Tab visits each control of a channel once");
+  check((int)visited.size() == wanted,
+        "Tab reaches all " + std::to_string(wanted) +
+            " controls of channel 1, scrolling to them (" +
+            std::to_string(visited.size()) + ")");
+  check(allInView, "each control Tab lands on is scrolled into full view");
+  {
+    const auto order = nav.controlsIn(mixer);
+    const auto top = std::find_if(order.begin(), order.end(),
+                                  [&](auto *c) { return inStrip(c, 1); });
+    check(top != order.end() && next == *top,
+          "from channel 1's last control, Tab goes to the top of channel 2");
+  }
+
+  // Back up from the top of channel 2 to the foot of channel 1.
+  auto *back = nav.move(next, Move::Previous);
+  check(back == visited.back(),
+        "Shift+Tab from the top of channel 2 goes to the foot of channel 1");
+  check(back != nullptr && inView(*back, *strips[0]),
+        "and scrolls it into view");
+
+  // Up channel 1 to its top, and round to the foot of channel 32.
+  {
+    auto *at = back;
+    int steps = 0;
+    while (at != nullptr && at != visited.front() && steps < 200) {
+      at = nav.move(at, Move::Previous);
+      ++steps;
+    }
+    check(at == visited.front() && steps == (int)visited.size() - 1,
+          "Shift+Tab climbs channel 1 the way Tab came down");
+
+    auto *wrapped = nav.move(at, Move::Previous);
+    check(inStrip(wrapped, strips.size() - 1),
+          "Shift+Tab from the top of channel 1 goes round to channel 32");
+    check(wrapped != nullptr && inView(*wrapped, *strips.back()),
+          "and the mixer scrolls to show it");
+
+    auto *round = nav.move(wrapped, Move::Next);
+    check(round == first,
+          "Tab from the last control of channel 32 goes round to channel 1");
+  }
+
+  // Left and Right along a row.
+  {
+    nav.scrollRowsBy(-100000);
+    auto &depth0 = strips[0]->getPmDepth();
+    auto *right = nav.move(&depth0, Move::Right);
+    check(right == &strips[1]->getPmDepth(),
+          "Right goes to the same knob on channel 2");
+    check(nav.move(&depth0, Move::Left) == nullptr,
+          "Left from channel 1 has nowhere to go");
+
+    juce::Component *at = &depth0;
+    for (size_t i = 1; i < strips.size() && at != nullptr; ++i)
+      at = nav.move(at, Move::Right);
+
+    check(at == &strips.back()->getPmDepth(),
+          "Right runs along the row to channel 32");
+    check(at != nullptr && inView(*at, *strips.back()),
+          "and the mixer scrolls sideways to show it");
+    check(nav.move(at, Move::Right) == nullptr,
+          "Right from channel 32 has nowhere to go");
+  }
+
+  // F6 between the areas, and back to where each one was.
+  {
+    auto *depth = &strips[3]->getPmDepth();
+    check(nav.move(&strips[2]->getPmDepth(), Move::Right) == depth,
+          "the mixer remembers channel 4's depth knob");
+
+    auto *toNoise = nav.move(depth, Move::NextArea);
+    check(toNoise != nullptr && noise->isParentOf(toNoise),
+          "F6 from the mixer goes to the noise channel");
+
+    auto *backAgain = nav.move(toNoise, Move::PreviousArea);
+    check(backAgain == depth,
+          "Shift+F6 comes back to the control the mixer last had");
+
+    auto *toGutter = nav.move(depth, Move::PreviousArea);
+    check(toGutter != nullptr && gutter->isParentOf(toGutter),
+          "Shift+F6 from the mixer goes to the row gutter");
+
+    auto *toTop = nav.move(toGutter, Move::PreviousArea);
+    check(toTop != nullptr && topBar->isParentOf(toTop),
+          "and from the gutter to the top bar, with the bars closed");
+
+    auto *wrapped = nav.move(toTop, Move::PreviousArea);
+    check(wrapped != nullptr && noise->isParentOf(wrapped),
+          "Shift+F6 from the top bar goes round to the noise channel");
+
+    auto *fromNothing = nav.move(nullptr, Move::Next);
+    check(fromNothing != nullptr && topBar->isParentOf(fromNothing),
+          "Tab with no control focused starts in the top bar");
+  }
+
+  // A control that is disabled is skipped.
+  {
+    nav.scrollRowsBy(-100000);
+    auto &depth = strips[0]->getPmDepth();
+    const auto order = nav.controlsIn(mixer);
+    const auto at = std::find(order.begin(), order.end(), &depth);
+    check(at != order.end() && at != order.begin() && at + 1 != order.end(),
+          "channel 1's depth knob is in the middle of the order");
+
+    if (at != order.end() && at != order.begin() && at + 1 != order.end()) {
+      auto *before = *(at - 1);
+      auto *after = *(at + 1);
+      depth.setEnabled(false);
+      check(nav.move(before, Move::Next) == after,
+            "Tab passes over a disabled control");
+      depth.setEnabled(true);
+      check(nav.move(before, Move::Next) == &depth,
+            "and stops on it again once it is enabled");
+    }
+  }
+
+  // A folded section is skipped.
+  if (gutter->onSectionToggled) {
+    gutter->onSectionToggled(ovt::ui::Section::Envelope);
+    std::vector<juce::Component *> folded;
+    bool foldedInView = false;
+    walkDown(folded, foldedInView);
+    check(folded.size() + 5 <= visited.size() && foldedInView,
+          "with the envelope folded, Tab passes over its rows (" +
+              std::to_string(folded.size()) + " of " +
+              std::to_string(visited.size()) + ")");
+    gutter->onSectionToggled(ovt::ui::Section::Envelope);
+  }
+
+  // The keys.
+  {
+    const auto noMods = juce::ModifierKeys();
+    const auto shift = juce::ModifierKeys(juce::ModifierKeys::shiftModifier);
+    const auto command =
+        juce::ModifierKeys(juce::ModifierKeys::commandModifier);
+
+    check(Nav::moveFor({juce::KeyPress::tabKey, noMods, 0}, false) ==
+              Move::Next,
+          "Tab moves on");
+    check(Nav::moveFor({juce::KeyPress::tabKey, shift, 0}, false) ==
+              Move::Previous,
+          "Shift+Tab moves back");
+    check(Nav::moveFor({juce::KeyPress::F6Key, noMods, 0}, true) ==
+              Move::NextArea,
+          "F6 moves to the next area");
+    check(Nav::moveFor({juce::KeyPress::F6Key, shift, 0}, true) ==
+              Move::PreviousArea,
+          "Shift+F6 moves to the area before");
+    check(Nav::moveFor({juce::KeyPress::rightKey, noMods, 0}, true) ==
+              Move::Right,
+          "Right moves along the row from a control");
+    check(!Nav::moveFor({juce::KeyPress::rightKey, noMods, 0}, false),
+          "and is left alone with no control focused");
+    check(!Nav::moveFor({juce::KeyPress::upKey, noMods, 0}, true),
+          "Up is left to the control, which changes its value");
+    check(!Nav::moveFor({juce::KeyPress::tabKey, command, 0}, false),
+          "a shortcut with Tab is left to the host");
+    check(!Nav::moveFor({'a', noMods, 'a'}, true),
+          "a letter is left for the note keys");
+
+    auto &depth = strips[0]->getPmDepth();
+    const auto value = depth.getValue();
+    check(nav.keyPressed({juce::KeyPress::leftKey, noMods, 0}, &depth) &&
+              juce::exactlyEqual(depth.getValue(), value),
+          "Left on a knob is taken for moving and leaves its value");
+    check(!nav.keyPressed({'a', noMods, 'a'}, editor.get()),
+          "the editor still hears a letter");
+  }
+
+  // The window size and the scroll are saved with the session, so the tests
+  // after this one get the window back as it was.
+  nav.scrollRowsBy(-100000);
+  editor->setBounds(openedAt);
+}
+
 void testStandaloneWindow(OvertoniumProcessor &p) {
   section("The standalone window");
 
@@ -17791,6 +18100,7 @@ int main(int argc, char **argv) {
   testChannelCopyAndPaste(processor);
   testCharacterControl(processor);
   testLitPanel(processor);
+  testKeyboardFocus(processor);
   testStandaloneWindow(processor);
   testBusLayouts(processor);
   testUndersizedBuffer();

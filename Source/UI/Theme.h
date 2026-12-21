@@ -22,6 +22,7 @@ namespace colours = dm::ui::colours;
 using dm::ui::ActivityLamp;
 using dm::ui::backdropFromParent;
 using dm::ui::channelBackgroundAt;
+using dm::ui::FocusIndicator;
 using dm::ui::GlowButton;
 using dm::ui::GrainTile;
 using dm::ui::grainTile;
