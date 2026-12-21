@@ -61,8 +61,8 @@ endif()
 # ------------------------------------------------------------------------------------------
 include(FetchContent)
 FetchContent_Declare(dm_plugin_core
-    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/5f25b23f18857dfc6b6fc530b04aa5c2d94c51d4.tar.gz
-    URL_HASH SHA256=d65125e508091ab252b0f7b5a2b3045a6b606744b9ec2723137a5825aed0da5b)
+    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/8a2e85f68d3aa3e1adc47bd6bfb30886c8ba5121.tar.gz
+    URL_HASH SHA256=e44c8d97368b752e76953d423c77bf1bcd0fd40a099f23a833f7d132b5b88600)
 FetchContent_MakeAvailable(dm_plugin_core)
 
 # ------------------------------------------------------------------------------------------
@@ -156,6 +156,7 @@ set(OVERTONIUM_SOURCES
     Source/UI/Notice.cpp
     Source/UI/NoiseStrip.cpp
     Source/UI/KeyboardBar.cpp
+    Source/UI/KeyboardFocus.cpp
     Source/UI/OptionBars.cpp
     Source/UI/SettingsMenus.cpp
     Source/UI/ShapeButton.cpp

@@ -661,6 +661,44 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   // so the menu has undo and redo too.
   setWantsKeyboardFocus(true);
 
+  // ---- moving between the controls from the keyboard ------------------------
+  //
+  // The areas in the order F6 visits them, top to bottom of the window. See
+  // ovt::ui::FocusNavigator.
+  navigator.areas = [this] {
+    using Area = ovt::ui::FocusNavigator::Area;
+    std::vector<Area> out{{&topBar, false, false}};
+
+    if (playingBar.isVisible())
+      out.push_back({&playingBar, false, false});
+
+    if (tuningBar.isVisible())
+      out.push_back({&tuningBar, false, false});
+
+    out.push_back({&gutter, false, true});
+    out.push_back({&stripsHolder, true, true});
+    out.push_back({&noiseStrip, false, true});
+
+    if (keyboardBar.isVisible())
+      out.push_back({&keyboardBar, false, false});
+
+    return out;
+  };
+
+  // Whether the rows moved, where scrollParameters reports a wheel taken even
+  // at either end.
+  navigator.scrollRowsBy = [this](int delta) {
+    const int before = scrollY;
+    scrollParameters(delta);
+    return scrollY != before;
+  };
+
+  navigator.prepare(content);
+  addKeyListener(&navigator);
+
+  // Over every control, and shown only while the keyboard moves the focus.
+  content.addAndMakeVisible(focusIndicator);
+
   // ---- restore the last window size -----------------------------------------
   //
   // A copy, taken once under the lock, since a host may be in
