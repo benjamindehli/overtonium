@@ -203,6 +203,13 @@ QUESTIONS = [
         "row, so one controller or one automation lane can move up to 32 controls at once.",
     ),
     (
+        "Can I use Overtonium without a mouse?",
+        "Yes, from the keyboard. Tab moves down a channel and on to the next, Left and Right move across the channels, F6 moves between the "
+        "top bar, the bars, the mixer and the noise channel, and white corners mark the control that has the focus. Up and Down change a value, "
+        "Space presses a button, and Shift+F10 opens the menu a right-click opens. Every control has a name a screen reader reads, and every "
+        'one is also a host parameter. <a href="controls/#keyboard">Working the panel from the keyboard</a> lists every key.',
+    ),
+    (
         "Does Overtonium have portamento or glide?",
         "Yes, on each channel separately. Each partial slides to a new note over its own GLIDE time, so the partials can arrive one at a "
         "time. Two switches apply to every channel. One sets whether it glides always or only when you play legato, and the other whether it "
@@ -445,7 +452,7 @@ LLMS_SOURCE = [
     ('Design notes', 'https://github.com/benjamindehli/overtonium/blob/main/DESIGN.md', 'every control and how the synthesis works, with the reasoning and the measurements behind each decision. Longer than the project page.'),
     ('Architecture', 'https://github.com/benjamindehli/overtonium/blob/main/ARCHITECTURE.md', 'how the code is arranged, and which decisions the rest depends on.'),
     ('Contributing', 'https://github.com/benjamindehli/overtonium/blob/main/CONTRIBUTING.md', 'building, the two test suites, style, and how releases are made.'),
-    ('Accessibility', 'https://github.com/benjamindehli/overtonium/blob/main/ACCESSIBILITY.md', 'what has been checked as well as intended, with the measurements, the known barriers, and how to report one. The plugin window is operated with a mouse, and undo and redo are the only keys it handles. It still awaits an evaluation by someone who relies on assistive technology.'),
+    ('Accessibility', 'https://github.com/benjamindehli/overtonium/blob/main/ACCESSIBILITY.md', 'what has been checked as well as intended, with the measurements, the known barriers, and how to report one. Every control in the plugin window can be reached and changed from the keyboard. It still awaits an evaluation by someone who relies on assistive technology.'),
 ]
 
 LLMS_OPTIONAL = [

@@ -1,6 +1,6 @@
 Page: Overtonium controls: every knob on a channel strip
 URL: https://benjamindehli.github.io/overtonium/controls/
-Last changed: 2026-12-20
+Last changed: 2026-12-21
 
 # Overtonium controls
 
@@ -220,6 +220,31 @@ LINK gangs the 32 partials only, the channels with tuning, pitch modulation and 
 **Right-clicking a channel's number** adds Copy and Paste for that channel at the top of the menu. A copy holds every setting on the strip except mute and solo, and Paste sets another channel to it in one step to undo. With channels picked, Paste to selected channels sets all of them at once. A channel that modulates itself is copied as feedback, so it pastes as feedback on the new channel. The copy goes on the clipboard as text, so it pastes into another Overtonium too. The noise channel has its own set of controls, so Copy and Paste cover the 32 partials.
 
 **Option-click or Alt-click** on M or S mutes or solos only that channel, and turns the switch off on every other channel, the noise channel included. Doing it again on the channel that is already alone turns it off, so the same click goes in and out of hearing one partial. Either way it is a single step to undo.
+
+### From the keyboard
+
+**Every control can be reached and changed from the keyboard.** In the mixer, Tab runs down a channel from TUNE to the fader and the mute and solo buttons, then on to the top of the next channel, so a channel reads from top to bottom. Elsewhere it reads along each line and then down. The rows and the mixer scroll to show the control that has the focus, and white corners mark it while the keyboard is in use. A click puts the corners away.
+
+| Keys                 | On                                      | Do                                                                                                                                                                                                     |
+| -------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tab, Shift+Tab       | any control                             | move to the next or the previous control in the same area                                                                                                                                              |
+| Left, Right          | any control                             | move to the control beside it on the same row, in the mixer the same row on the channel beside it                                                                                                      |
+| F6, Shift+F6         | anywhere                                | move to the next or the previous area: the top bar, the Playing and Tuning bars, the caption gutter, the mixer, the noise channel and the keyboard bar. Each area goes back to the control it last had |
+| Up, Down             | a knob or fader                         | move it a hundredth of its travel                                                                                                                                                                      |
+| Shift+Up, Shift+Down | a knob or fader                         | move it a thousandth of its travel                                                                                                                                                                     |
+| Page Up, Page Down   | a knob or fader                         | move it a tenth of its travel                                                                                                                                                                          |
+| Home, End            | a knob or fader                         | set it to its lowest or highest value                                                                                                                                                                  |
+| Delete, Backspace    | a knob or fader                         | set it to its default, as a double-click does                                                                                                                                                          |
+| Space, Enter         | a switch or a button                    | press it                                                                                                                                                                                               |
+| Space, Enter         | a shape screen or a display with a list | open its menu                                                                                                                                                                                          |
+| Shift+F10            | any control                             | open the menu a right-click opens, beside the control. In a channel it also has Copy and Paste for that channel                                                                                        |
+| Escape               | MACROS                                  | close it, and put the focus back on the control that opened it                                                                                                                                         |
+
+**A key changes a value as a drag does.** The step is a share of the travel, so a knob such as a time or a rate moves as evenly from the keys as under the pointer. A control with a few fixed settings moves one setting at a time. The reading shows beside the control, and a screen reader reads it out. Each press is one step to undo and one gesture for the host, and a key held down is one step for as long as it repeats. LINK and the selected channels carry a key's change across the mixer as they carry a drag.
+
+**Menus and MACROS work from the keyboard too.** In an open menu the arrows move, Enter chooses and Escape closes it, and the focus goes back to the control. MACROS opened from the keyboard takes the focus to its first control, and Tab and F6 stay inside it until it closes.
+
+**A host chooses which keys reach the window**, as with undo above. In the standalone the letter keys play notes, as described in [Playing](https://benjamindehli.github.io/overtonium/playing/#computer-keyboard), and none of the keys above is one of them. Folding a section, picking channels for Selected, drawing across the faders, and the keys and wheels on the keyboard bar still need a pointer.
 
 ## Reading the mixer
 
