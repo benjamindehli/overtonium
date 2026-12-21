@@ -274,6 +274,9 @@ void NoiseStrip::paint(juce::Graphics &g) {
   // The same ground every other channel stands on.
   paintChannelBackground(*this, g, bounds, colours::channel);
 
+  // The light the knobs and lamps give off. See ChannelStrip::paint.
+  paintControlLight(*this, g, &headerCap);
+
   const auto rows =
       layoutRows(bounds.reduced(kStripPadX, kStripPadY), collapsed, scroll);
 
@@ -331,6 +334,7 @@ void NoiseStrip::paintHeaderBand(juce::Graphics &g) {
   // column and clipped to the cap, so the two line up.
   const auto bounds = getLocalBounds();
   paintChannelBackground(*this, g, bounds, colours::channel);
+  paintControlLight(*this, g, &headerCap);
 
   const auto rows =
       layoutRows(bounds.reduced(kStripPadX, kStripPadY), collapsed, scroll);

@@ -434,6 +434,7 @@ void RowGutter::paintHeaderBand(juce::Graphics &g) {
   // resized.
   paintChannelBackground(*this, g, getLocalBounds(),
                          colours::panel.darker(0.37f));
+  paintControlLight(*this, g, &headerCap);
 
   // The right-edge divider too, drawn here so it runs on through the cap.
   g.setColour(colours::outline);
@@ -443,6 +444,10 @@ void RowGutter::paintHeaderBand(juce::Graphics &g) {
 void RowGutter::paint(juce::Graphics &g) {
   paintChannelBackground(*this, g, getLocalBounds(),
                          colours::panel.darker(0.37f));
+
+  // The light the tool button and the switches give off. Controls scrolled
+  // under the header give none.
+  paintControlLight(*this, g, &headerCap);
 
   const auto rows =
       layoutRows(getLocalBounds().reduced(0, kStripPadY), collapsed, scroll);
@@ -546,6 +551,11 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
           p.apvts.getParameter(params::oscParamId(roleSuffix((Role)r), i));
 
   setLookAndFeel(&lookAndFeel);
+
+  // A key light across the window, glow from the lit knobs and lamps, longer
+  // shadows and a fine texture. Each panel paints the light under its own
+  // controls. See dm::ui::paintControlLight.
+  lookAndFeel.setPanelLit(true);
 
   // The background is filled edge to edge.
   setOpaque(true);

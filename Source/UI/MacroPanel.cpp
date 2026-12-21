@@ -496,6 +496,17 @@ void MacroPanel::paint(juce::Graphics &g) {
   g.setColour(colours::panel);
   g.fillRoundedRectangle(card.toFloat(), 6.0f);
 
+  // The window's key light on the card, and the light its knobs and lamps
+  // give off, kept to the card.
+  {
+    juce::Graphics::ScopedSaveState keep(g);
+    juce::Path shape;
+    shape.addRoundedRectangle(card.toFloat(), 6.0f);
+    g.reduceClipRegion(shape);
+    paintPanelLight(*this, g, card);
+    paintControlLight(*this, g);
+  }
+
   g.setColour(colours::outline);
   g.drawRoundedRectangle(card.toFloat().reduced(0.5f), 6.0f, 1.0f);
 

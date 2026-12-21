@@ -1613,6 +1613,9 @@ void TopBar::paint(juce::Graphics &g) {
   g.setColour(colours::panel);
   g.fillRect(getLocalBounds());
 
+  // The window's key light runs across the bar too.
+  paintPanelLight(*this, g, getLocalBounds());
+
   g.setColour(colours::outline);
   g.fillRect(0, getHeight() - 1, getWidth(), 1);
 
@@ -1629,6 +1632,9 @@ void TopBar::paint(juce::Graphics &g) {
 
     paintGroupPocket(g, r);
   }
+
+  // The light the knobs and lamps give off, on the pockets.
+  paintControlLight(*this, g);
 
   // A caption under the button at the head of each group, saying what it
   // chooses, since the button shows a value. The output group stays

@@ -90,7 +90,7 @@ void SplitLamp::resized() {
 }
 
 void SplitLamp::paint(juce::Graphics &g) {
-  if (isOpaque()) {
+  if (isOpaque() && !paintBackdropFromParent(*this, g)) {
     g.setColour(backdrop);
     g.fillRect(getLocalBounds());
   }
@@ -187,7 +187,13 @@ void ActivityNeedle::showCentre(bool show) {
 void ActivityNeedle::paint(juce::Graphics &g) {
   const auto bounds = getLocalBounds().toFloat();
 
-  if (isOpaque()) {
+  // On a lit panel, the picture of the panel behind the needle, drawn here and
+  // again inside the slot.
+  const auto behind = isOpaque() ? backdropFromParent(*this, g) : juce::Image();
+
+  if (behind.isValid()) {
+    g.drawImage(behind, bounds);
+  } else if (isOpaque()) {
     g.setColour(backdrop);
     g.fillRect(bounds);
   }
@@ -204,9 +210,22 @@ void ActivityNeedle::paint(juce::Graphics &g) {
   // A slot milled across the strip. The inset leaves room for its lip.
   paintRecess(g, track, height * 0.35f);
 
-  // Blended against the backdrop, so it covers the shadow under the slot.
-  g.setColour(isOpaque() ? backdrop.interpolatedWith(colour, 0.16f)
-                         : colour.withAlpha(0.16f));
+  // Blended against the backdrop, so it covers the shadow under the slot. A
+  // lit panel's backdrop varies with the light, so there the channel's own
+  // background goes inside the slot first and the tint over it.
+  if (behind.isValid()) {
+    {
+      juce::Graphics::ScopedSaveState keep(g);
+      juce::Path slot;
+      slot.addRoundedRectangle(track, height * 0.35f);
+      g.reduceClipRegion(slot);
+      g.drawImage(behind, bounds);
+    }
+    g.setColour(colour.withAlpha(0.16f));
+  } else {
+    g.setColour(isOpaque() ? backdrop.interpolatedWith(colour, 0.16f)
+                           : colour.withAlpha(0.16f));
+  }
   g.fillRoundedRectangle(track, height * 0.35f);
 
   // Centre, so sharp and flat mean something when the needle is near it.
@@ -705,6 +724,10 @@ void ChannelStrip::paint(juce::Graphics &g) {
 
   paintChannelBackground(*this, g, bounds, colours::channel);
 
+  // The light the knobs and lamps give off, under them. Controls scrolled
+  // under the header give none.
+  paintControlLight(*this, g, &headerCap);
+
   const auto rows =
       layoutRows(bounds.reduced(kStripPadX, kStripPadY), collapsed, scroll);
 
@@ -716,9 +739,11 @@ void ChannelStrip::paint(juce::Graphics &g) {
 
 void ChannelStrip::paintHeaderBand(juce::Graphics &g) {
   // The column's own background first, so the cap is opaque. Drawn for the
-  // whole strip and clipped to the cap, so it matches the strip exactly.
+  // whole strip and clipped to the cap, so it matches the strip exactly. The
+  // light of the knobs below reaches up into it the same way.
   const auto bounds = getLocalBounds();
   paintChannelBackground(*this, g, bounds, colours::channel);
+  paintControlLight(*this, g, &headerCap);
 
   const auto rows =
       layoutRows(bounds.reduced(kStripPadX, kStripPadY), collapsed, scroll);

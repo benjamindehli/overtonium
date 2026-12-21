@@ -22,6 +22,7 @@
 #include <string>
 #include <thread>
 #include <tuple>
+#include <typeinfo>
 #include <vector>
 
 #include "ChannelCopy.h"
@@ -16306,6 +16307,116 @@ void testProgramChangeMidi(OvertoniumProcessor &p) {
   p.applyFactoryPreset(presetIndex("Init"));
 }
 
+/// The light on the panel: a key light and a darker ground, glows from the
+/// knobs and lamps, shadows under the knobs and a fine texture, all painted by
+/// the panels the controls stand on.
+void testLitPanel(OvertoniumProcessor &p) {
+  section("The lit panel");
+
+  check(!ovt::ui::OvertoniumLookAndFeel().isPanelLit(),
+        "a look and feel starts with the panel unlit");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  sizeEditor(*editor, 1340);
+
+  auto *laf =
+      dynamic_cast<ovt::ui::OvertoniumLookAndFeel *>(&editor->getLookAndFeel());
+  check(laf != nullptr && laf->isPanelLit() && ovt::ui::isPanelLit(*editor),
+        "the editor lights its panel");
+  if (laf == nullptr)
+    return;
+
+  const auto strips = descendantsOf<ovt::ui::ChannelStrip>(*editor);
+  check(!strips.empty(), "the editor has channel strips");
+  if (strips.empty())
+    return;
+
+  auto &strip = *strips.front();
+
+  // How far apart two colours are, channel by channel.
+  const auto apart = [](juce::Colour a, juce::Colour b) {
+    return std::max({std::abs(a.getRed() - b.getRed()),
+                     std::abs(a.getGreen() - b.getGreen()),
+                     std::abs(a.getBlue() - b.getBlue())});
+  };
+
+  // A knob's glow is painted by its strip, past the knob's own bounds, and
+  // grows with the lit part of its ring.
+  auto *knob = firstOf<juce::Slider>(strip);
+  check(knob != nullptr, "the strip has a knob");
+  if (knob == nullptr)
+    return;
+
+  const auto before = knob->getValue();
+  const auto around = knob->getBounds().expanded(4);
+  const auto aroundAt = [&](double value) {
+    knob->setValue(value, juce::sendNotificationSync);
+    return strip.createComponentSnapshot(around, true, 1.0f);
+  };
+  const auto low = aroundAt(knob->getMinimum());
+  const auto high = aroundAt(knob->getMaximum());
+  knob->setValue(before, juce::sendNotificationSync);
+
+  int outside = 0;
+  for (int y = 0; y < around.getHeight(); ++y)
+    for (int x = 0; x < around.getWidth(); ++x)
+      if (!knob->getBounds().contains(around.getX() + x, around.getY() + y))
+        outside = std::max(outside,
+                           apart(low.getPixelAt(x, y), high.getPixelAt(x, y)));
+  check(outside > 0, "a knob's glow reaches past its own bounds and follows "
+                     "its ring (by " +
+                         std::to_string(outside) + ")");
+
+  // Lamps and meters that paint their own ground take it from the panel behind
+  // them, so a lit panel shows no square around them. Each corner is read with
+  // the control drawn as it is and again with it drawn see-through, which
+  // shows the panel itself there. Pictures of the panel the control stands on
+  // keep anything laid over the mixer out of the way.
+  int worst = 0;
+  int looked = 0;
+  std::string where;
+  const auto bordersMatch = [&](juce::Component &c) {
+    auto *panel = c.getParentComponent();
+    if (panel == nullptr || !c.isVisible() || !c.isOpaque())
+      return;
+    const auto r = c.getBounds();
+    const auto drawn = panel->createComponentSnapshot(r, true, 1.0f);
+    c.setOpaque(false);
+    const auto bare = panel->createComponentSnapshot(r, true, 1.0f);
+    c.setOpaque(true);
+    ++looked;
+    const auto right = r.getWidth() - 1;
+    const auto bottom = r.getHeight() - 1;
+    for (const auto &[x, y] :
+         {std::pair{0, 0}, std::pair{right, 0}, std::pair{0, bottom},
+          std::pair{right, bottom}}) {
+      const auto step = apart(drawn.getPixelAt(x, y), bare.getPixelAt(x, y));
+      if (step > worst) {
+        worst = step;
+        where = std::string(", ") + typeid(c).name() + " at " +
+                c.getPosition().toString().toStdString();
+      }
+    }
+  };
+  for (auto *c : descendantsOf<ovt::ui::SplitLamp>(*editor))
+    bordersMatch(*c);
+  for (auto *c : descendantsOf<ovt::ui::ActivityNeedle>(*editor))
+    bordersMatch(*c);
+  for (auto *c : descendantsOf<ovt::ui::ActivityLamp>(*editor))
+    bordersMatch(*c);
+  for (auto *c : descendantsOf<ovt::ui::LevelMeter>(*editor))
+    bordersMatch(*c);
+
+  check(looked > 0 && worst <= 1,
+        "the lamps and meters stand on the panel's own ground (" +
+            std::to_string(looked) + " looked at, the widest step " +
+            std::to_string(worst) + where + ")");
+}
+
 /// The standalone's window, which the editor dresses and then undresses.
 void testStandaloneWindow(OvertoniumProcessor &p) {
   section("The standalone window");
@@ -17679,6 +17790,7 @@ int main(int argc, char **argv) {
   testUndoGrouping(processor);
   testChannelCopyAndPaste(processor);
   testCharacterControl(processor);
+  testLitPanel(processor);
   testStandaloneWindow(processor);
   testBusLayouts(processor);
   testUndersizedBuffer();
