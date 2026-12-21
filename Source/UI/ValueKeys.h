@@ -14,7 +14,8 @@ namespace ovt::ui {
 /// Backspace back to the value a double-click sets. A step is a hundredth of
 /// the travel the pointer drags through, so a skewed knob moves as evenly from
 /// the keys as it does under the pointer. On a switch or a button, Space and
-/// Enter press it.
+/// Enter press it, and on a shape screen or a readout with a menu they open
+/// the menu, as a click does.
 ///
 /// A change is wrapped in the slider's own drag notifications, so the host
 /// sees a gesture, the undo history takes one step, and LINK carries it across
@@ -44,6 +45,10 @@ public:
 
   /// The reading's bubble while it shows, or nullptr.
   juce::Component *bubble() const noexcept;
+
+  /// Whether @p key is Space or Enter with no modifier, which presses a
+  /// switch or a button and opens a shape screen's or a readout's menu.
+  static bool isPress(const juce::KeyPress &);
 
   /// The value @p key asks of @p slider, or nothing for a key that changes no
   /// value. Already within the range and on the slider's interval.

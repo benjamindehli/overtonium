@@ -40,6 +40,10 @@ public:
   void mouseEnter(const juce::MouseEvent &) override;
   void mouseExit(const juce::MouseEvent &) override;
 
+  /// Opens the menu of shapes under the screen, as a click does. Space and
+  /// Enter call this from the keyboard. See ValueKeys.
+  void showMenu();
+
   /// Draws a shape inside `area`, `turns` cycles across and scaled to
   /// `depth` of the height, 0 to 1. Free of any parameter, so it can draw the
   /// shape anywhere. The defaults draw one turn at full height.

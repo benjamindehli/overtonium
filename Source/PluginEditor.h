@@ -271,6 +271,13 @@ public:
   void showLinkMenu(const juce::String &parameterId) override;
   void showChannelMenu(int channel) override;
 
+  /// Copy and paste for @p channel, as its menu offers them.
+  ovt::ui::channelmenu::Offer channelOffer(int channel);
+
+  /// Where a menu that opens under the pointer goes: beside the control
+  /// Shift+F10 opened it from, or under the pointer.
+  juce::PopupMenu::Options placeMenu(juce::PopupMenu::Options) const;
+
   /// Copy and paste from a channel's menu, through the system clipboard.
   ///
   /// @param choice  channelmenu::kCopy, kPaste or kPasteSelected
@@ -511,6 +518,10 @@ private:
   /// The mark on the control that has the keyboard focus, over the whole
   /// window while the keyboard is in use.
   ovt::ui::FocusIndicator focusIndicator;
+
+  /// The control the keyboard opened MACROS from, which the focus goes back
+  /// to when it closes.
+  juce::Component::SafePointer<juce::Component> macroOpener;
 
   // Declared before the viewport that displays it, so the viewport is
   // destroyed first.

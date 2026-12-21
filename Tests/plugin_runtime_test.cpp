@@ -16935,6 +16935,231 @@ void testValueKeys(OvertoniumProcessor &p) {
   p.undo().clearUndoHistory();
 }
 
+/// A component that opens a menu on a right-click, and counts the clicks it
+/// gets instead.
+struct MenuClickCounter final : juce::Component,
+                                ovt::ui::OpensMenuOnRightClick {
+  explicit MenuClickCounter(ovt::ui::FocusNavigator &n) : nav(n) {}
+
+  void mouseDown(const juce::MouseEvent &e) override {
+    ++clicks;
+    rightClick = e.mods.isPopupMenu();
+    landedOn = e.originalComponent;
+    at = e.getPosition();
+    openerThen = nav.menuOpener();
+  }
+
+  ovt::ui::FocusNavigator &nav;
+  int clicks = 0;
+  bool rightClick = false;
+  juce::Component *landedOn = nullptr;
+  juce::Component *openerThen = nullptr;
+  juce::Point<int> at;
+};
+
+void testMenuKeys(OvertoniumProcessor &p) {
+  section("Opening menus and MACROS from the keyboard");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  auto &nav = editor->focusNavigator();
+  auto *mark = firstOf<ovt::ui::FocusIndicator>(*editor);
+  auto *panel = firstOf<ovt::ui::MacroPanel>(*editor);
+  auto *topBar = findTopBar(*editor);
+
+  const auto named = [&](const juce::String &title) -> juce::Component * {
+    for (auto *c : descendantsOf<juce::Component>(*editor))
+      if (c->getTitle() == title)
+        return c;
+    return nullptr;
+  };
+
+  auto *macros = named("Macros");
+  auto *mute = named("Harmonic 1 mute");
+
+  check(mark != nullptr && panel != nullptr && topBar != nullptr &&
+            macros != nullptr && mute != nullptr,
+        "the window has its focus mark, MACROS, the top bar, the Macros "
+        "button and channel 1's mute");
+  if (mark == nullptr || panel == nullptr || topBar == nullptr ||
+      macros == nullptr || mute == nullptr)
+    return;
+
+  const auto shiftF10 = juce::KeyPress(juce::KeyPress::F10Key,
+                                       juce::ModifierKeys::shiftModifier, 0);
+  const auto escape = juce::KeyPress(juce::KeyPress::escapeKey);
+
+  // The mark sits over MACROS, so it shows on the panel's controls too.
+  check(mark->getParentComponent() == editor.get() && mark->isAlwaysOnTop(),
+        "the focus mark covers the whole window, in front of MACROS");
+
+  // Every component that opens a menu on a right-click is marked, so
+  // Shift+F10 reaches it.
+  {
+    auto *strip = firstOf<ovt::ui::ChannelStrip>(*editor);
+    auto *noise = firstOf<ovt::ui::NoiseStrip>(*editor);
+    auto *playing = firstOf<ovt::ui::PlayingBar>(*editor);
+    const auto marked = [](juce::Component *c) {
+      return dynamic_cast<ovt::ui::OpensMenuOnRightClick *>(c) != nullptr;
+    };
+
+    check(marked(strip) && marked(noise) && marked(topBar) && marked(playing) &&
+              marked(mute),
+          "the channels, the noise channel, the top bar, the bars and the "
+          "mute and solo buttons hand Shift+F10 their menus");
+    check(!marked(named("Harmonic 1 attack")),
+          "a knob leaves its right-click to its channel");
+  }
+
+  // Shift+F10 hands the control's right-click to it and the parents that
+  // open menus, and to nothing else.
+  {
+    juce::Component outside;
+    MenuClickCounter parent(nav);
+    MenuClickCounter ownMenu(nav);
+    juce::TextButton plain("Plain");
+
+    outside.setBounds(0, 0, 300, 100);
+    parent.setBounds(10, 10, 280, 80);
+    plain.setBounds(20, 20, 60, 30);
+    ownMenu.setBounds(100, 20, 60, 30);
+    outside.addAndMakeVisible(parent);
+    parent.addAndMakeVisible(plain);
+    parent.addAndMakeVisible(ownMenu);
+
+    check(nav.keyPressed(shiftF10, &plain), "Shift+F10 is taken on a button");
+    check(parent.clicks == 1 && parent.rightClick &&
+              parent.landedOn == &plain &&
+              parent.at == plain.getBounds().getCentre(),
+          "and its parent gets one right-click, landing in the middle of the "
+          "button");
+    check(!plain.isDown() && plain.getState() == juce::Button::buttonNormal,
+          "the button itself is left alone, so it waits for no release");
+    check(parent.openerThen == &plain && nav.menuOpener() == nullptr,
+          "the menu knows the button opened it while it opens, and only then");
+
+    nav.openMenuOf(ownMenu);
+    check(ownMenu.clicks == 1 && parent.clicks == 2,
+          "a control with a menu of its own gets the click, then its parent");
+
+    check(!nav.keyPressed(juce::KeyPress(juce::KeyPress::F10Key), &plain) &&
+              parent.clicks == 2,
+          "F10 without Shift is left alone");
+    check(!nav.keyPressed(shiftF10, editor.get()),
+          "Shift+F10 with no control focused is left for the host");
+  }
+
+  // Space and Enter open a readout's menu, as a click does.
+  {
+    ovt::ui::SegmentDisplay reading{{}};
+    int opened = 0;
+    reading.setBounds(0, 0, 60, 20);
+
+    check(!ovt::ui::FocusNavigator::isControl(reading),
+          "a readout with nothing to open is no control");
+
+    reading.onClick = [&] { ++opened; };
+
+    check(ovt::ui::FocusNavigator::isControl(reading) &&
+              nav.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey),
+                             &reading) &&
+              nav.keyPressed(juce::KeyPress(juce::KeyPress::returnKey),
+                             &reading) &&
+              opened == 2,
+          "Space and Enter open a readout's menu");
+    check(
+        !nav.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey,
+                                       juce::ModifierKeys::commandModifier, 0),
+                        &reading) &&
+            opened == 2,
+        "Cmd+Space is left for the system");
+
+    reading.setEnabled(false);
+    check(nav.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey), &reading) &&
+              opened == 2,
+          "a readout switched off takes Space and opens nothing");
+  }
+
+  // Every list on the bars opens from the keys.
+  {
+    auto *playing = firstOf<ovt::ui::PlayingBar>(*editor);
+    auto *tuning = firstOf<ovt::ui::TuningBar>(*editor);
+    int lists = 0, open = 0;
+
+    for (auto *bar : {static_cast<juce::Component *>(playing),
+                      static_cast<juce::Component *>(tuning)}) {
+      if (bar == nullptr)
+        continue;
+
+      for (auto *d : descendantsOf<ovt::ui::SegmentDisplay>(*bar)) {
+        if (d->onClick == nullptr)
+          continue;
+
+        ++lists;
+        if (ovt::ui::FocusNavigator::isControl(*d) &&
+            d->getWantsKeyboardFocus())
+          ++open;
+      }
+    }
+
+    check(lists == 7 && open == lists,
+          "every one of the " + std::to_string(lists) +
+              " lists on the Playing and Tuning bars takes the focus and "
+              "opens with Space (" +
+              std::to_string(open) + ")");
+  }
+
+  // MACROS from the keyboard: the focus goes in, stays in, and comes back.
+  {
+    check(!nav.keyPressed(escape, mute),
+          "Escape with nothing open is left for the host");
+
+    mark->showFor(*macros);
+    topBar->onMacrosClicked();
+
+    const auto areas = nav.areas();
+    const auto controls = nav.controlsIn({panel, false, false});
+
+    check(panel->isVisible() && areas.size() == 1 && areas[0].root == panel,
+          "MACROS opens and is the one area the keys move in");
+    check(!controls.empty() && mark->shownFor() == controls.front(),
+          "the focus goes to its first control");
+
+    bool stayed = !controls.empty();
+    auto *at = controls.empty() ? nullptr : controls.front();
+    for (size_t i = 0; i < controls.size() * 2 + 2 && at != nullptr; ++i) {
+      at = nav.move(at, ovt::ui::FocusNavigator::Move::Next);
+      stayed = stayed && at != nullptr && panel->isParentOf(at);
+    }
+    check(stayed, "Tab goes round inside MACROS");
+
+    auto *areaMove = controls.empty()
+                         ? nullptr
+                         : nav.move(controls.front(),
+                                    ovt::ui::FocusNavigator::Move::NextArea);
+    check(areaMove != nullptr && panel->isParentOf(areaMove), "and so does F6");
+
+    check(nav.keyPressed(escape, controls.empty() ? nullptr : controls.front()),
+          "Escape is taken");
+    check(!panel->isVisible() && mark->shownFor() == macros,
+          "it closes MACROS and the focus goes back to the Macros button");
+    check(!nav.keyPressed(escape, macros), "Escape again is left for the host");
+
+    // From the pointer, the focus stays where it was.
+    mark->hide();
+    topBar->onMacrosClicked();
+    check(panel->isVisible() && mark->shownFor() == nullptr,
+          "MACROS opened with the pointer leaves the focus alone");
+
+    panel->onDismiss();
+    check(!panel->isVisible() && mark->shownFor() == nullptr,
+          "and closing it with the pointer leaves it alone too");
+  }
+}
+
 void testStandaloneWindow(OvertoniumProcessor &p) {
   section("The standalone window");
 
@@ -18310,6 +18535,7 @@ int main(int argc, char **argv) {
   testLitPanel(processor);
   testKeyboardFocus(processor);
   testValueKeys(processor);
+  testMenuKeys(processor);
   testStandaloneWindow(processor);
   testBusLayouts(processor);
   testUndersizedBuffer();

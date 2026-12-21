@@ -137,6 +137,9 @@ public:
                LinkTarget &linkTarget, HoverTarget &hoverTarget,
                juce::Component &popupParent, int index0);
 
+  /// Which channel this is, from 0.
+  int channelIndex() const noexcept { return index; }
+
   void paint(juce::Graphics &) override;
 
   void resized() override;

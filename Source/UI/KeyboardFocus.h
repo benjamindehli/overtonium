@@ -25,6 +25,9 @@ namespace ovt::ui {
 /// them to reach a control out of sight, and the control the focus lands on is
 /// scrolled clear of the pinned header and the foot of the column.
 ///
+/// Shift+F10 opens the menu a right-click opens on the focused control, and
+/// Escape closes what the editor has open, such as the macro panel.
+///
 /// Listens for the keys on every control and on the editor. A control's key
 /// listeners hear a key before the control does, so Left and Right move the
 /// focus even from a knob that would turn with them.
@@ -81,6 +84,20 @@ public:
   /// The keys that change the focused control's value.
   ValueKeys values;
 
+  /// Closes whatever Escape closes, and returns whether there was anything.
+  /// Escape is left for the host otherwise.
+  std::function<bool()> onEscape;
+
+  /// Opens the menu a right-click on @p control opens. The control and each
+  /// parent marked OpensMenuOnRightClick get the click, in the order JUCE
+  /// would hand a real one on.
+  void openMenuOf(juce::Component &control);
+
+  /// The control whose menu Shift+F10 is opening, while it opens, so a menu
+  /// placed under the pointer goes beside the control instead. Otherwise
+  /// nullptr.
+  juce::Component *menuOpener() const noexcept { return opener.getComponent(); }
+
   /// Moves the focus for the keys moveFor knows, from @p origin, the control
   /// or the editor the key came to, and hands the rest of a control's keys to
   /// values.
@@ -121,6 +138,8 @@ private:
 
   /// Scrolls the rows all the way up or down.
   void scrollToEnd(bool bottom);
+
+  juce::Component::SafePointer<juce::Component> opener;
 
   /// The control each area last had, so F6 comes back to it.
   std::map<const juce::Component *,

@@ -21,7 +21,7 @@ namespace ovt::ui {
 /// The bar along the top of the window: presets, the series knobs, the
 /// character, the resonator, the echo, the reverb, the output meter and the
 /// buttons that open the menus, the macro panel and the option bars.
-class TopBar : public juce::Component {
+class TopBar : public juce::Component, public OpensMenuOnRightClick {
 public:
   TopBar(juce::AudioProcessorValueTreeState &apvts,
          juce::Component &popupParent);

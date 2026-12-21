@@ -612,6 +612,10 @@ void ShapeButton::mouseDown(const juce::MouseEvent &e) {
   if (e.mods.isPopupMenu())
     return;
 
+  showMenu();
+}
+
+void ShapeButton::showMenu() {
   if (apvts.getParameter(id) == nullptr)
     return;
 
