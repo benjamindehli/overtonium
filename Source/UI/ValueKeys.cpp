@@ -2,6 +2,9 @@
 
 #include <cmath>
 
+#include "ShapeButton.h"
+#include "Theme.h"
+
 namespace ovt::ui {
 
 namespace {
@@ -145,17 +148,38 @@ std::optional<double> ValueKeys::valueFor(juce::Slider &slider,
   return wanted;
 }
 
+bool ValueKeys::isPress(const juce::KeyPress &key) {
+  const auto code = key.getKeyCode();
+
+  return !key.getModifiers().isAnyModifierKeyDown() &&
+         (code == juce::KeyPress::spaceKey ||
+          code == juce::KeyPress::returnKey);
+}
+
 bool ValueKeys::keyPressed(juce::Component &control,
                            const juce::KeyPress &key) {
-  if (auto *button = dynamic_cast<juce::Button *>(&control)) {
-    const auto code = key.getKeyCode();
+  // A switch, a button, a shape screen or a readout with a menu, which
+  // Space and Enter press as a click does.
+  auto *button = dynamic_cast<juce::Button *>(&control);
+  auto *shape = dynamic_cast<ShapeButton *>(&control);
+  auto *display = dynamic_cast<SegmentDisplay *>(&control);
 
-    if (key.getModifiers().isAnyModifierKeyDown() ||
-        (code != juce::KeyPress::spaceKey && code != juce::KeyPress::returnKey))
+  if (display != nullptr && display->onClick == nullptr)
+    display = nullptr;
+
+  if (button != nullptr || shape != nullptr || display != nullptr) {
+    if (!isPress(key))
       return false;
 
-    if (button->isEnabled())
+    if (!control.isEnabled())
+      return true;
+
+    if (button != nullptr)
       button->triggerClick();
+    else if (shape != nullptr)
+      shape->showMenu();
+    else
+      display->onClick();
 
     return true;
   }

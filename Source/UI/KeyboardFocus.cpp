@@ -483,9 +483,50 @@ FocusNavigator::moveFor(const juce::KeyPress &key, bool onControl) {
   return std::nullopt;
 }
 
+void FocusNavigator::openMenuOf(juce::Component &control) {
+  const auto centre = control.getLocalBounds().getCentre().toFloat();
+  const auto now = juce::Time::getCurrentTime();
+  const juce::MouseEvent click(
+      juce::Desktop::getInstance().getMainMouseSource(), centre,
+      juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier),
+      juce::MouseInputSource::defaultPressure,
+      juce::MouseInputSource::defaultOrientation,
+      juce::MouseInputSource::defaultRotation,
+      juce::MouseInputSource::defaultTiltX,
+      juce::MouseInputSource::defaultTiltY, &control, &control, now, centre,
+      now, 1, false);
+
+  juce::Component::SafePointer<juce::Component> safe(&control);
+  opener = &control;
+
+  if (dynamic_cast<OpensMenuOnRightClick *>(&control) != nullptr)
+    control.mouseDown(click);
+
+  // Up through the parents, stopping if a menu choice took the control away.
+  for (auto *at = control.getParentComponent();
+       at != nullptr && safe != nullptr; at = at->getParentComponent())
+    if (dynamic_cast<OpensMenuOnRightClick *>(at) != nullptr)
+      at->mouseDown(click.getEventRelativeTo(at));
+
+  opener = nullptr;
+}
+
 bool FocusNavigator::keyPressed(const juce::KeyPress &key,
                                 juce::Component *origin) {
   const bool onControl = origin != nullptr && isControl(*origin);
+
+  if (key == juce::KeyPress(juce::KeyPress::escapeKey) && onEscape != nullptr &&
+      onEscape())
+    return true;
+
+  if (onControl &&
+      key == juce::KeyPress(juce::KeyPress::F10Key,
+                            juce::ModifierKeys::shiftModifier, 0)) {
+    values.letGo();
+    openMenuOf(*origin);
+    return true;
+  }
+
   const auto wanted = moveFor(key, onControl);
 
   if (!wanted)

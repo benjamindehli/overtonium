@@ -466,6 +466,17 @@ struct HoverTarget {
 
 /// An opaque lid over a column's pinned header, so it hides and blocks a
 /// control scrolled under it.
+/// Marks a component that opens a menu on a right-click in its mouseDown,
+/// either its own or, for one that hears its children's clicks, a menu for
+/// the control the click landed on. Shift+F10 hands the focused control's
+/// right-click to the control and to each parent marked so, as JUCE hands a
+/// click on, and leaves everything else out. A plain slider or button starts
+/// a drag or a press on any click and would wait for a release that never
+/// comes. See FocusNavigator::openMenuOf.
+struct OpensMenuOnRightClick {
+  virtual ~OpensMenuOnRightClick() = default;
+};
+
 class HeaderCap final : public juce::Component {
 public:
   /// What to draw. Given the column's own coordinates, since the cap sits at

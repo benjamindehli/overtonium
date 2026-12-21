@@ -667,6 +667,11 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   // ovt::ui::FocusNavigator.
   navigator.areas = [this] {
     using Area = ovt::ui::FocusNavigator::Area;
+
+    // MACROS covers the window while it is open, so the focus stays in it.
+    if (macroPanel.isVisible())
+      return std::vector<Area>{{&macroPanel, false, false}};
+
     std::vector<Area> out{{&topBar, false, false}};
 
     if (playingBar.isVisible())
@@ -693,12 +698,23 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
     return scrollY != before;
   };
 
+  navigator.onEscape = [this] {
+    if (!macroPanel.isVisible())
+      return false;
+
+    showMacroPanel(false);
+    return true;
+  };
+
   navigator.prepare(content);
   navigator.values.bubbleParent = &content;
   addKeyListener(&navigator);
 
-  // Over every control, and shown only while the keyboard moves the focus.
-  content.addAndMakeVisible(focusIndicator);
+  // Over every control, MACROS and the notices included, and shown only while
+  // the keyboard moves the focus. On top, so a panel brought to the front
+  // stays under it. Unzoomed, as MACROS is.
+  focusIndicator.setAlwaysOnTop(true);
+  addAndMakeVisible(focusIndicator);
 
   // ---- restore the last window size -----------------------------------------
   //
@@ -795,7 +811,7 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
     showLearnMenu(id);
   };
 
-  macroPanel.onDismiss = [this] { macroPanel.setVisible(false); };
+  macroPanel.onDismiss = [this] { showMacroPanel(false); };
 
   topBar.onMacrosClicked = [this] { showMacroPanel(!macroPanel.isVisible()); };
 
@@ -1913,31 +1929,66 @@ void OvertoniumEditor::showLearnMenu(const juce::String &parameterId) {
   m.addSectionHeader(parameter->getName(40));
   ovt::ui::learn::appendItems(m, plugin().midiLearn, parameter);
 
-  const auto p = juce::Desktop::getInstance()
-                     .getMainMouseSource()
-                     .getScreenPosition()
-                     .roundToInt();
-
   // A SafePointer, since a menu with a null target component outlives the
   // window, and closing the window dismisses it with a call to this.
   juce::Component::SafePointer<OvertoniumEditor> self(this);
 
-  m.showMenuAsync(juce::PopupMenu::Options()
-                      .withStandardItemHeight(22)
-                      .withTargetScreenArea({p.x, p.y, 1, 1}),
-                  [self, parameter](int result) {
-                    if (self != nullptr)
-                      ovt::ui::learn::applyChoice(
-                          result, self->plugin().midiLearn, parameter);
-                  });
+  m.showMenuAsync(
+      placeMenu(juce::PopupMenu::Options().withStandardItemHeight(22)),
+      [self, parameter](int result) {
+        if (self != nullptr)
+          ovt::ui::learn::applyChoice(result, self->plugin().midiLearn,
+                                      parameter);
+      });
 }
 
 void OvertoniumEditor::showMacroPanel(bool show) {
+  // The keyboard is in use while the focus mark shows. Then the focus goes
+  // into the panel with it, and back to where it came from after.
+  auto *marked = focusIndicator.shownFor();
+  const bool wasOpen = macroPanel.isVisible();
+
   if (show)
     macroPanel.refresh();
 
   macroPanel.setVisible(show);
   macroPanel.toFront(false);
+
+  juce::Component *focusOn = nullptr;
+
+  if (show && !wasOpen) {
+    // Empty when the pointer opened it.
+    macroOpener = marked;
+
+    if (marked != nullptr) {
+      navigator.prepare(macroPanel);
+      const auto controls = navigator.controlsIn({&macroPanel, false, false});
+
+      if (!controls.empty())
+        focusOn = controls.front();
+    }
+  } else if (!show && wasOpen) {
+    // Only while the keyboard is still in the panel, and to a control still
+    // in view, which one on a bar closed since is not.
+    bool back = macroOpener != nullptr && macroPanel.isParentOf(marked) &&
+                isParentOf(macroOpener);
+
+    for (auto *at = macroOpener.getComponent(); back && at != this;
+         at = at->getParentComponent())
+      back = at->isVisible();
+
+    if (back)
+      focusOn = macroOpener.getComponent();
+
+    macroOpener = nullptr;
+  }
+
+  if (focusOn != nullptr) {
+    focusOn->grabKeyboardFocus();
+
+    // Also shown directly, since a window off screen cannot take the focus.
+    focusIndicator.showFor(*focusOn);
+  }
 
   // A question still waiting stays in front of it.
   if (notice.isShowing())
@@ -1961,38 +2012,63 @@ void OvertoniumEditor::showMacroMenu(int macro) {
   auto m = PlayingBar::macroMenu(macro, made, plugin().midiLearn, amount);
   m.setLookAndFeel(&getLookAndFeel());
 
+  juce::Component::SafePointer<OvertoniumEditor> self(this);
+
+  m.showMenuAsync(
+      placeMenu(juce::PopupMenu::Options().withStandardItemHeight(22)),
+      [self, macro, amount](int result) {
+        if (self == nullptr)
+          return;
+
+        if (result == PlayingBar::kAssignMacro) {
+          self->macroPanel.make(macro);
+          self->showMacroPanel(true);
+          self->playingBar.refresh();
+        } else if (result == PlayingBar::kEditMacro) {
+          self->showMacroPanel(true);
+        } else {
+          ovt::ui::learn::applyChoice(result, self->plugin().midiLearn, amount);
+        }
+      });
+}
+
+void OvertoniumEditor::showLinkMenu(const juce::String &parameterId) {
+  auto *anchor = navigator.menuOpener();
+
+  // From the keyboard, a control in a channel also offers the channel's copy
+  // and paste, which the pointer finds on the channel's number.
+  if (anchor != nullptr)
+    if (auto *strip =
+            anchor->findParentComponentOfClass<ovt::ui::ChannelStrip>()) {
+      auto offer = channelOffer(strip->channelIndex());
+      topBar.showLinkMenu(anchor, parameterId, &plugin().midiLearn,
+                          currentTool(), &offer);
+      return;
+    }
+
+  topBar.showLinkMenu(anchor, parameterId, &plugin().midiLearn, currentTool());
+}
+
+juce::PopupMenu::Options
+OvertoniumEditor::placeMenu(juce::PopupMenu::Options options) const {
+  if (auto *anchor = navigator.menuOpener())
+    return options.withTargetComponent(anchor);
+
   const auto p = juce::Desktop::getInstance()
                      .getMainMouseSource()
                      .getScreenPosition()
                      .roundToInt();
 
-  juce::Component::SafePointer<OvertoniumEditor> self(this);
-
-  m.showMenuAsync(juce::PopupMenu::Options()
-                      .withStandardItemHeight(22)
-                      .withTargetScreenArea({p.x, p.y, 1, 1}),
-                  [self, macro, amount](int result) {
-                    if (self == nullptr)
-                      return;
-
-                    if (result == PlayingBar::kAssignMacro) {
-                      self->macroPanel.make(macro);
-                      self->showMacroPanel(true);
-                      self->playingBar.refresh();
-                    } else if (result == PlayingBar::kEditMacro) {
-                      self->showMacroPanel(true);
-                    } else {
-                      ovt::ui::learn::applyChoice(
-                          result, self->plugin().midiLearn, amount);
-                    }
-                  });
-}
-
-void OvertoniumEditor::showLinkMenu(const juce::String &parameterId) {
-  topBar.showLinkMenu(nullptr, parameterId, &plugin().midiLearn, currentTool());
+  return options.withTargetScreenArea({p.x, p.y, 1, 1});
 }
 
 void OvertoniumEditor::showChannelMenu(int channel) {
+  auto offer = channelOffer(channel);
+  topBar.showLinkMenu(navigator.menuOpener(), {}, &plugin().midiLearn,
+                      currentTool(), &offer);
+}
+
+ovt::ui::channelmenu::Offer OvertoniumEditor::channelOffer(int channel) {
   ui::channelmenu::Offer offer;
   offer.channel = channel;
   offer.canPaste =
@@ -2009,7 +2085,7 @@ void OvertoniumEditor::showChannelMenu(int channel) {
       self->chooseChannelItem(channel, choice);
   };
 
-  topBar.showLinkMenu(nullptr, {}, &plugin().midiLearn, currentTool(), &offer);
+  return offer;
 }
 
 void OvertoniumEditor::chooseChannelItem(int channel, int choice) {

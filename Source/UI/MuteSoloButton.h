@@ -13,7 +13,7 @@ namespace ovt::ui {
 /// Alt-click off the Mac, mutes or solos only this channel. A right-click
 /// offers the same, and to clear every mute or every solo across the mixer,
 /// and stays apart from the strip's LINK menu.
-class MuteSoloButton : public GlowButton {
+class MuteSoloButton : public GlowButton, public OpensMenuOnRightClick {
 public:
   /// @param parameterId  this channel's own switch
   /// @param suffix       params::muteSuffix or params::soloSuffix, which also

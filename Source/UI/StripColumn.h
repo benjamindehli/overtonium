@@ -12,7 +12,9 @@ namespace ovt::ui {
 /// out, how far those are scrolled and folded, the row and the column the
 /// pointer lights, the fader a drawn line sets, and the lights a solo
 /// elsewhere turns off.
-class StripColumn : public juce::Component, public juce::SettableTooltipClient {
+class StripColumn : public juce::Component,
+                    public juce::SettableTooltipClient,
+                    public OpensMenuOnRightClick {
 public:
   /// Colours a knob's ring for the macro driving it and marks where the macro
   /// puts it, or clears both for a transparent @p tint. Read by the look and
