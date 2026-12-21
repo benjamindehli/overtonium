@@ -262,9 +262,23 @@ void StripColumn::paintModulationMark(juce::Graphics &g,
     g.fillEllipse(lamp.expanded(diameter * 0.18f));
   }
 
-  // Blended into the column's background, so
-  // the face is opaque and covers the recess under it, as the rule lamps'
-  // faces do.
+  // Blended into the column's background, so the face is opaque and covers
+  // the recess under it, as the rule lamps' faces do. A lit panel's
+  // background varies with the light, so there it is painted inside the face
+  // and the tint goes over it.
+  if (!modulates && isPanelLit(*this)) {
+    {
+      juce::Graphics::ScopedSaveState keep(g);
+      juce::Path face;
+      face.addEllipse(lamp);
+      g.reduceClipRegion(face);
+      paintChannelBackground(*this, g, getLocalBounds(), colours::channel);
+    }
+    g.setColour(colour.withAlpha(0.16f));
+    g.fillEllipse(lamp);
+    return;
+  }
+
   g.setColour(modulates ? colour
                         : backdropAt(juce::roundToInt(lamp.getCentreY()))
                               .interpolatedWith(colour, 0.16f));
