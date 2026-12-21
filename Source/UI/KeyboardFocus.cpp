@@ -489,7 +489,10 @@ bool FocusNavigator::keyPressed(const juce::KeyPress &key,
   const auto wanted = moveFor(key, onControl);
 
   if (!wanted)
-    return false;
+    return onControl && values.keyPressed(*origin, key);
+
+  // A value's gesture ends where the focus leaves its control.
+  values.letGo();
 
   if (auto *target = move(onControl ? origin : nullptr, *wanted))
     target->grabKeyboardFocus();
@@ -497,6 +500,14 @@ bool FocusNavigator::keyPressed(const juce::KeyPress &key,
   // Taken even with nowhere to go, so Left at the first channel leaves the
   // knob where it is, and Tab stays in the window.
   return true;
+}
+
+bool FocusNavigator::keyStateChanged(bool isKeyDown, juce::Component *) {
+  if (!isKeyDown)
+    values.keyStateChanged();
+
+  // Left for the editor too, which lets go of the note keys.
+  return false;
 }
 
 } // namespace ovt::ui
