@@ -694,6 +694,7 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   };
 
   navigator.prepare(content);
+  navigator.values.bubbleParent = &content;
   addKeyListener(&navigator);
 
   // Over every control, and shown only while the keyboard moves the focus.
@@ -1010,6 +1011,9 @@ void OvertoniumEditor::setPresetName(const juce::String &name) {
 
 OvertoniumEditor::~OvertoniumEditor() {
   stopTimer();
+
+  // A key's gesture is closed while its slider is still here.
+  navigator.values.letGo();
 
   // So a key held as the window closes does not leave its note sounding, nor
   // a key or a bend held with the mouse.

@@ -157,6 +157,7 @@ set(OVERTONIUM_SOURCES
     Source/UI/NoiseStrip.cpp
     Source/UI/KeyboardBar.cpp
     Source/UI/KeyboardFocus.cpp
+    Source/UI/ValueKeys.cpp
     Source/UI/OptionBars.cpp
     Source/UI/SettingsMenus.cpp
     Source/UI/ShapeButton.cpp

@@ -7,6 +7,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "ValueKeys.h"
+
 namespace ovt::ui {
 
 /// Moves the keyboard focus around the window.
@@ -76,9 +78,16 @@ public:
   /// Scrolls the rows and the mixer so @p control is in full view.
   void reveal(juce::Component &control, const Area &);
 
+  /// The keys that change the focused control's value.
+  ValueKeys values;
+
   /// Moves the focus for the keys moveFor knows, from @p origin, the control
-  /// or the editor the key came to.
+  /// or the editor the key came to, and hands the rest of a control's keys to
+  /// values.
   bool keyPressed(const juce::KeyPress &, juce::Component *origin) override;
+
+  /// Tells values when keys are let go, so a held key's gesture closes.
+  bool keyStateChanged(bool isKeyDown, juce::Component *origin) override;
 
 private:
   /// Where @p c sits in @p root's coordinates.

@@ -16727,6 +16727,214 @@ void testKeyboardFocus(OvertoniumProcessor &p) {
   editor->setBounds(openedAt);
 }
 
+void testValueKeys(OvertoniumProcessor &p) {
+  section("Changing values from the keyboard");
+
+  using Keys = ovt::ui::ValueKeys;
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  auto &nav = editor->focusNavigator();
+  auto &values = nav.values;
+
+  // A control by its accessible name.
+  const auto named = [&](const juce::String &title) -> juce::Component * {
+    for (auto *c : descendantsOf<juce::Component>(*editor))
+      if (c->getTitle() == title)
+        return c;
+    return nullptr;
+  };
+
+  auto *attack = dynamic_cast<juce::Slider *>(named("Harmonic 1 attack"));
+  auto *attack2 = dynamic_cast<juce::Slider *>(named("Harmonic 2 attack"));
+  auto *mute = dynamic_cast<juce::Button *>(named("Harmonic 1 mute"));
+  auto *topBar = findTopBar(*editor);
+
+  check(attack != nullptr && attack2 != nullptr && mute != nullptr &&
+            topBar != nullptr,
+        "channel 1's attack and mute, channel 2's attack and the top bar are "
+        "there");
+  if (attack == nullptr || attack2 == nullptr || mute == nullptr ||
+      topBar == nullptr)
+    return;
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+
+  const auto noMods = juce::ModifierKeys();
+  const auto shift = juce::ModifierKeys(juce::ModifierKeys::shiftModifier);
+  const auto command = juce::ModifierKeys(juce::ModifierKeys::commandModifier);
+  const auto key = [](int code, juce::ModifierKeys mods = {}) {
+    return juce::KeyPress(code, mods, 0);
+  };
+
+  // Each step along the travel, from the middle of it.
+  {
+    attack->setValue(attack->proportionOfLengthToValue(0.5),
+                     juce::sendNotificationSync);
+
+    const auto along = [&](std::optional<double> v) {
+      return v ? attack->valueToProportionOfLength(*v) - 0.5 : 99.0;
+    };
+    const auto near = [](double a, double b) { return std::abs(a - b) < 2e-4; };
+
+    const auto middle = (attack->getMinimum() + attack->getMaximum()) / 2.0;
+    check(std::abs(attack->getValue() - middle) >
+              0.05 * (attack->getMaximum() - attack->getMinimum()),
+          "the attack knob is skewed, so a step along its travel is uneven in "
+          "its value");
+    check(near(along(Keys::valueFor(*attack, key(juce::KeyPress::upKey))),
+               Keys::kStep),
+          "Up moves a hundredth of the travel");
+    check(near(along(Keys::valueFor(*attack, key(juce::KeyPress::downKey))),
+               -Keys::kStep),
+          "Down moves a hundredth back");
+    check(
+        near(along(Keys::valueFor(*attack, key(juce::KeyPress::upKey, shift))),
+             Keys::kFineStep),
+        "Shift+Up moves a tenth of that");
+    check(near(along(Keys::valueFor(*attack, key(juce::KeyPress::pageUpKey))),
+               Keys::kLargeStep),
+          "Page Up moves ten steps");
+    check(near(along(Keys::valueFor(*attack, key(juce::KeyPress::pageDownKey))),
+               -Keys::kLargeStep),
+          "Page Down moves ten steps back");
+
+    const auto home = Keys::valueFor(*attack, key(juce::KeyPress::homeKey));
+    const auto end = Keys::valueFor(*attack, key(juce::KeyPress::endKey));
+    check(home && juce::approximatelyEqual(*home, attack->getMinimum()),
+          "Home sets the lowest value");
+    check(end && juce::approximatelyEqual(*end, attack->getMaximum()),
+          "End sets the highest value");
+
+    const auto reset = Keys::valueFor(*attack, key(juce::KeyPress::deleteKey));
+    const auto back =
+        Keys::valueFor(*attack, key(juce::KeyPress::backspaceKey));
+    check(attack->isDoubleClickReturnEnabled() && reset && back &&
+              std::abs(*reset - attack->getDoubleClickReturnValue()) < 1e-9 &&
+              std::abs(*back - *reset) < 1e-9,
+          "Delete and Backspace set the value a double-click sets");
+
+    check(!Keys::valueFor(*attack, key(juce::KeyPress::upKey, command)),
+          "a shortcut with Up is left to the host");
+    check(!Keys::valueFor(*attack, key(juce::KeyPress::leftKey)),
+          "Left changes no value, since it moves the focus");
+    check(!Keys::valueFor(*attack, key('a')), "a letter changes no value");
+
+    attack->setValue(attack->getMaximum(), juce::sendNotificationSync);
+    const auto past = Keys::valueFor(*attack, key(juce::KeyPress::upKey));
+    check(past && juce::approximatelyEqual(*past, attack->getMaximum()),
+          "Up at the top stays at the top");
+  }
+
+  // A control with coarse steps still moves one of them, where a hundredth
+  // of the travel would round back to where it was.
+  {
+    juce::Slider coarse;
+    coarse.setRange(0.0, 4.0, 1.0);
+    coarse.setValue(1.0, juce::dontSendNotification);
+
+    const auto up = Keys::valueFor(coarse, key(juce::KeyPress::upKey));
+    const auto down = Keys::valueFor(coarse, key(juce::KeyPress::downKey));
+    const auto large = Keys::valueFor(coarse, key(juce::KeyPress::pageUpKey));
+    check(up && juce::approximatelyEqual(*up, 2.0) && down &&
+              juce::approximatelyEqual(*down, 0.0),
+          "Up and Down on a control with five steps move one of them");
+    check(large && juce::approximatelyEqual(*large, 2.0),
+          "and Page Up lands on a step too");
+  }
+
+  // One gesture and one undo step for a key held down.
+  {
+    struct Gestures final : juce::AudioProcessorParameter::Listener {
+      int begun = 0, ended = 0;
+      void parameterValueChanged(int, float) override {}
+      void parameterGestureChanged(int, bool starting) override {
+        ++(starting ? begun : ended);
+      }
+    } gestures;
+
+    auto *param = p.apvts.getParameter(
+        ovt::params::oscParamId(ovt::params::attackSuffix, 0));
+    check(param != nullptr, "channel 1's attack parameter is there");
+    if (param == nullptr)
+      return;
+
+    attack->setValue(attack->proportionOfLengthToValue(0.5),
+                     juce::sendNotificationSync);
+    p.undo().clearUndoHistory();
+    const auto start = attack->getValue();
+
+    param->addListener(&gestures);
+
+    // A key held down arrives as one press and its repeats.
+    for (int i = 0; i < 5; ++i)
+      check(nav.keyPressed(key(juce::KeyPress::upKey), attack) || i > 0,
+            "Up on a focused knob is taken");
+
+    check(attack->getValue() > start, "Up turned the knob up");
+    check(values.isChanging() && gestures.begun == 1 && gestures.ended == 0,
+          "the held key keeps one gesture open for the host");
+    check(values.bubble() != nullptr && values.bubble()->isVisible() &&
+              editor->isParentOf(values.bubble()),
+          "the reading shows in its bubble");
+
+    values.letGo();
+    param->removeListener(&gestures);
+
+    check(!values.isChanging() && gestures.ended == 1,
+          "letting go closes the gesture");
+    check(p.undo().undo() && std::abs(attack->getValue() - start) < 1e-6,
+          "one undo takes back the whole held key");
+    check(!p.undo().canUndo(), "which leaves nothing else of it");
+
+    // The focus moving on closes it too.
+    nav.keyPressed(key(juce::KeyPress::downKey), attack);
+    check(values.isChanging(), "a key opens the gesture again");
+    nav.keyPressed(key(juce::KeyPress::tabKey), attack);
+    check(!values.isChanging(), "and Tab to the next control closes it");
+  }
+
+  // LINK carries a key across the mixer, as it does a drag.
+  {
+    topBar->setLinkEnabled(true);
+    topBar->setLinkScope(ovt::ui::LinkScope::All);
+
+    attack->setValue(attack->proportionOfLengthToValue(0.5),
+                     juce::sendNotificationSync);
+    attack2->setValue(attack2->proportionOfLengthToValue(0.5),
+                      juce::sendNotificationSync);
+    const auto before = attack2->getValue();
+
+    nav.keyPressed(key(juce::KeyPress::pageUpKey), attack);
+    values.letGo();
+
+    check(attack2->getValue() > before + 1e-6,
+          "with LINK on, Page Up on channel 1 turns channel 2 up too");
+
+    topBar->setLinkEnabled(false);
+  }
+
+  // Switches and buttons.
+  {
+    check(nav.keyPressed(key(juce::KeyPress::spaceKey), mute),
+          "Space on a focused button is taken, to press it");
+    check(nav.keyPressed(key(juce::KeyPress::returnKey), mute), "and Enter");
+    check(!nav.keyPressed(key(juce::KeyPress::spaceKey, command), mute),
+          "a shortcut with Space is left to the host");
+    check(!nav.keyPressed(key(juce::KeyPress::spaceKey), attack),
+          "Space on a knob is left alone");
+    check(!nav.keyPressed(key('a'), mute) && !nav.keyPressed(key('a'), attack),
+          "a letter still reaches the note keys");
+    (void)noMods;
+  }
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
+}
+
 void testStandaloneWindow(OvertoniumProcessor &p) {
   section("The standalone window");
 
@@ -18101,6 +18309,7 @@ int main(int argc, char **argv) {
   testCharacterControl(processor);
   testLitPanel(processor);
   testKeyboardFocus(processor);
+  testValueKeys(processor);
   testStandaloneWindow(processor);
   testBusLayouts(processor);
   testUndersizedBuffer();
