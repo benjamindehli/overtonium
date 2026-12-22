@@ -588,6 +588,25 @@ private:
   /// lost the keyboard, which can happen without a key event to say so.
   void followComputerKeys();
 
+  /// Gives the keyboard to the editor when it has gone outside it, to the
+  /// standalone's window or to nothing. Left where it is while a control in
+  /// the editor has it, and while a menu or a dialog is open.
+  void takeKeyboardBack();
+
+  /// Hears every click in the editor, so a click anywhere in it can take the
+  /// keyboard back. JUCE offers a click to the nearest control that takes the
+  /// focus, every control refuses it from a click, and the click alone would
+  /// leave the keyboard where it was.
+  struct ClickListener : juce::MouseListener {
+    explicit ClickListener(OvertoniumEditor &e) : editor(e) {}
+    void mouseDown(const juce::MouseEvent &) override {
+      editor.takeKeyboardBack();
+    }
+    OvertoniumEditor &editor;
+  };
+
+  ClickListener clickListener{*this};
+
   // ---- juce::ComponentListener ----
   //
   // On the standalone's window, so its title bar contents can be put back

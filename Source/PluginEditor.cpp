@@ -660,6 +660,7 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   // Needed to see key presses at all. Many hosts keep Cmd-Z for themselves,
   // so the menu has undo and redo too.
   setWantsKeyboardFocus(true);
+  addMouseListener(&clickListener, true);
 
   // ---- moving between the controls from the keyboard ------------------------
   //
@@ -1027,6 +1028,7 @@ void OvertoniumEditor::setPresetName(const juce::String &name) {
 
 OvertoniumEditor::~OvertoniumEditor() {
   stopTimer();
+  removeMouseListener(&clickListener);
 
   // A key's gesture is closed while its slider is still here.
   navigator.values.letGo();
@@ -2459,6 +2461,14 @@ void OvertoniumEditor::followComputerKeys() {
       [](int code) { return juce::KeyPress::isKeyCurrentlyDown(code); }, send);
 }
 
+void OvertoniumEditor::takeKeyboardBack() {
+  if (!isShowing() || hasKeyboardFocus(true) ||
+      isCurrentlyBlockedByAnotherModalComponent())
+    return;
+
+  grabKeyboardFocus();
+}
+
 void OvertoniumEditor::syncSharedModulators() {
   // Read back from the cached atomics every tick, since a preset or a menu can
   // change these. The gutter acts only on calls that change something.
@@ -2479,6 +2489,15 @@ void OvertoniumEditor::timerCallback() {
   ++tick;
 
   followComputerKeys();
+
+  // While the keys play, which is in the standalone only, a click on the
+  // window's title bar or edge gives the window the keyboard, and the keys
+  // then reach the window and never the editor inside it. In a host the
+  // keyboard is the host's until a click in the editor.
+  if (computerKeysOn)
+    if (auto *peer = getPeer(); peer != nullptr && peer->isFocused())
+      takeKeyboardBack();
+
   pollDrawModifier();
   followArmedControl();
   followMacroTints();
