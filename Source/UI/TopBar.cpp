@@ -185,6 +185,8 @@ TopBar::TopBar(juce::AudioProcessorValueTreeState &state,
   // So a right-click on a knob reaches mouseDown, which offers MIDI Learn.
   addMouseListener(this, true);
 
+  masterFader.setSliderStyle(juce::Slider::LinearHorizontal);
+  masterFader.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
   masterFader.setPopupDisplayEnabled(true, true, &popupParent);
   masterFader.setTooltip("Output level");
 

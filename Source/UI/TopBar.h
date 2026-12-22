@@ -332,9 +332,9 @@ private:
   juce::AudioProcessorValueTreeState &apvts;
 
   /// The output level, a fader laid over the output meter as the channel
-  /// faders are over theirs.
-  juce::Slider masterFader{juce::Slider::LinearHorizontal,
-                           juce::Slider::NoTextBox};
+  /// faders are over theirs. The core's slider, which leaves a right-click to
+  /// the bar for its menu.
+  LinkableSlider masterFader;
 
   /// The knobs that shape the harmonic series itself.
   LabelledKnob stretch{"STRETCH"}, track{"TRACK"}, wobble{"WOBBLE"};

@@ -91,14 +91,15 @@ private:
 
   const juce::Colour colour;
 
-  juce::Slider colourKnob, strike, delay, attack, decay, sustain, swell,
+  // The core's slider, which leaves a right-click to the strip for its menu.
+  LinkableSlider colourKnob, strike, delay, attack, decay, sustain, swell,
       offLevel, release, amRate, amDepth, velocity, keyboard, aftertouch, pan,
       volume;
 
   /// The string the noise strikes and its glide, under the colour knob in the
   /// rows a partial's tuning and pitch modulation take. Each of the six has
   /// its own caption, since the gutter names those rows for the partials.
-  juce::Slider stringAmount, stringDecay, stringDamp, stringPoint, glide;
+  LinkableSlider stringAmount, stringDecay, stringDamp, stringPoint, glide;
   std::array<juce::Rectangle<int>, 6> captions{};
   /// The tremolo's shape.
   ShapeButton amShape;
