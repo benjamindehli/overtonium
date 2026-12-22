@@ -58,10 +58,11 @@ jobs:
   linux-release:
     name: Linux, as released
     runs-on: ubuntu-latest
-    # Canonical's own Ubuntu image, from its copy on Amazon's public registry.
-    # Docker Hub turns away anonymous pulls from runners that share an address
-    # once they pass its limit, and this copy allows far more.
-    container: public.ecr.aws/ubuntu/ubuntu:22.04
+    # Docker Hub's official Ubuntu image, from Google's mirror of Docker Hub.
+    # Docker Hub itself and Amazon's copy both turn runners away once the
+    # anonymous pulls from their shared addresses pass a limit. The release
+    # uses the same image, so what this job proves holds for the release.
+    container: mirror.gcr.io/library/ubuntu:22.04
     timeout-minutes: 45
 
     steps:
