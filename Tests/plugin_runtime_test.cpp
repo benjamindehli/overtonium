@@ -17160,6 +17160,130 @@ void testMenuKeys(OvertoniumProcessor &p) {
   }
 }
 
+/// Counts the gestures any parameter opens.
+struct GestureCounter final : juce::AudioProcessorListener {
+  void audioProcessorParameterChanged(juce::AudioProcessor *, int,
+                                      float) override {}
+  void audioProcessorChanged(juce::AudioProcessor *,
+                             const ChangeDetails &) override {}
+  void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor *,
+                                                 int) override {
+    ++begun;
+  }
+
+  int begun = 0;
+};
+
+void testRightClickLeavesSliders(OvertoniumProcessor &p) {
+  section("A right-click leaves every knob and fader where it is");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  // The macro amount hands its right-click to a menu, which needs a real
+  // window, so it is asked for nothing here.
+  auto *panel = firstOf<ovt::ui::MacroPanel>(*editor);
+  auto learn = panel != nullptr ? panel->onLearnRequested : nullptr;
+  if (panel != nullptr)
+    panel->onLearnRequested = nullptr;
+
+  // A right-click pressed and let go at a corner of the slider, handed to the
+  // slider alone. Its strip or bar would open a menu.
+  const auto rightClick = [](juce::Slider &s, juce::Point<float> at) {
+    const auto now = juce::Time::getCurrentTime();
+    const juce::MouseEvent e(
+        juce::Desktop::getInstance().getMainMouseSource(), at,
+        juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier),
+        juce::MouseInputSource::defaultPressure,
+        juce::MouseInputSource::defaultOrientation,
+        juce::MouseInputSource::defaultRotation,
+        juce::MouseInputSource::defaultTiltX,
+        juce::MouseInputSource::defaultTiltY, &s, &s, now, at, now, 1, false);
+
+    s.mouseDown(e);
+    s.mouseUp(e);
+  };
+
+  // Whether a right-click at either corner moved @p s.
+  const auto moves = [&](juce::Slider &s) {
+    const auto before = s.getValue();
+    const auto b = s.getLocalBounds().toFloat();
+
+    for (const auto at :
+         {b.getTopLeft() + juce::Point<float>(1.0f, 1.0f),
+          b.getBottomRight() - juce::Point<float>(1.0f, 1.0f)}) {
+      rightClick(s, at);
+
+      if (!juce::exactlyEqual(s.getValue(), before)) {
+        s.setValue(before, juce::sendNotificationSync);
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  // The probe itself, on a plain JUCE fader, which a right-click does move.
+  {
+    juce::Slider plain(juce::Slider::LinearHorizontal, juce::Slider::NoTextBox);
+    plain.setRange(0.0, 1.0);
+    plain.setValue(0.5, juce::dontSendNotification);
+    plain.setBounds(0, 0, 120, 20);
+
+    check(moves(plain), "a right-click moves a plain JUCE fader, so the check "
+                        "below can tell");
+  }
+
+  GestureCounter gestures;
+  p.addListener(&gestures);
+
+  int sliders = 0, noise = 0;
+  bool master = false;
+  juce::StringArray moved;
+
+  // The whole height, so the noise channel's rows all have a size. Put back
+  // at the end, since the session keeps it.
+  const auto openedAt = editor->getBounds();
+  editor->setSize(editor->getWidth(), 3000);
+
+  for (auto *s : descendantsOf<juce::Slider>(*editor)) {
+    // Out of view, a row has no size and nothing to click.
+    if (s->getWidth() <= 2 || s->getHeight() <= 2)
+      continue;
+
+    ++sliders;
+
+    if (s->findParentComponentOfClass<ovt::ui::NoiseStrip>() != nullptr)
+      ++noise;
+
+    if (s->getTitle() == "Master level")
+      master = true;
+
+    const auto before = gestures.begun;
+    if (moves(*s) || gestures.begun != before)
+      moved.add(s->getTitle());
+  }
+
+  p.removeListener(&gestures);
+  editor->setBounds(openedAt);
+
+  if (panel != nullptr)
+    panel->onLearnRequested = learn;
+
+  check(noise == 21 && master,
+        "the noise channel's 21 knobs and faders and the master fader are "
+        "among them (" +
+            std::to_string(noise) + " of the noise channel's)");
+  check(sliders > 100 && moved.isEmpty(),
+        "a right-click moves none of the " + std::to_string(sliders) +
+            " knobs and faders and opens no gesture" +
+            (moved.isEmpty()
+                 ? std::string()
+                 : ": " + moved.joinIntoString(", ").toStdString()));
+}
+
 void testStandaloneWindow(OvertoniumProcessor &p) {
   section("The standalone window");
 
@@ -18536,6 +18660,7 @@ int main(int argc, char **argv) {
   testKeyboardFocus(processor);
   testValueKeys(processor);
   testMenuKeys(processor);
+  testRightClickLeavesSliders(processor);
   testStandaloneWindow(processor);
   testBusLayouts(processor);
   testUndersizedBuffer();
