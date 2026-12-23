@@ -5381,6 +5381,62 @@ void testTopLineLegato() {
             std::to_string(mpeOff) + " st off D5)");
 }
 
+/// All Sound Off silences the effects too: a long echo and reverb tail stop
+/// at once, on every echo machine and every reverb.
+void testAllSoundOffSilencesTheEffects() {
+  section("All Sound Off silences the effects");
+
+  constexpr double sr = 48000.0;
+
+  for (int e = 0; e < (int)EchoType::NumTypes; ++e)
+    for (int v = 0; v < (int)ReverbType::NumTypes; ++v) {
+      const auto owner = std::make_unique<SynthEngine>();
+      auto &engine = *owner;
+      engine.prepare(sr);
+      engine.setPolyphony(8);
+
+      auto p = makeFlatParams(0.0f);
+      p.osc[0].volume = 0.5f;
+      p.osc[0].sustain = 1.0f;
+      p.global.masterGain = 1.0f;
+
+      p.echo.enabled = true;
+      p.echo.type = (EchoType)e;
+      p.echo.mix = 0.5f;
+      p.echo.feedback = 0.9f;
+
+      p.reverb.enabled = true;
+      p.reverb.type = (ReverbType)v;
+      p.reverb.mix = 0.5f;
+      p.reverb.decaySeconds = 8.0f;
+
+      std::vector<float> l(4800), r(4800);
+      const auto peak = [&] {
+        engine.render(l.data(), r.data(), (int)l.size(), p);
+        float m = 0.0f;
+        for (size_t i = 0; i < l.size(); ++i)
+          m = std::max({m, std::abs(l[i]), std::abs(r[i])});
+        return m;
+      };
+
+      engine.noteOn(60, 1.0f, p);
+      for (int i = 0; i < 5; ++i)
+        peak();
+      engine.noteOff(60);
+
+      const auto ringing = peak();
+      engine.allSoundOff();
+      const auto after = peak();
+
+      check(ringing > 0.01f && after < 1.0e-6f,
+            std::string("All Sound Off stops the ") +
+                echoTypeName((EchoType)e) + " echo and the " +
+                reverbTypeName((ReverbType)v) + " reverb at once (" +
+                std::to_string(ringing) + " ringing, " + std::to_string(after) +
+                " after)");
+    }
+}
+
 /// Mono legato under MPE, where every finger has its own channel. A note that
 /// falls back to a key still held takes that key's channel and bend, so the
 /// key's own note-off ends it.
@@ -16272,6 +16328,7 @@ int main() {
   testLegato();
   testGlide();
   testTempo();
+  testAllSoundOffSilencesTheEffects();
   testMpeLegatoFallsBackToTheHeldFinger();
   testTopLineLegato();
   testOneVoicePerKey();

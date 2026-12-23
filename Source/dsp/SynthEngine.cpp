@@ -1537,7 +1537,20 @@ void SynthEngine::allSoundOff() noexcept {
   for (auto &v : voices)
     v.reset();
 
+  // All Sound Off asks for silence at once, so the tails of the effects and
+  // what the bus and the output stage still hold go too.
   sympathetic.reset();
+  wobble.reset();
+  busDrive.reset();
+  outputStage.reset();
+  echo.reset();
+  bucket.reset();
+  digital.reset();
+  plate.reset();
+  spring.reset();
+  reverb.reset();
+  hissLowGain = hissHighGain = hissFirst = hissLowState = hissTopState = 0.0f;
+  heldL = heldR = 0.0f;
   legatoDepth = 0;
 
   heldBySustain.fill(false);
