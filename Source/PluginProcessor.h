@@ -401,6 +401,10 @@ private:
   /// only.
   void forgetEdits();
 
+  /// forgetEdits after a program change from the host or over MIDI, on the
+  /// message thread or left to the timer.
+  void forgetEditsAfterProgramChange();
+
   /// Set by a restore on another thread, for the timer to act on.
   std::atomic<bool> forgetEditsPending{false};
 

@@ -16360,6 +16360,34 @@ void testProgramChangeMidi(OvertoniumProcessor &p) {
   check(std::abs(volume->getValue() - fromPreset) < 0.005f,
         "the preset already loaded is loaded again, discarding the edit");
 
+  // The history belongs to the patch a program change replaced, so undoing
+  // after it would mix the two.
+  p.undo().clearUndoHistory();
+  p.recordEdit("Move a control",
+               [&] { volume->setValueNotifyingHost(editedTo); });
+  const bool couldUndo = p.undo().canUndo();
+
+  play(programChange(1, cathedral));
+  p.applyPendingProgramChange();
+
+  check(couldUndo && !p.undo().canUndo(),
+        "a program change over MIDI empties the undo history");
+
+  p.recordEdit("Move a control",
+               [&] { volume->setValueNotifyingHost(editedTo); });
+  const bool couldUndoAgain = p.undo().canUndo();
+  p.setCurrentProgram(wurli);
+
+  check(couldUndoAgain && !p.undo().canUndo(), "and so does one from the host");
+
+  p.recordEdit("Move a control",
+               [&] { volume->setValueNotifyingHost(editedTo); });
+  p.setCurrentProgram(wurli);
+
+  check(p.undo().canUndo(),
+        "a host asking again for the program already loaded keeps it");
+  p.undo().clearUndoHistory();
+
   // An MPE controller sends a program change on a member channel, where the
   // parser would otherwise swallow it.
   setParam(ovt::params::mpeId, 1.0f);

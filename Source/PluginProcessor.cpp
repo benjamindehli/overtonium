@@ -660,6 +660,7 @@ void OvertoniumProcessor::applyPendingProgramChange() {
   // when it is already current, and the host's preset menu follows.
   // setCurrentProgram skips a preset that is already current.
   applyFactoryPreset(index);
+  forgetEditsAfterProgramChange();
 }
 
 void OvertoniumProcessor::queueKeyboardMessage(int status, int data1,
@@ -912,6 +913,17 @@ void OvertoniumProcessor::setCurrentProgram(int index) {
     return;
 
   applyFactoryPreset(index);
+  forgetEditsAfterProgramChange();
+}
+
+void OvertoniumProcessor::forgetEditsAfterProgramChange() {
+  // A program change from the host or over MIDI is left out of the history,
+  // so the history belongs to the patch it replaced, as after a restore.
+  // Undoing a step from it would write that patch's values into this one.
+  if (juce::MessageManager::existsAndIsCurrentThread())
+    forgetEdits();
+  else
+    forgetEditsPending.store(true);
 }
 
 void OvertoniumProcessor::applyFactoryPreset(int index) {
