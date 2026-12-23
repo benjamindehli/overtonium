@@ -342,6 +342,12 @@ if(OVERTONIUM_CLAP)
 
     if(NOT EXISTS ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap/CMakeLists.txt OR
        NOT EXISTS ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap-helpers/CMakeLists.txt)
+        # A new extension pin unpacks over the old folder and empties these two, while their
+        # own records in the build tree still say they were fetched. Clearing the records
+        # fetches them again, so a build tree survives the pin moving.
+        file(REMOVE_RECURSE ${FETCHCONTENT_BASE_DIR}/clap-subbuild
+                            ${FETCHCONTENT_BASE_DIR}/clap_helpers-subbuild)
+
         FetchContent_Declare(clap
             URL        https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz
             URL_HASH   SHA256=30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca
