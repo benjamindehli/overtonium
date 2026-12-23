@@ -86,6 +86,22 @@ private:
 
 ValueKeys::ValueKeys() = default;
 
+juce::Component &ValueKeys::parentFor(juce::Slider &slider) const {
+  // A slider in a panel laid over bubbleParent, such as MACROS, gets its
+  // bubble in that panel, so the panel leaves it in sight.
+  if (bubbleParent->isParentOf(&slider))
+    return *bubbleParent;
+
+  auto *above = bubbleParent->getParentComponent();
+
+  for (auto *at = static_cast<juce::Component *>(&slider); at != nullptr;
+       at = at->getParentComponent())
+    if (at->getParentComponent() == above)
+      return *at;
+
+  return *bubbleParent;
+}
+
 ValueKeys::~ValueKeys() {
   letGo();
   reading.reset();
@@ -204,7 +220,7 @@ bool ValueKeys::keyPressed(juce::Component &control,
   if (bubbleParent != nullptr) {
     if (reading == nullptr || reading->slider() != slider) {
       reading = std::make_unique<Bubble>(*slider);
-      bubbleParent->addChildComponent(*reading);
+      parentFor(*slider).addChildComponent(*reading);
     }
 
     reading->show();

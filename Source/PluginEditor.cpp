@@ -669,7 +669,11 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   navigator.areas = [this] {
     using Area = ovt::ui::FocusNavigator::Area;
 
-    // MACROS covers the window while it is open, so the focus stays in it.
+    // A question covers the window until it is answered, and MACROS while it
+    // is open, so the focus stays in it.
+    if (notice.isShowing())
+      return std::vector<Area>{{&notice, false, false}};
+
     if (macroPanel.isVisible())
       return std::vector<Area>{{&macroPanel, false, false}};
 
@@ -699,7 +703,19 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
     return scrollY != before;
   };
 
+  navigator.isCovered = [this](const juce::Component &control) {
+    if (notice.isShowing())
+      return !notice.isParentOf(&control);
+
+    return macroPanel.isVisible() && !macroPanel.isParentOf(&control);
+  };
+
   navigator.onEscape = [this] {
+    if (notice.isShowing()) {
+      notice.decline();
+      return true;
+    }
+
     if (!macroPanel.isVisible())
       return false;
 
@@ -792,6 +808,39 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
 
   // Above even MACROS, so a waiting question stays on top.
   addChildComponent(notice);
+
+  // While the window has the keyboard, a question takes it, so the keys
+  // answer it and leave the controls under it alone. Answered, the keyboard
+  // goes back to where it was.
+  navigator.prepare(notice);
+
+  notice.onShown = [this] {
+    if (!hasKeyboardFocus(true) || notice.hasKeyboardFocus(true))
+      return;
+
+    auto *marked = focusIndicator.shownFor();
+    noticeOpener = marked;
+
+    notice.primaryButton().grabKeyboardFocus();
+
+    if (marked != nullptr)
+      focusIndicator.showFor(notice.primaryButton());
+  };
+
+  notice.onClosed = [this](bool hadFocus) {
+    auto *back = noticeOpener.getComponent();
+    noticeOpener = nullptr;
+
+    if (!hadFocus)
+      return;
+
+    if (back != nullptr && back->isShowing()) {
+      back->grabKeyboardFocus();
+      focusIndicator.showFor(*back);
+    } else {
+      grabKeyboardFocus();
+    }
+  };
 
   macroPanel.channels = &plugin().macroChannels();
   macroPanel.recordEdit = [this](const juce::String &name,
@@ -2469,6 +2518,28 @@ void OvertoniumEditor::takeKeyboardBack() {
   grabKeyboardFocus();
 }
 
+juce::Component &
+OvertoniumEditor::keyboardAfterClickOn(juce::Component *clicked) {
+  for (auto *at = clicked; at != nullptr && at != this;
+       at = at->getParentComponent())
+    if (ovt::ui::FocusNavigator::isControl(*at) && at->getWantsKeyboardFocus())
+      return navigator.isCovered != nullptr && navigator.isCovered(*at)
+                 ? static_cast<juce::Component &>(*this)
+                 : *at;
+
+  return *this;
+}
+
+void OvertoniumEditor::followClick(juce::Component *clicked) {
+  if (!isShowing() || isCurrentlyBlockedByAnotherModalComponent())
+    return;
+
+  auto &target = keyboardAfterClickOn(clicked);
+
+  if (!target.hasKeyboardFocus(false))
+    target.grabKeyboardFocus();
+}
+
 void OvertoniumEditor::syncSharedModulators() {
   // Read back from the cached atomics every tick, since a preset or a menu can
   // change these. The gutter acts only on calls that change something.
@@ -2501,6 +2572,10 @@ void OvertoniumEditor::timerCallback() {
   pollDrawModifier();
   followArmedControl();
   followMacroTints();
+
+  // A knob or a lamp repaints only itself, and on the lit panel its glow
+  // reaches past it.
+  dm::ui::repaintChangedLight(*this);
 
   // Frames and the area the dirty rectangles enclose both cost the window
   // manager, so the mixer is invalidated as a few merged rectangles, and the

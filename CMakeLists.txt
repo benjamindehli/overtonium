@@ -61,8 +61,8 @@ endif()
 # ------------------------------------------------------------------------------------------
 include(FetchContent)
 FetchContent_Declare(dm_plugin_core
-    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/accbdcaef8b5289550528930a1b4247af0145444.tar.gz
-    URL_HASH SHA256=3597b0d80eb1b9cac163b69e08886cb141fe5ff415b29657f624f7ce2b42a204)
+    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/f1528da9991866f8f4386f3a06fc96e50ba3782c.tar.gz
+    URL_HASH SHA256=b6cc643c00b51055dcd40cf2e852a4b80478d5483f9e9aaf002084c44bd95ac9)
 FetchContent_MakeAvailable(dm_plugin_core)
 
 # ------------------------------------------------------------------------------------------
@@ -335,8 +335,8 @@ option(OVERTONIUM_CLAP "Build a CLAP too, through clap-juce-extensions" OFF)
 
 if(OVERTONIUM_CLAP)
     FetchContent_Declare(clap_juce_extensions
-        URL      https://github.com/free-audio/clap-juce-extensions/archive/3837f4a6ed2ab0ba46aba69ae5b7041c7c64ce74.tar.gz
-        URL_HASH SHA256=b090b192db56582b77d5b6adc0999f0d5d0b88a9d80d0f92994bf267a50ad3ad
+        URL      https://github.com/free-audio/clap-juce-extensions/archive/86d8ada7fce5fb05d728f20032eb790f2a88647d.tar.gz
+        URL_HASH SHA256=3defe6209d1429450d4c78c86564fa1e06b03381308e20b9260bbd553653617e
         SOURCE_SUBDIR not-added)
     FetchContent_MakeAvailable(clap_juce_extensions)
 

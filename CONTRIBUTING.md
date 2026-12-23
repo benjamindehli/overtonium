@@ -109,6 +109,8 @@ The output stage comes from [dehli-musikk-plugin-core](https://github.com/benjam
 
 The build copies the plugins into your user plugin folders. Pass `-DOVERTONIUM_INSTALL_AFTER_BUILD=OFF` to skip that. CI does this, and it suits any machine that only builds.
 
+The build also makes the DSP and runtime test suites, `overtonium_dsp_test` and `overtonium_runtime_test`. Pass `-DOVERTONIUM_BUILD_TESTS=OFF` to build only the plugin and the tools.
+
 ### macOS
 
 ```sh

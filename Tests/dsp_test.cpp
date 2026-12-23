@@ -1939,10 +1939,43 @@ void testSineTable() {
 // -----------------------------------------------------------------------------
 // 3b. Oscillator character: the tables, and what they do to a rendered note.
 // -----------------------------------------------------------------------------
+/// The oscillator tables are shared by every engine and freed with the last
+/// one, so a host that keeps the plugin loaded after its last instance closes
+/// gets the memory back.
+void testCharacterTablesShared() {
+  section("The oscillator tables are shared and freed");
+
+  std::weak_ptr<const CharacterTables> seen;
+
+  {
+    auto first = std::make_unique<SynthEngine>();
+    auto second = std::make_unique<SynthEngine>();
+    first->prepare(48000.0);
+    second->prepare(44100.0);
+
+    const auto held = CharacterTables::shared();
+    seen = held;
+
+    check(held.use_count() > 2,
+          "two prepared engines and this call share one set of tables");
+
+    first.reset();
+    check(!seen.expired(), "the tables stay while one engine is left");
+  }
+
+  check(seen.expired(), "the tables are freed with the last engine");
+
+  const auto again = CharacterTables::shared();
+  check(again != nullptr && &again->table(Character::Wheel, 110.0, 64) !=
+                                &SineTable::instance(),
+        "the tables are built again for the next engine");
+}
+
 void testCharacter() {
   section("Oscillator character");
 
-  const auto &tables = CharacterTables::instance();
+  const auto tablesHeld = CharacterTables::shared();
+  const auto &tables = *tablesHeld;
 
   const auto level = [&tables](Character c, int n) {
     const auto &h = tables.harmonics(c)[(size_t)(n - 1)];
@@ -2418,7 +2451,8 @@ void testCharacter() {
 void testDriveVariants() {
   section("Three drives per character");
 
-  const auto &tables = CharacterTables::instance();
+  const auto tablesHeld = CharacterTables::shared();
+  const auto &tables = *tablesHeld;
 
   const auto level = [&tables](Character c, int n, int drive) {
     const auto &h = tables.harmonics(c, 0, drive)[(size_t)(n - 1)];
@@ -2524,7 +2558,8 @@ void testDriveVariants() {
 void testMeasuredCharacters() {
   section("Recorded characters");
 
-  const auto &tables = CharacterTables::instance();
+  const auto tablesHeld = CharacterTables::shared();
+  const auto &tables = *tablesHeld;
 
   const auto harmonicDb = [](const Wave &w, int n) {
     constexpr int kPoints = Wave::kSize;
@@ -3853,7 +3888,8 @@ void testPdSumming() {
 void testSid6581() {
   section("6581");
 
-  const auto &tables = CharacterTables::instance();
+  const auto tablesHeld = CharacterTables::shared();
+  const auto &tables = *tablesHeld;
 
   const auto db = [](const Harmonic &h) {
     return 20.0 * std::log10(std::max(
@@ -4870,6 +4906,43 @@ void testGlide() {
     check(std::abs(arrived) < 0.02, "and arrives at the end of it");
   }
 
+  // ---- short render calls: the same time -----------------------------------
+  //
+  // The processor renders one stretch per MIDI event, so a dense MPE stream
+  // hands the engine calls shorter than a control block. The glide takes as
+  // long as in whole blocks.
+  {
+    auto p = base(0);
+    p.osc[0].glideSeconds = 0.4f;
+    p.global.glideMode = GlideMode::Time;
+
+    start(1, true);
+    engine.noteOn(48, 1.0f, p);
+    render(p, 0.2);
+    engine.noteOn(60, 1.0f, p);
+
+    const auto n = (size_t)(0.6 * sr);
+    l.assign(n, 0.0f);
+    r.assign(n, 0.0f);
+
+    for (size_t at = 0; at < n; at += 7) {
+      const auto len = std::min<size_t>(7, n - at);
+      engine.render(l.data() + at, r.data() + at, (int)len, p);
+    }
+
+    const auto halfway = semisOff(hz(0.19, 0.21), 54.0);
+    const auto arrived = semisOff(hz(0.45, 0.55), 60.0);
+
+    std::printf("  an octave in 0.4 s, 7 samples a call: %+.2f st off F#3 "
+                "halfway, %+.2f off C4 after\n",
+                halfway, arrived);
+
+    check(std::abs(halfway) < 0.35,
+          "rendered 7 samples at a time, a glide is still halfway at half "
+          "its time");
+    check(std::abs(arrived) < 0.02, "and arrives at the end of it");
+  }
+
   // ---- rate: the time is per octave, so two octaves take twice it ----------
   {
     auto p = base(0);
@@ -5342,6 +5415,177 @@ void testTopLineLegato() {
         "a note carried on onto a key of its own channel is not bent by the "
         "old one (" +
             std::to_string(mpeOff) + " st off D5)");
+}
+
+/// All Sound Off silences the effects too: a long echo and reverb tail stop
+/// at once, on every echo machine and every reverb.
+void testAllSoundOffSilencesTheEffects() {
+  section("All Sound Off silences the effects");
+
+  constexpr double sr = 48000.0;
+
+  for (int e = 0; e < (int)EchoType::NumTypes; ++e)
+    for (int v = 0; v < (int)ReverbType::NumTypes; ++v) {
+      const auto owner = std::make_unique<SynthEngine>();
+      auto &engine = *owner;
+      engine.prepare(sr);
+      engine.setPolyphony(8);
+
+      auto p = makeFlatParams(0.0f);
+      p.osc[0].volume = 0.5f;
+      p.osc[0].sustain = 1.0f;
+      p.global.masterGain = 1.0f;
+
+      p.echo.enabled = true;
+      p.echo.type = (EchoType)e;
+      p.echo.mix = 0.5f;
+      p.echo.feedback = 0.9f;
+
+      p.reverb.enabled = true;
+      p.reverb.type = (ReverbType)v;
+      p.reverb.mix = 0.5f;
+      p.reverb.decaySeconds = 8.0f;
+
+      std::vector<float> l(4800), r(4800);
+      const auto peak = [&] {
+        engine.render(l.data(), r.data(), (int)l.size(), p);
+        float m = 0.0f;
+        for (size_t i = 0; i < l.size(); ++i)
+          m = std::max({m, std::abs(l[i]), std::abs(r[i])});
+        return m;
+      };
+
+      engine.noteOn(60, 1.0f, p);
+      for (int i = 0; i < 5; ++i)
+        peak();
+      engine.noteOff(60);
+
+      const auto ringing = peak();
+      engine.allSoundOff();
+      const auto after = peak();
+
+      check(ringing > 0.01f && after < 1.0e-6f,
+            std::string("All Sound Off stops the ") +
+                echoTypeName((EchoType)e) + " echo and the " +
+                reverbTypeName((ReverbType)v) + " reverb at once (" +
+                std::to_string(ringing) + " ringing, " + std::to_string(after) +
+                " after)");
+    }
+}
+
+/// Mono legato under MPE, where every finger has its own channel. A note that
+/// falls back to a key still held takes that key's channel and bend, so the
+/// key's own note-off ends it.
+void testMpeLegatoFallsBackToTheHeldFinger() {
+  section("MPE legato falls back to the held finger");
+
+  constexpr double sr = 48000.0;
+
+  const auto engineOwner = std::make_unique<SynthEngine>();
+  auto &engine = *engineOwner;
+
+  auto p = makeFlatParams(0.0f);
+  p.osc[0].volume = 0.5f;
+  p.osc[0].attack = 0.01f;
+  p.osc[0].decay = 8.0f;
+  p.osc[0].sustain = 1.0f;
+
+  for (auto &o : p.osc)
+    o.release = 0.02f;
+  p.noise.release = 0.02f;
+
+  std::vector<float> l, r;
+  const auto render = [&](double seconds) {
+    const auto n = (size_t)(seconds * sr);
+    l.assign(n, 0.0f);
+    r.assign(n, 0.0f);
+    engine.render(l.data(), r.data(), (int)n, p);
+  };
+
+  const auto hz = [&](double t0, double t1) {
+    const auto a = (size_t)(t0 * sr), b = std::min(l.size(), (size_t)(t1 * sr));
+    double first = -1.0, last = -1.0;
+    int crossings = 0;
+
+    for (size_t i = std::max<size_t>(a, 1); i < b; ++i) {
+      if (l[i - 1] < 0.0f && l[i] >= 0.0f) {
+        const double at =
+            (double)(i - 1) + (double)(-l[i - 1] / (l[i] - l[i - 1]));
+        if (first < 0.0)
+          first = at;
+        last = at;
+        ++crossings;
+      }
+    }
+
+    return crossings < 2 ? 0.0 : (double)(crossings - 1) * sr / (last - first);
+  };
+
+  const auto semisOff = [&](double measured, double note) {
+    const double target = 440.0 * std::pow(2.0, (note - 69.0) / 12.0);
+    return measured > 0.0 ? 12.0 * std::log2(measured / target) : 99.0;
+  };
+
+  const auto start = [&] {
+    engine.prepare(sr);
+    engine.setPolyphony(1);
+    engine.setLegato(true);
+  };
+
+  const auto voices = [&]() { return engine.getActiveVoiceCount(); };
+
+  // ---- the upper key up, then the lower ------------------------------------
+  start();
+  engine.noteOnPerNote(2, 72, 1.0f, p);
+  engine.setNoteBend(2, 72, 1.0f);
+  render(0.2);
+  engine.noteOnPerNote(3, 76, 1.0f, p);
+  render(0.2);
+  engine.setNoteBend(2, 72, 2.0f); // the held finger bends on, unheard
+  render(0.1);
+  engine.noteOffPerNote(3, 76);
+  render(0.2);
+
+  const auto back = semisOff(hz(0.1, 0.2), 74.0);
+
+  check(std::abs(back) < 0.05,
+        "falling back to the held finger takes its bend (" +
+            std::to_string(back) + " st off two above C5)");
+
+  engine.setNoteBend(2, 72, 0.0f);
+  render(0.2);
+
+  const auto followed = semisOff(hz(0.1, 0.2), 72.0);
+
+  check(std::abs(followed) < 0.05,
+        "and follows that finger's bend from then on (" +
+            std::to_string(followed) + " st off C5)");
+
+  engine.noteOffPerNote(2, 72);
+  render(0.2);
+
+  check(voices() == 0, "the held finger's note-off ends the note");
+
+  // ---- the lower key up, then the upper ------------------------------------
+  start();
+  engine.noteOnPerNote(2, 72, 1.0f, p);
+  render(0.2);
+  engine.noteOnPerNote(3, 76, 1.0f, p);
+  engine.setNoteBend(3, 76, 1.0f);
+  render(0.2);
+  engine.noteOffPerNote(2, 72);
+  render(0.2);
+
+  const auto stays = semisOff(hz(0.1, 0.2), 77.0);
+
+  check(std::abs(stays) < 0.05,
+        "letting go of the lower key leaves the upper one and its bend (" +
+            std::to_string(stays) + " st off F5)");
+
+  engine.noteOffPerNote(3, 76);
+  render(0.2);
+
+  check(voices() == 0, "the upper key's note-off ends the note");
 }
 
 /// A key struck again while it rings retriggers its own voice, cleanly, under
@@ -11508,6 +11752,32 @@ void testFallAndRise() {
 void testTempo() {
   section("Following the tempo");
 
+  // ---- the host's transport -----------------------------------------------
+  {
+    const auto said = tempo::transportFrom(140.0, 8.0, true);
+    check(said.playing && exactly(said.beats, 8.0) && exactly(said.bpm, 140.0),
+          "a host that says its tempo, position and that it plays is taken at "
+          "its word");
+
+    const auto nowhere = tempo::transportFrom(140.0, std::nullopt, true);
+    check(!nowhere.playing && exactly(nowhere.bpm, 140.0),
+          "a host that plays without a song position counts as stopped, so "
+          "a note-value modulator keeps its own time");
+
+    const auto silent = tempo::transportFrom(std::nullopt, std::nullopt, false);
+    check(!silent.playing && exactly(silent.bpm, tempo::kDefaultBpm),
+          "a host that says nothing is stopped at the default tempo");
+
+    const auto nonsense =
+        tempo::transportFrom(std::numeric_limits<double>::quiet_NaN(),
+                             std::numeric_limits<double>::infinity(), true);
+    const auto tooFast = tempo::transportFrom(5000.0, 1.0, true);
+    check(!nonsense.playing && exactly(nonsense.bpm, tempo::kDefaultBpm) &&
+              exactly(tooFast.bpm, 999.0),
+          "a tempo or position that is not a number, or a tempo out of range, "
+          "still gives one that plays");
+  }
+
   // ---- the tables ---------------------------------------------------------
   bool faster = true;
   for (size_t i = 1; i < tempo::kRateValues.size(); ++i)
@@ -16055,6 +16325,26 @@ void testRendersRepeatAfterReset() {
     check(differed == 0, "the cassette's hiss and flutter repeat (" +
                              std::to_string(differed) + " samples differed)");
   }
+
+  // Each voice's own streams and turns: the drift, the noise channel, the
+  // wheels' shafts and leaks, the VCO's wander and the motor and coil.
+  {
+    auto p = base;
+    for (auto &o : p.osc)
+      o.driftCents = 20.0f;
+    p.noise.volume = 0.5f;
+
+    for (const auto character :
+         {Character::Pure, Character::Wheel, Character::Vco, Character::Motor,
+          Character::Coil}) {
+      p.global.character = character;
+
+      const auto differed = twice(p);
+      check(differed == 0, std::string("the drift and the noise repeat on ") +
+                               characterName(character) + " (" +
+                               std::to_string(differed) + " samples differed)");
+    }
+  }
 }
 
 int main() {
@@ -16074,6 +16364,7 @@ int main() {
   testAttackFollowsTheKnob();
   testTracking();
   testSineTable();
+  testCharacterTablesShared();
   testCharacter();
   testPedalFollowsKey();
   testPedalFeedbackSweep();
@@ -16094,6 +16385,8 @@ int main() {
   testLegato();
   testGlide();
   testTempo();
+  testAllSoundOffSilencesTheEffects();
+  testMpeLegatoFallsBackToTheHeldFinger();
   testTopLineLegato();
   testOneVoicePerKey();
   testPerNoteChannels();

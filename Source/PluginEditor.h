@@ -116,9 +116,6 @@ public:
   /// Lights the KEYS button while the keyboard is open.
   void setKeyboardOpen(bool);
 
-  /// The KEYS button, for the tests.
-  ovt::ui::GlowButton &keyboardToggle() noexcept { return keyboardButton; }
-
   void resized() override;
   void mouseDown(const juce::MouseEvent &) override;
   void mouseMove(const juce::MouseEvent &) override;
@@ -349,6 +346,12 @@ public:
   /// The two questions the update check asks. Public for the tests.
   ovt::ui::Notice &updateNotice() noexcept { return notice; }
 
+  /// Where a click on @p clicked puts the keyboard: the control it landed on,
+  /// or the editor for a click beside every control, or on one under MACROS or
+  /// a question. Public for the tests, since a window that is not on screen
+  /// cannot take the focus.
+  juce::Component &keyboardAfterClickOn(juce::Component *clicked);
+
 private:
   void timerCallback() override;
 
@@ -523,6 +526,10 @@ private:
   /// to when it closes.
   juce::Component::SafePointer<juce::Component> macroOpener;
 
+  /// The control the keyboard was on when a question took the focus, marked
+  /// at the time, which the focus goes back to when it is answered.
+  juce::Component::SafePointer<juce::Component> noticeOpener;
+
   // Declared before the viewport that displays it, so the viewport is
   // destroyed first.
   juce::Component stripsHolder;
@@ -593,14 +600,19 @@ private:
   /// the editor has it, and while a menu or a dialog is open.
   void takeKeyboardBack();
 
-  /// Hears every click in the editor, so a click anywhere in it can take the
-  /// keyboard back. JUCE offers a click to the nearest control that takes the
+  /// Moves the keyboard to where keyboardAfterClickOn says, so the keys
+  /// change the control that was clicked and never one the keyboard reached
+  /// before it. Left alone while a menu or a dialog is open.
+  void followClick(juce::Component *clicked);
+
+  /// Hears every click in the editor, so a click anywhere in it moves the
+  /// keyboard. JUCE offers a click to the nearest control that takes the
   /// focus, every control refuses it from a click, and the click alone would
   /// leave the keyboard where it was.
   struct ClickListener : juce::MouseListener {
     explicit ClickListener(OvertoniumEditor &e) : editor(e) {}
-    void mouseDown(const juce::MouseEvent &) override {
-      editor.takeKeyboardBack();
+    void mouseDown(const juce::MouseEvent &e) override {
+      editor.followClick(e.originalComponent);
     }
     OvertoniumEditor &editor;
   };

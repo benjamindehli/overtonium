@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
 #include "Drift.h"
 #include "Envelope.h"
@@ -142,7 +143,15 @@ public:
 
   /// @param seed  distinguishes this voice's random stream from its siblings.
   void prepare(double newSampleRate, uint32_t seed);
+
+  /// Silences the voice and clears what it was playing. Its random streams
+  /// carry on, so the next note drifts its own way.
   void reset() noexcept;
+
+  /// Starts every random stream again from the seed prepare was given, and
+  /// the motor's, wheels' and ring modulators' turns from zero, so two renders
+  /// of the same thing after a reset match.
+  void restartStreams() noexcept;
 
   /// Moves the voice to a different render rate and keeps it sounding. Every
   /// rate-dependent value is a coefficient recomputed from the stored rate, so
@@ -620,6 +629,14 @@ private:
   double retuneStep = 0.0;
   int midiNote = -1;
   int midiChannel = 0;
+
+  /// The seed prepare was given. reset starts every stream below from it.
+  uint32_t randomSeed = 1u;
+
+  /// The oscillator tables, shared with every other voice and taken in
+  /// prepare, so they are built before the first note and freed with the
+  /// last voice.
+  std::shared_ptr<const CharacterTables> tables;
 
   Xorshift rng;
 

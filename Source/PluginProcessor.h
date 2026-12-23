@@ -39,6 +39,14 @@ public:
   /// base class. A derived overload would otherwise hide it.
   using juce::AudioProcessor::processBlock;
 
+  /// While the host bypasses the plugin it stays silent, but it still takes
+  /// everything that lets go of a note, so nothing is left holding when the
+  /// bypass ends. New notes are dropped.
+  void processBlockBypassed(juce::AudioBuffer<float> &buffer,
+                            juce::MidiBuffer &midi) override;
+
+  using juce::AudioProcessor::processBlockBypassed;
+
   /// Defined in PluginEditor.cpp so this translation unit stays free of GUI
   /// dependencies.
   juce::AudioProcessorEditor *createEditor() override;
@@ -393,6 +401,10 @@ private:
   /// only.
   void forgetEdits();
 
+  /// forgetEdits after a program change from the host or over MIDI, on the
+  /// message thread or left to the timer.
+  void forgetEditsAfterProgramChange();
+
   /// Set by a restore on another thread, for the timer to act on.
   std::atomic<bool> forgetEditsPending{false};
 
@@ -416,6 +428,18 @@ private:
   /// change.
   bool mpeWasOn = false;
 
+  /// The lower zone's master bend range as last given to the parser, and the
+  /// latest bend on its master channel. See followMpeBendRange.
+  int mpeMasterRange = 0;
+  juce::MPEValue mpeMasterBend = juce::MPEValue::centreValue();
+
+  /// The master bend range BEND asks for under MPE, in whole semitones.
+  int mpeBendRangeWanted() const noexcept;
+
+  /// Gives the parser a new master bend range when BEND has moved, and bends
+  /// the held notes again by it. Audio thread only.
+  void followMpeBendRange();
+
   float pitchBendNormalised = 0.0f;
   float channelPressure = 0.0f;
 
@@ -434,9 +458,10 @@ private:
 
   void queueKeyboardMessage(int status, int data1, int data2);
 
-  /// Plays whatever the computer and on-screen keyboards have queued. Audio
+  /// Plays whatever the computer and on-screen keyboards have queued. With
+  /// startNotes false the note-ons are dropped and the rest is played. Audio
   /// thread only.
-  void playKeyboardNotes();
+  void playKeyboardNotes(bool startNotes = true);
 
   /// How many note-ons each key has had without its note-off, over every
   /// channel. Audio thread only.

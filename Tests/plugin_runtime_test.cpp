@@ -117,8 +117,16 @@ int presetIndex(const juce::String &name) {
 
 /// The plugin's window, made as a host makes it.
 std::unique_ptr<OvertoniumEditor> openEditor(OvertoniumProcessor &p) {
-  return std::unique_ptr<OvertoniumEditor>(
+  auto editor = std::unique_ptr<OvertoniumEditor>(
       dynamic_cast<OvertoniumEditor *>(p.createEditor()));
+
+  // On a machine that has never been asked, the window opens with the update
+  // question over it, which takes the keys. Put away unanswered, so the
+  // machine's settings stay as they were found.
+  if (editor != nullptr)
+    editor->updateNotice().setVisible(false);
+
+  return editor;
 }
 
 /// Every component of one kind under `root`, in the order they were added,
@@ -965,6 +973,60 @@ void testAttackReachesIntoThePhase(OvertoniumProcessor &p) {
             readout.endsWith("ms"),
         "the strike readout names the phase at the hard end (" +
             readout.toStdString() + ")");
+}
+
+/// While the host bypasses the plugin, a key let go still releases its note,
+/// and a key pressed plays nothing once the bypass ends. Covers MIDI from the
+/// host and the computer keyboard queue.
+void testBypassLetsNotesGo() {
+  section("A bypassed plugin still lets go of its notes");
+
+  const auto owner = std::make_unique<OvertoniumProcessor>();
+  auto &p = *owner;
+  p.prepareToPlay(48000.0, 512);
+
+  juce::AudioBuffer<float> buffer(2, 512);
+
+  const auto bypassed = [&](juce::MidiBuffer midi) {
+    buffer.clear();
+    p.processBlockBypassed(buffer, midi);
+    return buffer.getMagnitude(0, 512) <= 0.0f &&
+           buffer.getMagnitude(1, 512) <= 0.0f;
+  };
+
+  // Eight seconds, so any release has run out.
+  const auto settle = [&] { renderBlocks(p, 750, 512); };
+
+  renderBlocks(p, 10, 512, noteOnAt(60, 0.8f, 0));
+  check(p.getActiveVoiceCount() == 1, "the held key is sounding");
+
+  juce::MidiBuffer up;
+  up.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+  check(bypassed(up), "a bypassed block is silent");
+
+  settle();
+  check(p.getActiveVoiceCount() == 0,
+        "a key let go during the bypass has stopped once it ends");
+
+  check(bypassed(noteOnAt(64, 0.8f, 0)),
+        "a note-on during the bypass is silent");
+  settle();
+  check(p.getActiveVoiceCount() == 0,
+        "a key pressed during the bypass plays nothing once it ends");
+
+  // The same through the computer keyboard.
+  p.queueKeyboardNote(62, 100);
+  renderBlocks(p, 10, 512);
+  check(p.getActiveVoiceCount() == 1, "a computer key is sounding");
+
+  p.queueKeyboardNote(62, 0);
+  p.queueKeyboardNote(65, 100);
+  check(bypassed({}), "the bypassed block with computer keys is silent");
+
+  settle();
+  check(
+      p.getActiveVoiceCount() == 0,
+      "computer keys let go or pressed during the bypass are silent after it");
 }
 
 /// Legato as a switch beside the voice count, and the polyphony list's old
@@ -3998,6 +4060,22 @@ void testMpe(OvertoniumProcessor &p) {
     check(std::abs(bent - wanted) < 4.0,
           "and the wheel bends it by what the bend range says");
 
+    // BEND moved while MPE is on reaches the master channel too, and the held
+    // note follows it without a new bend message.
+    setParam(ovt::params::bendRangeId, 7.0f);
+    play(16, {});
+
+    const auto wider = measureHz();
+    const auto wantedWider = 440.0 * std::exp2(7.0 / 12.0);
+
+    check(std::abs(wider - wantedWider) < 6.0,
+          "BEND changed under MPE moves the wheel's reach with it (" +
+              std::to_string(wider) + " Hz, wanted " +
+              std::to_string(wantedWider) + ")");
+
+    setParam(ovt::params::bendRangeId, 2.0f);
+    play(2, {});
+
     panic();
   }
 
@@ -5530,6 +5608,38 @@ void testChannelHover(OvertoniumProcessor &p) {
 
     check(!nz.isHovered() && litCount() == 0,
           "and it lets go too (" + std::to_string(litCount()) + ")");
+
+    // The noise channel's mute and solo buttons open their own menus, so the
+    // channel leaves the MIDI Learn menu closed over them, as a channel does.
+    // A knob's right-click still asks for it.
+    {
+      auto learn = nz.onLearnRequested;
+      int asked = 0;
+      nz.onLearnRequested = [&asked](const juce::String &) { ++asked; };
+
+      auto *noiseMute = muteButtonIn(nz);
+      juce::Slider *noiseKnob = nullptr;
+      for (auto *s : descendantsOf<juce::Slider>(nz))
+        if (noiseKnob == nullptr &&
+            ovt::ui::learn::parameterIdAt(s).isNotEmpty())
+          noiseKnob = s;
+
+      check(noiseMute != nullptr && noiseKnob != nullptr,
+            "the noise channel has a mute button and a knob to right-click");
+
+      if (noiseMute != nullptr && noiseKnob != nullptr) {
+        nz.mouseDown(rightClickOn(nz, inNoise, noiseMute));
+        const auto onMute = asked;
+        nz.mouseDown(rightClickOn(nz, inNoise, noiseKnob));
+
+        check(onMute == 0 && asked == 1,
+              "a right-click on the noise channel's mute opens only the "
+              "button's menu, and one on a knob the MIDI Learn menu (" +
+                  std::to_string(onMute) + ", " + std::to_string(asked) + ")");
+      }
+
+      nz.onLearnRequested = learn;
+    }
   }
 
   // A point inside the strip on an empty row, such as a section rule, still
@@ -16290,6 +16400,34 @@ void testProgramChangeMidi(OvertoniumProcessor &p) {
   check(std::abs(volume->getValue() - fromPreset) < 0.005f,
         "the preset already loaded is loaded again, discarding the edit");
 
+  // The history belongs to the patch a program change replaced, so undoing
+  // after it would mix the two.
+  p.undo().clearUndoHistory();
+  p.recordEdit("Move a control",
+               [&] { volume->setValueNotifyingHost(editedTo); });
+  const bool couldUndo = p.undo().canUndo();
+
+  play(programChange(1, cathedral));
+  p.applyPendingProgramChange();
+
+  check(couldUndo && !p.undo().canUndo(),
+        "a program change over MIDI empties the undo history");
+
+  p.recordEdit("Move a control",
+               [&] { volume->setValueNotifyingHost(editedTo); });
+  const bool couldUndoAgain = p.undo().canUndo();
+  p.setCurrentProgram(wurli);
+
+  check(couldUndoAgain && !p.undo().canUndo(), "and so does one from the host");
+
+  p.recordEdit("Move a control",
+               [&] { volume->setValueNotifyingHost(editedTo); });
+  p.setCurrentProgram(wurli);
+
+  check(p.undo().canUndo(),
+        "a host asking again for the program already loaded keeps it");
+  p.undo().clearUndoHistory();
+
   // An MPE controller sends a program change on a member channel, where the
   // parser would otherwise swallow it.
   setParam(ovt::params::mpeId, 1.0f);
@@ -16546,7 +16684,23 @@ void testKeyboardFocus(OvertoniumProcessor &p) {
   auto *first = nav.controlsIn(mixer).front();
   check(inStrip(first, 0), "the mixer starts at channel 1");
 
+  // Each scroll lays out every channel again, so a Tab that has to reach a
+  // control out of sight takes as few as it can.
+  int scrolls = 0;
+  const auto scrollRows = nav.scrollRowsBy;
+  nav.scrollRowsBy = [&](int delta) {
+    ++scrolls;
+    return scrollRows(delta);
+  };
+
   auto *next = walkDown(visited, allInView);
+  nav.scrollRowsBy = scrollRows;
+
+  std::printf("  Tab down channel 1: %d scrolls over %d presses\n", scrolls,
+              (int)visited.size());
+  check(scrolls <= 2 * (int)visited.size(),
+        "Tab down a channel scrolls no more than twice a press on average, "
+        "to find the next control and to bring it into view");
   const std::set<juce::Component *> distinct(visited.begin(), visited.end());
   const int wanted = controlsOf(*strips[0]);
 
@@ -17794,6 +17948,112 @@ void testCollapsibleSections() {
 /// The fetch needs a network, so the tests skip it. A comparison that comes out
 /// backwards nags every user, and one that is too eager treats a malformed feed
 /// as an upgrade.
+/// A feed served on this machine, for the update check to read without the
+/// network. Silent, it takes the connection and never answers, as a captive
+/// network can. Otherwise it answers each request with a release.
+struct LocalFeed : juce::Thread {
+  explicit LocalFeed(bool answering)
+      : juce::Thread("Local feed"), answers(answering) {
+    listening = server.createListener(0, "127.0.0.1");
+    startThread();
+  }
+
+  ~LocalFeed() override {
+    signalThreadShouldExit();
+    server.close();
+    stopThread(2000);
+  }
+
+  juce::String url() const {
+    return "http://127.0.0.1:" + juce::String(server.getBoundPort()) +
+           "/latest.json";
+  }
+
+  void run() override {
+    std::vector<std::unique_ptr<juce::StreamingSocket>> held;
+
+    while (!threadShouldExit()) {
+      std::unique_ptr<juce::StreamingSocket> client(
+          server.waitForNextConnection());
+      if (client == nullptr)
+        return;
+
+      ++requests;
+
+      if (!answers) {
+        held.push_back(std::move(client));
+        continue;
+      }
+
+      // The request up to its blank line, then the answer.
+      juce::String request;
+      char c = 0;
+      while (!request.endsWith("\r\n\r\n") && client->read(&c, 1, true) == 1)
+        request += c;
+
+      const juce::String body =
+          R"({"version":"99.0.0","url":"https://github.com/benjamindehli/overtonium/releases/latest"})";
+      const auto reply = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                         "Content-Length: " +
+                         juce::String(body.getNumBytesAsUTF8()) +
+                         "\r\nConnection: close\r\n\r\n" + body;
+      client->write(reply.toRawUTF8(), (int)reply.getNumBytesAsUTF8());
+    }
+  }
+
+  const bool answers;
+  juce::StreamingSocket server;
+  bool listening = false;
+  std::atomic<int> requests{0};
+};
+
+/// The update check never holds up closing the plugin, and a window opened
+/// while the last one's check ends still gets its answer.
+void testUpdateCheckLetsGo() {
+  section("The update check lets go");
+
+  {
+    LocalFeed silent(false);
+    check(silent.listening, "a silent feed is listening on this machine");
+
+    auto updates = std::make_unique<ovt::UpdateCheck>(silent.url());
+    updates->start("1.0.0");
+
+    // Until the feed has the connection, so the fetch is waiting on it.
+    for (int i = 0; i < 200 && silent.requests.load() == 0; ++i)
+      juce::Thread::sleep(10);
+
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    updates.reset();
+    const auto took = juce::Time::getMillisecondCounterHiRes() - t0;
+
+    std::printf("  deleting it with a feed that never answers took %.0f ms\n",
+                took);
+    check(silent.requests.load() == 1 && took < 1000.0,
+          "deleting the check while its feed never answers takes under a "
+          "second");
+  }
+
+  {
+    LocalFeed feed(true);
+    ovt::UpdateCheck updates(feed.url());
+
+    // A window opens and closes at once, and the next opens before the first
+    // window's fetch has ended.
+    updates.start("1.0.0");
+    updates.cancel();
+    updates.start("1.0.0");
+
+    for (int i = 0; i < 300 && !updates.newerRelease().has_value(); ++i)
+      juce::Thread::sleep(10);
+
+    const auto found = updates.newerRelease();
+    check(found.has_value() && found->version == "99.0.0",
+          "a check started while a cancelled one ends still finds the "
+          "release");
+  }
+}
+
 void testUpdateCheck() {
   section("Update check");
 
@@ -18614,6 +18874,194 @@ void testSoloAndMute(OvertoniumProcessor &p) {
   p.reset();
 }
 
+/// A question over the window takes the keys until it is answered: Tab stays
+/// on its two buttons, the controls under it are left alone, and Escape
+/// answers it with its second button.
+void testNoticeTakesTheKeys(OvertoniumProcessor &p) {
+  section("A question takes the keys");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  auto &nav = editor->focusNavigator();
+  auto &notice = editor->updateNotice();
+
+  juce::Slider *attack = nullptr;
+  for (auto *s : descendantsOf<juce::Slider>(*editor))
+    if (s->getTitle() == "Harmonic 1 attack")
+      attack = s;
+
+  check(attack != nullptr, "channel 1 has its ATTACK knob");
+  if (attack == nullptr)
+    return;
+
+  const auto up = juce::KeyPress(juce::KeyPress::upKey);
+  const auto escape = juce::KeyPress(juce::KeyPress::escapeKey);
+
+  // With nothing over the mixer, Up turns the knob.
+  const auto before = attack->getValue();
+  nav.keyPressed(up, attack);
+  check(!juce::exactlyEqual(attack->getValue(), before),
+        "with no question showing, Up turns a knob");
+  attack->setValue(before, juce::sendNotificationSync);
+
+  int declined = 0;
+  notice.show(
+      "TEST", "A question.", "Yes", "No", [] {}, [&declined] { ++declined; });
+
+  auto *yes = &notice.primaryButton();
+  auto *no = &notice.secondaryButton();
+
+  const auto first = nav.move(nullptr, ovt::ui::FocusNavigator::Move::Next);
+  check(first == yes || first == no, "Tab goes to the question's buttons");
+  check(nav.move(attack, ovt::ui::FocusNavigator::Move::Next) == yes ||
+            nav.move(attack, ovt::ui::FocusNavigator::Move::Next) == no,
+        "and from a control under it as well");
+
+  const auto *after = nav.move(yes, ovt::ui::FocusNavigator::Move::Next);
+  const auto *round = nav.move(no, ovt::ui::FocusNavigator::Move::Next);
+  check(after == no && round == yes,
+        "and goes round the two of them, and no further");
+
+  nav.keyPressed(up, attack);
+  check(juce::exactlyEqual(attack->getValue(), before),
+        "Up leaves a knob under the question alone");
+
+  check(nav.keyPressed(escape, editor.get()) && !notice.isShowing() &&
+            declined == 1,
+        "Escape answers it with its second button");
+
+  nav.keyPressed(up, attack);
+  check(!juce::exactlyEqual(attack->getValue(), before),
+        "and once it is answered, Up turns the knob again");
+  attack->setValue(before, juce::sendNotificationSync);
+}
+
+/// A click moves the keyboard: to the control it landed on, so the keys change
+/// what was clicked, and to the window for a click beside every control, so
+/// the keys leave alone a control Tab reached before. A control under a
+/// question keeps the keyboard away from it.
+void testClickMovesTheKeyboard(OvertoniumProcessor &p) {
+  section("A click moves the keyboard");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  juce::Slider *attack = nullptr;
+  for (auto *s : descendantsOf<juce::Slider>(*editor))
+    if (s->getTitle() == "Harmonic 1 attack")
+      attack = s;
+
+  auto *strip = firstOf<ovt::ui::ChannelStrip>(*editor);
+
+  check(attack != nullptr && strip != nullptr,
+        "channel 1 and its ATTACK knob are there");
+  if (attack == nullptr || strip == nullptr)
+    return;
+
+  check(&editor->keyboardAfterClickOn(attack) == attack,
+        "a click on a knob gives it the keyboard");
+  check(&editor->keyboardAfterClickOn(strip) == editor.get(),
+        "a click beside every control gives the keyboard to the window");
+  check(&editor->keyboardAfterClickOn(nullptr) == editor.get(),
+        "and so does a click that names nothing");
+
+  auto &notice = editor->updateNotice();
+  notice.show("TEST", "A question.", "Yes", "No", nullptr, nullptr);
+
+  check(&editor->keyboardAfterClickOn(attack) == editor.get(),
+        "a knob under a question keeps the keyboard away from it");
+  check(&editor->keyboardAfterClickOn(&notice.primaryButton()) ==
+            &notice.primaryButton(),
+        "and a click on the question's button gives that button the keyboard");
+
+  notice.decline();
+}
+
+/// The reading a key shows for a fader in MACROS is drawn in the panel, so
+/// the panel leaves it in sight.
+void testMacroReadingShows(OvertoniumProcessor &p) {
+  section("The reading for a fader in MACROS");
+
+  auto editor = openEditor(p);
+  auto *panel =
+      editor != nullptr ? firstOf<ovt::ui::MacroPanel>(*editor) : nullptr;
+  auto *amount =
+      panel != nullptr && !descendantsOf<juce::Slider>(*panel).empty()
+          ? descendantsOf<juce::Slider>(*panel).front()
+          : nullptr;
+
+  check(amount != nullptr, "MACROS has its AMOUNT fader");
+  if (amount == nullptr)
+    return;
+
+  panel->setVisible(true);
+  panel->toFront(false);
+
+  auto &values = editor->focusNavigator().values;
+  values.keyPressed(*amount, juce::KeyPress(juce::KeyPress::upKey));
+
+  const auto *bubble = values.bubble();
+  check(bubble != nullptr && panel->isParentOf(bubble),
+        "Up on AMOUNT shows its reading in the panel, in front of it");
+
+  values.letGo();
+  panel->setVisible(false);
+}
+
+/// The window repaints a control's light past its bounds when it changes, and
+/// the walk that finds the changes costs little on every tick.
+void testLightFollowsTheControls(OvertoniumProcessor &p) {
+  section("The light follows the controls");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  sizeEditor(*editor, 1340);
+
+  // The first knob of channel 1 that is in sight.
+  juce::Slider *attack = nullptr;
+  if (auto *strip = firstOf<ovt::ui::ChannelStrip>(*editor))
+    for (auto *s : descendantsOf<juce::Slider>(*strip))
+      if (attack == nullptr && s->isRotary() && s->isVisible() &&
+          !s->getBounds().isEmpty())
+        attack = s;
+
+  check(attack != nullptr && ovt::ui::isPanelLit(*editor),
+        "the lit window has a knob in sight on channel 1");
+  if (attack == nullptr)
+    return;
+
+  dm::ui::repaintChangedLight(*editor);
+
+  const auto t0 = juce::Time::getMillisecondCounterHiRes();
+  constexpr int kWalks = 100;
+  bool quiet = true;
+  for (int i = 0; i < kWalks; ++i)
+    quiet = quiet && dm::ui::repaintChangedLight(*editor).isEmpty();
+  const auto each = (juce::Time::getMillisecondCounterHiRes() - t0) / kWalks;
+
+  std::printf("  one walk over the window: %.3f ms\n", each);
+  check(quiet, "with nothing changed, the walk repaints nothing");
+
+  attack->setValue(attack->getMaximum() - attack->getValue() +
+                       attack->getMinimum(),
+                   juce::dontSendNotification);
+  const auto area = dm::ui::repaintChangedLight(*editor).getBounds();
+  const auto knob = editor->getLocalArea(attack, attack->getLocalBounds());
+
+  check(area.contains(knob.expanded(2)),
+        "a knob turned repaints the window past its bounds (" +
+            area.toString().toStdString() + " round " +
+            knob.toString().toStdString() + ")");
+}
+
 /// An answer that puts up another notice replaces the action that is running.
 /// The notice keeps a copy of the action while it runs, so the action can go
 /// on using what it captured. Under the sanitizers the old way is a heap use
@@ -18680,6 +19128,7 @@ int main(int argc, char **argv) {
   testNoiseGlide(processor);
   testTempoFollowing(processor);
   testAttackReachesIntoThePhase(processor);
+  testBypassLetsNotesGo();
   testLegatoSwitch(processor);
   testGlideCaps();
   testRowNameHelp();
@@ -18784,6 +19233,10 @@ int main(int argc, char **argv) {
   testLitPanel(processor);
   testKeyboardFocus(processor);
   testValueKeys(processor);
+  testNoticeTakesTheKeys(processor);
+  testClickMovesTheKeyboard(processor);
+  testMacroReadingShows(processor);
+  testLightFollowsTheControls(processor);
   testMenuKeys(processor);
   testRightClickLeavesSliders(processor);
   testStandaloneWindow(processor);
@@ -18796,6 +19249,7 @@ int main(int argc, char **argv) {
   testPrograms(processor);
   testProgramChangeMidi(processor);
   testCollapsibleSections();
+  testUpdateCheckLetsGo();
   testUpdateCheck();
   testUpdateCheckIsQuiet(processor);
   testUpdateDialogs(processor);

@@ -9,8 +9,11 @@
 namespace ovt::ui {
 
 namespace {
-/// How far a search scrolls the rows at a time, finer than any row, so a row
-/// shows up as soon as its first pixel is in view.
+/// How far a search first scrolls the rows, finer than any row, so a row
+/// shows up as soon as its first pixel is in view. Each step after it is twice
+/// as far, up to a quarter of the column's height, so a control far out of
+/// sight is reached in a few layouts. A step that size still leaves every row
+/// in view for at least one step, so the first new control is the next one.
 constexpr int kScrollStep = 8;
 
 /// Shown and enabled all the way up to @p root, and with somewhere to be.
@@ -276,7 +279,11 @@ juce::Component *FocusNavigator::scrollToNew(const Area &area,
   const auto before = controlsInColumn(area, column);
   const std::set<juce::Component *> seen(before.begin(), before.end());
 
-  while (scrollRowsBy(forward ? kScrollStep : -kScrollStep)) {
+  const int largest =
+      juce::jmax(kScrollStep, column != nullptr ? column->getHeight() / 4 : 0);
+
+  for (int step = kScrollStep; scrollRowsBy(forward ? step : -step);
+       step = juce::jmin(step * 2, largest)) {
     const auto now = controlsInColumn(area, column);
 
     // Rows come into view at the foot going down and at the head going up.
@@ -584,7 +591,12 @@ bool FocusNavigator::keyPressed(const juce::KeyPress &key,
       onEscape())
     return true;
 
-  if (onControl &&
+  // A control covered by something open keeps the focus it had, and the keys
+  // leave it alone.
+  const bool reachable =
+      onControl && (isCovered == nullptr || !isCovered(*origin));
+
+  if (reachable &&
       key == juce::KeyPress(juce::KeyPress::F10Key,
                             juce::ModifierKeys::shiftModifier, 0)) {
     values.letGo();
@@ -595,7 +607,7 @@ bool FocusNavigator::keyPressed(const juce::KeyPress &key,
   const auto wanted = moveFor(key, onControl);
 
   if (!wanted)
-    return onControl && values.keyPressed(*origin, key);
+    return reachable && values.keyPressed(*origin, key);
 
   // A value's gesture ends where the focus leaves its control.
   values.letGo();

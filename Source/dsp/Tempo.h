@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 #include "Echo.h"
 #include "Params.h"
@@ -65,6 +66,34 @@ inline constexpr std::array<NoteValue, 14> kEchoValues{{
 
 /// The tempo a host that sends none is taken to be at.
 inline constexpr double kDefaultBpm = 120.0;
+
+/// The host's transport, as the engine is told it.
+struct Transport {
+  double bpm = kDefaultBpm;
+  double beats = 0.0;
+  bool playing = false;
+};
+
+/// Reads what the host says about its transport. Any of it may be missing. A
+/// tempo out of range or not a number is held to one that plays. A host that
+/// plays without a song position counts as stopped, since a note-value
+/// modulator is put where the song is on every block and would start again on
+/// every block.
+inline Transport transportFrom(std::optional<double> bpm,
+                               std::optional<double> beats,
+                               bool playing) noexcept {
+  Transport out;
+
+  if (bpm.has_value() && std::isfinite(*bpm))
+    out.bpm = std::clamp(*bpm, 20.0, 999.0);
+
+  if (beats.has_value() && std::isfinite(*beats)) {
+    out.beats = *beats;
+    out.playing = playing;
+  }
+
+  return out;
+}
 
 /// The note value a knob at @p travel picks, 0 to 1 of its travel, in equal
 /// steps across the table.

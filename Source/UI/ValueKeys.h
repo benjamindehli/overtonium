@@ -27,7 +27,9 @@ public:
   ValueKeys();
   ~ValueKeys() override;
 
-  /// Where the reading's bubble goes, the component the controls sit in.
+  /// Where the reading's bubble goes, the component the controls sit in. A
+  /// slider in a panel beside it, laid over it in the same parent, has its
+  /// bubble in that panel.
   juce::Component *bubbleParent = nullptr;
 
   /// Changes @p control for @p key. Returns whether the key was taken.
@@ -60,6 +62,9 @@ public:
   static constexpr double kLargeStep = kStep * 10.0;
 
 private:
+  /// The component the bubble for @p slider goes in. See bubbleParent.
+  juce::Component &parentFor(juce::Slider &slider) const;
+
   class Bubble;
 
   void timerCallback() override;
