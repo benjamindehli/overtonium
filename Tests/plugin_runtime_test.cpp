@@ -18891,6 +18891,55 @@ void testMacroReadingShows(OvertoniumProcessor &p) {
   panel->setVisible(false);
 }
 
+/// The window repaints a control's light past its bounds when it changes, and
+/// the walk that finds the changes costs little on every tick.
+void testLightFollowsTheControls(OvertoniumProcessor &p) {
+  section("The light follows the controls");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  sizeEditor(*editor, 1340);
+
+  // The first knob of channel 1 that is in sight.
+  juce::Slider *attack = nullptr;
+  if (auto *strip = firstOf<ovt::ui::ChannelStrip>(*editor))
+    for (auto *s : descendantsOf<juce::Slider>(*strip))
+      if (attack == nullptr && s->isRotary() && s->isVisible() &&
+          !s->getBounds().isEmpty())
+        attack = s;
+
+  check(attack != nullptr && ovt::ui::isPanelLit(*editor),
+        "the lit window has a knob in sight on channel 1");
+  if (attack == nullptr)
+    return;
+
+  dm::ui::repaintChangedLight(*editor);
+
+  const auto t0 = juce::Time::getMillisecondCounterHiRes();
+  constexpr int kWalks = 100;
+  bool quiet = true;
+  for (int i = 0; i < kWalks; ++i)
+    quiet = quiet && dm::ui::repaintChangedLight(*editor).isEmpty();
+  const auto each = (juce::Time::getMillisecondCounterHiRes() - t0) / kWalks;
+
+  std::printf("  one walk over the window: %.3f ms\n", each);
+  check(quiet, "with nothing changed, the walk repaints nothing");
+
+  attack->setValue(attack->getMaximum() - attack->getValue() +
+                       attack->getMinimum(),
+                   juce::dontSendNotification);
+  const auto area = dm::ui::repaintChangedLight(*editor).getBounds();
+  const auto knob = editor->getLocalArea(attack, attack->getLocalBounds());
+
+  check(area.contains(knob.expanded(2)),
+        "a knob turned repaints the window past its bounds (" +
+            area.toString().toStdString() + " round " +
+            knob.toString().toStdString() + ")");
+}
+
 /// An answer that puts up another notice replaces the action that is running.
 /// The notice keeps a copy of the action while it runs, so the action can go
 /// on using what it captured. Under the sanitizers the old way is a heap use
@@ -19065,6 +19114,7 @@ int main(int argc, char **argv) {
   testNoticeTakesTheKeys(processor);
   testClickMovesTheKeyboard(processor);
   testMacroReadingShows(processor);
+  testLightFollowsTheControls(processor);
   testMenuKeys(processor);
   testRightClickLeavesSliders(processor);
   testStandaloneWindow(processor);

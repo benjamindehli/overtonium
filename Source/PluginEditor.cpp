@@ -2573,6 +2573,10 @@ void OvertoniumEditor::timerCallback() {
   followArmedControl();
   followMacroTints();
 
+  // A knob or a lamp repaints only itself, and on the lit panel its glow
+  // reaches past it.
+  dm::ui::repaintChangedLight(*this);
+
   // Frames and the area the dirty rectangles enclose both cost the window
   // manager, so the mixer is invalidated as a few merged rectangles, and the
   // meters are read every other tick, 15 times a second.
