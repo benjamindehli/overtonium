@@ -21,7 +21,9 @@ namespace ovt::ui {
 /// The bar along the top of the window: presets, the series knobs, the
 /// character, the resonator, the echo, the reverb, the output meter and the
 /// buttons that open the menus, the macro panel and the option bars.
-class TopBar : public juce::Component, public OpensMenuOnRightClick {
+class TopBar : public juce::Component,
+               public OpensMenuOnRightClick,
+               public ReadsByGroup {
 public:
   TopBar(juce::AudioProcessorValueTreeState &apvts,
          juce::Component &popupParent);
@@ -170,6 +172,16 @@ public:
   /// picture of it.
   juce::Rectangle<int> resonatorBounds() const {
     return groupBounds[ResonatorGroup];
+  }
+
+  /// The groups as laid out, for Tab: the buttons with the preset name, the
+  /// four effect groups, and the output.
+  std::vector<juce::Rectangle<int>> readingGroups() const override {
+    std::vector<juce::Rectangle<int>> out;
+    for (const auto &r : groupBounds)
+      if (!r.isEmpty())
+        out.push_back(r);
+    return out;
   }
   void setOutputLevels(float l, float r) { meter.push(l, r); }
   void setZoomChoice(float zoom);

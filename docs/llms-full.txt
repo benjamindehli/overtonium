@@ -8,7 +8,7 @@ Every page of https://benjamindehli.github.io/overtonium/ as Markdown, in the or
 
 Page: Overtonium, a free additive synthesizer VST3, AU and CLAP plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-12-21
+Last changed: 2026-12-23
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -108,7 +108,7 @@ Yes. Right-click any control, choose [MIDI Learn](https://benjamindehli.github.i
 
 **Can I use Overtonium without a mouse?**
 
-Yes, from the keyboard. Tab moves down a channel and on to the next, Left and Right move across the channels, F6 moves between the top bar, the bars, the mixer and the noise channel, and white corners mark the control that has the focus. Up and Down change a value, Space presses a button, and Shift+F10 opens the menu a right-click opens. Every control has a name a screen reader reads, and every one is also a host parameter. [Working the panel from the keyboard](https://benjamindehli.github.io/overtonium/controls/#keyboard) lists every key.
+Yes, from the keyboard. Tab moves through every control, down a channel and on to the next, Left and Right move across the channels, F6 moves between the top bar, the bars, the mixer and the noise channel, and white corners mark the control that has the focus. Up and Down change a value, Space presses a button, and Shift+F10 opens the menu a right-click opens. Every control has a name a screen reader reads, and every one is also a host parameter. [Working the panel from the keyboard](https://benjamindehli.github.io/overtonium/controls/#keyboard) lists every key.
 
 **Does Overtonium have portamento or glide?**
 
@@ -339,7 +339,7 @@ One held chord, twice. With drift off, each partial stays exactly at its pitch. 
 
 Page: Overtonium controls: every knob on a channel strip
 URL: https://benjamindehli.github.io/overtonium/controls/
-Last changed: 2026-12-21
+Last changed: 2026-12-23
 
 # Overtonium controls
 
@@ -562,11 +562,11 @@ LINK gangs the 32 partials only, the channels with tuning, pitch modulation and 
 
 ### From the keyboard
 
-**Every control can be reached and changed from the keyboard.** In the mixer, Tab runs down a channel from TUNE to the fader and the mute and solo buttons, then on to the top of the next channel, so a channel reads from top to bottom. Elsewhere it reads along each line and then down. The rows and the mixer scroll to show the control that has the focus, and white corners mark it while the keyboard is in use. A click puts the corners away.
+**Every control can be reached and changed from the keyboard.** In the mixer, Tab runs down a channel from TUNE to the fader and the mute and solo buttons, then on to the top of the next channel, so a channel reads from top to bottom. Elsewhere it reads along each line and then down, and the top bar one group at a time. Past the last control of an area, Tab goes on to the next area. The rows and the mixer scroll to show the control that has the focus, and white corners mark it while the keyboard is in use. A click puts the corners away.
 
 | Keys | On | Do |
 |---|---|---|
-| Tab, Shift+Tab | any control | move to the next or the previous control in the same area |
+| Tab, Shift+Tab | any control | move to the next or the previous control, and on into the next or the previous area at either end of one |
 | Left, Right | any control | move to the control beside it on the same row, in the mixer the same row on the channel beside it |
 | F6, Shift+F6 | anywhere | move to the next or the previous area: the top bar, the Playing and Tuning bars, the caption gutter, the mixer, the noise channel and the keyboard bar. Each area goes back to the control it last had |
 | Up, Down | a knob or fader | move it a hundredth of its travel |

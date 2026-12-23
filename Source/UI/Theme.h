@@ -464,8 +464,6 @@ struct HoverTarget {
   virtual void columnHoverChanged() {}
 };
 
-/// An opaque lid over a column's pinned header, so it hides and blocks a
-/// control scrolled under it.
 /// Marks a component that opens a menu on a right-click in its mouseDown,
 /// either its own or, for one that hears its children's clicks, a menu for
 /// the control the click landed on. Shift+F10 hands the focused control's
@@ -477,6 +475,21 @@ struct OpensMenuOnRightClick {
   virtual ~OpensMenuOnRightClick() = default;
 };
 
+/// An area whose controls sit in groups side by side, each group with lines
+/// of its own, such as the top bar. Tab reads one group at a time, the groups
+/// in reading order and each group's lines from the top, since lines read
+/// straight across the area would run through every group at once. See
+/// FocusNavigator::controlsIn.
+struct ReadsByGroup {
+  virtual ~ReadsByGroup() = default;
+
+  /// Where each group sits, in the area's own coordinates. Empty ones are
+  /// left out. A control in none of them reads as a group of its own.
+  virtual std::vector<juce::Rectangle<int>> readingGroups() const = 0;
+};
+
+/// An opaque lid over a column's pinned header, so it hides and blocks a
+/// control scrolled under it.
 class HeaderCap final : public juce::Component {
 public:
   /// What to draw. Given the column's own coordinates, since the cap sits at
