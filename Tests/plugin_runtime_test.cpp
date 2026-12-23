@@ -18817,6 +18817,49 @@ void testNoticeTakesTheKeys(OvertoniumProcessor &p) {
   attack->setValue(before, juce::sendNotificationSync);
 }
 
+/// A click moves the keyboard: to the control it landed on, so the keys change
+/// what was clicked, and to the window for a click beside every control, so
+/// the keys leave alone a control Tab reached before. A control under a
+/// question keeps the keyboard away from it.
+void testClickMovesTheKeyboard(OvertoniumProcessor &p) {
+  section("A click moves the keyboard");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  juce::Slider *attack = nullptr;
+  for (auto *s : descendantsOf<juce::Slider>(*editor))
+    if (s->getTitle() == "Harmonic 1 attack")
+      attack = s;
+
+  auto *strip = firstOf<ovt::ui::ChannelStrip>(*editor);
+
+  check(attack != nullptr && strip != nullptr,
+        "channel 1 and its ATTACK knob are there");
+  if (attack == nullptr || strip == nullptr)
+    return;
+
+  check(&editor->keyboardAfterClickOn(attack) == attack,
+        "a click on a knob gives it the keyboard");
+  check(&editor->keyboardAfterClickOn(strip) == editor.get(),
+        "a click beside every control gives the keyboard to the window");
+  check(&editor->keyboardAfterClickOn(nullptr) == editor.get(),
+        "and so does a click that names nothing");
+
+  auto &notice = editor->updateNotice();
+  notice.show("TEST", "A question.", "Yes", "No", nullptr, nullptr);
+
+  check(&editor->keyboardAfterClickOn(attack) == editor.get(),
+        "a knob under a question keeps the keyboard away from it");
+  check(&editor->keyboardAfterClickOn(&notice.primaryButton()) ==
+            &notice.primaryButton(),
+        "and a click on the question's button gives that button the keyboard");
+
+  notice.decline();
+}
+
 /// An answer that puts up another notice replaces the action that is running.
 /// The notice keeps a copy of the action while it runs, so the action can go
 /// on using what it captured. Under the sanitizers the old way is a heap use
@@ -18989,6 +19032,7 @@ int main(int argc, char **argv) {
   testKeyboardFocus(processor);
   testValueKeys(processor);
   testNoticeTakesTheKeys(processor);
+  testClickMovesTheKeyboard(processor);
   testMenuKeys(processor);
   testRightClickLeavesSliders(processor);
   testStandaloneWindow(processor);

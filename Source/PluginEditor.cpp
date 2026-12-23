@@ -2518,6 +2518,28 @@ void OvertoniumEditor::takeKeyboardBack() {
   grabKeyboardFocus();
 }
 
+juce::Component &
+OvertoniumEditor::keyboardAfterClickOn(juce::Component *clicked) {
+  for (auto *at = clicked; at != nullptr && at != this;
+       at = at->getParentComponent())
+    if (ovt::ui::FocusNavigator::isControl(*at) && at->getWantsKeyboardFocus())
+      return navigator.isCovered != nullptr && navigator.isCovered(*at)
+                 ? static_cast<juce::Component &>(*this)
+                 : *at;
+
+  return *this;
+}
+
+void OvertoniumEditor::followClick(juce::Component *clicked) {
+  if (!isShowing() || isCurrentlyBlockedByAnotherModalComponent())
+    return;
+
+  auto &target = keyboardAfterClickOn(clicked);
+
+  if (!target.hasKeyboardFocus(false))
+    target.grabKeyboardFocus();
+}
+
 void OvertoniumEditor::syncSharedModulators() {
   // Read back from the cached atomics every tick, since a preset or a menu can
   // change these. The gutter acts only on calls that change something.
