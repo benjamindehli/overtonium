@@ -335,8 +335,8 @@ option(OVERTONIUM_CLAP "Build a CLAP too, through clap-juce-extensions" OFF)
 
 if(OVERTONIUM_CLAP)
     FetchContent_Declare(clap_juce_extensions
-        URL      https://github.com/free-audio/clap-juce-extensions/archive/3837f4a6ed2ab0ba46aba69ae5b7041c7c64ce74.tar.gz
-        URL_HASH SHA256=b090b192db56582b77d5b6adc0999f0d5d0b88a9d80d0f92994bf267a50ad3ad
+        URL      https://github.com/free-audio/clap-juce-extensions/archive/86d8ada7fce5fb05d728f20032eb790f2a88647d.tar.gz
+        URL_HASH SHA256=3defe6209d1429450d4c78c86564fa1e06b03381308e20b9260bbd553653617e
         SOURCE_SUBDIR not-added)
     FetchContent_MakeAvailable(clap_juce_extensions)
 
