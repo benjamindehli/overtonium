@@ -238,6 +238,11 @@ void NoiseStrip::mouseDown(const juce::MouseEvent &e) {
   if (e.mods.isPopupMenu()) {
     clearHover();
 
+    // A right-click on the mute or solo button opens that button's own menu
+    // only, as on a channel. See ChannelStrip::mouseDown.
+    if (dynamic_cast<const MuteSoloButton *>(e.originalComponent) != nullptr)
+      return;
+
     // The learn menu, with the MIDI Learn items alone.
     const auto id = learn::parameterIdAt(e.originalComponent);
 

@@ -5608,6 +5608,38 @@ void testChannelHover(OvertoniumProcessor &p) {
 
     check(!nz.isHovered() && litCount() == 0,
           "and it lets go too (" + std::to_string(litCount()) + ")");
+
+    // The noise channel's mute and solo buttons open their own menus, so the
+    // channel leaves the MIDI Learn menu closed over them, as a channel does.
+    // A knob's right-click still asks for it.
+    {
+      auto learn = nz.onLearnRequested;
+      int asked = 0;
+      nz.onLearnRequested = [&asked](const juce::String &) { ++asked; };
+
+      auto *noiseMute = muteButtonIn(nz);
+      juce::Slider *noiseKnob = nullptr;
+      for (auto *s : descendantsOf<juce::Slider>(nz))
+        if (noiseKnob == nullptr &&
+            ovt::ui::learn::parameterIdAt(s).isNotEmpty())
+          noiseKnob = s;
+
+      check(noiseMute != nullptr && noiseKnob != nullptr,
+            "the noise channel has a mute button and a knob to right-click");
+
+      if (noiseMute != nullptr && noiseKnob != nullptr) {
+        nz.mouseDown(rightClickOn(nz, inNoise, noiseMute));
+        const auto onMute = asked;
+        nz.mouseDown(rightClickOn(nz, inNoise, noiseKnob));
+
+        check(onMute == 0 && asked == 1,
+              "a right-click on the noise channel's mute opens only the "
+              "button's menu, and one on a knob the MIDI Learn menu (" +
+                  std::to_string(onMute) + ", " + std::to_string(asked) + ")");
+      }
+
+      nz.onLearnRequested = learn;
+    }
   }
 
   // A point inside the strip on an empty row, such as a section rule, still
