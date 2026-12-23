@@ -584,7 +584,12 @@ bool FocusNavigator::keyPressed(const juce::KeyPress &key,
       onEscape())
     return true;
 
-  if (onControl &&
+  // A control covered by something open keeps the focus it had, and the keys
+  // leave it alone.
+  const bool reachable =
+      onControl && (isCovered == nullptr || !isCovered(*origin));
+
+  if (reachable &&
       key == juce::KeyPress(juce::KeyPress::F10Key,
                             juce::ModifierKeys::shiftModifier, 0)) {
     values.letGo();
@@ -595,7 +600,7 @@ bool FocusNavigator::keyPressed(const juce::KeyPress &key,
   const auto wanted = moveFor(key, onControl);
 
   if (!wanted)
-    return onControl && values.keyPressed(*origin, key);
+    return reachable && values.keyPressed(*origin, key);
 
   // A value's gesture ends where the focus leaves its control.
   values.letGo();

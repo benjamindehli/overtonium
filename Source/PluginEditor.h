@@ -523,6 +523,10 @@ private:
   /// to when it closes.
   juce::Component::SafePointer<juce::Component> macroOpener;
 
+  /// The control the keyboard was on when a question took the focus, marked
+  /// at the time, which the focus goes back to when it is answered.
+  juce::Component::SafePointer<juce::Component> noticeOpener;
+
   // Declared before the viewport that displays it, so the viewport is
   // destroyed first.
   juce::Component stripsHolder;

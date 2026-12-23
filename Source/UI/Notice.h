@@ -22,6 +22,15 @@ public:
 
   bool isShowing() const noexcept { return isVisible(); }
 
+  /// Answers with the second button, as Escape does.
+  void decline() { answer(secondaryAction); }
+
+  /// Called once the card is up, and once it is put away with whether the
+  /// keyboard focus was in it, before the answer runs. The window moves the
+  /// focus in and back out with these.
+  std::function<void()> onShown;
+  std::function<void(bool hadFocus)> onClosed;
+
   /// The message showing, for the tests.
   const juce::String &getMessage() const noexcept { return message; }
 

@@ -85,6 +85,11 @@ public:
   /// The keys that change the focused control's value.
   ValueKeys values;
 
+  /// Whether @p control sits under something open over it, such as MACROS.
+  /// The keys then neither change it nor open its menu. Unset, nothing is
+  /// covered.
+  std::function<bool(const juce::Component &)> isCovered;
+
   /// Closes whatever Escape closes, and returns whether there was anything.
   /// Escape is left for the host otherwise.
   std::function<bool()> onEscape;

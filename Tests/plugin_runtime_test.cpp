@@ -117,8 +117,16 @@ int presetIndex(const juce::String &name) {
 
 /// The plugin's window, made as a host makes it.
 std::unique_ptr<OvertoniumEditor> openEditor(OvertoniumProcessor &p) {
-  return std::unique_ptr<OvertoniumEditor>(
+  auto editor = std::unique_ptr<OvertoniumEditor>(
       dynamic_cast<OvertoniumEditor *>(p.createEditor()));
+
+  // On a machine that has never been asked, the window opens with the update
+  // question over it, which takes the keys. Put away unanswered, so the
+  // machine's settings stay as they were found.
+  if (editor != nullptr)
+    editor->updateNotice().setVisible(false);
+
+  return editor;
 }
 
 /// Every component of one kind under `root`, in the order they were added,
@@ -18712,6 +18720,71 @@ void testSoloAndMute(OvertoniumProcessor &p) {
   p.reset();
 }
 
+/// A question over the window takes the keys until it is answered: Tab stays
+/// on its two buttons, the controls under it are left alone, and Escape
+/// answers it with its second button.
+void testNoticeTakesTheKeys(OvertoniumProcessor &p) {
+  section("A question takes the keys");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  auto &nav = editor->focusNavigator();
+  auto &notice = editor->updateNotice();
+
+  juce::Slider *attack = nullptr;
+  for (auto *s : descendantsOf<juce::Slider>(*editor))
+    if (s->getTitle() == "Harmonic 1 attack")
+      attack = s;
+
+  check(attack != nullptr, "channel 1 has its ATTACK knob");
+  if (attack == nullptr)
+    return;
+
+  const auto up = juce::KeyPress(juce::KeyPress::upKey);
+  const auto escape = juce::KeyPress(juce::KeyPress::escapeKey);
+
+  // With nothing over the mixer, Up turns the knob.
+  const auto before = attack->getValue();
+  nav.keyPressed(up, attack);
+  check(!juce::exactlyEqual(attack->getValue(), before),
+        "with no question showing, Up turns a knob");
+  attack->setValue(before, juce::sendNotificationSync);
+
+  int declined = 0;
+  notice.show(
+      "TEST", "A question.", "Yes", "No", [] {}, [&declined] { ++declined; });
+
+  auto *yes = &notice.primaryButton();
+  auto *no = &notice.secondaryButton();
+
+  const auto first = nav.move(nullptr, ovt::ui::FocusNavigator::Move::Next);
+  check(first == yes || first == no, "Tab goes to the question's buttons");
+  check(nav.move(attack, ovt::ui::FocusNavigator::Move::Next) == yes ||
+            nav.move(attack, ovt::ui::FocusNavigator::Move::Next) == no,
+        "and from a control under it as well");
+
+  const auto *after = nav.move(yes, ovt::ui::FocusNavigator::Move::Next);
+  const auto *round = nav.move(no, ovt::ui::FocusNavigator::Move::Next);
+  check(after == no && round == yes,
+        "and goes round the two of them, and no further");
+
+  nav.keyPressed(up, attack);
+  check(juce::exactlyEqual(attack->getValue(), before),
+        "Up leaves a knob under the question alone");
+
+  check(nav.keyPressed(escape, editor.get()) && !notice.isShowing() &&
+            declined == 1,
+        "Escape answers it with its second button");
+
+  nav.keyPressed(up, attack);
+  check(!juce::exactlyEqual(attack->getValue(), before),
+        "and once it is answered, Up turns the knob again");
+  attack->setValue(before, juce::sendNotificationSync);
+}
+
 /// An answer that puts up another notice replaces the action that is running.
 /// The notice keeps a copy of the action while it runs, so the action can go
 /// on using what it captured. Under the sanitizers the old way is a heap use
@@ -18883,6 +18956,7 @@ int main(int argc, char **argv) {
   testLitPanel(processor);
   testKeyboardFocus(processor);
   testValueKeys(processor);
+  testNoticeTakesTheKeys(processor);
   testMenuKeys(processor);
   testRightClickLeavesSliders(processor);
   testStandaloneWindow(processor);
