@@ -18860,6 +18860,37 @@ void testClickMovesTheKeyboard(OvertoniumProcessor &p) {
   notice.decline();
 }
 
+/// The reading a key shows for a fader in MACROS is drawn in the panel, so
+/// the panel leaves it in sight.
+void testMacroReadingShows(OvertoniumProcessor &p) {
+  section("The reading for a fader in MACROS");
+
+  auto editor = openEditor(p);
+  auto *panel =
+      editor != nullptr ? firstOf<ovt::ui::MacroPanel>(*editor) : nullptr;
+  auto *amount =
+      panel != nullptr && !descendantsOf<juce::Slider>(*panel).empty()
+          ? descendantsOf<juce::Slider>(*panel).front()
+          : nullptr;
+
+  check(amount != nullptr, "MACROS has its AMOUNT fader");
+  if (amount == nullptr)
+    return;
+
+  panel->setVisible(true);
+  panel->toFront(false);
+
+  auto &values = editor->focusNavigator().values;
+  values.keyPressed(*amount, juce::KeyPress(juce::KeyPress::upKey));
+
+  const auto *bubble = values.bubble();
+  check(bubble != nullptr && panel->isParentOf(bubble),
+        "Up on AMOUNT shows its reading in the panel, in front of it");
+
+  values.letGo();
+  panel->setVisible(false);
+}
+
 /// An answer that puts up another notice replaces the action that is running.
 /// The notice keeps a copy of the action while it runs, so the action can go
 /// on using what it captured. Under the sanitizers the old way is a heap use
@@ -19033,6 +19064,7 @@ int main(int argc, char **argv) {
   testValueKeys(processor);
   testNoticeTakesTheKeys(processor);
   testClickMovesTheKeyboard(processor);
+  testMacroReadingShows(processor);
   testMenuKeys(processor);
   testRightClickLeavesSliders(processor);
   testStandaloneWindow(processor);
