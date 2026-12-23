@@ -16684,7 +16684,23 @@ void testKeyboardFocus(OvertoniumProcessor &p) {
   auto *first = nav.controlsIn(mixer).front();
   check(inStrip(first, 0), "the mixer starts at channel 1");
 
+  // Each scroll lays out every channel again, so a Tab that has to reach a
+  // control out of sight takes as few as it can.
+  int scrolls = 0;
+  const auto scrollRows = nav.scrollRowsBy;
+  nav.scrollRowsBy = [&](int delta) {
+    ++scrolls;
+    return scrollRows(delta);
+  };
+
   auto *next = walkDown(visited, allInView);
+  nav.scrollRowsBy = scrollRows;
+
+  std::printf("  Tab down channel 1: %d scrolls over %d presses\n", scrolls,
+              (int)visited.size());
+  check(scrolls <= 2 * (int)visited.size(),
+        "Tab down a channel scrolls no more than twice a press on average, "
+        "to find the next control and to bring it into view");
   const std::set<juce::Component *> distinct(visited.begin(), visited.end());
   const int wanted = controlsOf(*strips[0]);
 
