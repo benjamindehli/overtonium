@@ -81,8 +81,10 @@ public:
       p = 0.0f;
   }
 
-  float advance(Xorshift &rng) noexcept {
-    phase += increment;
+  /// Moves on by `steps` calls' worth, so a short block can take part of a
+  /// step.
+  float advance(Xorshift &rng, double steps = 1.0) noexcept {
+    phase += increment * steps;
 
     while (phase >= 1.0) {
       phase -= 1.0;

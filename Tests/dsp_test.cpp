@@ -4870,6 +4870,43 @@ void testGlide() {
     check(std::abs(arrived) < 0.02, "and arrives at the end of it");
   }
 
+  // ---- short render calls: the same time -----------------------------------
+  //
+  // The processor renders one stretch per MIDI event, so a dense MPE stream
+  // hands the engine calls shorter than a control block. The glide takes as
+  // long as in whole blocks.
+  {
+    auto p = base(0);
+    p.osc[0].glideSeconds = 0.4f;
+    p.global.glideMode = GlideMode::Time;
+
+    start(1, true);
+    engine.noteOn(48, 1.0f, p);
+    render(p, 0.2);
+    engine.noteOn(60, 1.0f, p);
+
+    const auto n = (size_t)(0.6 * sr);
+    l.assign(n, 0.0f);
+    r.assign(n, 0.0f);
+
+    for (size_t at = 0; at < n; at += 7) {
+      const auto len = std::min<size_t>(7, n - at);
+      engine.render(l.data() + at, r.data() + at, (int)len, p);
+    }
+
+    const auto halfway = semisOff(hz(0.19, 0.21), 54.0);
+    const auto arrived = semisOff(hz(0.45, 0.55), 60.0);
+
+    std::printf("  an octave in 0.4 s, 7 samples a call: %+.2f st off F#3 "
+                "halfway, %+.2f off C4 after\n",
+                halfway, arrived);
+
+    check(std::abs(halfway) < 0.35,
+          "rendered 7 samples at a time, a glide is still halfway at half "
+          "its time");
+    check(std::abs(arrived) < 0.02, "and arrives at the end of it");
+  }
+
   // ---- rate: the time is per octave, so two octaves take twice it ----------
   {
     auto p = base(0);

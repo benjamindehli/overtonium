@@ -1199,8 +1199,21 @@ void Voice::render(float *left, float *right, int numSamples,
   for (int start = 0; start < numSamples; start += kControlBlock, ++block) {
     const int len = std::min(kControlBlock, numSamples - start);
 
-    pressureSmoothed += (pressureTarget - pressureSmoothed) * pressureCoef;
+    // A render call can end part way into a block, and the processor renders
+    // one stretch per MIDI event, so a short block is common. Everything that
+    // steps once a block takes the part of a step its length is worth, so the
+    // times stay the same however the calls fall.
+    const bool fullBlock = len == kControlBlock;
+    const double share = (double)len / (double)kControlBlock;
+    const auto partOf = [fullBlock, share](float coef) {
+      return fullBlock ? coef
+                       : (float)(1.0 - std::pow(1.0 - (double)coef, share));
+    };
+
+    pressureSmoothed +=
+        (pressureTarget - pressureSmoothed) * partOf(pressureCoef);
     const float pressure = pressureSmoothed;
+    const float bulbStep = partOf(bulbCoef);
 
     // How loud the note's partials are together this block, as the sum of
     // their squared amplitudes. The leaking wheels and the synthesizers' noise
@@ -1297,7 +1310,8 @@ void Voice::render(float *left, float *right, int numSamples,
 
       // Advanced unconditionally so that turning the knob up mid-note joins the
       // wander already in progress.
-      const double driftCents = (double)(pt.drift.advance(rng) * op.driftCents);
+      const double driftCents =
+          (double)(pt.drift.advance(rng, share) * op.driftCents);
 
       // The unit's own tuning error goes in with the modulation, so everything
       // below sees the pitch the partial is actually at: the table, the slew
@@ -1338,7 +1352,7 @@ void Voice::render(float *left, float *right, int numSamples,
           pt.keyboard.at(op.keyAmount, (double)midiNote + pt.glideSemis);
 
       if (!exactly(pt.glideSemis, 0.0)) {
-        const double remaining = std::abs(pt.glideSemis) - pt.glideStep;
+        const double remaining = std::abs(pt.glideSemis) - pt.glideStep * share;
         pt.glideSemis =
             remaining > 0.0 ? std::copysign(remaining, pt.glideSemis) : 0.0;
       }
@@ -1384,8 +1398,20 @@ void Voice::render(float *left, float *right, int numSamples,
       }
 
       if (vco) {
-        pt.wanderCents += wanderPole * (wanderScale * (double)vcoRng.bipolar() -
-                                        pt.wanderCents);
+        if (fullBlock) {
+          pt.wanderCents +=
+              wanderPole *
+              (wanderScale * (double)vcoRng.bipolar() - pt.wanderCents);
+        } else {
+          // The same pole over part of a block. The noise put in is scaled so
+          // the wander keeps its kVcoWanderCents rms.
+          const double keep = std::pow(1.0 - wanderPole, share);
+          pt.wanderCents =
+              keep * pt.wanderCents + kVcoWanderCents *
+                                          std::sqrt(3.0 * (1.0 - keep * keep)) *
+                                          (double)vcoRng.bipolar();
+        }
+
         wobbleCents = pt.wanderCents;
       }
 
@@ -1689,7 +1715,7 @@ void Voice::render(float *left, float *right, int numSamples,
           pt.semisPrimed = true;
         }
 
-        pt.bulbSettled += (semis - pt.bulbSettled) * bulbCoef;
+        pt.bulbSettled += (semis - pt.bulbSettled) * bulbStep;
 
         // Clamped, since a clamp is a compare where a soft
         // limit is a divide, and this runs for every partial.
@@ -2476,7 +2502,9 @@ bool Voice::renderNoise(float *left, float *right, int len,
   // block's step by then, so a string given a partial's glide time keeps step
   // with that partial.
   if (!exactly(noise.glideSemis, 0.0)) {
-    const double remaining = std::abs(noise.glideSemis) - noise.glideStep;
+    const double remaining =
+        std::abs(noise.glideSemis) -
+        noise.glideStep * (double)len / (double)kControlBlock;
     noise.glideSemis =
         remaining > 0.0 ? std::copysign(remaining, noise.glideSemis) : 0.0;
   }
