@@ -25,41 +25,73 @@ bool canTakeFocus(const juce::Component &c, const juce::Component &root) {
   return true;
 }
 
-/// Sorts @p controls into reading order: lines from the top, each line from
-/// the left. A control is on the line when it overlaps the line's first
-/// control from top to bottom, so a small switch beside a tall knob reads
-/// with it.
-void sortIntoLines(
-    std::vector<juce::Component *> &controls,
-    const std::function<juce::Rectangle<int>(const juce::Component &)>
-        &boundsOf) {
-  std::stable_sort(controls.begin(), controls.end(), [&](auto *a, auto *b) {
-    return boundsOf(*a).getY() < boundsOf(*b).getY();
+/// Sorts @p items into reading order: lines from the top, each line from the
+/// left. An item is on the line when it overlaps the line's first item from
+/// top to bottom, so a small switch beside a tall knob reads with it.
+/// @p boundsOf gives an item's place.
+template <typename Item, typename BoundsOf>
+void sortIntoLines(std::vector<Item> &items, BoundsOf &&boundsOf) {
+  std::stable_sort(items.begin(), items.end(), [&](auto a, auto b) {
+    return boundsOf(a).getY() < boundsOf(b).getY();
   });
 
-  std::vector<juce::Component *> out;
-  out.reserve(controls.size());
+  std::vector<Item> out;
+  out.reserve(items.size());
 
-  for (size_t first = 0; first < controls.size();) {
-    const auto line = boundsOf(*controls[first]);
+  for (size_t first = 0; first < items.size();) {
+    const auto line = boundsOf(items[first]);
     auto end = first + 1;
 
-    while (end < controls.size() &&
-           boundsOf(*controls[end]).getY() < line.getBottom())
+    while (end < items.size() && boundsOf(items[end]).getY() < line.getBottom())
       ++end;
 
-    std::stable_sort(controls.begin() + (std::ptrdiff_t)first,
-                     controls.begin() + (std::ptrdiff_t)end,
-                     [&](auto *a, auto *b) {
-                       return boundsOf(*a).getX() < boundsOf(*b).getX();
+    std::stable_sort(items.begin() + (std::ptrdiff_t)first,
+                     items.begin() + (std::ptrdiff_t)end, [&](auto a, auto b) {
+                       return boundsOf(a).getX() < boundsOf(b).getX();
                      });
 
-    out.insert(out.end(), controls.begin() + (std::ptrdiff_t)first,
-               controls.begin() + (std::ptrdiff_t)end);
+    out.insert(out.end(), items.begin() + (std::ptrdiff_t)first,
+               items.begin() + (std::ptrdiff_t)end);
     first = end;
   }
 
-  controls = std::move(out);
+  items = std::move(out);
+}
+
+/// Sorts @p controls into reading order one group at a time: the groups in
+/// reading order, and the controls of each in reading order. A control in no
+/// group reads as a group of its own.
+void sortByGroup(
+    std::vector<juce::Component *> &controls,
+    std::vector<juce::Rectangle<int>> groups,
+    const std::function<juce::Rectangle<int>(juce::Component *)> &boundsOf) {
+  std::vector<std::vector<juce::Component *>> members(groups.size());
+
+  for (auto *c : controls) {
+    const auto at = boundsOf(c);
+    const auto found =
+        std::find_if(groups.begin(), groups.end(),
+                     [&](const auto &g) { return g.contains(at.getCentre()); });
+
+    if (found != groups.end()) {
+      members[(size_t)(found - groups.begin())].push_back(c);
+    } else {
+      groups.push_back(at);
+      members.push_back({c});
+    }
+  }
+
+  std::vector<size_t> order(groups.size());
+  for (size_t i = 0; i < order.size(); ++i)
+    order[i] = i;
+
+  sortIntoLines(order, [&](size_t i) { return groups[i]; });
+
+  controls.clear();
+  for (auto i : order) {
+    sortIntoLines(members[i], boundsOf);
+    controls.insert(controls.end(), members[i].begin(), members[i].end());
+  }
 }
 
 /// Adds the controls under @p c, without looking inside a control.
@@ -143,12 +175,16 @@ std::vector<juce::Component *> FocusNavigator::controlsIn(const Area &area) {
                      [&](auto *c) { return !canTakeFocus(*c, *area.root); }),
       out.end());
 
-  const auto boundsOf = [&](const juce::Component &c) {
-    return boundsIn(*area.root, c);
+  const auto boundsOf = [&](const juce::Component *c) {
+    return boundsIn(*area.root, *c);
   };
 
   if (!area.byColumn) {
-    sortIntoLines(out, boundsOf);
+    if (auto *grouped = dynamic_cast<const ReadsByGroup *>(area.root))
+      sortByGroup(out, grouped->readingGroups(), boundsOf);
+    else
+      sortIntoLines(out, boundsOf);
+
     return out;
   }
 
@@ -195,7 +231,7 @@ FocusNavigator::controlsInColumn(const Area &area,
       out.end());
 
   sortIntoLines(
-      out, [&](const juce::Component &c) { return boundsIn(*area.root, c); });
+      out, [&](const juce::Component *c) { return boundsIn(*area.root, *c); });
 
   return out;
 }
@@ -276,21 +312,19 @@ juce::Component *FocusNavigator::stepThrough(const Area &area,
   if (auto *found = scrollToNew(area, column, forward))
     return found;
 
-  // On to the next column, or round to the first, from its top going down
-  // and from its foot going up.
+  // On to the next column, from its top going down and from its foot going
+  // up. Past the last, nullptr, so the move goes on to the next area.
   const auto columns = columnsOf(area);
-
-  if (columns.empty())
-    return nullptr;
-
+  const auto count = (int)columns.size();
   auto index = (int)(std::find(columns.begin(), columns.end(), column) -
                      columns.begin());
-  const auto count = (int)columns.size();
 
-  for (int tried = 0; tried < count; ++tried) {
-    index = index >= count ? (forward ? 0 : count - 1)
-                           : (index + (forward ? 1 : -1) + count) % count;
+  // A column no longer there starts from the edge.
+  if (index >= count)
+    index = forward ? -1 : count;
 
+  for (index += forward ? 1 : -1; index >= 0 && index < count;
+       index += forward ? 1 : -1) {
     if (area.scrolls)
       scrollToEnd(!forward);
 
@@ -298,6 +332,25 @@ juce::Component *FocusNavigator::stepThrough(const Area &area,
 
     if (!next.empty())
       return forward ? next.front() : next.back();
+  }
+
+  return nullptr;
+}
+
+juce::Component *FocusNavigator::enterAtEdge(const Area &area, bool atStart) {
+  auto columns = columnsOf(area);
+
+  if (!atStart)
+    std::reverse(columns.begin(), columns.end());
+
+  if (area.scrolls)
+    scrollToEnd(!atStart);
+
+  for (auto *column : columns) {
+    const auto controls = controlsInColumn(area, column);
+
+    if (!controls.empty())
+      return atStart ? controls.front() : controls.back();
   }
 
   return nullptr;
@@ -377,7 +430,19 @@ juce::Component *FocusNavigator::move(juce::Component *from, Move move) {
         targetArea = i;
       }
     } else {
-      target = stepThrough(all[(size_t)current], from, move == Move::Next);
+      const bool forward = move == Move::Next;
+      target = stepThrough(all[(size_t)current], from, forward);
+
+      // Past either end of the area, on into the next one in the order F6
+      // takes, and round from the last to the first. With one area open, round
+      // to its own start.
+      const int count = (int)all.size();
+
+      for (int tried = 1; tried <= count && target == nullptr; ++tried) {
+        targetArea =
+            ((current + (forward ? tried : -tried)) % count + count) % count;
+        target = enterAtEdge(all[(size_t)targetArea], forward);
+      }
     }
     break;
 

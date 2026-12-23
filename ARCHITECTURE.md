@@ -95,8 +95,9 @@ Source/
                       release are shown in
     StripColumn.*     what the channel strips and the noise strip share: rows,
                       scroll, folding, hover, the drawn fader and solo dimming
-    KeyboardFocus.*   moving the focus from the keyboard: Tab down a channel,
-                      Left and Right along a row, F6 between areas, and
+    KeyboardFocus.*   moving the focus from the keyboard: Tab down a channel
+                      and on through every area, the top bar a group at a
+                      time, Left and Right along a row, F6 between areas, and
                       Shift+F10 for a control's right-click menu
     ValueKeys.*       changing a value from the keyboard, each press one
                       gesture, and Space and Enter on buttons and menus

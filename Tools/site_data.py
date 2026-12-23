@@ -204,7 +204,7 @@ QUESTIONS = [
     ),
     (
         "Can I use Overtonium without a mouse?",
-        "Yes, from the keyboard. Tab moves down a channel and on to the next, Left and Right move across the channels, F6 moves between the "
+        "Yes, from the keyboard. Tab moves through every control, down a channel and on to the next, Left and Right move across the channels, F6 moves between the "
         "top bar, the bars, the mixer and the noise channel, and white corners mark the control that has the focus. Up and Down change a value, "
         "Space presses a button, and Shift+F10 opens the menu a right-click opens. Every control has a name a screen reader reads, and every "
         'one is also a host parameter. <a href="controls/#keyboard">Working the panel from the keyboard</a> lists every key.',

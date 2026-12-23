@@ -16572,7 +16572,7 @@ void testKeyboardFocus(OvertoniumProcessor &p) {
   check(back != nullptr && inView(*back, *strips[0]),
         "and scrolls it into view");
 
-  // Up channel 1 to its top, and round to the foot of channel 32.
+  // Up channel 1 to its top, and on out of the mixer at either end.
   {
     auto *at = back;
     int steps = 0;
@@ -16583,15 +16583,28 @@ void testKeyboardFocus(OvertoniumProcessor &p) {
     check(at == visited.front() && steps == (int)visited.size() - 1,
           "Shift+Tab climbs channel 1 the way Tab came down");
 
-    auto *wrapped = nav.move(at, Move::Previous);
-    check(inStrip(wrapped, strips.size() - 1),
-          "Shift+Tab from the top of channel 1 goes round to channel 32");
-    check(wrapped != nullptr && inView(*wrapped, *strips.back()),
+    auto *before = nav.move(at, Move::Previous);
+    check(before != nullptr && gutter->isParentOf(before),
+          "Shift+Tab from the top of channel 1 goes on to the gutter");
+    check(before != nullptr &&
+              before == nav.controlsIn({gutter, false, true}).back(),
+          "to its last control");
+    check(nav.move(before, Move::Next) == first,
+          "and Tab from there comes back to the top of channel 1");
+
+    const auto noiseFirst = nav.controlsIn({noise, false, true});
+    auto *last = noiseFirst.empty()
+                     ? nullptr
+                     : nav.move(noiseFirst.front(), Move::Previous);
+    check(inStrip(last, strips.size() - 1),
+          "Shift+Tab from the top of the noise channel goes to channel 32");
+    check(last != nullptr && inView(*last, *strips.back()),
           "and the mixer scrolls to show it");
 
-    auto *round = nav.move(wrapped, Move::Next);
-    check(round == first,
-          "Tab from the last control of channel 32 goes round to channel 1");
+    auto *after = nav.move(last, Move::Next);
+    check(after != nullptr && noise->isParentOf(after),
+          "Tab from the last control of channel 32 goes on to the noise "
+          "channel");
   }
 
   // Left and Right along a row.
@@ -16645,6 +16658,118 @@ void testKeyboardFocus(OvertoniumProcessor &p) {
     auto *fromNothing = nav.move(nullptr, Move::Next);
     check(fromNothing != nullptr && topBar->isParentOf(fromNothing),
           "Tab with no control focused starts in the top bar");
+  }
+
+  // The top bar reads one group at a time, at a width that puts its groups on
+  // two rows and at one that puts them on one.
+  for (const int width : {900, 1400}) {
+    sizeEditor(*editor, width);
+    const auto groups = topBar->readingGroups();
+    const auto order = nav.controlsIn({topBar, false, false});
+    const auto label = " at " + std::to_string(width) + " wide";
+
+    const auto groupOf = [&](juce::Component *c) {
+      const auto at = topBar->getLocalArea(c, c->getLocalBounds()).getCentre();
+      for (size_t i = 0; i < groups.size(); ++i)
+        if (groups[i].contains(at))
+          return (int)i;
+      return -1;
+    };
+
+    // Each group's controls follow one another, and a group once left is
+    // never come back to.
+    std::vector<int> seen;
+    bool together = !order.empty();
+    for (auto *c : order) {
+      const int g = groupOf(c);
+      together = together && g >= 0;
+      if (seen.empty() || seen.back() != g) {
+        together =
+            together && std::find(seen.begin(), seen.end(), g) == seen.end();
+        seen.push_back(g);
+      }
+    }
+
+    check(together && seen.size() == groups.size(),
+          "Tab reads the top bar one group at a time" + label + " (" +
+              std::to_string(seen.size()) + " groups of " +
+              std::to_string(groups.size()) + ")");
+
+    // The groups read in lines: one that starts below another's foot comes
+    // after it.
+    bool inLines = true;
+    for (size_t i = 0; i + 1 < seen.size(); ++i)
+      for (size_t j = i + 1; j < seen.size(); ++j)
+        inLines = inLines && groups[(size_t)seen[i]].getY() <
+                                 groups[(size_t)seen[j]].getBottom();
+
+    check(inLines, "and the groups in lines from the top" + label);
+
+    const auto indexOf = [&](const juce::String &title) {
+      for (size_t i = 0; i < order.size(); ++i)
+        if (order[i]->getTitle().startsWith(title))
+          return (int)i;
+      return -1;
+    };
+
+    const int macros = indexOf("Macros"), playing = indexOf("Playing"),
+              preset = indexOf("Preset"), character = indexOf("Character"),
+              master = indexOf("Master level"), rate = indexOf("Sample rate");
+
+    check(macros >= 0 && macros < playing && playing < preset &&
+              preset < character,
+          "the four buttons and the preset name come first, along each line" +
+              label);
+    check(master >= 0 && master < rate && rate == (int)order.size() - 3,
+          "and the master level before the readouts under it, last" + label);
+  }
+
+  sizeEditor(*editor, 900);
+
+  // Tab goes through every area and round to where it started, and Shift+Tab
+  // back the same way.
+  {
+    const auto start = nav.controlsIn({topBar, false, false});
+    check(!start.empty(), "the top bar has controls");
+
+    for (const bool forward : {true, false}) {
+      if (start.empty())
+        break;
+
+      const auto step = forward ? Move::Next : Move::Previous;
+      juce::Component *const from = start.front();
+      juce::Component *at = from;
+      std::set<juce::Component *> areasSeen;
+      std::vector<bool> stripsSeen(strips.size(), false);
+      int steps = 0;
+
+      do {
+        at = nav.move(at, step);
+        ++steps;
+
+        if (at == nullptr)
+          break;
+
+        for (auto *root : {static_cast<juce::Component *>(topBar),
+                           static_cast<juce::Component *>(gutter), mixer.root,
+                           static_cast<juce::Component *>(noise)})
+          if (root->isParentOf(at))
+            areasSeen.insert(root);
+
+        for (size_t i = 0; i < strips.size(); ++i)
+          if (strips[i]->isParentOf(at))
+            stripsSeen[i] = true;
+      } while (at != from && steps < 5000);
+
+      const auto every = std::all_of(stripsSeen.begin(), stripsSeen.end(),
+                                     [](bool b) { return b; });
+
+      check(at == from && areasSeen.size() == 4 && every,
+            std::string(forward ? "Tab" : "Shift+Tab") +
+                " passes through the top bar, the gutter, every channel and "
+                "the noise channel and comes back round (" +
+                std::to_string(steps) + " presses)");
+    }
   }
 
   // A control that is disabled is skipped.

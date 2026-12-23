@@ -1,6 +1,6 @@
 Page: Overtonium, a free additive synthesizer VST3, AU and CLAP plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-12-21
+Last changed: 2026-12-23
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -100,7 +100,7 @@ Yes. Right-click any control, choose [MIDI Learn](https://benjamindehli.github.i
 
 **Can I use Overtonium without a mouse?**
 
-Yes, from the keyboard. Tab moves down a channel and on to the next, Left and Right move across the channels, F6 moves between the top bar, the bars, the mixer and the noise channel, and white corners mark the control that has the focus. Up and Down change a value, Space presses a button, and Shift+F10 opens the menu a right-click opens. Every control has a name a screen reader reads, and every one is also a host parameter. [Working the panel from the keyboard](https://benjamindehli.github.io/overtonium/controls/#keyboard) lists every key.
+Yes, from the keyboard. Tab moves through every control, down a channel and on to the next, Left and Right move across the channels, F6 moves between the top bar, the bars, the mixer and the noise channel, and white corners mark the control that has the focus. Up and Down change a value, Space presses a button, and Shift+F10 opens the menu a right-click opens. Every control has a name a screen reader reads, and every one is also a host parameter. [Working the panel from the keyboard](https://benjamindehli.github.io/overtonium/controls/#keyboard) lists every key.
 
 **Does Overtonium have portamento or glide?**
 

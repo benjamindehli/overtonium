@@ -1,6 +1,6 @@
 Page: Overtonium controls: every knob on a channel strip
 URL: https://benjamindehli.github.io/overtonium/controls/
-Last changed: 2026-12-21
+Last changed: 2026-12-23
 
 # Overtonium controls
 
@@ -223,11 +223,11 @@ LINK gangs the 32 partials only, the channels with tuning, pitch modulation and 
 
 ### From the keyboard
 
-**Every control can be reached and changed from the keyboard.** In the mixer, Tab runs down a channel from TUNE to the fader and the mute and solo buttons, then on to the top of the next channel, so a channel reads from top to bottom. Elsewhere it reads along each line and then down. The rows and the mixer scroll to show the control that has the focus, and white corners mark it while the keyboard is in use. A click puts the corners away.
+**Every control can be reached and changed from the keyboard.** In the mixer, Tab runs down a channel from TUNE to the fader and the mute and solo buttons, then on to the top of the next channel, so a channel reads from top to bottom. Elsewhere it reads along each line and then down, and the top bar one group at a time. Past the last control of an area, Tab goes on to the next area. The rows and the mixer scroll to show the control that has the focus, and white corners mark it while the keyboard is in use. A click puts the corners away.
 
 | Keys                 | On                                      | Do                                                                                                                                                                                                     |
 | -------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Tab, Shift+Tab       | any control                             | move to the next or the previous control in the same area                                                                                                                                              |
+| Tab, Shift+Tab       | any control                             | move to the next or the previous control, and on into the next or the previous area at either end of one                                                                                               |
 | Left, Right          | any control                             | move to the control beside it on the same row, in the mixer the same row on the channel beside it                                                                                                      |
 | F6, Shift+F6         | anywhere                                | move to the next or the previous area: the top bar, the Playing and Tuning bars, the caption gutter, the mixer, the noise channel and the keyboard bar. Each area goes back to the control it last had |
 | Up, Down             | a knob or fader                         | move it a hundredth of its travel                                                                                                                                                                      |

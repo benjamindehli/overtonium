@@ -15,15 +15,16 @@ namespace ovt::ui {
 ///
 /// The window is split into areas: the top bar, each open bar, the row
 /// gutter, the mixer and the noise channel. Tab and Shift+Tab move through the
-/// area the focus is in, Left and Right move to the control beside it on the
-/// same row, and F6 and Shift+F6 move from one area to the next, back to the
-/// control each one last had.
+/// area the focus is in and on into the next area at either end, Left and
+/// Right move to the control beside it on the same row, and F6 and Shift+F6
+/// move from one area to the next, back to the control each one last had.
 ///
 /// In the mixer, Tab runs down a channel's rows and on to the top of the next
 /// channel, so a channel reads from top to bottom. Elsewhere it reads like a
-/// page, along each line and then down. Where the rows scroll, a move scrolls
-/// them to reach a control out of sight, and the control the focus lands on is
-/// scrolled clear of the pinned header and the foot of the column.
+/// page, along each line and then down, and in an area marked ReadsByGroup,
+/// such as the top bar, one group at a time. Where the rows scroll, a move
+/// scrolls them to reach a control out of sight, and the control the focus
+/// lands on is scrolled clear of the pinned header and the foot of the column.
 ///
 /// Shift+F10 opens the menu a right-click opens on the focused control, and
 /// Escape closes what the editor has open, such as the macro panel.
@@ -125,10 +126,17 @@ private:
   /// The columns of @p area that hold a control, left to right.
   std::vector<juce::Component *> columnsOf(const Area &);
 
+  /// The control after or before @p from in @p area, scrolling to reach it.
+  /// nullptr past either end of the area.
   juce::Component *stepThrough(const Area &, juce::Component *from,
                                bool forward);
   juce::Component *beside(const Area &, juce::Component *from, bool right);
   juce::Component *enterArea(const Area &);
+
+  /// The first control of @p area, or with @p atStart false the last, for Tab
+  /// and Shift+Tab coming in from the area before or after. Scrolls the rows
+  /// to that end first.
+  juce::Component *enterAtEdge(const Area &, bool atStart);
 
   /// Scrolls a step at a time towards the end of the rows until a control of
   /// @p column comes into view. Returns it, or nullptr once the rows are at
