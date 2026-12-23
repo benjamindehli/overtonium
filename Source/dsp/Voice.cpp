@@ -406,11 +406,8 @@ void Voice::prepare(double newSampleRate, uint32_t seed) {
   noise.string.prepare(newSampleRate);
   setRenderRate(newSampleRate);
 
-  rng.reseed(seed);
-  noise.rng.reseed(seed ^ 0x5bf03635u);
-  wheelRng.reseed(seed ^ 0x2545f491u);
-  vcoRng.reseed(seed ^ 0x7f4a7c15u);
-  ringRng.reseed(seed ^ 0x1b873593u);
+  randomSeed = seed;
+  restartStreams();
 
   for (int note = 0; note < 128; ++note) {
     const double freq = 440.0 * std::exp2(((double)note - 69.0) / 12.0);
@@ -423,6 +420,20 @@ void Voice::prepare(double newSampleRate, uint32_t seed) {
   }
 
   reset();
+}
+
+void Voice::restartStreams() noexcept {
+  rng.reseed(randomSeed);
+  noise.rng.reseed(randomSeed ^ 0x5bf03635u);
+  wheelRng.reseed(randomSeed ^ 0x2545f491u);
+  vcoRng.reseed(randomSeed ^ 0x7f4a7c15u);
+  ringRng.reseed(randomSeed ^ 0x1b873593u);
+
+  for (auto &pt : partials) {
+    pt.shaftTurns = 0.0;
+    pt.motorTurn = 0.0;
+    pt.ringTurns.fill(0.0);
+  }
 }
 
 void Voice::reset() noexcept {

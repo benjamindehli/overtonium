@@ -16289,6 +16289,26 @@ void testRendersRepeatAfterReset() {
     check(differed == 0, "the cassette's hiss and flutter repeat (" +
                              std::to_string(differed) + " samples differed)");
   }
+
+  // Each voice's own streams and turns: the drift, the noise channel, the
+  // wheels' shafts and leaks, the VCO's wander and the motor and coil.
+  {
+    auto p = base;
+    for (auto &o : p.osc)
+      o.driftCents = 20.0f;
+    p.noise.volume = 0.5f;
+
+    for (const auto character :
+         {Character::Pure, Character::Wheel, Character::Vco, Character::Motor,
+          Character::Coil}) {
+      p.global.character = character;
+
+      const auto differed = twice(p);
+      check(differed == 0, std::string("the drift and the noise repeat on ") +
+                               characterName(character) + " (" +
+                               std::to_string(differed) + " samples differed)");
+    }
+  }
 }
 
 int main() {

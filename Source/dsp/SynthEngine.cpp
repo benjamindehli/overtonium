@@ -38,8 +38,10 @@ void SynthEngine::prepare(double newSampleRate) {
 }
 
 void SynthEngine::reset() noexcept {
-  for (auto &v : voices)
+  for (auto &v : voices) {
     v.reset();
+    v.restartStreams();
+  }
 
   wobble.reset();
   busDrive.reset();
