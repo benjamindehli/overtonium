@@ -239,9 +239,11 @@ void SynthEngine::noteOnPerNote(int channel, int note, float velocity,
   noteOnImpl(channel, note, velocity, p);
 }
 
-void SynthEngine::legatoRelease(int note) noexcept {
+void SynthEngine::legatoRelease(int channel, int note) noexcept {
   for (int i = 0; i < legatoDepth; ++i) {
-    if (legatoHeld[(size_t)i] != note)
+    const auto &key = legatoHeld[(size_t)i];
+
+    if (key.channel != channel || key.note != note)
       continue;
 
     for (int j = i; j + 1 < legatoDepth; ++j)
@@ -250,6 +252,17 @@ void SynthEngine::legatoRelease(int note) noexcept {
     --legatoDepth;
     return;
   }
+}
+
+SynthEngine::HeldKey *SynthEngine::legatoKey(int channel, int note) noexcept {
+  for (int i = 0; i < legatoDepth; ++i) {
+    auto &key = legatoHeld[(size_t)i];
+
+    if (key.channel == channel && key.note == note)
+      return &key;
+  }
+
+  return nullptr;
 }
 
 void SynthEngine::noteOnImpl(int channel, int note, float velocity,
@@ -321,10 +334,14 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
   // so the envelopes carry on. The phrase ends
   // when the last key comes up.
   if (legato && polyphony <= 1) {
-    legatoRelease(note);
+    legatoRelease(channel, note);
 
-    if (legatoDepth < (int)legatoHeld.size())
-      legatoHeld[(size_t)legatoDepth++] = note;
+    if (legatoDepth < (int)legatoHeld.size()) {
+      auto &key = legatoHeld[(size_t)legatoDepth++];
+      key = HeldKey{};
+      key.channel = channel;
+      key.note = note;
+    }
 
     // Whatever is still sounding and still held carries the phrase.
     for (auto &v : voices) {
@@ -1287,7 +1304,7 @@ void SynthEngine::noteOffPerNote(int channel, int note, float lift) noexcept {
 void SynthEngine::noteOffImpl(int channel, int note, float lift) noexcept {
   // Whatever the mode, so a key pressed in mono legato and let go after
   // switching out of it is gone from the held keys when legato is on again.
-  legatoRelease(note);
+  legatoRelease(channel, note);
 
   if (legato && polyphony <= 1) {
     // Another key is still down, so the phrase moves to it. Falling back to the
@@ -1296,12 +1313,32 @@ void SynthEngine::noteOffImpl(int channel, int note, float lift) noexcept {
       for (auto &v : voices)
         if (v.isActive() && !v.isReleasing()) {
           const auto back = legatoHeld[(size_t)legatoDepth - 1];
-          const auto own = v.notePitches();
 
-          v.retune(channel, back,
-                   frequencyFor(back, legatoTemperament, legatoRoot,
+          // When the key let go was not the one sounding, the note stays as
+          // it is.
+          if (matches(v, back.channel, back.note))
+            return;
+
+          const auto own = v.notePitches();
+          const bool otherFinger = back.channel != v.getChannel();
+
+          v.retune(back.channel, back.note,
+                   frequencyFor(back.note, legatoTemperament, legatoRoot,
                                 legatoReferenceHz, legatoScale, legatoKeys,
                                 &v));
+
+          // retune clears the expression on a new channel. The held finger's
+          // own goes back on.
+          if (otherFinger) {
+            v.setNoteBend(back.bend);
+            v.setPolyPressure(back.pressure);
+
+            if (back.slid) {
+              v.setSlide(back.firstSlide);
+              v.setSlide(back.slide);
+            }
+          }
+
           v.startGlide(own, glide);
           lastNoteFrequency = v.getFrequency();
           return;
@@ -1445,18 +1482,32 @@ void SynthEngine::setPolyPressure(int note, float pressure) noexcept {
 
 void SynthEngine::setNotePressure(int channel, int note,
                                   float pressure) noexcept {
+  if (auto *key = legatoKey(channel, note))
+    key->pressure = pressure;
+
   for (auto &v : voices)
     if (matches(v, channel, note))
       v.setPolyPressure(pressure);
 }
 
 void SynthEngine::setNoteSlide(int channel, int note, float slide) noexcept {
+  if (auto *key = legatoKey(channel, note)) {
+    if (!key->slid)
+      key->firstSlide = slide;
+
+    key->slide = slide;
+    key->slid = true;
+  }
+
   for (auto &v : voices)
     if (matches(v, channel, note))
       v.setSlide(slide);
 }
 
 void SynthEngine::setNoteBend(int channel, int note, float semitones) noexcept {
+  if (auto *key = legatoKey(channel, note))
+    key->bend = semitones;
+
   for (auto &v : voices)
     if (matches(v, channel, note))
       v.setNoteBend(semitones);

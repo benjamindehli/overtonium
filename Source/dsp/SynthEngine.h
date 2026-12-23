@@ -543,10 +543,27 @@ private:
   int polyphony = 8;
   bool legato = false;
 
+  /// A key that is down in legato, with its channel and the latest bend,
+  /// pressure and slide its finger sent. Under MPE each finger has its own
+  /// channel, and a note that falls back to a key still held takes that
+  /// finger's channel and expression with it.
+  struct HeldKey {
+    int channel = 0;
+    int note = 0;
+    float bend = 0.0f;
+    float pressure = 0.0f;
+
+    /// The first and the latest slide, so the voice can work out the same
+    /// displacement the key had. See Voice::setSlide.
+    float firstSlide = 0.0f;
+    float slide = 0.0f;
+    bool slid = false;
+  };
+
   /// The keys that are down in legato, oldest first, so releasing the one
   /// sounding can fall back to whichever is still held. A fixed array so the
   /// audio thread stays allocation free.
-  std::array<int, 128> legatoHeld{};
+  std::array<HeldKey, 128> legatoHeld{};
   int legatoDepth = 0;
 
   /// The tuning the phrase started under, since a note-off carries only the
@@ -610,7 +627,10 @@ private:
   bool adaptiveHome = false;
 
   /// Drops a key from the stack, if it is there.
-  void legatoRelease(int note) noexcept;
+  void legatoRelease(int channel, int note) noexcept;
+
+  /// The held key on this channel and note, or nullptr.
+  HeldKey *legatoKey(int channel, int note) noexcept;
 
   /// The glide settings as of the last render or note, for a legato phrase
   /// falling back to a held key, which happens on a note-off carrying only the

@@ -5344,6 +5344,121 @@ void testTopLineLegato() {
             std::to_string(mpeOff) + " st off D5)");
 }
 
+/// Mono legato under MPE, where every finger has its own channel. A note that
+/// falls back to a key still held takes that key's channel and bend, so the
+/// key's own note-off ends it.
+void testMpeLegatoFallsBackToTheHeldFinger() {
+  section("MPE legato falls back to the held finger");
+
+  constexpr double sr = 48000.0;
+
+  const auto engineOwner = std::make_unique<SynthEngine>();
+  auto &engine = *engineOwner;
+
+  auto p = makeFlatParams(0.0f);
+  p.osc[0].volume = 0.5f;
+  p.osc[0].attack = 0.01f;
+  p.osc[0].decay = 8.0f;
+  p.osc[0].sustain = 1.0f;
+
+  for (auto &o : p.osc)
+    o.release = 0.02f;
+  p.noise.release = 0.02f;
+
+  std::vector<float> l, r;
+  const auto render = [&](double seconds) {
+    const auto n = (size_t)(seconds * sr);
+    l.assign(n, 0.0f);
+    r.assign(n, 0.0f);
+    engine.render(l.data(), r.data(), (int)n, p);
+  };
+
+  const auto hz = [&](double t0, double t1) {
+    const auto a = (size_t)(t0 * sr), b = std::min(l.size(), (size_t)(t1 * sr));
+    double first = -1.0, last = -1.0;
+    int crossings = 0;
+
+    for (size_t i = std::max<size_t>(a, 1); i < b; ++i) {
+      if (l[i - 1] < 0.0f && l[i] >= 0.0f) {
+        const double at =
+            (double)(i - 1) + (double)(-l[i - 1] / (l[i] - l[i - 1]));
+        if (first < 0.0)
+          first = at;
+        last = at;
+        ++crossings;
+      }
+    }
+
+    return crossings < 2 ? 0.0 : (double)(crossings - 1) * sr / (last - first);
+  };
+
+  const auto semisOff = [&](double measured, double note) {
+    const double target = 440.0 * std::pow(2.0, (note - 69.0) / 12.0);
+    return measured > 0.0 ? 12.0 * std::log2(measured / target) : 99.0;
+  };
+
+  const auto start = [&] {
+    engine.prepare(sr);
+    engine.setPolyphony(1);
+    engine.setLegato(true);
+  };
+
+  const auto voices = [&]() { return engine.getActiveVoiceCount(); };
+
+  // ---- the upper key up, then the lower ------------------------------------
+  start();
+  engine.noteOnPerNote(2, 72, 1.0f, p);
+  engine.setNoteBend(2, 72, 1.0f);
+  render(0.2);
+  engine.noteOnPerNote(3, 76, 1.0f, p);
+  render(0.2);
+  engine.setNoteBend(2, 72, 2.0f); // the held finger bends on, unheard
+  render(0.1);
+  engine.noteOffPerNote(3, 76);
+  render(0.2);
+
+  const auto back = semisOff(hz(0.1, 0.2), 74.0);
+
+  check(std::abs(back) < 0.05,
+        "falling back to the held finger takes its bend (" +
+            std::to_string(back) + " st off two above C5)");
+
+  engine.setNoteBend(2, 72, 0.0f);
+  render(0.2);
+
+  const auto followed = semisOff(hz(0.1, 0.2), 72.0);
+
+  check(std::abs(followed) < 0.05,
+        "and follows that finger's bend from then on (" +
+            std::to_string(followed) + " st off C5)");
+
+  engine.noteOffPerNote(2, 72);
+  render(0.2);
+
+  check(voices() == 0, "the held finger's note-off ends the note");
+
+  // ---- the lower key up, then the upper ------------------------------------
+  start();
+  engine.noteOnPerNote(2, 72, 1.0f, p);
+  render(0.2);
+  engine.noteOnPerNote(3, 76, 1.0f, p);
+  engine.setNoteBend(3, 76, 1.0f);
+  render(0.2);
+  engine.noteOffPerNote(2, 72);
+  render(0.2);
+
+  const auto stays = semisOff(hz(0.1, 0.2), 77.0);
+
+  check(std::abs(stays) < 0.05,
+        "letting go of the lower key leaves the upper one and its bend (" +
+            std::to_string(stays) + " st off F5)");
+
+  engine.noteOffPerNote(3, 76);
+  render(0.2);
+
+  check(voices() == 0, "the upper key's note-off ends the note");
+}
+
 /// A key struck again while it rings retriggers its own voice, cleanly, under
 /// the pedal too, and stacks a new voice only when that rule is switched off.
 void testOneVoicePerKey() {
@@ -16094,6 +16209,7 @@ int main() {
   testLegato();
   testGlide();
   testTempo();
+  testMpeLegatoFallsBackToTheHeldFinger();
   testTopLineLegato();
   testOneVoicePerKey();
   testPerNoteChannels();
