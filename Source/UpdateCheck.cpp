@@ -126,17 +126,33 @@ void markVersionAnnounced(const juce::String &version) {
   file.saveIfNeeded();
 }
 
-UpdateCheck::UpdateCheck() : juce::Thread("Overtonium update check") {}
+UpdateCheck::UpdateCheck() : UpdateCheck(kFeedUrl) {}
+
+UpdateCheck::UpdateCheck(const juce::String &feed)
+    : juce::Thread("Overtonium update check"), feedUrl(feed) {}
 
 UpdateCheck::~UpdateCheck() {
-  // The wait must outlast the fetch's five second timeout. If it expires,
-  // stopThread kills the thread, which can leave allocator or socket locks
-  // held and hang the message thread. In practice cancel() has been called
-  // first and the fetch stops within one read.
+  // cancel closes a connection still being made, so the thread ends within
+  // moments. The wait must still outlast the fetch's five second timeout. If
+  // it expires, stopThread kills the thread, which can leave allocator or
+  // socket locks held and hang the message thread.
+  cancel();
   stopThread(10000);
 }
 
-void UpdateCheck::cancel() { signalThreadShouldExit(); }
+void UpdateCheck::cancel() {
+  const juce::ScopedLock sl(lock);
+  cancelled = true;
+  again = false;
+
+  if (open != nullptr)
+    open->cancel();
+}
+
+bool UpdateCheck::cancelledNow() const {
+  const juce::ScopedLock sl(lock);
+  return cancelled || threadShouldExit();
+}
 
 void UpdateCheck::setListener(std::function<void()> fn) {
   const juce::ScopedLock sl(lock);
@@ -144,10 +160,25 @@ void UpdateCheck::setListener(std::function<void()> fn) {
 }
 
 void UpdateCheck::start(const juce::String &currentVersion) {
-  if (isThreadRunning())
-    return;
+  {
+    const juce::ScopedLock sl(lock);
+    current = currentVersion;
 
-  current = currentVersion;
+    // A fetch running carries on. One that was cancelled is followed by
+    // another.
+    if (busy) {
+      again = again || cancelled;
+      cancelled = false;
+      return;
+    }
+
+    busy = true;
+    cancelled = false;
+  }
+
+  // The last run has returned, but its thread can take a moment longer to
+  // end, and starting it again before then would do nothing.
+  waitForThreadToExit(1000);
   startThread(juce::Thread::Priority::background);
 }
 
@@ -157,14 +188,41 @@ std::optional<ReleaseInfo> UpdateCheck::newerRelease() const {
 }
 
 void UpdateCheck::run() {
-  const juce::URL url(kFeedUrl);
+  for (;;) {
+    fetch();
 
-  auto stream = url.createInputStream(
-      juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-          .withConnectionTimeoutMs(5000)
-          .withNumRedirectsToFollow(3));
+    const juce::ScopedLock sl(lock);
 
-  if (stream == nullptr || threadShouldExit())
+    if (!again || threadShouldExit()) {
+      busy = false;
+      again = false;
+      return;
+    }
+
+    again = false;
+  }
+}
+
+void UpdateCheck::fetch() {
+  juce::WebInputStream stream(juce::URL(feedUrl), false);
+  stream.withConnectionTimeout(5000).withNumRedirectsToFollow(3);
+
+  {
+    const juce::ScopedLock sl(lock);
+
+    if (cancelled)
+      return;
+
+    open = &stream;
+  }
+
+  // Let go of before the stream goes, whatever way this returns.
+  const juce::ScopeGuard forget{[this] {
+    const juce::ScopedLock sl(lock);
+    open = nullptr;
+  }};
+
+  if (!stream.connect(nullptr) || cancelledNow())
     return;
 
   // Read in pieces, so the memory held is bounded and cancel() takes effect
@@ -172,11 +230,11 @@ void UpdateCheck::run() {
   juce::MemoryOutputStream body;
 
   while (body.getDataSize() < kMaxFeedBytes) {
-    if (threadShouldExit())
+    if (cancelledNow())
       return;
 
     char chunk[1024];
-    const auto got = stream->read(chunk, static_cast<int>(sizeof(chunk)));
+    const auto got = stream.read(chunk, static_cast<int>(sizeof(chunk)));
 
     if (got <= 0)
       break;
@@ -184,18 +242,20 @@ void UpdateCheck::run() {
     body.write(chunk, static_cast<size_t>(got));
   }
 
-  if (threadShouldExit())
+  if (cancelledNow())
     return;
 
-  const auto info = parseReleaseJson(body.toString());
-
-  if (!info.has_value() || !isNewerVersion(info->version, current))
-    return;
+  juce::String version;
 
   {
     const juce::ScopedLock sl(lock);
-    found = info;
+    version = current;
   }
+
+  const auto info = parseReleaseJson(body.toString());
+
+  if (!info.has_value() || !isNewerVersion(info->version, version))
+    return;
 
   // Taken under the lock, since the message thread may replace it while this
   // runs. The window that set it can close before this thread is joined, so
@@ -204,6 +264,7 @@ void UpdateCheck::run() {
 
   {
     const juce::ScopedLock sl(lock);
+    found = info;
     callback = listener;
   }
 

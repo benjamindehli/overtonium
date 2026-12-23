@@ -57,13 +57,19 @@ std::optional<ReleaseInfo> parseReleaseJson(const juce::String &json);
 class UpdateCheck final : private juce::Thread {
 public:
   UpdateCheck();
+
+  /// Reads @p feed in place of kFeedUrl, for the tests.
+  explicit UpdateCheck(const juce::String &feed);
   ~UpdateCheck() override;
 
-  /// Fetches in the background, unless a fetch is already running. The
-  /// listener is called on the message thread only if a newer release is found.
+  /// Fetches in the background. A fetch already running carries on, and one
+  /// that was cancelled is followed by a new one, so a window opened while the
+  /// last one's fetch ends still gets an answer. The listener is called on the
+  /// message thread only if a newer release is found.
   void start(const juce::String &currentVersion);
 
-  /// Asks the fetch to give up and returns at once.
+  /// Asks the fetch to give up and returns at once. A connection still being
+  /// made is closed, so the thread ends within moments.
   ///
   /// For an editor closing: waiting on the message thread for a silent socket
   /// would hang the window. The owner joins the thread later.
@@ -89,11 +95,28 @@ public:
 private:
   void run() override;
 
-  juce::String current;
+  /// One fetch, given up as soon as it is cancelled.
+  void fetch();
+
+  bool cancelledNow() const;
 
   mutable juce::CriticalSection lock;
+
+  const juce::String feedUrl;
+
+  // Guarded by lock.
+  juce::String current;
   std::optional<ReleaseInfo> found;
   std::function<void()> listener;
+
+  /// Whether run is fetching, whether start asked for another fetch after it,
+  /// and whether the fetch has been told to give up.
+  bool busy = false;
+  bool again = false;
+  bool cancelled = false;
+
+  /// The connection being made or read, for cancel to close.
+  juce::WebInputStream *open = nullptr;
 };
 
 } // namespace ovt

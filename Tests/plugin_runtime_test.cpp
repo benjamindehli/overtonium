@@ -17948,6 +17948,112 @@ void testCollapsibleSections() {
 /// The fetch needs a network, so the tests skip it. A comparison that comes out
 /// backwards nags every user, and one that is too eager treats a malformed feed
 /// as an upgrade.
+/// A feed served on this machine, for the update check to read without the
+/// network. Silent, it takes the connection and never answers, as a captive
+/// network can. Otherwise it answers each request with a release.
+struct LocalFeed : juce::Thread {
+  explicit LocalFeed(bool answering)
+      : juce::Thread("Local feed"), answers(answering) {
+    listening = server.createListener(0, "127.0.0.1");
+    startThread();
+  }
+
+  ~LocalFeed() override {
+    signalThreadShouldExit();
+    server.close();
+    stopThread(2000);
+  }
+
+  juce::String url() const {
+    return "http://127.0.0.1:" + juce::String(server.getBoundPort()) +
+           "/latest.json";
+  }
+
+  void run() override {
+    std::vector<std::unique_ptr<juce::StreamingSocket>> held;
+
+    while (!threadShouldExit()) {
+      std::unique_ptr<juce::StreamingSocket> client(
+          server.waitForNextConnection());
+      if (client == nullptr)
+        return;
+
+      ++requests;
+
+      if (!answers) {
+        held.push_back(std::move(client));
+        continue;
+      }
+
+      // The request up to its blank line, then the answer.
+      juce::String request;
+      char c = 0;
+      while (!request.endsWith("\r\n\r\n") && client->read(&c, 1, true) == 1)
+        request += c;
+
+      const juce::String body =
+          R"({"version":"99.0.0","url":"https://github.com/benjamindehli/overtonium/releases/latest"})";
+      const auto reply = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                         "Content-Length: " +
+                         juce::String(body.getNumBytesAsUTF8()) +
+                         "\r\nConnection: close\r\n\r\n" + body;
+      client->write(reply.toRawUTF8(), (int)reply.getNumBytesAsUTF8());
+    }
+  }
+
+  const bool answers;
+  juce::StreamingSocket server;
+  bool listening = false;
+  std::atomic<int> requests{0};
+};
+
+/// The update check never holds up closing the plugin, and a window opened
+/// while the last one's check ends still gets its answer.
+void testUpdateCheckLetsGo() {
+  section("The update check lets go");
+
+  {
+    LocalFeed silent(false);
+    check(silent.listening, "a silent feed is listening on this machine");
+
+    auto updates = std::make_unique<ovt::UpdateCheck>(silent.url());
+    updates->start("1.0.0");
+
+    // Until the feed has the connection, so the fetch is waiting on it.
+    for (int i = 0; i < 200 && silent.requests.load() == 0; ++i)
+      juce::Thread::sleep(10);
+
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    updates.reset();
+    const auto took = juce::Time::getMillisecondCounterHiRes() - t0;
+
+    std::printf("  deleting it with a feed that never answers took %.0f ms\n",
+                took);
+    check(silent.requests.load() == 1 && took < 1000.0,
+          "deleting the check while its feed never answers takes under a "
+          "second");
+  }
+
+  {
+    LocalFeed feed(true);
+    ovt::UpdateCheck updates(feed.url());
+
+    // A window opens and closes at once, and the next opens before the first
+    // window's fetch has ended.
+    updates.start("1.0.0");
+    updates.cancel();
+    updates.start("1.0.0");
+
+    for (int i = 0; i < 300 && !updates.newerRelease().has_value(); ++i)
+      juce::Thread::sleep(10);
+
+    const auto found = updates.newerRelease();
+    check(found.has_value() && found->version == "99.0.0",
+          "a check started while a cancelled one ends still finds the "
+          "release");
+  }
+}
+
 void testUpdateCheck() {
   section("Update check");
 
@@ -19143,6 +19249,7 @@ int main(int argc, char **argv) {
   testPrograms(processor);
   testProgramChangeMidi(processor);
   testCollapsibleSections();
+  testUpdateCheckLetsGo();
   testUpdateCheck();
   testUpdateCheckIsQuiet(processor);
   testUpdateDialogs(processor);
