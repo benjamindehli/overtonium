@@ -743,31 +743,21 @@ void OvertoniumProcessor::renderSegment(int scratchOffset, int numSamples) {
 }
 
 void OvertoniumProcessor::followHostTempo() {
-  auto bpm = ovt::tempo::kDefaultBpm;
-  auto beats = 0.0;
-  auto playing = false;
+  const auto plain = [](const juce::Optional<double> &value) {
+    return value.hasValue() ? std::optional<double>(*value) : std::nullopt;
+  };
+
+  ovt::tempo::Transport transport;
 
   if (auto *head = getPlayHead())
-    if (const auto position = head->getPosition()) {
-      if (const auto said = position->getBpm())
-        bpm = *said;
+    if (const auto position = head->getPosition())
+      transport = ovt::tempo::transportFrom(plain(position->getBpm()),
+                                            plain(position->getPpqPosition()),
+                                            position->getIsPlaying());
 
-      if (const auto at = position->getPpqPosition())
-        beats = *at;
-
-      playing = position->getIsPlaying();
-    }
-
-  // A host that sends nonsense still gets a usable tempo.
-  bpm = std::isfinite(bpm) ? juce::jlimit(20.0, 999.0, bpm)
-                           : ovt::tempo::kDefaultBpm;
-
-  if (!std::isfinite(beats))
-    beats = 0.0;
-
-  hostBpm.store(bpm);
-  ovt::tempo::follow(currentParams, bpm);
-  engine.setTransport(beats, playing);
+  hostBpm.store(transport.bpm);
+  ovt::tempo::follow(currentParams, transport.bpm);
+  engine.setTransport(transport.beats, transport.playing);
 }
 
 void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,

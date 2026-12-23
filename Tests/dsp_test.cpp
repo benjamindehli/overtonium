@@ -11660,6 +11660,32 @@ void testFallAndRise() {
 void testTempo() {
   section("Following the tempo");
 
+  // ---- the host's transport -----------------------------------------------
+  {
+    const auto said = tempo::transportFrom(140.0, 8.0, true);
+    check(said.playing && exactly(said.beats, 8.0) && exactly(said.bpm, 140.0),
+          "a host that says its tempo, position and that it plays is taken at "
+          "its word");
+
+    const auto nowhere = tempo::transportFrom(140.0, std::nullopt, true);
+    check(!nowhere.playing && exactly(nowhere.bpm, 140.0),
+          "a host that plays without a song position counts as stopped, so "
+          "a note-value modulator keeps its own time");
+
+    const auto silent = tempo::transportFrom(std::nullopt, std::nullopt, false);
+    check(!silent.playing && exactly(silent.bpm, tempo::kDefaultBpm),
+          "a host that says nothing is stopped at the default tempo");
+
+    const auto nonsense =
+        tempo::transportFrom(std::numeric_limits<double>::quiet_NaN(),
+                             std::numeric_limits<double>::infinity(), true);
+    const auto tooFast = tempo::transportFrom(5000.0, 1.0, true);
+    check(!nonsense.playing && exactly(nonsense.bpm, tempo::kDefaultBpm) &&
+              exactly(tooFast.bpm, 999.0),
+          "a tempo or position that is not a number, or a tempo out of range, "
+          "still gives one that plays");
+  }
+
   // ---- the tables ---------------------------------------------------------
   bool faster = true;
   for (size_t i = 1; i < tempo::kRateValues.size(); ++i)
