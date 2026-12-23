@@ -424,6 +424,18 @@ private:
   /// change.
   bool mpeWasOn = false;
 
+  /// The lower zone's master bend range as last given to the parser, and the
+  /// latest bend on its master channel. See followMpeBendRange.
+  int mpeMasterRange = 0;
+  juce::MPEValue mpeMasterBend = juce::MPEValue::centreValue();
+
+  /// The master bend range BEND asks for under MPE, in whole semitones.
+  int mpeBendRangeWanted() const noexcept;
+
+  /// Gives the parser a new master bend range when BEND has moved, and bends
+  /// the held notes again by it. Audio thread only.
+  void followMpeBendRange();
+
   float pitchBendNormalised = 0.0f;
   float channelPressure = 0.0f;
 

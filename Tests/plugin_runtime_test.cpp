@@ -4052,6 +4052,22 @@ void testMpe(OvertoniumProcessor &p) {
     check(std::abs(bent - wanted) < 4.0,
           "and the wheel bends it by what the bend range says");
 
+    // BEND moved while MPE is on reaches the master channel too, and the held
+    // note follows it without a new bend message.
+    setParam(ovt::params::bendRangeId, 7.0f);
+    play(16, {});
+
+    const auto wider = measureHz();
+    const auto wantedWider = 440.0 * std::exp2(7.0 / 12.0);
+
+    check(std::abs(wider - wantedWider) < 6.0,
+          "BEND changed under MPE moves the wheel's reach with it (" +
+              std::to_string(wider) + " Hz, wanted " +
+              std::to_string(wantedWider) + ")");
+
+    setParam(ovt::params::bendRangeId, 2.0f);
+    play(2, {});
+
     panic();
   }
 

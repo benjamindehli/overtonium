@@ -262,18 +262,49 @@ void OvertoniumProcessor::setMpeEnabled(bool on) {
   // A lower zone using every remaining channel, which a controller's own
   // layout messages may replace. The master bend range follows the BEND knob,
   // and the per-note range is the 48 semitones the specification asks for.
-  const auto masterRange =
-      juce::jlimit(1, 96, (int)std::lround(paramCache.bendRange->load()));
+  const auto masterRange = mpeBendRangeWanted();
 
   juce::MPEZoneLayout layout;
   layout.setLowerZone(15, 48, masterRange);
   mpeInstrument.setZoneLayout(layout);
+  mpeMasterRange = masterRange;
+  mpeMasterBend = juce::MPEValue::centreValue();
 
   // From here the wheel is folded into each note's bend and pressure arrives
   // per note, so the channel-wide values are reset to avoid applying them
   // twice.
   pitchBendNormalised = 0.0f;
   channelPressure = 0.0f;
+}
+
+int OvertoniumProcessor::mpeBendRangeWanted() const noexcept {
+  return juce::jlimit(0, 96, (int)std::lround(paramCache.bendRange->load()));
+}
+
+void OvertoniumProcessor::followMpeBendRange() {
+  if (!mpeWasOn)
+    return;
+
+  const auto range = mpeBendRangeWanted();
+
+  if (range == mpeMasterRange)
+    return;
+
+  mpeMasterRange = range;
+
+  // The same RPN a controller sends to set the range. A new zone layout would
+  // also set it, but the parser lets go of every note when its layout is
+  // replaced. The last two messages deselect the RPN, so a later data entry
+  // from the controller changes nothing by accident.
+  for (const auto &rpn :
+       {std::pair{101, 0}, std::pair{100, 0}, std::pair{6, range},
+        std::pair{101, 127}, std::pair{100, 127}})
+    mpeInstrument.processNextMidiEvent(
+        juce::MidiMessage::controllerEvent(1, rpn.first, rpn.second));
+
+  // The parser works out a note's bend when a bend arrives, so the held notes
+  // are bent again by the new range.
+  mpeInstrument.pitchbend(1, mpeMasterBend);
 }
 
 // -----------------------------------------------------------------------------
@@ -437,6 +468,10 @@ void OvertoniumProcessor::handleMidiMessage(const juce::MidiMessage &m) {
           channel, 64, depth > 0.0f ? 127 : 0));
       return;
     }
+
+    // Kept so the held notes can be bent again when BEND moves.
+    if (m.isPitchWheel() && m.getChannel() == 1)
+      mpeMasterBend = juce::MPEValue::from14BitInt(m.getPitchWheelValue());
 
     // With MPE on, the parser takes notes, bend, pressure, the pedal and the
     // layout messages. An ordinary keyboard on the master channel still plays.
@@ -747,6 +782,8 @@ void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   if (const auto on = mpeIsOn(); on != mpeWasOn)
     setMpeEnabled(on);
 
+  followMpeBendRange();
+
   paramCache.snapshot(currentParams, pitchBendNormalised);
   followHostTempo();
   followMtsMaster();
@@ -838,6 +875,8 @@ void OvertoniumProcessor::processBlockBypassed(juce::AudioBuffer<float> &buffer,
 
   if (const auto on = mpeIsOn(); on != mpeWasOn)
     setMpeEnabled(on);
+
+  followMpeBendRange();
 
   // Note-offs, the pedals, bend and the controllers all go through as usual.
   // Only a note-on is dropped, so a key let go during the bypass releases its
