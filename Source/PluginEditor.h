@@ -116,9 +116,6 @@ public:
   /// Lights the KEYS button while the keyboard is open.
   void setKeyboardOpen(bool);
 
-  /// The KEYS button, for the tests.
-  ovt::ui::GlowButton &keyboardToggle() noexcept { return keyboardButton; }
-
   void resized() override;
   void mouseDown(const juce::MouseEvent &) override;
   void mouseMove(const juce::MouseEvent &) override;

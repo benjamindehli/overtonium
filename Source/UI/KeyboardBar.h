@@ -156,8 +156,6 @@ public:
   /// The value a click at this height gives, the top end at the top.
   float valueAt(float y) const;
 
-  bool isDragging() const noexcept { return dragging; }
-
   /// Ends a drag as if the mouse were let go.
   void letGo();
 
