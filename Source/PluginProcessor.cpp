@@ -664,15 +664,18 @@ void OvertoniumProcessor::queueKeyboardPressure(float pressure) {
       0xd0, (int)std::lround(juce::jlimit(0.0f, 1.0f, pressure) * 127), 0);
 }
 
-void OvertoniumProcessor::playKeyboardNotes() {
+void OvertoniumProcessor::playKeyboardNotes(bool startNotes) {
   const auto read = keyboardQueue.read(keyboardQueue.getNumReady());
 
-  const auto play = [this](int start, int size) {
+  const auto play = [this, startNotes](int start, int size) {
     for (int i = start; i < start + size; ++i) {
       const auto &k = keyboardMessages[(size_t)i];
-      handleMidiMessage((k.status & 0xf0) == 0xd0
-                            ? juce::MidiMessage(k.status, k.data1)
-                            : juce::MidiMessage(k.status, k.data1, k.data2));
+      const auto m = (k.status & 0xf0) == 0xd0
+                         ? juce::MidiMessage(k.status, k.data1)
+                         : juce::MidiMessage(k.status, k.data1, k.data2);
+
+      if (startNotes || !m.isNoteOn())
+        handleMidiMessage(m);
     }
   };
 
@@ -826,6 +829,32 @@ void OvertoniumProcessor::processBlock(juce::AudioBuffer<float> &buffer,
   }
 
   activeVoices.store(engine.getActiveVoiceCount());
+  publishPlaying();
+}
+
+void OvertoniumProcessor::processBlockBypassed(juce::AudioBuffer<float> &buffer,
+                                               juce::MidiBuffer &midi) {
+  juce::ScopedNoDenormals noDenormals;
+
+  if (const auto on = mpeIsOn(); on != mpeWasOn)
+    setMpeEnabled(on);
+
+  // Note-offs, the pedals, bend and the controllers all go through as usual.
+  // Only a note-on is dropped, so a key let go during the bypass releases its
+  // note, and a key pressed during it plays nothing.
+  playKeyboardNotes(false);
+
+  for (const auto metadata : midi) {
+    const auto m = metadata.getMessage();
+
+    if (!m.isNoteOn())
+      handleMidiMessage(m);
+  }
+
+  // A synthesizer has no input to pass through, so a bypassed block is
+  // silent.
+  buffer.clear();
+
   publishPlaying();
 }
 

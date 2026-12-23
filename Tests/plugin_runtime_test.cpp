@@ -967,6 +967,60 @@ void testAttackReachesIntoThePhase(OvertoniumProcessor &p) {
             readout.toStdString() + ")");
 }
 
+/// While the host bypasses the plugin, a key let go still releases its note,
+/// and a key pressed plays nothing once the bypass ends. Covers MIDI from the
+/// host and the computer keyboard queue.
+void testBypassLetsNotesGo() {
+  section("A bypassed plugin still lets go of its notes");
+
+  const auto owner = std::make_unique<OvertoniumProcessor>();
+  auto &p = *owner;
+  p.prepareToPlay(48000.0, 512);
+
+  juce::AudioBuffer<float> buffer(2, 512);
+
+  const auto bypassed = [&](juce::MidiBuffer midi) {
+    buffer.clear();
+    p.processBlockBypassed(buffer, midi);
+    return buffer.getMagnitude(0, 512) <= 0.0f &&
+           buffer.getMagnitude(1, 512) <= 0.0f;
+  };
+
+  // Eight seconds, so any release has run out.
+  const auto settle = [&] { renderBlocks(p, 750, 512); };
+
+  renderBlocks(p, 10, 512, noteOnAt(60, 0.8f, 0));
+  check(p.getActiveVoiceCount() == 1, "the held key is sounding");
+
+  juce::MidiBuffer up;
+  up.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+  check(bypassed(up), "a bypassed block is silent");
+
+  settle();
+  check(p.getActiveVoiceCount() == 0,
+        "a key let go during the bypass has stopped once it ends");
+
+  check(bypassed(noteOnAt(64, 0.8f, 0)),
+        "a note-on during the bypass is silent");
+  settle();
+  check(p.getActiveVoiceCount() == 0,
+        "a key pressed during the bypass plays nothing once it ends");
+
+  // The same through the computer keyboard.
+  p.queueKeyboardNote(62, 100);
+  renderBlocks(p, 10, 512);
+  check(p.getActiveVoiceCount() == 1, "a computer key is sounding");
+
+  p.queueKeyboardNote(62, 0);
+  p.queueKeyboardNote(65, 100);
+  check(bypassed({}), "the bypassed block with computer keys is silent");
+
+  settle();
+  check(
+      p.getActiveVoiceCount() == 0,
+      "computer keys let go or pressed during the bypass are silent after it");
+}
+
 /// Legato as a switch beside the voice count, and the polyphony list's old
 /// first entry, which still means monophonic legato. Checks what the engine is
 /// told. The sound is measured in the DSP suite.
@@ -18680,6 +18734,7 @@ int main(int argc, char **argv) {
   testNoiseGlide(processor);
   testTempoFollowing(processor);
   testAttackReachesIntoThePhase(processor);
+  testBypassLetsNotesGo();
   testLegatoSwitch(processor);
   testGlideCaps();
   testRowNameHelp();
