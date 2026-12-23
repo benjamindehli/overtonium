@@ -1939,10 +1939,43 @@ void testSineTable() {
 // -----------------------------------------------------------------------------
 // 3b. Oscillator character: the tables, and what they do to a rendered note.
 // -----------------------------------------------------------------------------
+/// The oscillator tables are shared by every engine and freed with the last
+/// one, so a host that keeps the plugin loaded after its last instance closes
+/// gets the memory back.
+void testCharacterTablesShared() {
+  section("The oscillator tables are shared and freed");
+
+  std::weak_ptr<const CharacterTables> seen;
+
+  {
+    auto first = std::make_unique<SynthEngine>();
+    auto second = std::make_unique<SynthEngine>();
+    first->prepare(48000.0);
+    second->prepare(44100.0);
+
+    const auto held = CharacterTables::shared();
+    seen = held;
+
+    check(held.use_count() > 2,
+          "two prepared engines and this call share one set of tables");
+
+    first.reset();
+    check(!seen.expired(), "the tables stay while one engine is left");
+  }
+
+  check(seen.expired(), "the tables are freed with the last engine");
+
+  const auto again = CharacterTables::shared();
+  check(again != nullptr && &again->table(Character::Wheel, 110.0, 64) !=
+                                &SineTable::instance(),
+        "the tables are built again for the next engine");
+}
+
 void testCharacter() {
   section("Oscillator character");
 
-  const auto &tables = CharacterTables::instance();
+  const auto tablesHeld = CharacterTables::shared();
+  const auto &tables = *tablesHeld;
 
   const auto level = [&tables](Character c, int n) {
     const auto &h = tables.harmonics(c)[(size_t)(n - 1)];
@@ -2418,7 +2451,8 @@ void testCharacter() {
 void testDriveVariants() {
   section("Three drives per character");
 
-  const auto &tables = CharacterTables::instance();
+  const auto tablesHeld = CharacterTables::shared();
+  const auto &tables = *tablesHeld;
 
   const auto level = [&tables](Character c, int n, int drive) {
     const auto &h = tables.harmonics(c, 0, drive)[(size_t)(n - 1)];
@@ -2524,7 +2558,8 @@ void testDriveVariants() {
 void testMeasuredCharacters() {
   section("Recorded characters");
 
-  const auto &tables = CharacterTables::instance();
+  const auto tablesHeld = CharacterTables::shared();
+  const auto &tables = *tablesHeld;
 
   const auto harmonicDb = [](const Wave &w, int n) {
     constexpr int kPoints = Wave::kSize;
@@ -3853,7 +3888,8 @@ void testPdSumming() {
 void testSid6581() {
   section("6581");
 
-  const auto &tables = CharacterTables::instance();
+  const auto tablesHeld = CharacterTables::shared();
+  const auto &tables = *tablesHeld;
 
   const auto db = [](const Harmonic &h) {
     return 20.0 * std::log10(std::max(
@@ -16328,6 +16364,7 @@ int main() {
   testAttackFollowsTheKnob();
   testTracking();
   testSineTable();
+  testCharacterTablesShared();
   testCharacter();
   testPedalFollowsKey();
   testPedalFeedbackSweep();

@@ -406,6 +406,9 @@ void Voice::prepare(double newSampleRate, uint32_t seed) {
   noise.string.prepare(newSampleRate);
   setRenderRate(newSampleRate);
 
+  if (tables == nullptr)
+    tables = CharacterTables::shared();
+
   randomSeed = seed;
   restartStreams();
 
@@ -879,7 +882,7 @@ void Voice::render(float *left, float *right, int numSamples,
   if (!active || numSamples <= 0)
     return;
 
-  const auto &characters = CharacterTables::instance();
+  const auto &characters = *tables;
 
   // Which thirty-two units this character's rack came out at. The spread is
   // fixed, so one lookup serves the whole call. See UnitSpread.
@@ -2331,7 +2334,7 @@ void Voice::render(float *left, float *right, int numSamples,
 
 void Voice::renderLeaks(float *left, float *right, int len, double keyFreq,
                         double power, bool foldAliases) noexcept {
-  const auto &tables = CharacterTables::instance();
+  const auto &characters = *tables;
   const auto loudness = (float)std::sqrt(power);
 
   // Centred, as the leaks come from the whole generator.
@@ -2360,9 +2363,9 @@ void Voice::renderLeaks(float *left, float *right, int len, double keyFreq,
     // A leaking wheel has the shape the wheels at its pitch have. A leak is
     // quiet enough that a hard table change is inaudible.
     const auto &wave =
-        tables.table(Character::Wheel, freq,
-                     foldAliases ? kMostCharacterHarmonics
-                                 : highestHarmonicUnder(freq, sampleRate));
+        characters.table(Character::Wheel, freq,
+                         foldAliases ? kMostCharacterHarmonics
+                                     : highestHarmonicUnder(freq, sampleRate));
 
     float g = leak.lastGain;
     const float gInc = (target - g) / (float)len;

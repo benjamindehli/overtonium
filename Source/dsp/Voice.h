@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
 #include "Drift.h"
 #include "Envelope.h"
@@ -631,6 +632,11 @@ private:
 
   /// The seed prepare was given. reset starts every stream below from it.
   uint32_t randomSeed = 1u;
+
+  /// The oscillator tables, shared with every other voice and taken in
+  /// prepare, so they are built before the first note and freed with the
+  /// last voice.
+  std::shared_ptr<const CharacterTables> tables;
 
   Xorshift rng;
 

@@ -13,12 +13,9 @@ void SynthEngine::prepare(double newSampleRate) {
   outputStage.prepare(sampleRate, kAliasFreeCurves);
   sympathetic.prepare(sampleRate);
 
-  // Builds the oscillator tables the first time through, which takes about
-  // eight milliseconds. Done here so the cost lands outside the audio thread,
-  // ahead of the first note.
-  (void)CharacterTables::instance();
-
-  // And the racks those circuits were built into, on the same first-read path.
+  // Builds the racks the oscillator circuits were built into on the first
+  // read, so the cost lands outside the audio thread, ahead of the first
+  // note. The voices take the oscillator tables in their own prepare.
   (void)UnitSpread::instance();
 
   // Distinct seeds so each voice draws a drift contour of its own.
