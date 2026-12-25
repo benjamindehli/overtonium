@@ -262,26 +262,26 @@ void StripColumn::paintModulationMark(juce::Graphics &g,
     g.fillEllipse(lamp.expanded(diameter * 0.18f));
   }
 
-  // Blended into the column's background, so the face is opaque and covers
-  // the recess under it, as the rule lamps' faces do. A lit panel's
-  // background varies with the light, so there it is painted inside the face
-  // and the tint goes over it.
+  // Lit, the channel colour itself. Unlit, the channel colour held down low,
+  // blended into the column's background so the face is solid. A lit panel's
+  // background varies with the light and carries a texture, so there the face
+  // takes the background's colour averaged over it, which keeps the light and
+  // leaves the glass smooth.
+  auto ground = backdropAt(juce::roundToInt(lamp.getCentreY()));
+
   if (!modulates && isPanelLit(*this)) {
+    const auto area = lamp.getSmallestIntegerContainer();
+    juce::Image under(juce::Image::ARGB, area.getWidth(), area.getHeight(),
+                      true);
     {
-      juce::Graphics::ScopedSaveState keep(g);
-      juce::Path face;
-      face.addEllipse(lamp);
-      g.reduceClipRegion(face);
-      paintChannelBackground(*this, g, getLocalBounds(), colours::channel);
+      juce::Graphics behind(under);
+      behind.setOrigin(-area.getPosition());
+      paintChannelBackground(*this, behind, getLocalBounds(), colours::channel);
     }
-    g.setColour(colour.withAlpha(0.16f));
-    g.fillEllipse(lamp);
-    return;
+    ground = averageColour(under, area.toFloat(), lamp);
   }
 
-  g.setColour(modulates ? colour
-                        : backdropAt(juce::roundToInt(lamp.getCentreY()))
-                              .interpolatedWith(colour, 0.16f));
+  g.setColour(modulates ? colour : ground.interpolatedWith(colour, 0.16f));
   g.fillEllipse(lamp);
 }
 

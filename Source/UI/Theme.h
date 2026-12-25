@@ -20,6 +20,7 @@ namespace ovt::ui {
 // of the editor uses.
 namespace colours = dm::ui::colours;
 using dm::ui::ActivityLamp;
+using dm::ui::averageColour;
 using dm::ui::backdropFromParent;
 using dm::ui::channelBackgroundAt;
 using dm::ui::FocusIndicator;

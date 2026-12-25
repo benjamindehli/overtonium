@@ -210,23 +210,21 @@ void ActivityNeedle::paint(juce::Graphics &g) {
   // A slot milled across the strip. The inset leaves room for its lip.
   paintRecess(g, track, height * 0.35f);
 
-  // Blended against the backdrop, so it covers the shadow under the slot. A
-  // lit panel's backdrop varies with the light, so there the channel's own
-  // background goes inside the slot first and the tint over it.
-  if (behind.isValid()) {
-    {
-      juce::Graphics::ScopedSaveState keep(g);
-      juce::Path slot;
-      slot.addRoundedRectangle(track, height * 0.35f);
-      g.reduceClipRegion(slot);
-      g.drawImage(behind, bounds);
-    }
-    g.setColour(colour.withAlpha(0.16f));
-  } else {
-    g.setColour(isOpaque() ? backdrop.interpolatedWith(colour, 0.16f)
-                           : colour.withAlpha(0.16f));
-  }
+  // The slot's outline, which the needle and the centre mark stay inside, so
+  // neither pokes past the rounded ends.
+  juce::Path slot;
+  slot.addRoundedRectangle(track, height * 0.35f);
+
+  // Blended against the backdrop. A lit panel's backdrop varies with the
+  // light, so there the slot takes the backdrop's colour averaged over it,
+  // which keeps the light and leaves out the panel's texture.
+  const auto ground =
+      behind.isValid() ? averageColour(behind, bounds, track) : backdrop;
+  g.setColour(isOpaque() ? ground.interpolatedWith(colour, 0.16f)
+                         : colour.withAlpha(0.16f));
   g.fillRoundedRectangle(track, height * 0.35f);
+
+  g.reduceClipRegion(slot);
 
   // Centre, so sharp and flat mean something when the needle is near it.
   if (centreMark) {
