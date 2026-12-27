@@ -378,8 +378,9 @@ struct LofiParams {
   /// Render rate in Hz, or 0 for the host's own.
   double rateHz = 0.0;
 
-  /// Quantiser resolution in bits, or 0 to switch it off. Signed, so 8 bits is
-  /// 256 codes across the range.
+  /// Quantiser resolution in bits, or 0 to switch it off. Signed and rounded
+  /// to the nearest step, so 8 bits is 128 steps either side of zero. 1 bit
+  /// keeps the sign alone, at SynthEngine::kOneBitLevel.
   int bits = 0;
 };
 

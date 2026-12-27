@@ -1565,12 +1565,32 @@ void SynthEngine::allSoundOff() noexcept {
 }
 
 namespace {
-/// Rounds to the nearest of 2^(bits-1) steps either side of zero.
+/// Rounds to the nearest of 2^(bits-1) steps either side of zero, which
+/// with zero itself makes 2^bits + 1 levels. At 1 bit it keeps the sign alone,
+/// as a 1-bit converter does: see SynthEngine::kOneBitLevel.
 ///
 /// Leaves the range unclamped. Clipping belongs to the output stage after the
 /// fader, and a quantiser that clipped would add a distortion of its own,
 /// beyond what the panel describes.
 inline void quantise(float *left, float *right, int n, int bits) noexcept {
+  if (bits == 1) {
+    // The sign alone, at a fixed level, with a signal too quiet to have one
+    // read as silence.
+    const auto sign = [](float x) {
+      if (std::abs(x) < SynthEngine::kOneBitGate)
+        return 0.0f;
+
+      return x > 0.0f ? SynthEngine::kOneBitLevel : -SynthEngine::kOneBitLevel;
+    };
+
+    for (int i = 0; i < n; ++i) {
+      left[i] = sign(left[i]);
+      right[i] = sign(right[i]);
+    }
+
+    return;
+  }
+
   const float levels = (float)(1 << (bits - 1));
   const float step = 1.0f / levels;
 

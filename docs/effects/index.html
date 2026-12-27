@@ -64,7 +64,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-20",
+                "dateModified": "2026-12-27",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/effects/#breadcrumb"
                 }
@@ -794,7 +794,14 @@
                     <p>
                         Shown as two seven-segment readouts under the output meter. Turning the sample rate down lowers the rate the engine runs at.
                         The whole voice pool renders at the lower rate, which costs a fifth as much at 8 kHz, and partials above the new ceiling fold
-                        back down below it, as aliases.
+                        back down below it, as aliases. The rate goes down to 1 kHz. Envelopes and modulation are worked out once every 32 samples of
+                        the lower rate and follow a straight line in between, so at 1 kHz nothing changes faster than about 32 ms, and a fast attack
+                        takes that long.
+                    </p>
+                    <p>
+                        Turning the bit depth down rounds the sound to fewer steps, down to 2 bits. At 1 bit only the sign is kept, as on a 1-bit
+                        converter. Every note plays at the same level whatever its volume, about as loud as a typical patch without the converter, and
+                        a tail stops once it falls 40 dB under that level.
                     </p>
                 </section>
 

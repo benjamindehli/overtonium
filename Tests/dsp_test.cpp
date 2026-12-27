@@ -16178,6 +16178,131 @@ void testLofi() {
   check(composed && bothRepeats > N / 2,
         "rate and depth together give a held, quantised output");
 
+  // ---- the two lowest rates -------------------------------------------------
+  for (int hz : {2000, 1000}) {
+    auto slow = base;
+    slow.lofi.rateHz = (double)hz;
+
+    std::vector<float> slowL, slowR;
+    renderNote(slow, N, slowL, slowR);
+
+    const int ratio = (int)sr / hz;
+    int slowRepeats = 0, slowLongest = 1, slowRun = 1;
+
+    for (int n = late + 1; n < N; ++n) {
+      const bool same = slowL[(size_t)n] == slowL[(size_t)n - 1];
+      slowRepeats += same ? 1 : 0;
+      slowRun = same ? slowRun + 1 : 1;
+      slowLongest = std::max(slowLongest, slowRun);
+    }
+
+    const double slowFraction = (double)slowRepeats / (double)(N - late - 1);
+    const double expected = 1.0 - 1.0 / (double)ratio;
+
+    check(std::abs(slowFraction - expected) < 0.02 && slowLongest <= ratio,
+          std::to_string(hz) + " Hz holds each sample for " +
+              std::to_string(ratio) + " (" + std::to_string(slowFraction) +
+              " repeat, longest run " + std::to_string(slowLongest) + ")");
+  }
+
+  // ---- 1 bit ----------------------------------------------------------------
+  //
+  // The sign alone, at a fixed level, and nothing for silence.
+  {
+    constexpr float level = SynthEngine::kOneBitLevel;
+
+    auto oneBit = base;
+    oneBit.lofi.bits = 1;
+
+    std::vector<float> bitL, bitR;
+    renderNote(oneBit, N, bitL, bitR);
+
+    bool threeLevels = true;
+    int plus = 0, minus = 0;
+
+    for (int n = 0; n < N; ++n) {
+      const auto v = bitL[(size_t)n];
+      threeLevels &= v == 0.0f || v == level || v == -level;
+      plus += v == level ? 1 : 0;
+      minus += v == -level ? 1 : 0;
+    }
+
+    check(threeLevels && plus > N / 4 && minus > N / 4,
+          "at 1 bit every sample is the level either side of zero, or zero");
+
+    // A square wave is as loud as its level, so a held note plays at the level
+    // whatever its own volume. Two notes ten times apart, both loud enough that
+    // next to none of their samples fall under the silence threshold.
+    const auto heldLevel = [&](float volume) {
+      auto held = makeFlatParams(volume);
+      held.lofi.bits = 1;
+
+      std::vector<float> hl, hr;
+      renderNote(held, N, hl, hr);
+
+      double sq = 0.0;
+      for (int n = N / 2; n < N; ++n)
+        sq += (double)hl[(size_t)n] * (double)hl[(size_t)n];
+
+      return std::sqrt(sq / (double)(N - N / 2));
+    };
+
+    const double softer = heldLevel(0.1f), louder = heldLevel(1.0f);
+
+    check(std::abs(softer / level - 1.0) < 0.02 &&
+              std::abs(louder / level - 1.0) < 0.02,
+          "and a held note plays at that level, however loud it is (" +
+              std::to_string(softer) + " and " + std::to_string(louder) + ")");
+
+    // Quieter than the threshold has no sign and is silent, where without the
+    // converter it still sounds.
+    auto quiet = makeFlatParams(0.0f);
+    quiet.osc[0].volume = 0.2f * SynthEngine::kOneBitGate;
+    quiet.osc[0].sustain = 1.0f;
+
+    std::vector<float> faintL, faintR;
+    renderNote(quiet, N, faintL, faintR);
+
+    quiet.lofi.bits = 1;
+    std::vector<float> goneL, goneR;
+    renderNote(quiet, N, goneL, goneR);
+
+    float faintPeak = 0.0f;
+    bool silent = true;
+
+    for (int n = 0; n < N; ++n) {
+      faintPeak = std::max(faintPeak, std::abs(faintL[(size_t)n]));
+      silent &= goneL[(size_t)n] == 0.0f && goneR[(size_t)n] == 0.0f;
+    }
+
+    check(faintPeak > 0.0f && silent,
+          "a signal under the threshold is silent at 1 bit (peak " +
+              std::to_string(faintPeak) + " without it)");
+
+    // A released note thins out and stops, rather than playing at the full
+    // level until its tail is gone.
+    const auto engineOwner = std::make_unique<SynthEngine>();
+    auto &engine = *engineOwner;
+    engine.prepare(sr);
+    engine.setPolyphony(8);
+
+    auto released = oneBit;
+    engine.noteOn(57, 1.0f, released);
+
+    std::vector<float> l((size_t)N), r((size_t)N);
+    engine.render(l.data(), r.data(), N, released);
+    engine.noteOff(57);
+
+    bool endsSilent = true;
+    for (int b = 0; b < 4; ++b)
+      engine.render(l.data(), r.data(), N, released);
+
+    for (int n = 0; n < N; ++n)
+      endsSilent &= l[(size_t)n] == 0.0f && r[(size_t)n] == 0.0f;
+
+    check(endsSilent, "and a released note's tail ends in silence");
+  }
+
   // ---- a rate above the host's reads as off ---------------------------------
   auto tooFast = base;
   tooFast.lofi.rateHz = 96000.0;
