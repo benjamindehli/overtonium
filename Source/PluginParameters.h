@@ -719,12 +719,13 @@ inline const std::array<const char *, 3> kAftertouchSourceNames{
 
 /// Render rates, in parameter order. Zero means the host's own rate, the
 /// default.
-inline const std::array<int, 8> kLofiRateChoices{0,     32000, 22050, 16000,
-                                                 11025, 8000,  6000,  4000};
+inline const std::array<int, 10> kLofiRateChoices{
+    0, 32000, 22050, 16000, 11025, 8000, 6000, 4000, 2000, 1000};
 
 /// Quantiser depths, in parameter order. Zero turns quantising off, the
 /// default.
-inline const std::array<int, 9> kLofiBitChoices{0, 16, 12, 10, 8, 6, 4, 3, 2};
+inline const std::array<int, 10> kLofiBitChoices{0, 16, 12, 10, 8,
+                                                 6, 4,  3,  2,  1};
 
 /// What the menu calls each of them.
 juce::String lofiRateName(int hz);

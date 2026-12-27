@@ -63,6 +63,20 @@ public:
   /// costs every type dm::Curves::kLatency samples.
   static constexpr bool kAliasFreeCurves = true;
 
+  /// The level a 1-bit converter plays at, either side of zero. A 1-bit
+  /// converter keeps the sign alone, so every note comes out at the same
+  /// level whatever its volume, and this sets how loud that is. It is the
+  /// median loudness (RMS) of the summed channels across the factory presets
+  /// on a held chord with the converter off, so 1 bit sounds about as loud as
+  /// a typical patch without it. See SynthEngine::renderVoices.
+  static constexpr float kOneBitLevel = 0.43f;
+
+  /// Quieter than this, 40 dB under kOneBitLevel, a sample reads as silence
+  /// at 1 bit. Silence has no sign, and without this a fading tail would play
+  /// at the full level until it stopped. With it, a tail thins out over its
+  /// last few dB and ends.
+  static constexpr float kOneBitGate = kOneBitLevel * 0.01f;
+
   /// What the output stage costs, in samples, its lookahead and its curves,
   /// for the host to be told along with the bus stage's. Valid once prepare
   /// has run.

@@ -222,8 +222,8 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
       {ovt::params::polyphonyId, 8},    {ovt::params::characterId, 14},
       {ovt::params::temperamentId, 10}, {ovt::params::tuningRootId, 12},
       {ovt::params::referenceHzId, 11}, {ovt::params::atSourceId, 3},
-      {ovt::params::slideDestId, 3},    {ovt::params::lofiRateId, 8},
-      {ovt::params::lofiBitsId, 9},     {ovt::params::echoTypeId, 3},
+      {ovt::params::slideDestId, 3},    {ovt::params::lofiRateId, 10},
+      {ovt::params::lofiBitsId, 10},    {ovt::params::echoTypeId, 3},
       {ovt::params::reverbTypeId, 3},   {ovt::params::glideTriggerId, 2},
       {ovt::params::glideModeId, 2},    {ovt::params::clipTypeId, 9},
   };

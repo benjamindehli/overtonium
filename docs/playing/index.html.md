@@ -1,6 +1,6 @@
 Page: Playing Overtonium: MPE, automation, macros and MIDI Learn
 URL: https://benjamindehli.github.io/overtonium/playing/
-Last changed: 2026-12-21
+Last changed: 2026-12-27
 
 # Playing Overtonium
 
@@ -152,8 +152,8 @@ All 922 as the host lists them, with a control that every partial or every macro
 | `Reference Pitch`              | `referenceHz`     | A = 415 Hz, A = 430 Hz, A = 432 Hz, A = 435 Hz, A = 438 Hz, A = 440 Hz, A = 442 Hz, A = 443 Hz, A = 444 Hz, A = 446 Hz, A = 466 Hz | A = 440 Hz |
 | `Aftertouch From`              | `atSource`        | Channel pressure, Mod wheel, Either                                                                                                | Either     |
 | `Slide To`                     | `slideDest`       | Off, Brightness, Tuning                                                                                                            | Brightness |
-| `Sample Rate`                  | `lofiRate`        | Host, 32 kHz, 22.050 kHz, 16 kHz, 11.025 kHz, 8 kHz, 6 kHz, 4 kHz                                                                  | Host       |
-| `Bit Depth`                    | `lofiBits`        | Host, 16 bit, 12 bit, 10 bit, 8 bit, 6 bit, 4 bit, 3 bit, 2 bit                                                                    | Host       |
+| `Sample Rate`                  | `lofiRate`        | Host, 32 kHz, 22.050 kHz, 16 kHz, 11.025 kHz, 8 kHz, 6 kHz, 4 kHz, 2 kHz, 1 kHz                                                    | Host       |
+| `Bit Depth`                    | `lofiBits`        | Host, 16 bit, 12 bit, 10 bit, 8 bit, 6 bit, 4 bit, 3 bit, 2 bit, 1 bit                                                             | Host       |
 | `Echo`                         | `echoOn`          | Off or on                                                                                                                          | Off        |
 | `Echo Mix`                     | `echoMix`         | 0 % to 100 %                                                                                                                       | 25 %       |
 | `Echo Time`                    | `echoTime`        | 20.0 ms to 2.00 s                                                                                                                  | 350 ms     |

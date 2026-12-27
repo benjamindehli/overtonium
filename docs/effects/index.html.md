@@ -1,6 +1,6 @@
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-20
+Last changed: 2026-12-27
 
 # Overtonium effects
 
@@ -144,7 +144,9 @@ DECAY, DAMP and PRE mean the same on all three and are matched, so switching mac
 
 ## The converter
 
-Shown as two seven-segment readouts under the output meter. Turning the sample rate down lowers the rate the engine runs at. The whole voice pool renders at the lower rate, which costs a fifth as much at 8 kHz, and partials above the new ceiling fold back down below it, as aliases.
+Shown as two seven-segment readouts under the output meter. Turning the sample rate down lowers the rate the engine runs at. The whole voice pool renders at the lower rate, which costs a fifth as much at 8 kHz, and partials above the new ceiling fold back down below it, as aliases. The rate goes down to 1 kHz. Envelopes and modulation are worked out once every 32 samples of the lower rate and follow a straight line in between, so at 1 kHz nothing changes faster than about 32 ms, and a fast attack takes that long.
+
+Turning the bit depth down rounds the sound to fewer steps, down to 2 bits. At 1 bit only the sign is kept, as on a 1-bit converter. Every note plays at the same level whatever its volume, about as loud as a typical patch without the converter, and a tail stops once it falls 40 dB under that level.
 
 ## CLIP
 
