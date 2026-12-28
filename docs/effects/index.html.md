@@ -1,6 +1,6 @@
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-27
+Last changed: 2026-12-28
 
 # Overtonium effects
 
@@ -90,7 +90,7 @@ Each character is also a rack of thirty-two oscillators, one per partial. Units 
 
 The button lights in the character's own colour, so you can tell which one is chosen at a glance. FM, PD and 6581 light in a colour of the instrument they were measured from: FM in the green of the synthesizer's membrane buttons, PD in the colour of the model name printed on the synthesizer, and 6581 in the blue of the startup screen of the computer the chip was made for. The others are placed as far apart from each other and from those three as they can be. Pure stays unlit, because it is the plain sine.
 
-Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-eight of the fifty-four [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
+Character is part of the patch, so a preset can change it and saving a preset stores it. Fifty-two of the fifty-eight [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
 
 ## Wobble
 
