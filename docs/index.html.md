@@ -1,6 +1,6 @@
 Page: Overtonium, a free additive synthesizer VST3, AU and CLAP plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-12-23
+Last changed: 2026-12-28
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -41,11 +41,11 @@ The whole instrument. Thirty-two channels, a noise channel pinned on the right, 
 
 ## What it sounds like
 
-Eight of the fifty-four [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
+Eight of the fifty-eight [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
 
 [Video: Karplus-Strong, Adaptive Tuning, FM and AM in Overtonium](https://www.youtube.com/watch?v=6scfdVeF3D8)
 
-[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the fifty-four presets.
+[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the fifty-eight presets.
 
 ## The control to try first
 
@@ -67,7 +67,7 @@ The tuning is computed. For harmonic `n` the just interval is `1200 * log2(n)` c
 - [**Controls**Every knob on a channel strip, the two-part envelope, LINK for ganging channels, the lamps and meters, and the noise channel.](https://benjamindehli.github.io/overtonium/controls/)
 - [**Effects**The bar across the top: the oscillator characters, wobble, the resonator, the echo and reverb machines, the converter and CLIP on the output.](https://benjamindehli.github.io/overtonium/effects/)
 - [**Playing**MPE, legato and glide, the Settings menu, automation, macros and MIDI Learn, and playing it from a controller, the computer keyboard or the on-screen keys.](https://benjamindehli.github.io/overtonium/playing/)
-- [**Presets**The fifty-four that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
+- [**Presets**The fifty-eight that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
 - [**Install**Installers for macOS and Windows, a zip for Linux, what to do when it is missing from a host, and building from source.](https://benjamindehli.github.io/overtonium/install/)
 
 What changed in each version, newest first, and what to know before upgrading are on [the releases page](https://benjamindehli.github.io/overtonium/releases/).

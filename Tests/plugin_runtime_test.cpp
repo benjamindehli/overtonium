@@ -7007,7 +7007,16 @@ void testFirstProgramIsReachable() {
   auto *volume = fresh.apvts.getParameter(
       ovt::params::oscParamId(ovt::params::volumeSuffix, 0));
 
-  const auto before = volume->getValue();
+  // Every parameter, since the first preset can leave any one of them where a
+  // new instance has it.
+  const auto values = [&fresh] {
+    std::vector<float> out;
+    for (auto *param : fresh.getParameters())
+      out.push_back(param->getValue());
+    return out;
+  };
+
+  const auto before = values();
 
   check(fresh.getCurrentProgram() == 0,
         "a new instance reports the first program, since it must report one");
@@ -7017,8 +7026,12 @@ void testFirstProgramIsReachable() {
   // Exactly what a host does when someone picks the first entry.
   fresh.setCurrentProgram(0);
 
-  check(std::abs(volume->getValue() - before) > 1.0e-4f,
-        "picking it from the host loads it rather than doing nothing");
+  const auto after = values();
+  bool moved = false;
+  for (size_t k = 0; k < before.size(); ++k)
+    moved = moved || std::abs(after[k] - before[k]) > 1.0e-4f;
+
+  check(moved, "picking it from the host loads it rather than doing nothing");
   check(fresh.presetName() == ovt::presets::names()[0],
         "and the name follows (" + fresh.presetName().toStdString() + ")");
 
@@ -8451,9 +8464,10 @@ void testSyncOnThePanel(OvertoniumProcessor &p) {
   }
 
   // ---- presets and older files --------------------------------------------
-  // SyncMod syncs every partial and FM Space Choir its second. Every other
-  // factory preset loads with sync off.
-  bool presetsOff = true, syncModOn = true, choirSecond = false;
+  // SyncMod syncs every partial, FM Space Choir its second and 1-bit Sync its
+  // first, third and sixth. Every other factory preset loads with sync off.
+  bool presetsOff = true, syncModOn = true, choirSecond = false,
+       oneBitThree = false;
   for (int k = 0; k < ovt::presets::names().size(); ++k) {
     ovt::presets::apply(p.apvts, k);
     const auto name = ovt::presets::names()[k];
@@ -8465,14 +8479,19 @@ void testSyncOnThePanel(OvertoniumProcessor &p) {
       choirSecond = true;
       for (int i = 0; i < ovt::kNumHarmonics; ++i)
         choirSecond = choirSecond && synced(i) == (i == 1);
+    } else if (name == "1-bit Sync") {
+      oneBitThree = true;
+      for (int i = 0; i < ovt::kNumHarmonics; ++i)
+        oneBitThree = oneBitThree && synced(i) == (i == 0 || i == 2 || i == 5);
     } else {
       for (int i = 0; i < ovt::kNumHarmonics; ++i)
         presetsOff = presetsOff && !synced(i);
     }
   }
-  check(presetsOff, "the factory presets load with sync off, apart from two");
+  check(presetsOff, "the factory presets load with sync off, apart from three");
   check(syncModOn, "SyncMod syncs every partial");
-  check(choirSecond, "and FM Space Choir syncs only its second");
+  check(choirSecond, "FM Space Choir syncs only its second");
+  check(oneBitThree, "and 1-bit Sync only its first, third and sixth");
 
   const auto older = params::valueInOlderFiles("h12_sync");
   check(older.has_value() && std::abs(*older) < 1.0e-6f,
