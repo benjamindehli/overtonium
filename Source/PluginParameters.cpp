@@ -6,6 +6,7 @@
 #include "dsp/Harmonics.h"
 #include "dsp/Keyboard.h"
 #include "dsp/TapeEcho.h"
+#include "dsp/Tempo.h"
 #include "dsp/Velocity.h"
 
 #include <algorithm>
@@ -83,6 +84,44 @@ public:
          const juce::AudioParameterFloatAttributes &attributes = {})
       : juce::AudioParameterFloat(id, paramName, exactRoundTrip(paramRange),
                                   defaultValue, attributes) {}
+};
+
+/// A RATE or TIME parameter, whose reading becomes a note value while its row
+/// follows the tempo. The value it holds stays the same, so the knob's travel
+/// picks the note value. See tempo::at and Cache::bind.
+class TempoParameter final : public FloatP {
+public:
+  /// The plain reading, in hertz or seconds.
+  using Reading = juce::String (*)(float, int);
+
+  /// @param echoTime  true for the echo's TIME, which reads kEchoValues,
+  ///                  where a modulator's RATE reads kRateValues.
+  TempoParameter(const juce::ParameterID &id, const juce::String &paramName,
+                 const juce::NormalisableRange<float> &paramRange,
+                 float defaultValue, Reading plainReading,
+                 juce::AudioParameterFloatAttributes attributes, bool echoTime)
+      : FloatP(id, paramName, paramRange, defaultValue,
+               attributes.withStringFromValueFunction(plainReading)),
+        plain(plainReading), echo(echoTime) {}
+
+  /// The switch that sets whether the row follows the tempo. Set once, as the
+  /// cache binds, before any reading is asked for.
+  void followSwitch(const std::atomic<float> *on) noexcept { follows = on; }
+
+  // JUCE keeps its own reading private, so this one keeps the plain reading
+  // it was given.
+  juce::String getText(float normalised, int length) const override {
+    if (follows != nullptr && follows->load() > 0.5f)
+      return echo ? tempo::at(tempo::kEchoValues, (double)normalised).name
+                  : tempo::at(tempo::kRateValues, (double)normalised).name;
+
+    return plain(convertFrom0to1(normalised), length);
+  }
+
+private:
+  const Reading plain;
+  const std::atomic<float> *follows = nullptr;
+  const bool echo;
 };
 
 /// A range where equal turns of the knob are equal ratios, the natural
@@ -543,7 +582,7 @@ juce::String noiseMacroParamId(int row) {
   const juce::String suffix = kMacroRows[(size_t)(row - 1)];
 
   for (const auto *pitched :
-       {tuneSuffix, glideSuffix, pmRateSuffix, pmDepthSuffix, driftSuffix})
+       {tuneSuffix, pmRateSuffix, pmDepthSuffix, driftSuffix})
     if (suffix == pitched)
       return {};
 
@@ -1031,11 +1070,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
           .withStringFromValueFunction(percentText)
           .withValueFromStringFunction(percentValue)));
 
-  layout.add(std::make_unique<FloatP>(
+  layout.add(std::make_unique<TempoParameter>(
       juce::ParameterID{echoTimeId, 1}, "Echo Time", logRange(0.02f, 2.0f),
-      0.35f,
-      FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
-          timeValue)));
+      0.35f, timeText, FAttr().withValueFromStringFunction(timeValue), true));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{echoFeedbackId, 1}, "Echo Feedback",
@@ -1093,10 +1130,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
             .withStringFromValueFunction(blendText)
             .withValueFromStringFunction(blendValue)));
 
-    layout.add(std::make_unique<FloatP>(
+    layout.add(std::make_unique<TempoParameter>(
         juce::ParameterID{oscParamId(pmRateSuffix, i), 1}, p + "Pitch Mod Rate",
-        logRange(0.01f, 30.0f), 4.0f,
-        FAttr().withStringFromValueFunction(rateText)));
+        logRange(0.01f, 30.0f), 4.0f, rateText, FAttr(), false));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(pmDepthSuffix, i), 1},
@@ -1179,10 +1215,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
             .withStringFromValueFunction(timeText)
             .withValueFromStringFunction(timeValue)));
 
-    layout.add(std::make_unique<FloatP>(
+    layout.add(std::make_unique<TempoParameter>(
         juce::ParameterID{oscParamId(amRateSuffix, i), 1}, p + "Amp Mod Rate",
-        logRange(0.01f, 30.0f), 4.0f,
-        FAttr().withStringFromValueFunction(rateText)));
+        logRange(0.01f, 30.0f), 4.0f, rateText, FAttr(), false));
 
     layout.add(std::make_unique<FloatP>(
         juce::ParameterID{oscParamId(amDepthSuffix, i), 1}, p + "Amp Mod Depth",
@@ -1290,10 +1325,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
       FAttr().withStringFromValueFunction(timeText).withValueFromStringFunction(
           timeValue)));
 
-  layout.add(std::make_unique<FloatP>(
+  layout.add(std::make_unique<TempoParameter>(
       juce::ParameterID{noiseParamId(amRateSuffix), 1}, "Noise Amp Mod Rate",
-      logRange(0.01f, 30.0f), 4.0f,
-      FAttr().withStringFromValueFunction(rateText)));
+      logRange(0.01f, 30.0f), 4.0f, rateText, FAttr(), false));
 
   layout.add(std::make_unique<FloatP>(
       juce::ParameterID{noiseParamId(amDepthSuffix), 1}, "Noise Amp Mod Depth",
@@ -1520,6 +1554,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
   layout.add(std::make_unique<BoolP>(juce::ParameterID{syncGlideId, 1},
                                      "Glide Sweeps Sync", false));
 
+  // The noise channel's glide, for its string and its KEYBOARD row, on the end
+  // so existing automation keeps its place. The same range as a partial's.
+  // Part of the patch. See sourceInOlderFiles.
+  layout.add(std::make_unique<FloatP>(
+      juce::ParameterID{noiseParamId(glideSuffix), 1}, "Noise Glide",
+      expRange(0.0f, kMaxGlideSeconds, 0.4f), 0.0f,
+      FAttr()
+          .withStringFromValueFunction(glideText)
+          .withValueFromStringFunction(glideValue)));
+
+  // Whether each row follows the host's tempo, on the end so existing
+  // automation keeps its place. Off by default, as before they existed. Part
+  // of the patch. See TempoParameter.
+  layout.add(std::make_unique<BoolP>(juce::ParameterID{pmTempoId, 1},
+                                     "Pitch Mod Rate Follows Tempo", false));
+  layout.add(std::make_unique<BoolP>(juce::ParameterID{amTempoId, 1},
+                                     "Amp Mod Rate Follows Tempo", false));
+  layout.add(std::make_unique<BoolP>(juce::ParameterID{echoTempoId, 1},
+                                     "Echo Time Follows Tempo", false));
+
   return layout;
 }
 
@@ -1534,7 +1588,18 @@ std::optional<float> valueInOlderFiles(juce::StringRef id) {
       id == juce::StringRef(syncGlideId))
     return 0.0f;
 
+  if (id == juce::StringRef(pmTempoId) || id == juce::StringRef(amTempoId) ||
+      id == juce::StringRef(echoTempoId))
+    return 0.0f;
+
   return std::nullopt;
+}
+
+juce::String sourceInOlderFiles(juce::StringRef id) {
+  if (id == juce::StringRef(noiseParamId(glideSuffix)))
+    return oscParamId(glideSuffix, 0);
+
+  return {};
 }
 
 namespace {
@@ -1609,6 +1674,7 @@ constexpr NoiseRow kNoiseRows[] = {
      &NoiseParams::stringDamp},
     {stringPointSuffix, &Cache::NoiseChannel::stringPoint,
      &NoiseParams::stringPoint},
+    {glideSuffix, &Cache::NoiseChannel::glide, &NoiseParams::glideSeconds},
 };
 
 // Every pointer the cache keeps for a channel is in its table.
@@ -1638,6 +1704,34 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
   oneVoicePerKey = apvts.getRawParameterValue(oneVoicePerKeyId);
   pmInPhase = apvts.getRawParameterValue(pmInPhaseId);
   amInPhase = apvts.getRawParameterValue(amInPhaseId);
+  pmTempo = apvts.getRawParameterValue(pmTempoId);
+  amTempo = apvts.getRawParameterValue(amTempoId);
+  echoTempo = apvts.getRawParameterValue(echoTempoId);
+
+  // Each RATE and TIME reads its row's switch, so its reading turns into a
+  // note value with it. The ranges are kept whole, curve and all, for the
+  // snapshot to find where a knob stands.
+  {
+    const auto follow = [&apvts](const juce::String &id,
+                                 const std::atomic<float> *on) {
+      auto *p = dynamic_cast<TempoParameter *>(apvts.getParameter(id));
+      jassert(p != nullptr);
+
+      if (p == nullptr)
+        return juce::NormalisableRange<float>(0.0f, 1.0f);
+
+      p->followSwitch(on);
+      return p->getNormalisableRange();
+    };
+
+    for (int i = 0; i < kNumHarmonics; ++i) {
+      pmRateRange = follow(oscParamId(pmRateSuffix, i), pmTempo);
+      amRateRange = follow(oscParamId(amRateSuffix, i), amTempo);
+    }
+
+    follow(noiseParamId(amRateSuffix), amTempo);
+    echoTimeRange = follow(echoTimeId, echoTempo);
+  }
   glideTrigger = apvts.getRawParameterValue(glideTriggerId);
   glideMode = apvts.getRawParameterValue(glideModeId);
   velocityCurve = apvts.getRawParameterValue(velocityCurveId);
@@ -1688,7 +1782,8 @@ void Cache::connect(juce::AudioProcessorValueTreeState &apvts) {
           atSource != nullptr && slideDest != nullptr && track != nullptr &&
           character != nullptr && wobble != nullptr && temperament != nullptr &&
           tuningRoot != nullptr && referenceHz != nullptr &&
-          safetyClip != nullptr && lookahead != nullptr);
+          safetyClip != nullptr && lookahead != nullptr && pmTempo != nullptr &&
+          amTempo != nullptr && echoTempo != nullptr);
 
   // Read once here, since a row's range is fixed.
   for (int r = 0; r < kNumMacroRows; ++r) {
@@ -2244,6 +2339,40 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
   out.resonator.mix = resonator.mix->load();
   out.resonator.decaySeconds = resonator.decay->load();
   out.resonator.damping = resonator.damp->load();
+  // The note values, from where each knob stands once the macros have had
+  // their say, so a macro on RATE steps through them. tempo::follow turns them
+  // into rates and a time at the host's tempo.
+  const bool pmFollows = pmTempo->load() > 0.5f;
+  const bool amFollows = amTempo->load() > 0.5f;
+
+  for (auto &o : out.osc) {
+    o.pmBeats =
+        pmFollows
+            ? (float)tempo::at(tempo::kRateValues,
+                               (double)pmRateRange.convertTo0to1(o.pmRateHz))
+                  .beats
+            : 0.0f;
+    o.amBeats =
+        amFollows
+            ? (float)tempo::at(tempo::kRateValues,
+                               (double)amRateRange.convertTo0to1(o.amRateHz))
+                  .beats
+            : 0.0f;
+  }
+
+  out.noise.amBeats =
+      amFollows ? (float)tempo::at(
+                      tempo::kRateValues,
+                      (double)amRateRange.convertTo0to1(out.noise.amRateHz))
+                      .beats
+                : 0.0f;
+
+  out.echo.beats = echoTempo->load() > 0.5f
+                       ? (float)tempo::at(tempo::kEchoValues,
+                                          (double)echoTimeRange.convertTo0to1(
+                                              out.echo.timeSeconds))
+                             .beats
+                       : 0.0f;
 }
 
 } // namespace ovt::params

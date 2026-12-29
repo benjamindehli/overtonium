@@ -72,10 +72,6 @@ public:
   static constexpr int kStiffSections = 2;
   static constexpr int kStiffFitMode = 16;
 
-  /// The allpass coefficient that gives a string at `hz` its stiffness, for
-  /// the tests. Nought for a plain string.
-  double stiffCoefficient() const noexcept { return allpass; }
-
   /// The phase delay of a first-order allpass with coefficient a, in samples.
   static double allpassDelay(double omega, double a) noexcept;
 
@@ -85,11 +81,6 @@ public:
   /// How much of the string stays audible at this pitch, 0
   /// to 1, ramped across the block as the pitch is. The noise takes the rest.
   float audibility() const noexcept { return fade; }
-
-  /// How much of itself the loop keeps each pass. A steady sine at the
-  /// string's own pitch builds up by 1 / (1 - this), which is what a string
-  /// that is driven, as opposed to struck, has to be scaled by.
-  float loopGain() const noexcept { return feedback; }
 
   /// Where a loop this many samples long stops being heard. Public for the
   /// tests, which check the fade against it.

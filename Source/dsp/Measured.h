@@ -438,17 +438,6 @@ inline const PedalRing &pedalRingAt(const std::array<PedalRing, N> &list,
   return list[(size_t)at];
 }
 
-/// The ring modulators of the semitone nearest this frequency, held beyond
-/// the recorded notes, and how many semitones above the top one it is.
-template <size_t N>
-inline const PedalRing &pedalRingFor(const std::array<PedalRing, N> &list,
-                                     double freq, double &above) noexcept {
-  return pedalRingAt(list,
-                     freq > 0.0 ? 69.0 + 12.0 * std::log2(freq / 440.0)
-                                : (double)kPedalRingLowest,
-                     above);
-}
-
 /// The levels the engine's two noise bands, below and above kPedalHissSplitHz,
 /// are set to under one recorded note, in dB per hertz against its fundamental
 /// (dBc/Hz). Between the notes they are interpolated by note, and beyond them

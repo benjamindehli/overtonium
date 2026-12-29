@@ -64,8 +64,8 @@
     {"id": "referenceHz", "name": "Reference Pitch", "type": "choice", "choices": ["A = 415 Hz", "A = 430 Hz", "A = 432 Hz", "A = 435 Hz", "A = 438 Hz", "A = 440 Hz", "A = 442 Hz", "A = 443 Hz", "A = 444 Hz", "A = 446 Hz", "A = 466 Hz"], "default": "A = 440 Hz"},
     {"id": "atSource", "name": "Aftertouch From", "type": "choice", "choices": ["Channel pressure", "Mod wheel", "Either"], "default": "Either"},
     {"id": "slideDest", "name": "Slide To", "type": "choice", "choices": ["Off", "Brightness", "Tuning"], "default": "Brightness"},
-    {"id": "lofiRate", "name": "Sample Rate", "type": "choice", "choices": ["Host", "32 kHz", "22.050 kHz", "16 kHz", "11.025 kHz", "8 kHz", "6 kHz", "4 kHz"], "default": "Host"},
-    {"id": "lofiBits", "name": "Bit Depth", "type": "choice", "choices": ["Host", "16 bit", "12 bit", "10 bit", "8 bit", "6 bit", "4 bit", "3 bit", "2 bit"], "default": "Host"},
+    {"id": "lofiRate", "name": "Sample Rate", "type": "choice", "choices": ["Host", "32 kHz", "22.050 kHz", "16 kHz", "11.025 kHz", "8 kHz", "6 kHz", "4 kHz", "2 kHz", "1 kHz"], "default": "Host"},
+    {"id": "lofiBits", "name": "Bit Depth", "type": "choice", "choices": ["Host", "16 bit", "12 bit", "10 bit", "8 bit", "6 bit", "4 bit", "3 bit", "2 bit", "1 bit"], "default": "Host"},
     {"id": "echoOn", "name": "Echo", "type": "switch", "default": "Off"},
     {"id": "echoMix", "name": "Echo Mix", "type": "continuous", "min": "0 %", "max": "100 %", "default": "25 %"},
     {"id": "echoTime", "name": "Echo Time", "type": "continuous", "min": "20.0 ms", "max": "2.00 s", "default": "350 ms"},
@@ -916,5 +916,9 @@
     {"id": "h30_sync", "name": "H30 Sync", "type": "switch", "default": "Off"},
     {"id": "h31_sync", "name": "H31 Sync", "type": "switch", "default": "Off"},
     {"id": "h32_sync", "name": "H32 Sync", "type": "switch", "default": "Off"},
-    {"id": "syncGlide", "name": "Glide Sweeps Sync", "type": "switch", "default": "Off"}
+    {"id": "syncGlide", "name": "Glide Sweeps Sync", "type": "switch", "default": "Off"},
+    {"id": "noise_glide", "name": "Noise Glide", "type": "continuous", "min": "Off", "max": "5.00 s", "default": "Off"},
+    {"id": "pmTempo", "name": "Pitch Mod Rate Follows Tempo", "type": "switch", "default": "Off"},
+    {"id": "amTempo", "name": "Amp Mod Rate Follows Tempo", "type": "switch", "default": "Off"},
+    {"id": "echoTempo", "name": "Echo Time Follows Tempo", "type": "switch", "default": "Off"}
 ]

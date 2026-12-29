@@ -13,12 +13,9 @@ void SynthEngine::prepare(double newSampleRate) {
   outputStage.prepare(sampleRate, kAliasFreeCurves);
   sympathetic.prepare(sampleRate);
 
-  // Builds the oscillator tables the first time through, which takes about
-  // eight milliseconds. Done here so the cost lands outside the audio thread,
-  // ahead of the first note.
-  (void)CharacterTables::instance();
-
-  // And the racks those circuits were built into, on the same first-read path.
+  // Builds the racks the oscillator circuits were built into on the first
+  // read, so the cost lands outside the audio thread, ahead of the first
+  // note. The voices take the oscillator tables in their own prepare.
   (void)UnitSpread::instance();
 
   // Distinct seeds so each voice draws a drift contour of its own.
@@ -38,8 +35,10 @@ void SynthEngine::prepare(double newSampleRate) {
 }
 
 void SynthEngine::reset() noexcept {
-  for (auto &v : voices)
+  for (auto &v : voices) {
     v.reset();
+    v.restartStreams();
+  }
 
   wobble.reset();
   busDrive.reset();
@@ -239,9 +238,11 @@ void SynthEngine::noteOnPerNote(int channel, int note, float velocity,
   noteOnImpl(channel, note, velocity, p);
 }
 
-void SynthEngine::legatoRelease(int note) noexcept {
+void SynthEngine::legatoRelease(int channel, int note) noexcept {
   for (int i = 0; i < legatoDepth; ++i) {
-    if (legatoHeld[(size_t)i] != note)
+    const auto &key = legatoHeld[(size_t)i];
+
+    if (key.channel != channel || key.note != note)
       continue;
 
     for (int j = i; j + 1 < legatoDepth; ++j)
@@ -250,6 +251,17 @@ void SynthEngine::legatoRelease(int note) noexcept {
     --legatoDepth;
     return;
   }
+}
+
+SynthEngine::HeldKey *SynthEngine::legatoKey(int channel, int note) noexcept {
+  for (int i = 0; i < legatoDepth; ++i) {
+    auto &key = legatoHeld[(size_t)i];
+
+    if (key.channel == channel && key.note == note)
+      return &key;
+  }
+
+  return nullptr;
 }
 
 void SynthEngine::noteOnImpl(int channel, int note, float velocity,
@@ -321,10 +333,14 @@ void SynthEngine::noteOnImpl(int channel, int note, float velocity,
   // so the envelopes carry on. The phrase ends
   // when the last key comes up.
   if (legato && polyphony <= 1) {
-    legatoRelease(note);
+    legatoRelease(channel, note);
 
-    if (legatoDepth < (int)legatoHeld.size())
-      legatoHeld[(size_t)legatoDepth++] = note;
+    if (legatoDepth < (int)legatoHeld.size()) {
+      auto &key = legatoHeld[(size_t)legatoDepth++];
+      key = HeldKey{};
+      key.channel = channel;
+      key.note = note;
+    }
 
     // Whatever is still sounding and still held carries the phrase.
     for (auto &v : voices) {
@@ -1287,7 +1303,7 @@ void SynthEngine::noteOffPerNote(int channel, int note, float lift) noexcept {
 void SynthEngine::noteOffImpl(int channel, int note, float lift) noexcept {
   // Whatever the mode, so a key pressed in mono legato and let go after
   // switching out of it is gone from the held keys when legato is on again.
-  legatoRelease(note);
+  legatoRelease(channel, note);
 
   if (legato && polyphony <= 1) {
     // Another key is still down, so the phrase moves to it. Falling back to the
@@ -1296,12 +1312,32 @@ void SynthEngine::noteOffImpl(int channel, int note, float lift) noexcept {
       for (auto &v : voices)
         if (v.isActive() && !v.isReleasing()) {
           const auto back = legatoHeld[(size_t)legatoDepth - 1];
-          const auto own = v.notePitches();
 
-          v.retune(channel, back,
-                   frequencyFor(back, legatoTemperament, legatoRoot,
+          // When the key let go was not the one sounding, the note stays as
+          // it is.
+          if (matches(v, back.channel, back.note))
+            return;
+
+          const auto own = v.notePitches();
+          const bool otherFinger = back.channel != v.getChannel();
+
+          v.retune(back.channel, back.note,
+                   frequencyFor(back.note, legatoTemperament, legatoRoot,
                                 legatoReferenceHz, legatoScale, legatoKeys,
                                 &v));
+
+          // retune clears the expression on a new channel. The held finger's
+          // own goes back on.
+          if (otherFinger) {
+            v.setNoteBend(back.bend);
+            v.setPolyPressure(back.pressure);
+
+            if (back.slid) {
+              v.setSlide(back.firstSlide);
+              v.setSlide(back.slide);
+            }
+          }
+
           v.startGlide(own, glide);
           lastNoteFrequency = v.getFrequency();
           return;
@@ -1445,18 +1481,32 @@ void SynthEngine::setPolyPressure(int note, float pressure) noexcept {
 
 void SynthEngine::setNotePressure(int channel, int note,
                                   float pressure) noexcept {
+  if (auto *key = legatoKey(channel, note))
+    key->pressure = pressure;
+
   for (auto &v : voices)
     if (matches(v, channel, note))
       v.setPolyPressure(pressure);
 }
 
 void SynthEngine::setNoteSlide(int channel, int note, float slide) noexcept {
+  if (auto *key = legatoKey(channel, note)) {
+    if (!key->slid)
+      key->firstSlide = slide;
+
+    key->slide = slide;
+    key->slid = true;
+  }
+
   for (auto &v : voices)
     if (matches(v, channel, note))
       v.setSlide(slide);
 }
 
 void SynthEngine::setNoteBend(int channel, int note, float semitones) noexcept {
+  if (auto *key = legatoKey(channel, note))
+    key->bend = semitones;
+
   for (auto &v : voices)
     if (matches(v, channel, note))
       v.setNoteBend(semitones);
@@ -1486,7 +1536,20 @@ void SynthEngine::allSoundOff() noexcept {
   for (auto &v : voices)
     v.reset();
 
+  // All Sound Off asks for silence at once, so the tails of the effects and
+  // what the bus and the output stage still hold go too.
   sympathetic.reset();
+  wobble.reset();
+  busDrive.reset();
+  outputStage.reset();
+  echo.reset();
+  bucket.reset();
+  digital.reset();
+  plate.reset();
+  spring.reset();
+  reverb.reset();
+  hissLowGain = hissHighGain = hissFirst = hissLowState = hissTopState = 0.0f;
+  heldL = heldR = 0.0f;
   legatoDepth = 0;
 
   heldBySustain.fill(false);
@@ -1502,12 +1565,32 @@ void SynthEngine::allSoundOff() noexcept {
 }
 
 namespace {
-/// Rounds to the nearest of 2^(bits-1) steps either side of zero.
+/// Rounds to the nearest of 2^(bits-1) steps either side of zero, which
+/// with zero itself makes 2^bits + 1 levels. At 1 bit it keeps the sign alone,
+/// as a 1-bit converter does: see SynthEngine::kOneBitLevel.
 ///
 /// Leaves the range unclamped. Clipping belongs to the output stage after the
 /// fader, and a quantiser that clipped would add a distortion of its own,
 /// beyond what the panel describes.
 inline void quantise(float *left, float *right, int n, int bits) noexcept {
+  if (bits == 1) {
+    // The sign alone, at a fixed level, with a signal too quiet to have one
+    // read as silence.
+    const auto sign = [](float x) {
+      if (std::abs(x) < SynthEngine::kOneBitGate)
+        return 0.0f;
+
+      return x > 0.0f ? SynthEngine::kOneBitLevel : -SynthEngine::kOneBitLevel;
+    };
+
+    for (int i = 0; i < n; ++i) {
+      left[i] = sign(left[i]);
+      right[i] = sign(right[i]);
+    }
+
+    return;
+  }
+
   const float levels = (float)(1 << (bits - 1));
   const float step = 1.0f / levels;
 
@@ -1559,10 +1642,17 @@ SynthEngine::advanceSharedModulators(int numFrames,
   const auto fill =
       [&](std::array<Lfo, kNumHarmonics + 1> &modulators,
           std::array<float, (kNumHarmonics + 1) * kModBoundaries> &table,
-          int channel, float rateHz, LfoShape shape, double offsetTurns) {
+          int channel, float rateHz, float beats, LfoShape shape,
+          double offsetTurns) {
         auto &lfo = modulators[(size_t)channel];
         const double increment = (double)rateHz / renderRate;
         const auto at = (size_t)(channel * kModBoundaries);
+
+        // On a note value while the song plays, the phase is where the song
+        // says, so a quarter note turns on every beat. The rate already
+        // matches the tempo, so within the chunk it keeps time.
+        if (beats > 0.0f && transportPlaying)
+          lfo.moveTo(sharedRandom, transportBeats / (double)beats);
 
         table[at] = lfo.value(shape, offsetTurns);
 
@@ -1578,7 +1668,7 @@ SynthEngine::advanceSharedModulators(int numFrames,
   if (p.global.pitchModInPhase) {
     for (int i = 0; i < kNumHarmonics; ++i)
       fill(pitchModulators, sharedPitch, i, p.osc[(size_t)i].pmRateHz,
-           p.osc[(size_t)i].pmShape, 0.0);
+           p.osc[(size_t)i].pmBeats, p.osc[(size_t)i].pmShape, 0.0);
 
     // The noise channel is unpitched, so its slot stays where it is.
     out.pitch = sharedPitch.data();
@@ -1587,10 +1677,10 @@ SynthEngine::advanceSharedModulators(int numFrames,
   if (p.global.ampModInPhase) {
     for (int i = 0; i < kNumHarmonics; ++i)
       fill(ampModulators, sharedAmp, i, p.osc[(size_t)i].amRateHz,
-           p.osc[(size_t)i].amShape, kAmpShapeOffset);
+           p.osc[(size_t)i].amBeats, p.osc[(size_t)i].amShape, kAmpShapeOffset);
 
     fill(ampModulators, sharedAmp, kNumHarmonics, p.noise.amRateHz,
-         p.noise.amShape, kAmpShapeOffset);
+         p.noise.amBeats, p.noise.amShape, kAmpShapeOffset);
 
     out.amp = sharedAmp.data();
   }
@@ -1611,6 +1701,9 @@ void SynthEngine::sumVoices(float *left, float *right, int numFrames,
 
     sumChunk(left + done, right + done, len, p, into, shared);
     done += len;
+
+    // The song moves on whether or not anything follows it.
+    transportBeats += (double)len * p.global.tempoBpm / (60.0 * renderRate);
   }
 }
 

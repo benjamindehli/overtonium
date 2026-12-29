@@ -1,10 +1,10 @@
-Page: Overtonium presets: the fifty-four that ship, and saving your own
+Page: Overtonium presets: the fifty-eight that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-12-16
+Last changed: 2026-12-28
 
 # Overtonium presets
 
-Fifty-four presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
+Fifty-eight presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
 
 ## Hear them played
 
@@ -47,11 +47,15 @@ Straight to one of them:
 
 ## What ships
 
-Fifty-four presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
+Fifty-eight presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
 
 Each clip plays the same thing: a spread C major chord, played a note at a time and released all at once. This makes it easy to listen through them in order. The clips are rendered by the plugin, so they always match what it does. The levels are the ones each preset sets, each at its own level. A clip downloads when you press play.
 
 Forty-five of them use one of the thirteen [oscillator characters](https://benjamindehli.github.io/overtonium/effects/#character). The character is part of the patch like everything else here, so what you hear is the preset as it ships. Keep two of them in mind while listening. Bulb is only audible when the pitch moves, and Op-amp only affects partials above a kilohertz. Both do more when you play them on a keyboard than in a clip of a held chord.
+
+**1-bit Sync**
+
+A lead through the 1-bit converter, with its first, third and sixth partials synced to the note. Two of them fall slowly in pitch while a note is held, and the sync turns the fall into a squeal sweeping through the harmonics, like pinch harmonics on a heavily distorted guitar. A short burst of noise marks the pick, with a bucket brigade echo and a room behind it. Pressing harder brings the upper partials forward over the root
 
 **2-bit Fuzz Organ**
 
@@ -105,9 +109,17 @@ A transistor combo organ on the Combo character, with one vibrato for the whole 
 
 A digital instrument played through worn analogue gear, at 16 kHz and 8 bits. The envelope delay gets longer for higher partials, so the series comes in from the bottom up. It opens in steps like a filter
 
+**Digital Bass**
+
+A bass between an FM bass and a bass guitar sampled into an old sampler. The root modulates itself, as an FM operator with feedback does, the whole voice pool runs at 8 kHz and 10 bits, so the top folds back down as aliases, and a plucked string on the noise channel gives each note the attack of a picked string. Preamp, a touch of tape echo and a small room finish it
+
 **Dire Dire EP**
 
 A soft, round electric piano of the kind used in underwater music. It is dark except for the 13th and 15th partials, which stand out from their neighbours as the tine
+
+**Distorted Reality**
+
+A gritty, orchestral ambient pad on the Combo character. The upper partials wander in pitch at random, further the higher they go, their levels drift at random, and the partials are panned hard left and right in turn. It runs through the converter at 16 kHz and 8 bits and Preamp, with the resonator ringing an octave of strings, a bucket brigade echo held close to running away, and a modulated plate
 
 **Drawbar Organ**
 
@@ -224,6 +236,10 @@ A synthetic tremolo guitar, plucked from [the string in the noise channel](https
 **Space Flute**
 
 A pan flute in the distance. The breath is on the noise channel, and the echo and the reverb give the distance
+
+**Space Koto**
+
+A koto-like pluck on the 6581 character with a stepped pad behind it. The root modulates itself for the twang, and a plucked string on the noise channel gives each note its attack. Every partial above the root jumps an octave in square steps at a rate of its own, its level stepping at random, and the octaves of the root hold on after the pluck, so the pad behind a note keeps rearranging itself. The converter at 16 kHz and 10 bits, a digital echo, a room and Cassette finish it
 
 **Sparkle Pad**
 

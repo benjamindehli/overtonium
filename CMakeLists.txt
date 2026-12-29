@@ -15,7 +15,7 @@ if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build architectures")
 endif()
 
-project(Overtonium VERSION 1.20.0 LANGUAGES C CXX)
+project(Overtonium VERSION 1.21.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -61,8 +61,8 @@ endif()
 # ------------------------------------------------------------------------------------------
 include(FetchContent)
 FetchContent_Declare(dm_plugin_core
-    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/c62d03f896e988c802ae9f66bd1d3ce3ff1ed3ac.tar.gz
-    URL_HASH SHA256=9a36696872db1a8f29826a25250b63e81607e3353fd027fe2ea59dbf322d202d)
+    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/6f4adbc0051858d5c4356ac69a4e4c572d64a743.tar.gz
+    URL_HASH SHA256=7e5a3ee58d921469f5ccb1c1bcec322e5f22ea069434137e6c399e329160295e)
 FetchContent_MakeAvailable(dm_plugin_core)
 
 # ------------------------------------------------------------------------------------------
@@ -156,6 +156,8 @@ set(OVERTONIUM_SOURCES
     Source/UI/Notice.cpp
     Source/UI/NoiseStrip.cpp
     Source/UI/KeyboardBar.cpp
+    Source/UI/KeyboardFocus.cpp
+    Source/UI/ValueKeys.cpp
     Source/UI/OptionBars.cpp
     Source/UI/SettingsMenus.cpp
     Source/UI/ShapeButton.cpp
@@ -333,13 +335,19 @@ option(OVERTONIUM_CLAP "Build a CLAP too, through clap-juce-extensions" OFF)
 
 if(OVERTONIUM_CLAP)
     FetchContent_Declare(clap_juce_extensions
-        URL      https://github.com/free-audio/clap-juce-extensions/archive/3837f4a6ed2ab0ba46aba69ae5b7041c7c64ce74.tar.gz
-        URL_HASH SHA256=b090b192db56582b77d5b6adc0999f0d5d0b88a9d80d0f92994bf267a50ad3ad
+        URL      https://github.com/free-audio/clap-juce-extensions/archive/86d8ada7fce5fb05d728f20032eb790f2a88647d.tar.gz
+        URL_HASH SHA256=3defe6209d1429450d4c78c86564fa1e06b03381308e20b9260bbd553653617e
         SOURCE_SUBDIR not-added)
     FetchContent_MakeAvailable(clap_juce_extensions)
 
     if(NOT EXISTS ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap/CMakeLists.txt OR
        NOT EXISTS ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap-helpers/CMakeLists.txt)
+        # A new extension pin unpacks over the old folder and empties these two, while their
+        # own records in the build tree still say they were fetched. Clearing the records
+        # fetches them again, so a build tree survives the pin moving.
+        file(REMOVE_RECURSE ${FETCHCONTENT_BASE_DIR}/clap-subbuild
+                            ${FETCHCONTENT_BASE_DIR}/clap_helpers-subbuild)
+
         FetchContent_Declare(clap
             URL        https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz
             URL_HASH   SHA256=30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca

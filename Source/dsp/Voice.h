@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
 #include "Drift.h"
 #include "Envelope.h"
@@ -110,7 +111,8 @@ struct SharedModulation {
 /// What a voice needs to know to glide. The engine keeps a copy so a
 /// note-off can start one too, from these stored values.
 struct GlideSettings {
-  std::array<float, kNumHarmonics> seconds{};
+  /// Each partial's time, then the noise channel's at kNumHarmonics.
+  std::array<float, kNumHarmonics + 1> seconds{};
   GlideMode mode = GlideMode::Rate;
 
   static GlideSettings of(const SynthParams &p) noexcept {
@@ -118,6 +120,8 @@ struct GlideSettings {
 
     for (int i = 0; i < kNumHarmonics; ++i)
       g.seconds[(size_t)i] = p.osc[(size_t)i].glideSeconds;
+
+    g.seconds[(size_t)kNumHarmonics] = p.noise.glideSeconds;
 
     g.mode = p.global.glideMode;
     return g;
@@ -128,10 +132,10 @@ struct GlideSettings {
 /// partials.
 class Voice {
 public:
-  /// Where each partial's note sounds, in semitones above 1 Hz. Absolute,
-  /// so a glide can start from a voice playing
-  /// a different one.
-  using Pitches = std::array<double, kNumHarmonics>;
+  /// Where each partial's note sounds, in semitones above 1 Hz, then the noise
+  /// channel's at kNumHarmonics, which its string and its KEYBOARD row follow.
+  /// Absolute, so a glide can start from a voice playing a different one.
+  using Pitches = std::array<double, kNumHarmonics + 1>;
   /// LFOs, envelope-driven gain interpolation and the Nyquist guard update once
   /// per control block. 32 frames is ~0.7 ms at
   /// 44.1 kHz.
@@ -139,7 +143,15 @@ public:
 
   /// @param seed  distinguishes this voice's random stream from its siblings.
   void prepare(double newSampleRate, uint32_t seed);
+
+  /// Silences the voice and clears what it was playing. Its random streams
+  /// carry on, so the next note drifts its own way.
   void reset() noexcept;
+
+  /// Starts every random stream again from the seed prepare was given, and
+  /// the motor's, wheels' and ring modulators' turns from zero, so two renders
+  /// of the same thing after a reset match.
+  void restartStreams() noexcept;
 
   /// Moves the voice to a different render rate and keeps it sounding. Every
   /// rate-dependent value is a coefficient recomputed from the stored rate, so
@@ -193,9 +205,9 @@ public:
   /// finished and left only its frequency behind.
   static Pitches uniformPitches(double frequency) noexcept;
 
-  /// Sets every partial gliding from where it was to this voice's note, each
-  /// over its own channel's time. Call after the note has been set. A channel
-  /// with a glide time of zero sounds at the note at once.
+  /// Sets every partial and the noise channel gliding from where it was to this
+  /// voice's note, each over its own channel's time. Call after the note has
+  /// been set. A channel with a glide time of zero sounds at the note at once.
   void startGlide(const Pitches &from, const GlideSettings &glide) noexcept;
 
   double getFrequency() const noexcept { return baseFreq; }
@@ -249,6 +261,10 @@ public:
   /// The louder of that and the Karplus-Strong string as heard, which rings
   /// on long after the burst that strikes it. For the meter.
   float getNoiseMeterPeak() const noexcept { return noiseMeterPeak; }
+
+  /// The pitch of the noise channel's string in the last block, its glide
+  /// included, or zero while the string is off. See Noise::lastFreq.
+  double getStringFrequency() const noexcept { return noise.lastFreq; }
 
   /// Where each partial's envelope stands, signed by which half of it is
   /// running: positive on the way in, negative once the key is up.
@@ -531,6 +547,11 @@ private:
     /// Partial::lastFreq.
     double lastFreq = 0.0;
 
+    /// What is left of its glide and how far it moves a block, as a partial's.
+    /// Its string and its KEYBOARD row follow it. See Voice::startGlide.
+    double glideSemis = 0.0;
+    double glideStep = 0.0;
+
     /// The same two as a partial's. See Partial::lastRingDepth and
     /// Partial::lastSourceGain.
     float lastRingDepth = 0.0f;
@@ -608,6 +629,14 @@ private:
   double retuneStep = 0.0;
   int midiNote = -1;
   int midiChannel = 0;
+
+  /// The seed prepare was given. reset starts every stream below from it.
+  uint32_t randomSeed = 1u;
+
+  /// The oscillator tables, shared with every other voice and taken in
+  /// prepare, so they are built before the first note and freed with the
+  /// last voice.
+  std::shared_ptr<const CharacterTables> tables;
 
   Xorshift rng;
 

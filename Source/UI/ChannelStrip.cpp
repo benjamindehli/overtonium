@@ -5,6 +5,7 @@
 
 #include "../PluginParameters.h"
 #include "LookAndFeel.h"
+#include "SettingsMenus.h"
 
 namespace ovt::ui {
 
@@ -89,7 +90,7 @@ void SplitLamp::resized() {
 }
 
 void SplitLamp::paint(juce::Graphics &g) {
-  if (isOpaque()) {
+  if (isOpaque() && !paintBackdropFromParent(*this, g)) {
     g.setColour(backdrop);
     g.fillRect(getLocalBounds());
   }
@@ -186,7 +187,13 @@ void ActivityNeedle::showCentre(bool show) {
 void ActivityNeedle::paint(juce::Graphics &g) {
   const auto bounds = getLocalBounds().toFloat();
 
-  if (isOpaque()) {
+  // On a lit panel, the picture of the panel behind the needle, drawn here and
+  // again inside the slot.
+  const auto behind = isOpaque() ? backdropFromParent(*this, g) : juce::Image();
+
+  if (behind.isValid()) {
+    g.drawImage(behind, bounds);
+  } else if (isOpaque()) {
     g.setColour(backdrop);
     g.fillRect(bounds);
   }
@@ -203,10 +210,21 @@ void ActivityNeedle::paint(juce::Graphics &g) {
   // A slot milled across the strip. The inset leaves room for its lip.
   paintRecess(g, track, height * 0.35f);
 
-  // Blended against the backdrop, so it covers the shadow under the slot.
-  g.setColour(isOpaque() ? backdrop.interpolatedWith(colour, 0.16f)
+  // The slot's outline, which the needle and the centre mark stay inside, so
+  // neither pokes past the rounded ends.
+  juce::Path slot;
+  slot.addRoundedRectangle(track, height * 0.35f);
+
+  // Blended against the backdrop. A lit panel's backdrop varies with the
+  // light, so there the slot takes the backdrop's colour averaged over it,
+  // which keeps the light and leaves out the panel's texture.
+  const auto ground =
+      behind.isValid() ? averageColour(behind, bounds, track) : backdrop;
+  g.setColour(isOpaque() ? ground.interpolatedWith(colour, 0.16f)
                          : colour.withAlpha(0.16f));
   g.fillRoundedRectangle(track, height * 0.35f);
+
+  g.reduceClipRegion(slot);
 
   // Centre, so sharp and flat mean something when the needle is near it.
   if (centreMark) {
@@ -313,10 +331,12 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
 
   // With Fall or Rise, RATE is the time the curve takes, one period of the
   // rate, which is what its popup shows. The host still shows the hertz it
-  // stores.
+  // stores. Following the tempo, the note value is the time as well as the
+  // period, so the parameter's own reading says it.
   pmRate.textFromValueFunction =
       [this, hertz = pmRate.textFromValueFunction](double value) {
-        if (pmShape.selectedOneShot() >= 0)
+        if (pmShape.selectedOneShot() >= 0 &&
+            !settings::isOn(apvts, params::pmTempoId))
           return params::oneShotTimeText((float)value);
 
         return hertz != nullptr ? hertz(value) : juce::String(value);
@@ -406,6 +426,12 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
              intervalName(info.pitchClass) + "\n" +
              juce::String(info.etSemitones) +
              " semitones above the played note\n" + tuning);
+
+  // Last, after the readings STRIKE and the pitch modulation knobs set for
+  // themselves.
+  for (int r = 0; r < kNumRoles; ++r)
+    if (auto *slider = sliderForRole((Role)r))
+      showMacroInReading(*slider);
 }
 
 void ChannelStrip::setUpKnob(LinkableSlider &s, Role role, juce::Colour fill) {
@@ -640,7 +666,8 @@ LinkableSlider *ChannelStrip::sliderForRole(Role role) {
   }
 }
 
-void ChannelStrip::setMacroTint(Role role, juce::Colour tint, float result) {
+void ChannelStrip::setMacroTint(Role role, juce::Colour tint, float result,
+                                int number) {
   const auto at = (size_t)role;
 
   if (at >= macroTint.size())
@@ -654,13 +681,14 @@ void ChannelStrip::setMacroTint(Role role, juce::Colour tint, float result) {
   const bool sameColour = macroTint[at] == tint;
   const bool sameResult = std::abs(macroResult[at] - result) < 1.0e-4f;
 
-  if (sameColour && sameResult)
+  if (sameColour && sameResult && macroNumber[at] == number)
     return;
 
   macroTint[at] = tint;
   macroResult[at] = result;
+  macroNumber[at] = number;
 
-  applyMacroTint(*slider, tint, result);
+  applyMacroTint(*slider, tint, result, number);
 }
 
 void ChannelStrip::setLinkGlow(Role role, float amount, bool accent) {
@@ -694,6 +722,10 @@ void ChannelStrip::paint(juce::Graphics &g) {
 
   paintChannelBackground(*this, g, bounds, colours::channel);
 
+  // The light the knobs and lamps give off, under them. Controls scrolled
+  // under the header give none.
+  paintControlLight(*this, g, &headerCap);
+
   const auto rows =
       layoutRows(bounds.reduced(kStripPadX, kStripPadY), collapsed, scroll);
 
@@ -705,9 +737,11 @@ void ChannelStrip::paint(juce::Graphics &g) {
 
 void ChannelStrip::paintHeaderBand(juce::Graphics &g) {
   // The column's own background first, so the cap is opaque. Drawn for the
-  // whole strip and clipped to the cap, so it matches the strip exactly.
+  // whole strip and clipped to the cap, so it matches the strip exactly. The
+  // light of the knobs below reaches up into it the same way.
   const auto bounds = getLocalBounds();
   paintChannelBackground(*this, g, bounds, colours::channel);
+  paintControlLight(*this, g, &headerCap);
 
   const auto rows =
       layoutRows(bounds.reduced(kStripPadX, kStripPadY), collapsed, scroll);

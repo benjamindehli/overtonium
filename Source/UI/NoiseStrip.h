@@ -58,7 +58,7 @@ public:
 
   /// As ChannelStrip::setMacroTint, for the rows the noise channel has. A
   /// role it lacks is ignored.
-  void setMacroTint(Role, juce::Colour, float result);
+  void setMacroTint(Role, juce::Colour, float result, int number);
 
   /// The knob for a role, or nullptr for one the noise channel lacks. The
   /// tuning row's knob is COLOUR, which stays outside the macros' reach, so it
@@ -91,21 +91,21 @@ private:
 
   const juce::Colour colour;
 
-  juce::Slider colourKnob, strike, delay, attack, decay, sustain, swell,
+  // The core's slider, which leaves a right-click to the strip for its menu.
+  LinkableSlider colourKnob, strike, delay, attack, decay, sustain, swell,
       offLevel, release, amRate, amDepth, velocity, keyboard, aftertouch, pan,
       volume;
 
-  /// The string the noise strikes, in the rows a partial's pitch modulation
-  /// takes. Each has its own caption, since the gutter names those rows for
-  /// the partials.
-  juce::Slider stringAmount, stringDecay, stringDamp, stringPoint;
-  std::array<juce::Rectangle<int>, 4> stringCaptions{};
+  /// The string the noise strikes and its glide, under the colour knob in the
+  /// rows a partial's tuning and pitch modulation take. Each of the six has
+  /// its own caption, since the gutter names those rows for the partials.
+  LinkableSlider stringAmount, stringDecay, stringDamp, stringPoint, glide;
+  std::array<juce::Rectangle<int>, 6> captions{};
   /// The tremolo's shape.
   ShapeButton amShape;
 
   MuteSoloButton muteButton, soloButton;
-  /// COLOUR is a word, so it is a label. The level is drawn as a partial's is.
-  juce::Label colourReadout;
+  /// The level, drawn as a partial's is.
   SegmentDisplay levelReadout{{}};
   LevelMeter meter;
   ActivityLamp envLamp, keyOffLamp, tremoloLamp;

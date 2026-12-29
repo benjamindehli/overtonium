@@ -22,6 +22,7 @@
 #include <string>
 #include <thread>
 #include <tuple>
+#include <typeinfo>
 #include <vector>
 
 #include "ChannelCopy.h"
@@ -49,6 +50,7 @@
 #include "dm/dsp/OutputStage.h"
 #include "dsp/Exact.h"
 #include "dsp/TapeEcho.h"
+#include "dsp/Tempo.h"
 
 namespace {
 
@@ -115,8 +117,16 @@ int presetIndex(const juce::String &name) {
 
 /// The plugin's window, made as a host makes it.
 std::unique_ptr<OvertoniumEditor> openEditor(OvertoniumProcessor &p) {
-  return std::unique_ptr<OvertoniumEditor>(
+  auto editor = std::unique_ptr<OvertoniumEditor>(
       dynamic_cast<OvertoniumEditor *>(p.createEditor()));
+
+  // On a machine that has never been asked, the window opens with the update
+  // question over it, which takes the keys. Put away unanswered, so the
+  // machine's settings stay as they were found.
+  if (editor != nullptr)
+    editor->updateNotice().setVisible(false);
+
+  return editor;
 }
 
 /// Every component of one kind under `root`, in the order they were added,
@@ -212,8 +222,8 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
       {ovt::params::polyphonyId, 8},    {ovt::params::characterId, 14},
       {ovt::params::temperamentId, 10}, {ovt::params::tuningRootId, 12},
       {ovt::params::referenceHzId, 11}, {ovt::params::atSourceId, 3},
-      {ovt::params::slideDestId, 3},    {ovt::params::lofiRateId, 8},
-      {ovt::params::lofiBitsId, 9},     {ovt::params::echoTypeId, 3},
+      {ovt::params::slideDestId, 3},    {ovt::params::lofiRateId, 10},
+      {ovt::params::lofiBitsId, 10},    {ovt::params::echoTypeId, 3},
       {ovt::params::reverbTypeId, 3},   {ovt::params::glideTriggerId, 2},
       {ovt::params::glideModeId, 2},    {ovt::params::clipTypeId, 9},
   };
@@ -572,6 +582,332 @@ void testGlideControls(OvertoniumProcessor &p) {
   p.applyFactoryPreset(presetIndex("Init"));
 }
 
+/// The noise channel's glide: a parameter of its own, off by default, which
+/// reaches the engine, a macro on the Glide row and the glide menu. A session
+/// or preset file from before it gives it partial 1's glide time, which the
+/// string followed then, and the two factory presets that glide partial 1
+/// with the string up give it the same.
+void testTempoFollowing(OvertoniumProcessor &p) {
+  section("Following the tempo");
+
+  namespace pp = ovt::params;
+
+  p.applyFactoryPreset(presetIndex("Init"));
+
+  auto *pmSwitch = p.apvts.getParameter(pp::pmTempoId);
+  auto *amSwitch = p.apvts.getParameter(pp::amTempoId);
+  auto *echoSwitch = p.apvts.getParameter(pp::echoTempoId);
+
+  check(pmSwitch != nullptr && amSwitch != nullptr && echoSwitch != nullptr &&
+            pmSwitch->getValue() < 0.5f && amSwitch->getValue() < 0.5f &&
+            echoSwitch->getValue() < 0.5f &&
+            pmSwitch->getName(100) == "Pitch Mod Rate Follows Tempo" &&
+            amSwitch->getName(100) == "Amp Mod Rate Follows Tempo" &&
+            echoSwitch->getName(100) == "Echo Time Follows Tempo",
+        "three switches, named for the host, off in Init");
+
+  check(pp::valueInOlderFiles(pp::pmTempoId) == 0.0f &&
+            pp::valueInOlderFiles(pp::amTempoId) == 0.0f &&
+            pp::valueInOlderFiles(pp::echoTempoId) == 0.0f,
+        "and off for a session or preset saved before they existed");
+
+  if (pmSwitch == nullptr || amSwitch == nullptr || echoSwitch == nullptr)
+    return;
+
+  auto *rate = dynamic_cast<juce::RangedAudioParameter *>(
+      p.apvts.getParameter(pp::oscParamId(pp::pmRateSuffix, 4)));
+  auto *tremolo = dynamic_cast<juce::RangedAudioParameter *>(
+      p.apvts.getParameter(pp::oscParamId(pp::amRateSuffix, 4)));
+  auto *noiseTremolo = dynamic_cast<juce::RangedAudioParameter *>(
+      p.apvts.getParameter(pp::noiseParamId(pp::amRateSuffix)));
+  auto *time = dynamic_cast<juce::RangedAudioParameter *>(
+      p.apvts.getParameter(pp::echoTimeId));
+
+  check(rate != nullptr && tremolo != nullptr && noiseTremolo != nullptr &&
+            time != nullptr,
+        "the RATE and TIME parameters are there");
+
+  if (rate == nullptr || tremolo == nullptr || noiseTremolo == nullptr ||
+      time == nullptr)
+    return;
+
+  // In the middle of the quarter note's step, and of the dotted eighth's.
+  const auto quarter = 7.5f / 16.0f;
+  const auto dottedEighth = 7.5f / 14.0f;
+  rate->setValueNotifyingHost(quarter);
+  tremolo->setValueNotifyingHost(quarter);
+  noiseTremolo->setValueNotifyingHost(quarter);
+  time->setValueNotifyingHost(dottedEighth);
+
+  const auto hertzReading = rate->getText(quarter, 100);
+  check(hertzReading.endsWith(" Hz"),
+        "off, RATE reads in hertz (" + hertzReading.toStdString() + ")");
+
+  const auto snapshot = [&p](double bpm) {
+    ovt::SynthParams out;
+    p.parameters().snapshot(out, 0.0f);
+    ovt::tempo::follow(out, bpm);
+    return out;
+  };
+
+  const auto hertzBefore = snapshot(120.0).osc[4].pmRateHz;
+
+  pmSwitch->setValueNotifyingHost(1.0f);
+  amSwitch->setValueNotifyingHost(1.0f);
+  echoSwitch->setValueNotifyingHost(1.0f);
+
+  check(rate->getText(quarter, 100) == "1/4" &&
+            tremolo->getText(quarter, 100) == "1/4" &&
+            noiseTremolo->getText(quarter, 100) == "1/4" &&
+            time->getText(dottedEighth, 100) == "1/8 dotted",
+        "on, the same knobs read as note values (" +
+            rate->getText(quarter, 100).toStdString() + ", " +
+            time->getText(dottedEighth, 100).toStdString() + ")");
+
+  const auto at90 = snapshot(90.0);
+  check(std::abs(at90.osc[4].pmRateHz - 1.5f) < 1.0e-4f &&
+            std::abs(at90.osc[4].amRateHz - 1.5f) < 1.0e-4f &&
+            std::abs(at90.noise.amRateHz - 1.5f) < 1.0e-4f &&
+            std::abs(at90.echo.timeSeconds - 0.5f) < 1.0e-4f,
+        "and play at the host's tempo: a quarter note at 90 BPM is 1.5 Hz and "
+        "a dotted eighth 500 ms (" +
+            std::to_string(at90.osc[4].pmRateHz) + " Hz, " +
+            std::to_string(at90.echo.timeSeconds) + " s)");
+
+  // A macro on RATE moves the knob's travel, so it steps through the note
+  // values. Row 3 is pitch mod rate.
+  const auto setPlain = [&p](const juce::String &id, float plain) {
+    if (auto *q = p.apvts.getParameter(id))
+      q->setValueNotifyingHost(q->convertTo0to1(plain));
+  };
+  setPlain(pp::macroRowId(0), 3.0f);
+  setPlain(pp::macroAmountId(0), 3.0f / 16.0f);
+  const auto moved = snapshot(120.0).osc[4].pmRateHz;
+  check(std::abs(moved - 4.0f) < 1.0e-4f,
+        "a macro on RATE steps through the note values, three steps from a "
+        "quarter note to an eighth (" +
+            std::to_string(moved) + " Hz)");
+  setPlain(pp::macroRowId(0), 0.0f);
+  setPlain(pp::macroAmountId(0), 0.0f);
+
+  // The strip's popup reads the parameter, with Fall's time as a note value
+  // too.
+  {
+    auto base = openEditor(p);
+    auto *editor = base.get();
+
+    auto *knob = editor != nullptr
+                     ? dynamic_cast<juce::Slider *>(ovt::ui::learn::controlFor(
+                           *editor, pp::oscParamId(pp::pmRateSuffix, 4)))
+                     : nullptr;
+
+    check(knob != nullptr && knob->getTextFromValue(knob->getValue()) == "1/4",
+          "the knob's popup shows the note value (" +
+              (knob != nullptr
+                   ? knob->getTextFromValue(knob->getValue()).toStdString()
+                   : std::string("no knob")) +
+              ")");
+
+    // The switches on the panel: a crotchet beside each rate caption, and an
+    // item in the echo menu that turns TIME's caption into BEAT.
+    const auto gutters = descendantsOf<RowGutter>(*editor);
+    const auto gutterSwitch = [&gutters](const char *id) {
+      return gutters.empty() ? nullptr
+                             : dynamic_cast<ovt::ui::ScreenSwitch *>(
+                                   gutters.front()->findChildWithID(id));
+    };
+    auto *pitchLamp = gutterSwitch("pitchTempo");
+    auto *ampLamp = gutterSwitch("ampTempo");
+
+    check(pitchLamp != nullptr && ampLamp != nullptr &&
+              pitchLamp->getToggleState() && ampLamp->getToggleState() &&
+              pitchLamp->getTitle() == "Pitch modulation rate follows tempo" &&
+              ampLamp->getTitle() == "Amp modulation rate follows tempo" &&
+              pitchLamp->isVisible() && ampLamp->isVisible(),
+          "a lit switch beside each rate caption, named for a screen reader");
+
+    if (pitchLamp != nullptr) {
+      p.undo().clearUndoHistory();
+      pitchLamp->onClick();
+      check(pmSwitch->getValue() < 0.5f && !pitchLamp->getToggleState() &&
+                p.undo().canUndo(),
+            "clicking it turns the pitch rate back to hertz, as an undo step");
+      pitchLamp->onClick();
+    }
+
+    auto *bar = findTopBar(*editor);
+    const auto timeCaption = [bar]() -> juce::String {
+      if (bar != nullptr)
+        for (auto *child : bar->getChildren())
+          if (auto *k = dynamic_cast<ovt::ui::LabelledKnob *>(child))
+            if (k->slider.getTitle() == "Echo time")
+              return k->getCaption();
+      return {};
+    };
+
+    if (bar != nullptr) {
+      bar->updatePanelReadouts(48000.0);
+      auto menu = bar->buildEchoMenu();
+      int item = 0;
+      bool ticked = false;
+      for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        if (it.getItem().text == "Time follows tempo") {
+          item = it.getItem().itemID;
+          ticked = it.getItem().isTicked;
+        }
+
+      check(item != 0 && ticked && timeCaption() == "BEAT",
+            "the echo menu ticks Time follows tempo, and TIME reads BEAT (" +
+                timeCaption().toStdString() + ")");
+
+      bar->chooseEcho(item);
+      bar->updatePanelReadouts(48000.0);
+      check(echoSwitch->getValue() < 0.5f && timeCaption() == "TIME",
+            "choosing it again turns it off, and the caption says TIME");
+      bar->chooseEcho(item);
+    } else {
+      check(false, "the editor has a top bar");
+    }
+  }
+
+  pmSwitch->setValueNotifyingHost(0.0f);
+  amSwitch->setValueNotifyingHost(0.0f);
+  echoSwitch->setValueNotifyingHost(0.0f);
+
+  const auto back = snapshot(90.0);
+  check(std::abs(back.osc[4].pmRateHz - hertzBefore) < 1.0e-5f &&
+            back.osc[4].pmBeats <= 0.0f && back.echo.beats <= 0.0f,
+        "and turned off, the knob is back at the hertz it stood at");
+
+  p.applyFactoryPreset(presetIndex("Init"));
+}
+
+void testNoiseGlide(OvertoniumProcessor &p) {
+  section("The noise channel's glide");
+
+  namespace pp = ovt::params;
+
+  p.applyFactoryPreset(presetIndex("Init"));
+
+  const auto noiseId = pp::noiseParamId(pp::glideSuffix);
+  const auto firstId = pp::oscParamId(pp::glideSuffix, 0);
+
+  auto *noise =
+      dynamic_cast<juce::RangedAudioParameter *>(p.apvts.getParameter(noiseId));
+  auto *first =
+      dynamic_cast<juce::RangedAudioParameter *>(p.apvts.getParameter(firstId));
+
+  check(noise != nullptr && first != nullptr &&
+            noise->getName(100) == "Noise Glide" &&
+            noise->getText(noise->getDefaultValue(), 100) == "Off" &&
+            std::abs(noise->getNormalisableRange().end -
+                     first->getNormalisableRange().end) < 1.0e-6f,
+        "the noise channel has a glide time, Off by default, with a partial's "
+        "range");
+  if (noise == nullptr || first == nullptr)
+    return;
+
+  const auto plainOf = [](juce::RangedAudioParameter *q) {
+    return q->convertFrom0to1(q->getValue());
+  };
+  const auto setPlain = [](juce::RangedAudioParameter *q, float plain) {
+    q->setValueNotifyingHost(q->convertTo0to1(plain));
+  };
+  const auto snapshot = [&p] {
+    ovt::SynthParams out;
+    p.parameters().snapshot(out, 0.0f);
+    return out;
+  };
+
+  setPlain(noise, 0.3f);
+  check(std::abs(snapshot().noise.glideSeconds - 0.3f) < 0.01f,
+        "and it reaches the engine");
+
+  // A macro on the Glide row on All channels takes the noise channel too.
+  setPlain(noise, 0.0f);
+  const auto set = [&p](const juce::String &id, float plain) {
+    if (auto *q = p.apvts.getParameter(id))
+      q->setValueNotifyingHost(q->convertTo0to1(plain));
+  };
+  set(pp::macroRowId(0), 2.0f);
+  set(pp::macroScopeId(0), (float)(int)pp::MacroScope::AllChannels);
+  set(pp::macroAmountId(0), 0.5f);
+  const auto macroed = snapshot().noise.glideSeconds;
+  set(pp::macroAmountId(0), 0.0f);
+  set(pp::macroRowId(0), 0.0f);
+  set(pp::macroScopeId(0), (float)(int)pp::MacroScope::All);
+
+  check(pp::noiseMacroParamId(2) == noiseId && macroed > 0.01f,
+        "a macro on the Glide row moves it (" + std::to_string(macroed) +
+            " s)");
+
+  juce::PopupMenu menu;
+  check(ovt::ui::glide::appendItems(menu, p.apvts, noiseId),
+        "and its knob's menu carries the glide switches");
+
+  // A session from before it existed. Partial 1 glides, and the instance has
+  // the noise channel's glide somewhere else.
+  setPlain(first, 0.25f);
+  setPlain(noise, 0.0f);
+
+  juce::MemoryBlock saved;
+  p.getStateInformation(saved);
+
+  auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(),
+                                                    (int)saved.getSize());
+  juce::XmlElement *gone = nullptr;
+  if (xml != nullptr)
+    for (auto *child : xml->getChildIterator())
+      if (child->getStringAttribute("id") == noiseId)
+        gone = child;
+
+  check(gone != nullptr, "an old session can be made from a new one");
+  if (xml == nullptr || gone == nullptr)
+    return;
+
+  xml->removeChildElement(gone, true);
+  juce::MemoryBlock older;
+  juce::AudioProcessor::copyXmlToBinary(*xml, older);
+
+  setPlain(noise, 0.9f);
+  p.setStateInformation(older.getData(), (int)older.getSize());
+
+  check(std::abs(plainOf(noise) - 0.25f) < 1.0e-3f,
+        "a session from before it gives it partial 1's glide time (" +
+            std::to_string(plainOf(noise)) + " s)");
+
+  // And a preset file from before it.
+  if (auto file = ovt::presets::capture(p.apvts, "Then")) {
+    for (auto *child : file->getChildWithTagNameIterator("PARAM"))
+      if (child->getStringAttribute("id") == noiseId) {
+        file->removeChildElement(child, true);
+        break;
+      }
+
+    setPlain(noise, 0.9f);
+    ovt::presets::restore(p.apvts, *file);
+
+    check(std::abs(plainOf(noise) - 0.25f) < 1.0e-3f,
+          "so does a preset file from before it (" +
+              std::to_string(plainOf(noise)) + " s)");
+  } else {
+    check(false, "a preset can be captured");
+  }
+
+  // The factory presets that glide partial 1 with the string up keep the
+  // string's glide where it was.
+  bool kept = true;
+  for (const auto *name : {"2MuchModulation", "8-bit Choir"}) {
+    p.applyFactoryPreset(presetIndex(name));
+    kept &= plainOf(noise) > 0.0f &&
+            std::abs(plainOf(noise) - plainOf(first)) < 1.0e-4f;
+  }
+  check(kept, "2MuchModulation and 8-bit Choir give it partial 1's glide");
+
+  p.applyFactoryPreset(presetIndex("Init"));
+  check(plainOf(noise) < 1.0e-6f, "and Init puts it back to Off");
+}
+
 /// The ATTACK row reaching below its shortest time into where a partial starts
 /// in its cycle. The sound is measured in the DSP suite. This holds the
 /// parameter to it: what it reads, what typing into it does, that the range
@@ -637,6 +973,60 @@ void testAttackReachesIntoThePhase(OvertoniumProcessor &p) {
             readout.endsWith("ms"),
         "the strike readout names the phase at the hard end (" +
             readout.toStdString() + ")");
+}
+
+/// While the host bypasses the plugin, a key let go still releases its note,
+/// and a key pressed plays nothing once the bypass ends. Covers MIDI from the
+/// host and the computer keyboard queue.
+void testBypassLetsNotesGo() {
+  section("A bypassed plugin still lets go of its notes");
+
+  const auto owner = std::make_unique<OvertoniumProcessor>();
+  auto &p = *owner;
+  p.prepareToPlay(48000.0, 512);
+
+  juce::AudioBuffer<float> buffer(2, 512);
+
+  const auto bypassed = [&](juce::MidiBuffer midi) {
+    buffer.clear();
+    p.processBlockBypassed(buffer, midi);
+    return buffer.getMagnitude(0, 512) <= 0.0f &&
+           buffer.getMagnitude(1, 512) <= 0.0f;
+  };
+
+  // Eight seconds, so any release has run out.
+  const auto settle = [&] { renderBlocks(p, 750, 512); };
+
+  renderBlocks(p, 10, 512, noteOnAt(60, 0.8f, 0));
+  check(p.getActiveVoiceCount() == 1, "the held key is sounding");
+
+  juce::MidiBuffer up;
+  up.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+  check(bypassed(up), "a bypassed block is silent");
+
+  settle();
+  check(p.getActiveVoiceCount() == 0,
+        "a key let go during the bypass has stopped once it ends");
+
+  check(bypassed(noteOnAt(64, 0.8f, 0)),
+        "a note-on during the bypass is silent");
+  settle();
+  check(p.getActiveVoiceCount() == 0,
+        "a key pressed during the bypass plays nothing once it ends");
+
+  // The same through the computer keyboard.
+  p.queueKeyboardNote(62, 100);
+  renderBlocks(p, 10, 512);
+  check(p.getActiveVoiceCount() == 1, "a computer key is sounding");
+
+  p.queueKeyboardNote(62, 0);
+  p.queueKeyboardNote(65, 100);
+  check(bypassed({}), "the bypassed block with computer keys is silent");
+
+  settle();
+  check(
+      p.getActiveVoiceCount() == 0,
+      "computer keys let go or pressed during the bypass are silent after it");
 }
 
 /// Legato as a switch beside the voice count, and the polyphony list's old
@@ -710,10 +1100,10 @@ void testKeyboardRowParameters(OvertoniumProcessor &p) {
   ids.push_back(noiseParamId(keySuffix));
 
   // On the end of the list when they came, so automation already written
-  // keeps its place, and only Follow MTS-ESP, the SYNC switches and Glide
-  // Sweeps Sync after them.
+  // keeps its place, and only Follow MTS-ESP, the SYNC switches, Glide Sweeps
+  // Sync, Noise Glide and the three tempo switches after them.
   const auto &all = p.getParameters();
-  const int after = 1 + ovt::kNumHarmonics + 1;
+  const int after = 1 + ovt::kNumHarmonics + 1 + 1 + 3;
   int onTheEnd = 0;
 
   for (size_t i = 0; i < ids.size(); ++i) {
@@ -1346,10 +1736,12 @@ void testParameterWiring(OvertoniumProcessor &p) {
   // And six for each macro: the amount, the row it reaches, the channels it
   // reaches, how it is shared out, the channel a taper leans on, and its
   // colour. Then the velocity curve, the keyboard row on every channel and on
-  // noise, Follow MTS-ESP, SYNC on every partial, and Glide Sweeps Sync.
+  // noise, Follow MTS-ESP, SYNC on every partial, Glide Sweeps Sync, the
+  // noise channel's glide, and the three tempo switches.
   const int expected = ovt::kNumHarmonics * 23 + 20 + 18 + 10 + 4 + 2 + 1 + 1 +
                        1 + 1 + 4 + 4 + ovt::params::kNumMacros * 6 + 1 +
-                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics + 1;
+                       ovt::kNumHarmonics + 1 + 1 + ovt::kNumHarmonics + 1 + 1 +
+                       3;
 
   // No stack defaults to on. Asked of the parameter's default, so the answer
   // holds whatever an earlier test left in the tree.
@@ -2814,6 +3206,94 @@ void testMacrosMoveAWholeRow(OvertoniumProcessor &p) {
         set(ovt::params::macroColourId(0), 0.0f);
       }
 
+      // ---- and its reading names the macro ------------------------------
+      //
+      // The colour is never the only sign of which macro drives a control.
+      // The reading, which the value bubble shows and a screen reader reads
+      // as the value, carries the macro's number. Still macro 1 on decay, on
+      // All partials, now wearing None.
+      {
+        const auto sliderFor = [&](const juce::String &id) {
+          return dynamic_cast<juce::Slider *>(
+              ovt::ui::learn::controlFor(*editor, id));
+        };
+
+        auto *decay =
+            sliderFor(ovt::params::oscParamId(ovt::params::decaySuffix, 0));
+        auto *strike =
+            sliderFor(ovt::params::oscParamId(ovt::params::strikeSuffix, 0));
+        auto *noiseDecay =
+            sliderFor(ovt::params::noiseParamId(ovt::params::decaySuffix));
+
+        const auto reads = [](juce::Slider *s) {
+          return s != nullptr ? s->getTextFromValue(s->getValue())
+                              : juce::String();
+        };
+
+        check(decay != nullptr && strike != nullptr && noiseDecay != nullptr,
+              "the decay, strike and noise decay knobs are there");
+
+        if (decay != nullptr && strike != nullptr && noiseDecay != nullptr) {
+          editor->followMacroTints();
+
+          check(reads(decay).endsWith(", Macro 1"),
+                "a knob a macro drives names the macro in its reading, even "
+                "with the macro wearing None (" +
+                    reads(decay).toStdString() + ")");
+
+          set(ovt::params::macroColourId(0), 1.0f);
+          editor->followMacroTints();
+
+          check(reads(decay).endsWith(", Macro 1"),
+                "and with a colour (" + reads(decay).toStdString() + ")");
+
+          // A screen reader hears the same text: JUCE's slider handler reads
+          // its value through getTextFromValue. The handler is only made for a
+          // component on a real window, which this test has none of.
+
+          // STRIKE sets a reading of its own, which keeps its words and gains
+          // the macro's.
+          const auto plain = reads(strike);
+          const int strikeRow = 6;
+
+          set(ovt::params::macroRowId(1), (float)strikeRow);
+          editor->followMacroTints();
+
+          check(!plain.contains("Macro") &&
+                    reads(strike) == plain + ", Macro 2",
+                "a knob with a reading of its own keeps it and adds the "
+                "macro (" +
+                    reads(strike).toStdString() + ")");
+
+          check(!reads(noiseDecay).contains("Macro"),
+                "a macro on All partials leaves the noise knob's reading "
+                "alone (" +
+                    reads(noiseDecay).toStdString() + ")");
+
+          set(ovt::params::macroScopeId(0),
+              (float)(int)ovt::params::MacroScope::AllChannels);
+          editor->followMacroTints();
+
+          check(reads(noiseDecay).endsWith(", Macro 1"),
+                "and on All channels names it there too (" +
+                    reads(noiseDecay).toStdString() + ")");
+
+          set(ovt::params::macroRowId(0), 0.0f);
+          set(ovt::params::macroRowId(1), 0.0f);
+          editor->followMacroTints();
+
+          check(!reads(decay).contains("Macro") && reads(strike) == plain &&
+                    !reads(noiseDecay).contains("Macro"),
+                "and letting go takes the macro out of the reading (" +
+                    reads(decay).toStdString() + ")");
+
+          set(ovt::params::macroRowId(0), (float)decayRow);
+          set(ovt::params::macroScopeId(0),
+              (float)(int)ovt::params::MacroScope::All);
+          set(ovt::params::macroColourId(0), 0.0f);
+        }
+      }
+
       set(ovt::params::macroAmountId(0), 0.0f);
       set(ovt::params::macroRowId(0), 0.0f);
       set(ovt::params::macroCurveId(0), 0.0f);
@@ -3579,6 +4059,22 @@ void testMpe(OvertoniumProcessor &p) {
 
     check(std::abs(bent - wanted) < 4.0,
           "and the wheel bends it by what the bend range says");
+
+    // BEND moved while MPE is on reaches the master channel too, and the held
+    // note follows it without a new bend message.
+    setParam(ovt::params::bendRangeId, 7.0f);
+    play(16, {});
+
+    const auto wider = measureHz();
+    const auto wantedWider = 440.0 * std::exp2(7.0 / 12.0);
+
+    check(std::abs(wider - wantedWider) < 6.0,
+          "BEND changed under MPE moves the wheel's reach with it (" +
+              std::to_string(wider) + " Hz, wanted " +
+              std::to_string(wantedWider) + ")");
+
+    setParam(ovt::params::bendRangeId, 2.0f);
+    play(2, {});
 
     panic();
   }
@@ -5112,6 +5608,38 @@ void testChannelHover(OvertoniumProcessor &p) {
 
     check(!nz.isHovered() && litCount() == 0,
           "and it lets go too (" + std::to_string(litCount()) + ")");
+
+    // The noise channel's mute and solo buttons open their own menus, so the
+    // channel leaves the MIDI Learn menu closed over them, as a channel does.
+    // A knob's right-click still asks for it.
+    {
+      auto learn = nz.onLearnRequested;
+      int asked = 0;
+      nz.onLearnRequested = [&asked](const juce::String &) { ++asked; };
+
+      auto *noiseMute = muteButtonIn(nz);
+      juce::Slider *noiseKnob = nullptr;
+      for (auto *s : descendantsOf<juce::Slider>(nz))
+        if (noiseKnob == nullptr &&
+            ovt::ui::learn::parameterIdAt(s).isNotEmpty())
+          noiseKnob = s;
+
+      check(noiseMute != nullptr && noiseKnob != nullptr,
+            "the noise channel has a mute button and a knob to right-click");
+
+      if (noiseMute != nullptr && noiseKnob != nullptr) {
+        nz.mouseDown(rightClickOn(nz, inNoise, noiseMute));
+        const auto onMute = asked;
+        nz.mouseDown(rightClickOn(nz, inNoise, noiseKnob));
+
+        check(onMute == 0 && asked == 1,
+              "a right-click on the noise channel's mute opens only the "
+              "button's menu, and one on a knob the MIDI Learn menu (" +
+                  std::to_string(onMute) + ", " + std::to_string(asked) + ")");
+      }
+
+      nz.onLearnRequested = learn;
+    }
   }
 
   // A point inside the strip on an empty row, such as a section rule, still
@@ -6479,7 +7007,16 @@ void testFirstProgramIsReachable() {
   auto *volume = fresh.apvts.getParameter(
       ovt::params::oscParamId(ovt::params::volumeSuffix, 0));
 
-  const auto before = volume->getValue();
+  // Every parameter, since the first preset can leave any one of them where a
+  // new instance has it.
+  const auto values = [&fresh] {
+    std::vector<float> out;
+    for (auto *param : fresh.getParameters())
+      out.push_back(param->getValue());
+    return out;
+  };
+
+  const auto before = values();
 
   check(fresh.getCurrentProgram() == 0,
         "a new instance reports the first program, since it must report one");
@@ -6489,8 +7026,12 @@ void testFirstProgramIsReachable() {
   // Exactly what a host does when someone picks the first entry.
   fresh.setCurrentProgram(0);
 
-  check(std::abs(volume->getValue() - before) > 1.0e-4f,
-        "picking it from the host loads it rather than doing nothing");
+  const auto after = values();
+  bool moved = false;
+  for (size_t k = 0; k < before.size(); ++k)
+    moved = moved || std::abs(after[k] - before[k]) > 1.0e-4f;
+
+  check(moved, "picking it from the host loads it rather than doing nothing");
   check(fresh.presetName() == ovt::presets::names()[0],
         "and the name follows (" + fresh.presetName().toStdString() + ")");
 
@@ -7888,10 +8429,12 @@ void testSyncOnThePanel(OvertoniumProcessor &p) {
 
   // ---- whether a glide sweeps the sync -------------------------------------
   auto *sweep = p.apvts.getParameter(params::syncGlideId);
+  const auto &listed = p.getParameters();
   check(sweep != nullptr && sweep->getDefaultValue() < 0.5f &&
             sweep->getName(64) == "Glide Sweeps Sync" &&
-            p.getParameters().getLast() == sweep,
-        "Glide Sweeps Sync is last in the list and off by default");
+            listed[listed.size() - 5] == sweep,
+        "Glide Sweeps Sync comes after the SYNC switches, with only Noise "
+        "Glide and the tempo switches after it, and is off by default");
 
   const auto gutters = descendantsOf<RowGutter>(*editor);
   auto *g = gutters.empty()
@@ -7921,9 +8464,10 @@ void testSyncOnThePanel(OvertoniumProcessor &p) {
   }
 
   // ---- presets and older files --------------------------------------------
-  // SyncMod syncs every partial and FM Space Choir its second. Every other
-  // factory preset loads with sync off.
-  bool presetsOff = true, syncModOn = true, choirSecond = false;
+  // SyncMod syncs every partial, FM Space Choir its second and 1-bit Sync its
+  // first, third and sixth. Every other factory preset loads with sync off.
+  bool presetsOff = true, syncModOn = true, choirSecond = false,
+       oneBitThree = false;
   for (int k = 0; k < ovt::presets::names().size(); ++k) {
     ovt::presets::apply(p.apvts, k);
     const auto name = ovt::presets::names()[k];
@@ -7935,14 +8479,19 @@ void testSyncOnThePanel(OvertoniumProcessor &p) {
       choirSecond = true;
       for (int i = 0; i < ovt::kNumHarmonics; ++i)
         choirSecond = choirSecond && synced(i) == (i == 1);
+    } else if (name == "1-bit Sync") {
+      oneBitThree = true;
+      for (int i = 0; i < ovt::kNumHarmonics; ++i)
+        oneBitThree = oneBitThree && synced(i) == (i == 0 || i == 2 || i == 5);
     } else {
       for (int i = 0; i < ovt::kNumHarmonics; ++i)
         presetsOff = presetsOff && !synced(i);
     }
   }
-  check(presetsOff, "the factory presets load with sync off, apart from two");
+  check(presetsOff, "the factory presets load with sync off, apart from three");
   check(syncModOn, "SyncMod syncs every partial");
-  check(choirSecond, "and FM Space Choir syncs only its second");
+  check(choirSecond, "FM Space Choir syncs only its second");
+  check(oneBitThree, "and 1-bit Sync only its first, third and sixth");
 
   const auto older = params::valueInOlderFiles("h12_sync");
   check(older.has_value() && std::abs(*older) < 1.0e-6f,
@@ -10648,8 +11197,10 @@ void testNoiseString(OvertoniumProcessor &p) {
   p.applyFactoryPreset(presetIndex("Init"));
 }
 
-/// The noise strip's string knobs: named, wired to their parameters, and
-/// standing in order in the block under colour, gone when that block is
+/// The noise strip's column of small knobs: colour, the string's four and its
+/// glide, named, wired to their parameters, each the size of a knob in a row,
+/// standing in order and evenly down the tuning and pitch modulation blocks,
+/// with the colour knob alone in the tuning rows when pitch modulation is
 /// folded away.
 void testNoiseStringKnobs(OvertoniumProcessor &p) {
   section("The noise strip's string knobs");
@@ -10664,69 +11215,70 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
   ovt::ui::NoiseStrip strip(p.apvts, hover, popupParent);
   strip.setSize(40, 1000);
 
-  const char *const titles[] = {"Noise string", "Noise string decay",
-                                "Noise string damp", "Noise string point"};
-  const char *const suffixes[] = {
-      ovt::params::stringSuffix, ovt::params::stringDecaySuffix,
-      ovt::params::stringDampSuffix, ovt::params::stringPointSuffix};
+  constexpr size_t kKnobs = 6;
+  const char *const titles[kKnobs] = {"Noise colour",       "Noise string",
+                                      "Noise string decay", "Noise string damp",
+                                      "Noise string point", "Noise glide"};
+  const char *const suffixes[kKnobs] = {
+      ovt::params::colourSuffix,      ovt::params::stringSuffix,
+      ovt::params::stringDecaySuffix, ovt::params::stringDampSuffix,
+      ovt::params::stringPointSuffix, ovt::params::glideSuffix};
 
-  std::array<juce::Slider *, 4> knobs{};
-  const juce::Component *colourCaption = nullptr;
-  for (auto *c : strip.getChildren()) {
-    if (auto *sl = dynamic_cast<juce::Slider *>(c))
-      for (size_t i = 0; i < 4; ++i)
+  std::array<juce::Slider *, kKnobs> knobs{};
+  juce::Slider *attackKnob = nullptr;
+  for (auto *c : strip.getChildren())
+    if (auto *sl = dynamic_cast<juce::Slider *>(c)) {
+      for (size_t i = 0; i < kKnobs; ++i)
         if (sl->getTitle() == titles[i])
           knobs[i] = sl;
-    if (auto *label = dynamic_cast<juce::Label *>(c))
-      if (label->getText() == "colour")
-        colourCaption = label;
-  }
+      if (sl->getTitle() == "Noise attack")
+        attackKnob = sl;
+    }
 
   const bool all = std::all_of(knobs.begin(), knobs.end(),
                                [](auto *k) { return k != nullptr; });
-  check(all && colourCaption != nullptr,
-        "the noise strip has string, decay, damp and point, named");
-  if (!all || colourCaption == nullptr)
+  check(all && attackKnob != nullptr,
+        "the noise strip has colour, string, decay, damp, point and glide, "
+        "named");
+  if (!all || attackKnob == nullptr)
     return;
 
   // Each moves its own parameter.
   bool wired = true;
-  for (size_t i = 0; i < 4; ++i) {
+  for (size_t i = 0; i < kKnobs; ++i) {
     auto *param = p.apvts.getParameter(ovt::params::noiseParamId(suffixes[i]));
-    const auto before = param->getValue();
     knobs[i]->setValue(knobs[i]->getMaximum(), juce::sendNotificationSync);
-    wired &= param->getValue() > before + 0.01f || before > 0.99f;
+    wired &= param->getValue() > 0.99f;
     knobs[i]->setValue(knobs[i]->getMinimum(), juce::sendNotificationSync);
     wired &= param->getValue() < 0.01f;
   }
   check(wired, "and each turns its own parameter");
   p.applyFactoryPreset(presetIndex("Init"));
 
-  // In order down the block under colour, evenly, each the size every knob in a
-  // row is, each clear of the next.
-  bool ordered = knobs[0]->getY() >= colourCaption->getBottom();
+  // In order down the column, evenly, each the size every knob in a row is,
+  // each clear of the next.
+  bool ordered = true, sized = true;
   std::vector<int> gaps;
-  for (size_t i = 1; i < 4; ++i) {
-    ordered &= knobs[i]->getY() >= knobs[i - 1]->getBottom();
-    gaps.push_back(knobs[i]->getY() - knobs[i - 1]->getY());
+  for (size_t i = 0; i < kKnobs; ++i) {
+    sized &= knobs[i]->getHeight() == attackKnob->getHeight();
+    if (i > 0) {
+      ordered &= knobs[i]->getY() >= knobs[i - 1]->getBottom();
+      gaps.push_back(knobs[i]->getY() - knobs[i - 1]->getY());
+    }
   }
   const auto [lo, hi] = std::minmax_element(gaps.begin(), gaps.end());
   check(ordered && *hi - *lo <= 1,
-        "they stand in order under colour, evenly spaced (" +
+        "they stand in order down the column, evenly spaced (" +
             std::to_string(*lo) + " to " + std::to_string(*hi) + " px apart)");
+  check(sized, "each the size of a knob in a row (" +
+                   std::to_string(knobs[0]->getHeight()) + " px, attack " +
+                   std::to_string(attackKnob->getHeight()) + ")");
 
   // Colour and the string belong to this strip alone, so hovering them leaves
   // the rows across the mixer dark, and a row lit from elsewhere stays off
   // them. Attack is still shared.
   {
-    juce::Slider *colourKnob = nullptr, *attack = nullptr;
-    for (auto *c : strip.getChildren())
-      if (auto *sl = dynamic_cast<juce::Slider *>(c)) {
-        if (sl->getTitle() == "Noise colour")
-          colourKnob = sl;
-        if (sl->getTitle() == "Noise attack")
-          attack = sl;
-      }
+    auto *const attack = attackKnob;
 
     const auto hoverOver = [&](juce::Component &c) {
       const auto at = c.getBounds().getCentre().toFloat();
@@ -10742,8 +11294,7 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
       return hover.last;
     };
 
-    bool quiet = colourKnob != nullptr && attack != nullptr &&
-                 hoverOver(*colourKnob) == ovt::ui::kNoRow;
+    bool quiet = true;
     for (auto *k : knobs)
       quiet &= hoverOver(*k) == ovt::ui::kNoRow;
     const bool shared =
@@ -10765,7 +11316,8 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
       return true;
     };
 
-    const auto block = knobs[0]->getBounds().getUnion(knobs[3]->getBounds());
+    const auto block =
+        knobs[1]->getBounds().getUnion(knobs[kKnobs - 1]->getBounds());
     const bool untouched = same(picture(ovt::ui::kNoRow, block),
                                 picture(ovt::ui::Row::PmRate, block));
     const bool attackLit =
@@ -10779,14 +11331,19 @@ void testNoiseStringKnobs(OvertoniumProcessor &p) {
           "attack's still is");
   }
 
-  // Folding the pitch block folds them away with it.
+  // Folding the pitch block folds the string's away with it, and leaves the
+  // colour knob in the tuning rows, the same size.
+  const auto open = knobs[0]->getBounds();
   strip.setCollapsedSections(ovt::ui::sectionBit(ovt::ui::Section::PitchMod));
-  const bool folded = std::none_of(knobs.begin(), knobs.end(),
+  const bool folded = std::none_of(knobs.begin() + 1, knobs.end(),
                                    [](auto *k) { return k->isVisible(); });
+  const bool colourStays =
+      knobs[0]->isVisible() && knobs[0]->getBounds() == open;
   strip.setCollapsedSections(0);
   const bool back = std::all_of(knobs.begin(), knobs.end(),
                                 [](auto *k) { return k->isVisible(); });
-  check(folded && back, "and fold away with the block they stand in");
+  check(folded && back, "the string's fold away with the block they stand in");
+  check(colourStays, "and the colour knob stays where it was");
 }
 
 /// The resonator's parameters: the mode lists every mode by name,
@@ -14843,8 +15400,12 @@ void testKnobSizes(OvertoniumProcessor &p) {
         "a channel strip uses two sizes, the headline row and the rest (" +
             list(channel) + ")");
 
-  check(noise == channel,
-        "and the noise strip uses exactly the same two (" + list(noise) + ")");
+  // One on the noise strip: its colour knob is one of the column of small
+  // knobs, so every knob there is the size of the channels' smaller one.
+  check(noise.size() == 1 && channel.size() == 2 &&
+            *noise.begin() == *channel.begin(),
+        "and the noise strip uses only the smaller of the two (" + list(noise) +
+            ")");
 }
 
 /// Every parameter responds across the whole of its knob's travel, bottom
@@ -15858,6 +16419,34 @@ void testProgramChangeMidi(OvertoniumProcessor &p) {
   check(std::abs(volume->getValue() - fromPreset) < 0.005f,
         "the preset already loaded is loaded again, discarding the edit");
 
+  // The history belongs to the patch a program change replaced, so undoing
+  // after it would mix the two.
+  p.undo().clearUndoHistory();
+  p.recordEdit("Move a control",
+               [&] { volume->setValueNotifyingHost(editedTo); });
+  const bool couldUndo = p.undo().canUndo();
+
+  play(programChange(1, cathedral));
+  p.applyPendingProgramChange();
+
+  check(couldUndo && !p.undo().canUndo(),
+        "a program change over MIDI empties the undo history");
+
+  p.recordEdit("Move a control",
+               [&] { volume->setValueNotifyingHost(editedTo); });
+  const bool couldUndoAgain = p.undo().canUndo();
+  p.setCurrentProgram(wurli);
+
+  check(couldUndoAgain && !p.undo().canUndo(), "and so does one from the host");
+
+  p.recordEdit("Move a control",
+               [&] { volume->setValueNotifyingHost(editedTo); });
+  p.setCurrentProgram(wurli);
+
+  check(p.undo().canUndo(),
+        "a host asking again for the program already loaded keeps it");
+  p.undo().clearUndoHistory();
+
   // An MPE controller sends a program change on a member channel, where the
   // parser would otherwise swallow it.
   setParam(ovt::params::mpeId, 1.0f);
@@ -15875,7 +16464,1124 @@ void testProgramChangeMidi(OvertoniumProcessor &p) {
   p.applyFactoryPreset(presetIndex("Init"));
 }
 
+/// The light on the panel: a key light and a darker ground, glows from the
+/// knobs and lamps, shadows under the knobs and a fine texture, all painted by
+/// the panels the controls stand on.
+void testLitPanel(OvertoniumProcessor &p) {
+  section("The lit panel");
+
+  check(!ovt::ui::OvertoniumLookAndFeel().isPanelLit(),
+        "a look and feel starts with the panel unlit");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  sizeEditor(*editor, 1340);
+
+  auto *laf =
+      dynamic_cast<ovt::ui::OvertoniumLookAndFeel *>(&editor->getLookAndFeel());
+  check(laf != nullptr && laf->isPanelLit() && ovt::ui::isPanelLit(*editor),
+        "the editor lights its panel");
+  if (laf == nullptr)
+    return;
+
+  const auto strips = descendantsOf<ovt::ui::ChannelStrip>(*editor);
+  check(!strips.empty(), "the editor has channel strips");
+  if (strips.empty())
+    return;
+
+  auto &strip = *strips.front();
+
+  // How far apart two colours are, channel by channel.
+  const auto apart = [](juce::Colour a, juce::Colour b) {
+    return std::max({std::abs(a.getRed() - b.getRed()),
+                     std::abs(a.getGreen() - b.getGreen()),
+                     std::abs(a.getBlue() - b.getBlue())});
+  };
+
+  // A knob's glow is painted by its strip, past the knob's own bounds, and
+  // grows with the lit part of its ring.
+  auto *knob = firstOf<juce::Slider>(strip);
+  check(knob != nullptr, "the strip has a knob");
+  if (knob == nullptr)
+    return;
+
+  const auto before = knob->getValue();
+  const auto around = knob->getBounds().expanded(4);
+  const auto aroundAt = [&](double value) {
+    knob->setValue(value, juce::sendNotificationSync);
+    return strip.createComponentSnapshot(around, true, 1.0f);
+  };
+  const auto low = aroundAt(knob->getMinimum());
+  const auto high = aroundAt(knob->getMaximum());
+  knob->setValue(before, juce::sendNotificationSync);
+
+  int outside = 0;
+  for (int y = 0; y < around.getHeight(); ++y)
+    for (int x = 0; x < around.getWidth(); ++x)
+      if (!knob->getBounds().contains(around.getX() + x, around.getY() + y))
+        outside = std::max(outside,
+                           apart(low.getPixelAt(x, y), high.getPixelAt(x, y)));
+  check(outside > 0, "a knob's glow reaches past its own bounds and follows "
+                     "its ring (by " +
+                         std::to_string(outside) + ")");
+
+  // Lamps and meters that paint their own ground take it from the panel behind
+  // them, so a lit panel shows no square around them. Each corner is read with
+  // the control drawn as it is and again with it drawn see-through, which
+  // shows the panel itself there. Pictures of the panel the control stands on
+  // keep anything laid over the mixer out of the way.
+  int worst = 0;
+  int looked = 0;
+  std::string where;
+  const auto bordersMatch = [&](juce::Component &c) {
+    auto *panel = c.getParentComponent();
+    if (panel == nullptr || !c.isVisible() || !c.isOpaque())
+      return;
+    const auto r = c.getBounds();
+    const auto drawn = panel->createComponentSnapshot(r, true, 1.0f);
+    c.setOpaque(false);
+    const auto bare = panel->createComponentSnapshot(r, true, 1.0f);
+    c.setOpaque(true);
+    ++looked;
+    const auto right = r.getWidth() - 1;
+    const auto bottom = r.getHeight() - 1;
+    for (const auto &[x, y] :
+         {std::pair{0, 0}, std::pair{right, 0}, std::pair{0, bottom},
+          std::pair{right, bottom}}) {
+      const auto step = apart(drawn.getPixelAt(x, y), bare.getPixelAt(x, y));
+      if (step > worst) {
+        worst = step;
+        where = std::string(", ") + typeid(c).name() + " at " +
+                c.getPosition().toString().toStdString();
+      }
+    }
+  };
+  for (auto *c : descendantsOf<ovt::ui::SplitLamp>(*editor))
+    bordersMatch(*c);
+  for (auto *c : descendantsOf<ovt::ui::ActivityNeedle>(*editor))
+    bordersMatch(*c);
+  for (auto *c : descendantsOf<ovt::ui::ActivityLamp>(*editor))
+    bordersMatch(*c);
+  for (auto *c : descendantsOf<ovt::ui::LevelMeter>(*editor))
+    bordersMatch(*c);
+
+  check(looked > 0 && worst <= 1,
+        "the lamps and meters stand on the panel's own ground (" +
+            std::to_string(looked) + " looked at, the widest step " +
+            std::to_string(worst) + where + ")");
+}
+
 /// The standalone's window, which the editor dresses and then undresses.
+void testKeyboardFocus(OvertoniumProcessor &p) {
+  section("Moving between the controls from the keyboard");
+
+  using Nav = ovt::ui::FocusNavigator;
+  using Move = Nav::Move;
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  // Narrow and short, so the mixer scrolls both ways. The size it opened at
+  // is put back at the end, since the session keeps it.
+  const auto openedAt = editor->getBounds();
+  sizeEditor(*editor, 900);
+
+  auto &nav = editor->focusNavigator();
+  const auto strips = descendantsOf<ovt::ui::ChannelStrip>(*editor);
+  auto *gutter = firstOf<RowGutter>(*editor);
+  auto *noise = firstOf<ovt::ui::NoiseStrip>(*editor);
+  auto *topBar = findTopBar(*editor);
+
+  check(strips.size() == (size_t)ovt::kNumHarmonics && gutter != nullptr &&
+            noise != nullptr && topBar != nullptr,
+        "the editor has its strips, gutter, noise channel and top bar");
+  if (strips.size() != (size_t)ovt::kNumHarmonics || gutter == nullptr ||
+      noise == nullptr || topBar == nullptr)
+    return;
+
+  // Every control takes the focus from the keyboard, and a click leaves it.
+  // Counted among the enabled ones, since JUCE reports a disabled control as
+  // not wanting the focus.
+  {
+    int controls = 0, ready = 0;
+
+    for (auto *c : descendantsOf<juce::Component>(*editor)) {
+      if (!Nav::isControl(*c) ||
+          c->findParentComponentOfClass<ovt::ui::MacroPanel>() != nullptr ||
+          c->findParentComponentOfClass<ovt::ui::Notice>() != nullptr ||
+          !c->isEnabled())
+        continue;
+
+      ++controls;
+      if (c->getWantsKeyboardFocus() && !c->getMouseClickGrabsKeyboardFocus())
+        ++ready;
+    }
+
+    check(controls > 32 * 20 && ready == controls,
+          "every one of the " + std::to_string(controls) +
+              " controls takes the focus from the keys and none from a click "
+              "(" +
+              std::to_string(ready) + ")");
+  }
+
+  check(firstOf<ovt::ui::FocusIndicator>(*editor) != nullptr,
+        "the window has a focus mark");
+
+  const Nav::Area mixer{strips.front()->getParentComponent(), true, true};
+
+  // Whether the rows and the mixer show the whole of a control.
+  const auto inView = [](juce::Component &c, juce::Component &column) {
+    for (auto *at = &c; at != &column; at = at->getParentComponent())
+      if (at == nullptr || !at->isVisible())
+        return false;
+
+    const auto at = column.getLocalArea(&c, c.getLocalBounds());
+    const auto *cap = firstOf<ovt::ui::HeaderCap>(column);
+    const int top = cap != nullptr ? cap->getBottom() : 0;
+
+    if (at.getY() < top || at.getBottom() > column.getHeight())
+      return false;
+
+    if (auto *viewport = c.findParentComponentOfClass<juce::Viewport>())
+      if (auto *viewed = viewport->getViewedComponent())
+        return viewport->getViewArea().contains(
+            viewed->getLocalArea(&c, c.getLocalBounds()));
+
+    return true;
+  };
+
+  const auto inStrip = [&](juce::Component *c, size_t index) {
+    return c != nullptr && strips[index]->isParentOf(c);
+  };
+
+  // The controls a channel has, all of them reachable once scrolled to.
+  const auto controlsOf = [](juce::Component &strip) {
+    int count = 0;
+    for (auto *c : descendantsOf<juce::Component>(strip))
+      if (Nav::isControl(*c) && c->isEnabled())
+        ++count;
+    return count;
+  };
+
+  // Tab from the top of channel 1 down to the first control of channel 2.
+  const auto walkDown = [&](std::vector<juce::Component *> &visited,
+                            bool &allInView) {
+    nav.scrollRowsBy(-100000);
+    visited.clear();
+    allInView = true;
+
+    auto *at = nav.controlsIn(mixer).front();
+    visited.push_back(at);
+
+    for (int i = 0; i < 200 && inStrip(at, 0); ++i) {
+      at = nav.move(at, Move::Next);
+      if (at == nullptr)
+        break;
+
+      auto *column = at;
+      while (column != nullptr && column->getParentComponent() != mixer.root)
+        column = column->getParentComponent();
+
+      allInView = allInView && column != nullptr && inView(*at, *column);
+      if (inStrip(at, 0))
+        visited.push_back(at);
+      else
+        return at;
+    }
+
+    return (juce::Component *)nullptr;
+  };
+
+  std::vector<juce::Component *> visited;
+  bool allInView = false;
+
+  auto *first = nav.controlsIn(mixer).front();
+  check(inStrip(first, 0), "the mixer starts at channel 1");
+
+  // Each scroll lays out every channel again, so a Tab that has to reach a
+  // control out of sight takes as few as it can.
+  int scrolls = 0;
+  const auto scrollRows = nav.scrollRowsBy;
+  nav.scrollRowsBy = [&](int delta) {
+    ++scrolls;
+    return scrollRows(delta);
+  };
+
+  auto *next = walkDown(visited, allInView);
+  nav.scrollRowsBy = scrollRows;
+
+  std::printf("  Tab down channel 1: %d scrolls over %d presses\n", scrolls,
+              (int)visited.size());
+  check(scrolls <= 2 * (int)visited.size(),
+        "Tab down a channel scrolls no more than twice a press on average, "
+        "to find the next control and to bring it into view");
+  const std::set<juce::Component *> distinct(visited.begin(), visited.end());
+  const int wanted = controlsOf(*strips[0]);
+
+  check(distinct.size() == visited.size(),
+        "Tab visits each control of a channel once");
+  check((int)visited.size() == wanted,
+        "Tab reaches all " + std::to_string(wanted) +
+            " controls of channel 1, scrolling to them (" +
+            std::to_string(visited.size()) + ")");
+  check(allInView, "each control Tab lands on is scrolled into full view");
+  {
+    const auto order = nav.controlsIn(mixer);
+    const auto top = std::find_if(order.begin(), order.end(),
+                                  [&](auto *c) { return inStrip(c, 1); });
+    check(top != order.end() && next == *top,
+          "from channel 1's last control, Tab goes to the top of channel 2");
+  }
+
+  // Back up from the top of channel 2 to the foot of channel 1.
+  auto *back = nav.move(next, Move::Previous);
+  check(back == visited.back(),
+        "Shift+Tab from the top of channel 2 goes to the foot of channel 1");
+  check(back != nullptr && inView(*back, *strips[0]),
+        "and scrolls it into view");
+
+  // Up channel 1 to its top, and on out of the mixer at either end.
+  {
+    auto *at = back;
+    int steps = 0;
+    while (at != nullptr && at != visited.front() && steps < 200) {
+      at = nav.move(at, Move::Previous);
+      ++steps;
+    }
+    check(at == visited.front() && steps == (int)visited.size() - 1,
+          "Shift+Tab climbs channel 1 the way Tab came down");
+
+    auto *before = nav.move(at, Move::Previous);
+    check(before != nullptr && gutter->isParentOf(before),
+          "Shift+Tab from the top of channel 1 goes on to the gutter");
+    check(before != nullptr &&
+              before == nav.controlsIn({gutter, false, true}).back(),
+          "to its last control");
+    check(nav.move(before, Move::Next) == first,
+          "and Tab from there comes back to the top of channel 1");
+
+    const auto noiseFirst = nav.controlsIn({noise, false, true});
+    auto *last = noiseFirst.empty()
+                     ? nullptr
+                     : nav.move(noiseFirst.front(), Move::Previous);
+    check(inStrip(last, strips.size() - 1),
+          "Shift+Tab from the top of the noise channel goes to channel 32");
+    check(last != nullptr && inView(*last, *strips.back()),
+          "and the mixer scrolls to show it");
+
+    auto *after = nav.move(last, Move::Next);
+    check(after != nullptr && noise->isParentOf(after),
+          "Tab from the last control of channel 32 goes on to the noise "
+          "channel");
+  }
+
+  // Left and Right along a row.
+  {
+    nav.scrollRowsBy(-100000);
+    auto &depth0 = strips[0]->getPmDepth();
+    auto *right = nav.move(&depth0, Move::Right);
+    check(right == &strips[1]->getPmDepth(),
+          "Right goes to the same knob on channel 2");
+    check(nav.move(&depth0, Move::Left) == nullptr,
+          "Left from channel 1 has nowhere to go");
+
+    juce::Component *at = &depth0;
+    for (size_t i = 1; i < strips.size() && at != nullptr; ++i)
+      at = nav.move(at, Move::Right);
+
+    check(at == &strips.back()->getPmDepth(),
+          "Right runs along the row to channel 32");
+    check(at != nullptr && inView(*at, *strips.back()),
+          "and the mixer scrolls sideways to show it");
+    check(nav.move(at, Move::Right) == nullptr,
+          "Right from channel 32 has nowhere to go");
+  }
+
+  // F6 between the areas, and back to where each one was.
+  {
+    auto *depth = &strips[3]->getPmDepth();
+    check(nav.move(&strips[2]->getPmDepth(), Move::Right) == depth,
+          "the mixer remembers channel 4's depth knob");
+
+    auto *toNoise = nav.move(depth, Move::NextArea);
+    check(toNoise != nullptr && noise->isParentOf(toNoise),
+          "F6 from the mixer goes to the noise channel");
+
+    auto *backAgain = nav.move(toNoise, Move::PreviousArea);
+    check(backAgain == depth,
+          "Shift+F6 comes back to the control the mixer last had");
+
+    auto *toGutter = nav.move(depth, Move::PreviousArea);
+    check(toGutter != nullptr && gutter->isParentOf(toGutter),
+          "Shift+F6 from the mixer goes to the row gutter");
+
+    auto *toTop = nav.move(toGutter, Move::PreviousArea);
+    check(toTop != nullptr && topBar->isParentOf(toTop),
+          "and from the gutter to the top bar, with the bars closed");
+
+    auto *wrapped = nav.move(toTop, Move::PreviousArea);
+    check(wrapped != nullptr && noise->isParentOf(wrapped),
+          "Shift+F6 from the top bar goes round to the noise channel");
+
+    auto *fromNothing = nav.move(nullptr, Move::Next);
+    check(fromNothing != nullptr && topBar->isParentOf(fromNothing),
+          "Tab with no control focused starts in the top bar");
+  }
+
+  // The top bar reads one group at a time, at a width that puts its groups on
+  // two rows and at one that puts them on one.
+  for (const int width : {900, 1400}) {
+    sizeEditor(*editor, width);
+    const auto groups = topBar->readingGroups();
+    const auto order = nav.controlsIn({topBar, false, false});
+    const auto label = " at " + std::to_string(width) + " wide";
+
+    const auto groupOf = [&](juce::Component *c) {
+      const auto at = topBar->getLocalArea(c, c->getLocalBounds()).getCentre();
+      for (size_t i = 0; i < groups.size(); ++i)
+        if (groups[i].contains(at))
+          return (int)i;
+      return -1;
+    };
+
+    // Each group's controls follow one another, and a group once left is
+    // never come back to.
+    std::vector<int> seen;
+    bool together = !order.empty();
+    for (auto *c : order) {
+      const int g = groupOf(c);
+      together = together && g >= 0;
+      if (seen.empty() || seen.back() != g) {
+        together =
+            together && std::find(seen.begin(), seen.end(), g) == seen.end();
+        seen.push_back(g);
+      }
+    }
+
+    check(together && seen.size() == groups.size(),
+          "Tab reads the top bar one group at a time" + label + " (" +
+              std::to_string(seen.size()) + " groups of " +
+              std::to_string(groups.size()) + ")");
+
+    // The groups read in lines: one that starts below another's foot comes
+    // after it.
+    bool inLines = true;
+    for (size_t i = 0; i + 1 < seen.size(); ++i)
+      for (size_t j = i + 1; j < seen.size(); ++j)
+        inLines = inLines && groups[(size_t)seen[i]].getY() <
+                                 groups[(size_t)seen[j]].getBottom();
+
+    check(inLines, "and the groups in lines from the top" + label);
+
+    const auto indexOf = [&](const juce::String &title) {
+      for (size_t i = 0; i < order.size(); ++i)
+        if (order[i]->getTitle().startsWith(title))
+          return (int)i;
+      return -1;
+    };
+
+    const int macros = indexOf("Macros"), playing = indexOf("Playing"),
+              preset = indexOf("Preset"), character = indexOf("Character"),
+              master = indexOf("Master level"), rate = indexOf("Sample rate");
+
+    check(macros >= 0 && macros < playing && playing < preset &&
+              preset < character,
+          "the four buttons and the preset name come first, along each line" +
+              label);
+    check(master >= 0 && master < rate && rate == (int)order.size() - 3,
+          "and the master level before the readouts under it, last" + label);
+  }
+
+  sizeEditor(*editor, 900);
+
+  // Tab goes through every area and round to where it started, and Shift+Tab
+  // back the same way.
+  {
+    const auto start = nav.controlsIn({topBar, false, false});
+    check(!start.empty(), "the top bar has controls");
+
+    for (const bool forward : {true, false}) {
+      if (start.empty())
+        break;
+
+      const auto step = forward ? Move::Next : Move::Previous;
+      juce::Component *const from = start.front();
+      juce::Component *at = from;
+      std::set<juce::Component *> areasSeen;
+      std::vector<bool> stripsSeen(strips.size(), false);
+      int steps = 0;
+
+      do {
+        at = nav.move(at, step);
+        ++steps;
+
+        if (at == nullptr)
+          break;
+
+        for (auto *root : {static_cast<juce::Component *>(topBar),
+                           static_cast<juce::Component *>(gutter), mixer.root,
+                           static_cast<juce::Component *>(noise)})
+          if (root->isParentOf(at))
+            areasSeen.insert(root);
+
+        for (size_t i = 0; i < strips.size(); ++i)
+          if (strips[i]->isParentOf(at))
+            stripsSeen[i] = true;
+      } while (at != from && steps < 5000);
+
+      const auto every = std::all_of(stripsSeen.begin(), stripsSeen.end(),
+                                     [](bool b) { return b; });
+
+      check(at == from && areasSeen.size() == 4 && every,
+            std::string(forward ? "Tab" : "Shift+Tab") +
+                " passes through the top bar, the gutter, every channel and "
+                "the noise channel and comes back round (" +
+                std::to_string(steps) + " presses)");
+    }
+  }
+
+  // A control that is disabled is skipped.
+  {
+    nav.scrollRowsBy(-100000);
+    auto &depth = strips[0]->getPmDepth();
+    const auto order = nav.controlsIn(mixer);
+    const auto at = std::find(order.begin(), order.end(), &depth);
+    check(at != order.end() && at != order.begin() && at + 1 != order.end(),
+          "channel 1's depth knob is in the middle of the order");
+
+    if (at != order.end() && at != order.begin() && at + 1 != order.end()) {
+      auto *before = *(at - 1);
+      auto *after = *(at + 1);
+      depth.setEnabled(false);
+      check(nav.move(before, Move::Next) == after,
+            "Tab passes over a disabled control");
+      depth.setEnabled(true);
+      check(nav.move(before, Move::Next) == &depth,
+            "and stops on it again once it is enabled");
+    }
+  }
+
+  // A folded section is skipped.
+  if (gutter->onSectionToggled) {
+    gutter->onSectionToggled(ovt::ui::Section::Envelope);
+    std::vector<juce::Component *> folded;
+    bool foldedInView = false;
+    walkDown(folded, foldedInView);
+    check(folded.size() + 5 <= visited.size() && foldedInView,
+          "with the envelope folded, Tab passes over its rows (" +
+              std::to_string(folded.size()) + " of " +
+              std::to_string(visited.size()) + ")");
+    gutter->onSectionToggled(ovt::ui::Section::Envelope);
+  }
+
+  // The keys.
+  {
+    const auto noMods = juce::ModifierKeys();
+    const auto shift = juce::ModifierKeys(juce::ModifierKeys::shiftModifier);
+    const auto command =
+        juce::ModifierKeys(juce::ModifierKeys::commandModifier);
+
+    check(Nav::moveFor({juce::KeyPress::tabKey, noMods, 0}, false) ==
+              Move::Next,
+          "Tab moves on");
+    check(Nav::moveFor({juce::KeyPress::tabKey, shift, 0}, false) ==
+              Move::Previous,
+          "Shift+Tab moves back");
+    check(Nav::moveFor({juce::KeyPress::F6Key, noMods, 0}, true) ==
+              Move::NextArea,
+          "F6 moves to the next area");
+    check(Nav::moveFor({juce::KeyPress::F6Key, shift, 0}, true) ==
+              Move::PreviousArea,
+          "Shift+F6 moves to the area before");
+    check(Nav::moveFor({juce::KeyPress::rightKey, noMods, 0}, true) ==
+              Move::Right,
+          "Right moves along the row from a control");
+    check(!Nav::moveFor({juce::KeyPress::rightKey, noMods, 0}, false),
+          "and is left alone with no control focused");
+    check(!Nav::moveFor({juce::KeyPress::upKey, noMods, 0}, true),
+          "Up is left to the control, which changes its value");
+    check(!Nav::moveFor({juce::KeyPress::tabKey, command, 0}, false),
+          "a shortcut with Tab is left to the host");
+    check(!Nav::moveFor({'a', noMods, 'a'}, true),
+          "a letter is left for the note keys");
+
+    auto &depth = strips[0]->getPmDepth();
+    const auto value = depth.getValue();
+    check(nav.keyPressed({juce::KeyPress::leftKey, noMods, 0}, &depth) &&
+              juce::exactlyEqual(depth.getValue(), value),
+          "Left on a knob is taken for moving and leaves its value");
+    check(!nav.keyPressed({'a', noMods, 'a'}, editor.get()),
+          "the editor still hears a letter");
+  }
+
+  // The window size and the scroll are saved with the session, so the tests
+  // after this one get the window back as it was.
+  nav.scrollRowsBy(-100000);
+  editor->setBounds(openedAt);
+}
+
+void testValueKeys(OvertoniumProcessor &p) {
+  section("Changing values from the keyboard");
+
+  using Keys = ovt::ui::ValueKeys;
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  auto &nav = editor->focusNavigator();
+  auto &values = nav.values;
+
+  // A control by its accessible name.
+  const auto named = [&](const juce::String &title) -> juce::Component * {
+    for (auto *c : descendantsOf<juce::Component>(*editor))
+      if (c->getTitle() == title)
+        return c;
+    return nullptr;
+  };
+
+  auto *attack = dynamic_cast<juce::Slider *>(named("Harmonic 1 attack"));
+  auto *attack2 = dynamic_cast<juce::Slider *>(named("Harmonic 2 attack"));
+  auto *mute = dynamic_cast<juce::Button *>(named("Harmonic 1 mute"));
+  auto *topBar = findTopBar(*editor);
+
+  check(attack != nullptr && attack2 != nullptr && mute != nullptr &&
+            topBar != nullptr,
+        "channel 1's attack and mute, channel 2's attack and the top bar are "
+        "there");
+  if (attack == nullptr || attack2 == nullptr || mute == nullptr ||
+      topBar == nullptr)
+    return;
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+
+  const auto noMods = juce::ModifierKeys();
+  const auto shift = juce::ModifierKeys(juce::ModifierKeys::shiftModifier);
+  const auto command = juce::ModifierKeys(juce::ModifierKeys::commandModifier);
+  const auto key = [](int code, juce::ModifierKeys mods = {}) {
+    return juce::KeyPress(code, mods, 0);
+  };
+
+  // Each step along the travel, from the middle of it.
+  {
+    attack->setValue(attack->proportionOfLengthToValue(0.5),
+                     juce::sendNotificationSync);
+
+    const auto along = [&](std::optional<double> v) {
+      return v ? attack->valueToProportionOfLength(*v) - 0.5 : 99.0;
+    };
+    const auto near = [](double a, double b) { return std::abs(a - b) < 2e-4; };
+
+    const auto middle = (attack->getMinimum() + attack->getMaximum()) / 2.0;
+    check(std::abs(attack->getValue() - middle) >
+              0.05 * (attack->getMaximum() - attack->getMinimum()),
+          "the attack knob is skewed, so a step along its travel is uneven in "
+          "its value");
+    check(near(along(Keys::valueFor(*attack, key(juce::KeyPress::upKey))),
+               Keys::kStep),
+          "Up moves a hundredth of the travel");
+    check(near(along(Keys::valueFor(*attack, key(juce::KeyPress::downKey))),
+               -Keys::kStep),
+          "Down moves a hundredth back");
+    check(
+        near(along(Keys::valueFor(*attack, key(juce::KeyPress::upKey, shift))),
+             Keys::kFineStep),
+        "Shift+Up moves a tenth of that");
+    check(near(along(Keys::valueFor(*attack, key(juce::KeyPress::pageUpKey))),
+               Keys::kLargeStep),
+          "Page Up moves ten steps");
+    check(near(along(Keys::valueFor(*attack, key(juce::KeyPress::pageDownKey))),
+               -Keys::kLargeStep),
+          "Page Down moves ten steps back");
+
+    const auto home = Keys::valueFor(*attack, key(juce::KeyPress::homeKey));
+    const auto end = Keys::valueFor(*attack, key(juce::KeyPress::endKey));
+    check(home && juce::approximatelyEqual(*home, attack->getMinimum()),
+          "Home sets the lowest value");
+    check(end && juce::approximatelyEqual(*end, attack->getMaximum()),
+          "End sets the highest value");
+
+    const auto reset = Keys::valueFor(*attack, key(juce::KeyPress::deleteKey));
+    const auto back =
+        Keys::valueFor(*attack, key(juce::KeyPress::backspaceKey));
+    check(attack->isDoubleClickReturnEnabled() && reset && back &&
+              std::abs(*reset - attack->getDoubleClickReturnValue()) < 1e-9 &&
+              std::abs(*back - *reset) < 1e-9,
+          "Delete and Backspace set the value a double-click sets");
+
+    check(!Keys::valueFor(*attack, key(juce::KeyPress::upKey, command)),
+          "a shortcut with Up is left to the host");
+    check(!Keys::valueFor(*attack, key(juce::KeyPress::leftKey)),
+          "Left changes no value, since it moves the focus");
+    check(!Keys::valueFor(*attack, key('a')), "a letter changes no value");
+
+    attack->setValue(attack->getMaximum(), juce::sendNotificationSync);
+    const auto past = Keys::valueFor(*attack, key(juce::KeyPress::upKey));
+    check(past && juce::approximatelyEqual(*past, attack->getMaximum()),
+          "Up at the top stays at the top");
+  }
+
+  // A control with coarse steps still moves one of them, where a hundredth
+  // of the travel would round back to where it was.
+  {
+    juce::Slider coarse;
+    coarse.setRange(0.0, 4.0, 1.0);
+    coarse.setValue(1.0, juce::dontSendNotification);
+
+    const auto up = Keys::valueFor(coarse, key(juce::KeyPress::upKey));
+    const auto down = Keys::valueFor(coarse, key(juce::KeyPress::downKey));
+    const auto large = Keys::valueFor(coarse, key(juce::KeyPress::pageUpKey));
+    check(up && juce::approximatelyEqual(*up, 2.0) && down &&
+              juce::approximatelyEqual(*down, 0.0),
+          "Up and Down on a control with five steps move one of them");
+    check(large && juce::approximatelyEqual(*large, 2.0),
+          "and Page Up lands on a step too");
+  }
+
+  // One gesture and one undo step for a key held down.
+  {
+    struct Gestures final : juce::AudioProcessorParameter::Listener {
+      int begun = 0, ended = 0;
+      void parameterValueChanged(int, float) override {}
+      void parameterGestureChanged(int, bool starting) override {
+        ++(starting ? begun : ended);
+      }
+    } gestures;
+
+    auto *param = p.apvts.getParameter(
+        ovt::params::oscParamId(ovt::params::attackSuffix, 0));
+    check(param != nullptr, "channel 1's attack parameter is there");
+    if (param == nullptr)
+      return;
+
+    attack->setValue(attack->proportionOfLengthToValue(0.5),
+                     juce::sendNotificationSync);
+    p.undo().clearUndoHistory();
+    const auto start = attack->getValue();
+
+    param->addListener(&gestures);
+
+    // A key held down arrives as one press and its repeats.
+    for (int i = 0; i < 5; ++i)
+      check(nav.keyPressed(key(juce::KeyPress::upKey), attack) || i > 0,
+            "Up on a focused knob is taken");
+
+    check(attack->getValue() > start, "Up turned the knob up");
+    check(values.isChanging() && gestures.begun == 1 && gestures.ended == 0,
+          "the held key keeps one gesture open for the host");
+    check(values.bubble() != nullptr && values.bubble()->isVisible() &&
+              editor->isParentOf(values.bubble()),
+          "the reading shows in its bubble");
+
+    values.letGo();
+    param->removeListener(&gestures);
+
+    check(!values.isChanging() && gestures.ended == 1,
+          "letting go closes the gesture");
+    check(p.undo().undo() && std::abs(attack->getValue() - start) < 1e-6,
+          "one undo takes back the whole held key");
+    check(!p.undo().canUndo(), "which leaves nothing else of it");
+
+    // The focus moving on closes it too.
+    nav.keyPressed(key(juce::KeyPress::downKey), attack);
+    check(values.isChanging(), "a key opens the gesture again");
+    nav.keyPressed(key(juce::KeyPress::tabKey), attack);
+    check(!values.isChanging(), "and Tab to the next control closes it");
+  }
+
+  // LINK carries a key across the mixer, as it does a drag.
+  {
+    topBar->setLinkEnabled(true);
+    topBar->setLinkScope(ovt::ui::LinkScope::All);
+
+    attack->setValue(attack->proportionOfLengthToValue(0.5),
+                     juce::sendNotificationSync);
+    attack2->setValue(attack2->proportionOfLengthToValue(0.5),
+                      juce::sendNotificationSync);
+    const auto before = attack2->getValue();
+
+    nav.keyPressed(key(juce::KeyPress::pageUpKey), attack);
+    values.letGo();
+
+    check(attack2->getValue() > before + 1e-6,
+          "with LINK on, Page Up on channel 1 turns channel 2 up too");
+
+    topBar->setLinkEnabled(false);
+  }
+
+  // Switches and buttons.
+  {
+    check(nav.keyPressed(key(juce::KeyPress::spaceKey), mute),
+          "Space on a focused button is taken, to press it");
+    check(nav.keyPressed(key(juce::KeyPress::returnKey), mute), "and Enter");
+    check(!nav.keyPressed(key(juce::KeyPress::spaceKey, command), mute),
+          "a shortcut with Space is left to the host");
+    check(!nav.keyPressed(key(juce::KeyPress::spaceKey), attack),
+          "Space on a knob is left alone");
+    check(!nav.keyPressed(key('a'), mute) && !nav.keyPressed(key('a'), attack),
+          "a letter still reaches the note keys");
+    (void)noMods;
+  }
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
+}
+
+/// A component that opens a menu on a right-click, and counts the clicks it
+/// gets instead.
+struct MenuClickCounter final : juce::Component,
+                                ovt::ui::OpensMenuOnRightClick {
+  explicit MenuClickCounter(ovt::ui::FocusNavigator &n) : nav(n) {}
+
+  void mouseDown(const juce::MouseEvent &e) override {
+    ++clicks;
+    rightClick = e.mods.isPopupMenu();
+    landedOn = e.originalComponent;
+    at = e.getPosition();
+    openerThen = nav.menuOpener();
+  }
+
+  ovt::ui::FocusNavigator &nav;
+  int clicks = 0;
+  bool rightClick = false;
+  juce::Component *landedOn = nullptr;
+  juce::Component *openerThen = nullptr;
+  juce::Point<int> at;
+};
+
+void testMenuKeys(OvertoniumProcessor &p) {
+  section("Opening menus and MACROS from the keyboard");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  auto &nav = editor->focusNavigator();
+  auto *mark = firstOf<ovt::ui::FocusIndicator>(*editor);
+  auto *panel = firstOf<ovt::ui::MacroPanel>(*editor);
+  auto *topBar = findTopBar(*editor);
+
+  const auto named = [&](const juce::String &title) -> juce::Component * {
+    for (auto *c : descendantsOf<juce::Component>(*editor))
+      if (c->getTitle() == title)
+        return c;
+    return nullptr;
+  };
+
+  auto *macros = named("Macros");
+  auto *mute = named("Harmonic 1 mute");
+
+  check(mark != nullptr && panel != nullptr && topBar != nullptr &&
+            macros != nullptr && mute != nullptr,
+        "the window has its focus mark, MACROS, the top bar, the Macros "
+        "button and channel 1's mute");
+  if (mark == nullptr || panel == nullptr || topBar == nullptr ||
+      macros == nullptr || mute == nullptr)
+    return;
+
+  const auto shiftF10 = juce::KeyPress(juce::KeyPress::F10Key,
+                                       juce::ModifierKeys::shiftModifier, 0);
+  const auto escape = juce::KeyPress(juce::KeyPress::escapeKey);
+
+  // The mark sits over MACROS, so it shows on the panel's controls too.
+  check(mark->getParentComponent() == editor.get() && mark->isAlwaysOnTop(),
+        "the focus mark covers the whole window, in front of MACROS");
+
+  // Every component that opens a menu on a right-click is marked, so
+  // Shift+F10 reaches it.
+  {
+    auto *strip = firstOf<ovt::ui::ChannelStrip>(*editor);
+    auto *noise = firstOf<ovt::ui::NoiseStrip>(*editor);
+    auto *playing = firstOf<ovt::ui::PlayingBar>(*editor);
+    const auto marked = [](juce::Component *c) {
+      return dynamic_cast<ovt::ui::OpensMenuOnRightClick *>(c) != nullptr;
+    };
+
+    check(marked(strip) && marked(noise) && marked(topBar) && marked(playing) &&
+              marked(mute),
+          "the channels, the noise channel, the top bar, the bars and the "
+          "mute and solo buttons hand Shift+F10 their menus");
+    check(!marked(named("Harmonic 1 attack")),
+          "a knob leaves its right-click to its channel");
+  }
+
+  // Shift+F10 hands the control's right-click to it and the parents that
+  // open menus, and to nothing else.
+  {
+    juce::Component outside;
+    MenuClickCounter parent(nav);
+    MenuClickCounter ownMenu(nav);
+    juce::TextButton plain("Plain");
+
+    outside.setBounds(0, 0, 300, 100);
+    parent.setBounds(10, 10, 280, 80);
+    plain.setBounds(20, 20, 60, 30);
+    ownMenu.setBounds(100, 20, 60, 30);
+    outside.addAndMakeVisible(parent);
+    parent.addAndMakeVisible(plain);
+    parent.addAndMakeVisible(ownMenu);
+
+    check(nav.keyPressed(shiftF10, &plain), "Shift+F10 is taken on a button");
+    check(parent.clicks == 1 && parent.rightClick &&
+              parent.landedOn == &plain &&
+              parent.at == plain.getBounds().getCentre(),
+          "and its parent gets one right-click, landing in the middle of the "
+          "button");
+    check(!plain.isDown() && plain.getState() == juce::Button::buttonNormal,
+          "the button itself is left alone, so it waits for no release");
+    check(parent.openerThen == &plain && nav.menuOpener() == nullptr,
+          "the menu knows the button opened it while it opens, and only then");
+
+    nav.openMenuOf(ownMenu);
+    check(ownMenu.clicks == 1 && parent.clicks == 2,
+          "a control with a menu of its own gets the click, then its parent");
+
+    check(!nav.keyPressed(juce::KeyPress(juce::KeyPress::F10Key), &plain) &&
+              parent.clicks == 2,
+          "F10 without Shift is left alone");
+    check(!nav.keyPressed(shiftF10, editor.get()),
+          "Shift+F10 with no control focused is left for the host");
+  }
+
+  // Space and Enter open a readout's menu, as a click does.
+  {
+    ovt::ui::SegmentDisplay reading{{}};
+    int opened = 0;
+    reading.setBounds(0, 0, 60, 20);
+
+    check(!ovt::ui::FocusNavigator::isControl(reading),
+          "a readout with nothing to open is no control");
+
+    reading.onClick = [&] { ++opened; };
+
+    check(ovt::ui::FocusNavigator::isControl(reading) &&
+              nav.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey),
+                             &reading) &&
+              nav.keyPressed(juce::KeyPress(juce::KeyPress::returnKey),
+                             &reading) &&
+              opened == 2,
+          "Space and Enter open a readout's menu");
+    check(
+        !nav.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey,
+                                       juce::ModifierKeys::commandModifier, 0),
+                        &reading) &&
+            opened == 2,
+        "Cmd+Space is left for the system");
+
+    reading.setEnabled(false);
+    check(nav.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey), &reading) &&
+              opened == 2,
+          "a readout switched off takes Space and opens nothing");
+  }
+
+  // Every list on the bars opens from the keys.
+  {
+    auto *playing = firstOf<ovt::ui::PlayingBar>(*editor);
+    auto *tuning = firstOf<ovt::ui::TuningBar>(*editor);
+    int lists = 0, open = 0;
+
+    for (auto *bar : {static_cast<juce::Component *>(playing),
+                      static_cast<juce::Component *>(tuning)}) {
+      if (bar == nullptr)
+        continue;
+
+      for (auto *d : descendantsOf<ovt::ui::SegmentDisplay>(*bar)) {
+        if (d->onClick == nullptr)
+          continue;
+
+        ++lists;
+        if (ovt::ui::FocusNavigator::isControl(*d) &&
+            d->getWantsKeyboardFocus())
+          ++open;
+      }
+    }
+
+    check(lists == 7 && open == lists,
+          "every one of the " + std::to_string(lists) +
+              " lists on the Playing and Tuning bars takes the focus and "
+              "opens with Space (" +
+              std::to_string(open) + ")");
+  }
+
+  // MACROS from the keyboard: the focus goes in, stays in, and comes back.
+  {
+    check(!nav.keyPressed(escape, mute),
+          "Escape with nothing open is left for the host");
+
+    mark->showFor(*macros);
+    topBar->onMacrosClicked();
+
+    const auto areas = nav.areas();
+    const auto controls = nav.controlsIn({panel, false, false});
+
+    check(panel->isVisible() && areas.size() == 1 && areas[0].root == panel,
+          "MACROS opens and is the one area the keys move in");
+    check(!controls.empty() && mark->shownFor() == controls.front(),
+          "the focus goes to its first control");
+
+    bool stayed = !controls.empty();
+    auto *at = controls.empty() ? nullptr : controls.front();
+    for (size_t i = 0; i < controls.size() * 2 + 2 && at != nullptr; ++i) {
+      at = nav.move(at, ovt::ui::FocusNavigator::Move::Next);
+      stayed = stayed && at != nullptr && panel->isParentOf(at);
+    }
+    check(stayed, "Tab goes round inside MACROS");
+
+    auto *areaMove = controls.empty()
+                         ? nullptr
+                         : nav.move(controls.front(),
+                                    ovt::ui::FocusNavigator::Move::NextArea);
+    check(areaMove != nullptr && panel->isParentOf(areaMove), "and so does F6");
+
+    check(nav.keyPressed(escape, controls.empty() ? nullptr : controls.front()),
+          "Escape is taken");
+    check(!panel->isVisible() && mark->shownFor() == macros,
+          "it closes MACROS and the focus goes back to the Macros button");
+    check(!nav.keyPressed(escape, macros), "Escape again is left for the host");
+
+    // From the pointer, the focus stays where it was.
+    mark->hide();
+    topBar->onMacrosClicked();
+    check(panel->isVisible() && mark->shownFor() == nullptr,
+          "MACROS opened with the pointer leaves the focus alone");
+
+    panel->onDismiss();
+    check(!panel->isVisible() && mark->shownFor() == nullptr,
+          "and closing it with the pointer leaves it alone too");
+  }
+}
+
+/// Counts the gestures any parameter opens.
+struct GestureCounter final : juce::AudioProcessorListener {
+  void audioProcessorParameterChanged(juce::AudioProcessor *, int,
+                                      float) override {}
+  void audioProcessorChanged(juce::AudioProcessor *,
+                             const ChangeDetails &) override {}
+  void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor *,
+                                                 int) override {
+    ++begun;
+  }
+
+  int begun = 0;
+};
+
+void testRightClickLeavesSliders(OvertoniumProcessor &p) {
+  section("A right-click leaves every knob and fader where it is");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  // The macro amount hands its right-click to a menu, which needs a real
+  // window, so it is asked for nothing here.
+  auto *panel = firstOf<ovt::ui::MacroPanel>(*editor);
+  auto learn = panel != nullptr ? panel->onLearnRequested : nullptr;
+  if (panel != nullptr)
+    panel->onLearnRequested = nullptr;
+
+  // A right-click pressed and let go at a corner of the slider, handed to the
+  // slider alone. Its strip or bar would open a menu.
+  const auto rightClick = [](juce::Slider &s, juce::Point<float> at) {
+    const auto now = juce::Time::getCurrentTime();
+    const juce::MouseEvent e(
+        juce::Desktop::getInstance().getMainMouseSource(), at,
+        juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier),
+        juce::MouseInputSource::defaultPressure,
+        juce::MouseInputSource::defaultOrientation,
+        juce::MouseInputSource::defaultRotation,
+        juce::MouseInputSource::defaultTiltX,
+        juce::MouseInputSource::defaultTiltY, &s, &s, now, at, now, 1, false);
+
+    s.mouseDown(e);
+    s.mouseUp(e);
+  };
+
+  // Whether a right-click at either corner moved @p s.
+  const auto moves = [&](juce::Slider &s) {
+    const auto before = s.getValue();
+    const auto b = s.getLocalBounds().toFloat();
+
+    for (const auto at :
+         {b.getTopLeft() + juce::Point<float>(1.0f, 1.0f),
+          b.getBottomRight() - juce::Point<float>(1.0f, 1.0f)}) {
+      rightClick(s, at);
+
+      if (!juce::exactlyEqual(s.getValue(), before)) {
+        s.setValue(before, juce::sendNotificationSync);
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  // The probe itself, on a plain JUCE fader, which a right-click does move.
+  {
+    juce::Slider plain(juce::Slider::LinearHorizontal, juce::Slider::NoTextBox);
+    plain.setRange(0.0, 1.0);
+    plain.setValue(0.5, juce::dontSendNotification);
+    plain.setBounds(0, 0, 120, 20);
+
+    check(moves(plain), "a right-click moves a plain JUCE fader, so the check "
+                        "below can tell");
+  }
+
+  GestureCounter gestures;
+  p.addListener(&gestures);
+
+  int sliders = 0, noise = 0;
+  bool master = false;
+  juce::StringArray moved;
+
+  // The whole height, so the noise channel's rows all have a size. Put back
+  // at the end, since the session keeps it.
+  const auto openedAt = editor->getBounds();
+  editor->setSize(editor->getWidth(), 3000);
+
+  for (auto *s : descendantsOf<juce::Slider>(*editor)) {
+    // Out of view, a row has no size and nothing to click.
+    if (s->getWidth() <= 2 || s->getHeight() <= 2)
+      continue;
+
+    ++sliders;
+
+    if (s->findParentComponentOfClass<ovt::ui::NoiseStrip>() != nullptr)
+      ++noise;
+
+    if (s->getTitle() == "Master level")
+      master = true;
+
+    const auto before = gestures.begun;
+    if (moves(*s) || gestures.begun != before)
+      moved.add(s->getTitle());
+  }
+
+  p.removeListener(&gestures);
+  editor->setBounds(openedAt);
+
+  if (panel != nullptr)
+    panel->onLearnRequested = learn;
+
+  check(noise == 21 && master,
+        "the noise channel's 21 knobs and faders and the master fader are "
+        "among them (" +
+            std::to_string(noise) + " of the noise channel's)");
+  check(sliders > 100 && moved.isEmpty(),
+        "a right-click moves none of the " + std::to_string(sliders) +
+            " knobs and faders and opens no gesture" +
+            (moved.isEmpty()
+                 ? std::string()
+                 : ": " + moved.joinIntoString(", ").toStdString()));
+}
+
 void testStandaloneWindow(OvertoniumProcessor &p) {
   section("The standalone window");
 
@@ -16261,6 +17967,112 @@ void testCollapsibleSections() {
 /// The fetch needs a network, so the tests skip it. A comparison that comes out
 /// backwards nags every user, and one that is too eager treats a malformed feed
 /// as an upgrade.
+/// A feed served on this machine, for the update check to read without the
+/// network. Silent, it takes the connection and never answers, as a captive
+/// network can. Otherwise it answers each request with a release.
+struct LocalFeed : juce::Thread {
+  explicit LocalFeed(bool answering)
+      : juce::Thread("Local feed"), answers(answering) {
+    listening = server.createListener(0, "127.0.0.1");
+    startThread();
+  }
+
+  ~LocalFeed() override {
+    signalThreadShouldExit();
+    server.close();
+    stopThread(2000);
+  }
+
+  juce::String url() const {
+    return "http://127.0.0.1:" + juce::String(server.getBoundPort()) +
+           "/latest.json";
+  }
+
+  void run() override {
+    std::vector<std::unique_ptr<juce::StreamingSocket>> held;
+
+    while (!threadShouldExit()) {
+      std::unique_ptr<juce::StreamingSocket> client(
+          server.waitForNextConnection());
+      if (client == nullptr)
+        return;
+
+      ++requests;
+
+      if (!answers) {
+        held.push_back(std::move(client));
+        continue;
+      }
+
+      // The request up to its blank line, then the answer.
+      juce::String request;
+      char c = 0;
+      while (!request.endsWith("\r\n\r\n") && client->read(&c, 1, true) == 1)
+        request += c;
+
+      const juce::String body =
+          R"({"version":"99.0.0","url":"https://github.com/benjamindehli/overtonium/releases/latest"})";
+      const auto reply = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                         "Content-Length: " +
+                         juce::String(body.getNumBytesAsUTF8()) +
+                         "\r\nConnection: close\r\n\r\n" + body;
+      client->write(reply.toRawUTF8(), (int)reply.getNumBytesAsUTF8());
+    }
+  }
+
+  const bool answers;
+  juce::StreamingSocket server;
+  bool listening = false;
+  std::atomic<int> requests{0};
+};
+
+/// The update check never holds up closing the plugin, and a window opened
+/// while the last one's check ends still gets its answer.
+void testUpdateCheckLetsGo() {
+  section("The update check lets go");
+
+  {
+    LocalFeed silent(false);
+    check(silent.listening, "a silent feed is listening on this machine");
+
+    auto updates = std::make_unique<ovt::UpdateCheck>(silent.url());
+    updates->start("1.0.0");
+
+    // Until the feed has the connection, so the fetch is waiting on it.
+    for (int i = 0; i < 200 && silent.requests.load() == 0; ++i)
+      juce::Thread::sleep(10);
+
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    updates.reset();
+    const auto took = juce::Time::getMillisecondCounterHiRes() - t0;
+
+    std::printf("  deleting it with a feed that never answers took %.0f ms\n",
+                took);
+    check(silent.requests.load() == 1 && took < 1000.0,
+          "deleting the check while its feed never answers takes under a "
+          "second");
+  }
+
+  {
+    LocalFeed feed(true);
+    ovt::UpdateCheck updates(feed.url());
+
+    // A window opens and closes at once, and the next opens before the first
+    // window's fetch has ended.
+    updates.start("1.0.0");
+    updates.cancel();
+    updates.start("1.0.0");
+
+    for (int i = 0; i < 300 && !updates.newerRelease().has_value(); ++i)
+      juce::Thread::sleep(10);
+
+    const auto found = updates.newerRelease();
+    check(found.has_value() && found->version == "99.0.0",
+          "a check started while a cancelled one ends still finds the "
+          "release");
+  }
+}
+
 void testUpdateCheck() {
   section("Update check");
 
@@ -17081,6 +18893,194 @@ void testSoloAndMute(OvertoniumProcessor &p) {
   p.reset();
 }
 
+/// A question over the window takes the keys until it is answered: Tab stays
+/// on its two buttons, the controls under it are left alone, and Escape
+/// answers it with its second button.
+void testNoticeTakesTheKeys(OvertoniumProcessor &p) {
+  section("A question takes the keys");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  auto &nav = editor->focusNavigator();
+  auto &notice = editor->updateNotice();
+
+  juce::Slider *attack = nullptr;
+  for (auto *s : descendantsOf<juce::Slider>(*editor))
+    if (s->getTitle() == "Harmonic 1 attack")
+      attack = s;
+
+  check(attack != nullptr, "channel 1 has its ATTACK knob");
+  if (attack == nullptr)
+    return;
+
+  const auto up = juce::KeyPress(juce::KeyPress::upKey);
+  const auto escape = juce::KeyPress(juce::KeyPress::escapeKey);
+
+  // With nothing over the mixer, Up turns the knob.
+  const auto before = attack->getValue();
+  nav.keyPressed(up, attack);
+  check(!juce::exactlyEqual(attack->getValue(), before),
+        "with no question showing, Up turns a knob");
+  attack->setValue(before, juce::sendNotificationSync);
+
+  int declined = 0;
+  notice.show(
+      "TEST", "A question.", "Yes", "No", [] {}, [&declined] { ++declined; });
+
+  auto *yes = &notice.primaryButton();
+  auto *no = &notice.secondaryButton();
+
+  const auto first = nav.move(nullptr, ovt::ui::FocusNavigator::Move::Next);
+  check(first == yes || first == no, "Tab goes to the question's buttons");
+  check(nav.move(attack, ovt::ui::FocusNavigator::Move::Next) == yes ||
+            nav.move(attack, ovt::ui::FocusNavigator::Move::Next) == no,
+        "and from a control under it as well");
+
+  const auto *after = nav.move(yes, ovt::ui::FocusNavigator::Move::Next);
+  const auto *round = nav.move(no, ovt::ui::FocusNavigator::Move::Next);
+  check(after == no && round == yes,
+        "and goes round the two of them, and no further");
+
+  nav.keyPressed(up, attack);
+  check(juce::exactlyEqual(attack->getValue(), before),
+        "Up leaves a knob under the question alone");
+
+  check(nav.keyPressed(escape, editor.get()) && !notice.isShowing() &&
+            declined == 1,
+        "Escape answers it with its second button");
+
+  nav.keyPressed(up, attack);
+  check(!juce::exactlyEqual(attack->getValue(), before),
+        "and once it is answered, Up turns the knob again");
+  attack->setValue(before, juce::sendNotificationSync);
+}
+
+/// A click moves the keyboard: to the control it landed on, so the keys change
+/// what was clicked, and to the window for a click beside every control, so
+/// the keys leave alone a control Tab reached before. A control under a
+/// question keeps the keyboard away from it.
+void testClickMovesTheKeyboard(OvertoniumProcessor &p) {
+  section("A click moves the keyboard");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  juce::Slider *attack = nullptr;
+  for (auto *s : descendantsOf<juce::Slider>(*editor))
+    if (s->getTitle() == "Harmonic 1 attack")
+      attack = s;
+
+  auto *strip = firstOf<ovt::ui::ChannelStrip>(*editor);
+
+  check(attack != nullptr && strip != nullptr,
+        "channel 1 and its ATTACK knob are there");
+  if (attack == nullptr || strip == nullptr)
+    return;
+
+  check(&editor->keyboardAfterClickOn(attack) == attack,
+        "a click on a knob gives it the keyboard");
+  check(&editor->keyboardAfterClickOn(strip) == editor.get(),
+        "a click beside every control gives the keyboard to the window");
+  check(&editor->keyboardAfterClickOn(nullptr) == editor.get(),
+        "and so does a click that names nothing");
+
+  auto &notice = editor->updateNotice();
+  notice.show("TEST", "A question.", "Yes", "No", nullptr, nullptr);
+
+  check(&editor->keyboardAfterClickOn(attack) == editor.get(),
+        "a knob under a question keeps the keyboard away from it");
+  check(&editor->keyboardAfterClickOn(&notice.primaryButton()) ==
+            &notice.primaryButton(),
+        "and a click on the question's button gives that button the keyboard");
+
+  notice.decline();
+}
+
+/// The reading a key shows for a fader in MACROS is drawn in the panel, so
+/// the panel leaves it in sight.
+void testMacroReadingShows(OvertoniumProcessor &p) {
+  section("The reading for a fader in MACROS");
+
+  auto editor = openEditor(p);
+  auto *panel =
+      editor != nullptr ? firstOf<ovt::ui::MacroPanel>(*editor) : nullptr;
+  auto *amount =
+      panel != nullptr && !descendantsOf<juce::Slider>(*panel).empty()
+          ? descendantsOf<juce::Slider>(*panel).front()
+          : nullptr;
+
+  check(amount != nullptr, "MACROS has its AMOUNT fader");
+  if (amount == nullptr)
+    return;
+
+  panel->setVisible(true);
+  panel->toFront(false);
+
+  auto &values = editor->focusNavigator().values;
+  values.keyPressed(*amount, juce::KeyPress(juce::KeyPress::upKey));
+
+  const auto *bubble = values.bubble();
+  check(bubble != nullptr && panel->isParentOf(bubble),
+        "Up on AMOUNT shows its reading in the panel, in front of it");
+
+  values.letGo();
+  panel->setVisible(false);
+}
+
+/// The window repaints a control's light past its bounds when it changes, and
+/// the walk that finds the changes costs little on every tick.
+void testLightFollowsTheControls(OvertoniumProcessor &p) {
+  section("The light follows the controls");
+
+  auto editor = openEditor(p);
+  check(editor != nullptr, "the editor opens");
+  if (editor == nullptr)
+    return;
+
+  sizeEditor(*editor, 1340);
+
+  // The first knob of channel 1 that is in sight.
+  juce::Slider *attack = nullptr;
+  if (auto *strip = firstOf<ovt::ui::ChannelStrip>(*editor))
+    for (auto *s : descendantsOf<juce::Slider>(*strip))
+      if (attack == nullptr && s->isRotary() && s->isVisible() &&
+          !s->getBounds().isEmpty())
+        attack = s;
+
+  check(attack != nullptr && ovt::ui::isPanelLit(*editor),
+        "the lit window has a knob in sight on channel 1");
+  if (attack == nullptr)
+    return;
+
+  dm::ui::repaintChangedLight(*editor);
+
+  const auto t0 = juce::Time::getMillisecondCounterHiRes();
+  constexpr int kWalks = 100;
+  bool quiet = true;
+  for (int i = 0; i < kWalks; ++i)
+    quiet = quiet && dm::ui::repaintChangedLight(*editor).isEmpty();
+  const auto each = (juce::Time::getMillisecondCounterHiRes() - t0) / kWalks;
+
+  std::printf("  one walk over the window: %.3f ms\n", each);
+  check(quiet, "with nothing changed, the walk repaints nothing");
+
+  attack->setValue(attack->getMaximum() - attack->getValue() +
+                       attack->getMinimum(),
+                   juce::dontSendNotification);
+  const auto area = dm::ui::repaintChangedLight(*editor).getBounds();
+  const auto knob = editor->getLocalArea(attack, attack->getLocalBounds());
+
+  check(area.contains(knob.expanded(2)),
+        "a knob turned repaints the window past its bounds (" +
+            area.toString().toStdString() + " round " +
+            knob.toString().toStdString() + ")");
+}
+
 /// An answer that puts up another notice replaces the action that is running.
 /// The notice keeps a copy of the action while it runs, so the action can go
 /// on using what it captured. Under the sanitizers the old way is a heap use
@@ -17144,7 +19144,10 @@ int main(int argc, char **argv) {
   testTheParameterListIsCurrent(processor);
   testReadoutsAreWrittenAsAPersonWould(processor);
   testGlideControls(processor);
+  testNoiseGlide(processor);
+  testTempoFollowing(processor);
   testAttackReachesIntoThePhase(processor);
+  testBypassLetsNotesGo();
   testLegatoSwitch(processor);
   testGlideCaps();
   testRowNameHelp();
@@ -17246,6 +19249,15 @@ int main(int argc, char **argv) {
   testUndoGrouping(processor);
   testChannelCopyAndPaste(processor);
   testCharacterControl(processor);
+  testLitPanel(processor);
+  testKeyboardFocus(processor);
+  testValueKeys(processor);
+  testNoticeTakesTheKeys(processor);
+  testClickMovesTheKeyboard(processor);
+  testMacroReadingShows(processor);
+  testLightFollowsTheControls(processor);
+  testMenuKeys(processor);
+  testRightClickLeavesSliders(processor);
   testStandaloneWindow(processor);
   testBusLayouts(processor);
   testUndersizedBuffer();
@@ -17256,6 +19268,7 @@ int main(int argc, char **argv) {
   testPrograms(processor);
   testProgramChangeMidi(processor);
   testCollapsibleSections();
+  testUpdateCheckLetsGo();
   testUpdateCheck();
   testUpdateCheckIsQuiet(processor);
   testUpdateDialogs(processor);

@@ -63,10 +63,33 @@ public:
   /// costs every type dm::Curves::kLatency samples.
   static constexpr bool kAliasFreeCurves = true;
 
+  /// The level a 1-bit converter plays at, either side of zero. A 1-bit
+  /// converter keeps the sign alone, so every note comes out at the same
+  /// level whatever its volume, and this sets how loud that is. It is the
+  /// median loudness (RMS) of the summed channels across the factory presets
+  /// on a held chord with the converter off, so 1 bit sounds about as loud as
+  /// a typical patch without it. See SynthEngine::renderVoices.
+  static constexpr float kOneBitLevel = 0.43f;
+
+  /// Quieter than this, 40 dB under kOneBitLevel, a sample reads as silence
+  /// at 1 bit. Silence has no sign, and without this a fading tail would play
+  /// at the full level until it stopped. With it, a tail thins out over its
+  /// last few dB and ends.
+  static constexpr float kOneBitGate = kOneBitLevel * 0.01f;
+
   /// What the output stage costs, in samples, its lookahead and its curves,
   /// for the host to be told along with the bus stage's. Valid once prepare
   /// has run.
   int outputLatency() const noexcept { return outputStage.latency(); }
+
+  /// Where the host's song is at the start of the next block, in quarter
+  /// notes, and whether it is playing. While it plays, a shared modulator
+  /// that follows the tempo lines its phase up with the song, so a note value
+  /// lands on the beat. Call before each block. See advanceSharedModulators.
+  void setTransport(double songBeats, bool playing) noexcept {
+    transportBeats = songBeats;
+    transportPlaying = playing;
+  }
 
   /// How many voices may sound at once, up to kMaxPolyphony.
   void setPolyphony(int n) noexcept;
@@ -407,6 +430,12 @@ private:
   SharedModulation advanceSharedModulators(int numFrames,
                                            const SynthParams &p) noexcept;
 
+  /// The song position at the start of the frames about to be rendered, and
+  /// whether the host is playing, as setTransport left them. sumVoices moves
+  /// the position on as it renders.
+  double transportBeats = 0.0;
+  bool transportPlaying = false;
+
   /// Stores what a render pass gathered into the atomics the editor reads.
   void publish(const Activity &) noexcept;
 
@@ -528,10 +557,27 @@ private:
   int polyphony = 8;
   bool legato = false;
 
+  /// A key that is down in legato, with its channel and the latest bend,
+  /// pressure and slide its finger sent. Under MPE each finger has its own
+  /// channel, and a note that falls back to a key still held takes that
+  /// finger's channel and expression with it.
+  struct HeldKey {
+    int channel = 0;
+    int note = 0;
+    float bend = 0.0f;
+    float pressure = 0.0f;
+
+    /// The first and the latest slide, so the voice can work out the same
+    /// displacement the key had. See Voice::setSlide.
+    float firstSlide = 0.0f;
+    float slide = 0.0f;
+    bool slid = false;
+  };
+
   /// The keys that are down in legato, oldest first, so releasing the one
   /// sounding can fall back to whichever is still held. A fixed array so the
   /// audio thread stays allocation free.
-  std::array<int, 128> legatoHeld{};
+  std::array<HeldKey, 128> legatoHeld{};
   int legatoDepth = 0;
 
   /// The tuning the phrase started under, since a note-off carries only the
@@ -595,7 +641,10 @@ private:
   bool adaptiveHome = false;
 
   /// Drops a key from the stack, if it is there.
-  void legatoRelease(int note) noexcept;
+  void legatoRelease(int channel, int note) noexcept;
+
+  /// The held key on this channel and note, or nullptr.
+  HeldKey *legatoKey(int channel, int note) noexcept;
 
   /// The glide settings as of the last render or note, for a legato phrase
   /// falling back to a held key, which happens on a note-off carrying only the

@@ -20,11 +20,15 @@ namespace ovt::ui {
 // of the editor uses.
 namespace colours = dm::ui::colours;
 using dm::ui::ActivityLamp;
+using dm::ui::averageColour;
+using dm::ui::backdropFromParent;
 using dm::ui::channelBackgroundAt;
+using dm::ui::FocusIndicator;
 using dm::ui::GlowButton;
 using dm::ui::GrainTile;
 using dm::ui::grainTile;
 using dm::ui::grainTileBuildCount;
+using dm::ui::isPanelLit;
 using dm::ui::kMeterGlowSpread;
 using dm::ui::kMeterRecessCorner;
 using dm::ui::LabelledKnob;
@@ -36,14 +40,17 @@ using dm::ui::makeFont;
 using dm::ui::meterLamp;
 using dm::ui::meterSegments;
 using dm::ui::meterTrack;
+using dm::ui::paintBackdropFromParent;
 using dm::ui::PaintCache;
 using dm::ui::paintChannelBackground;
 using dm::ui::paintColumnHighlight;
+using dm::ui::paintControlLight;
 using dm::ui::paintDisplayGround;
 using dm::ui::paintGrain;
 using dm::ui::paintGroupPocket;
 using dm::ui::paintGroupPocketFill;
 using dm::ui::paintGroupPocketShade;
+using dm::ui::paintPanelLight;
 using dm::ui::paintRecess;
 using dm::ui::paintRowHighlight;
 using dm::ui::ScreenSwitch;
@@ -100,6 +107,10 @@ void drawTuningForkIcon(juce::Graphics &, juce::Rectangle<float>, juce::Colour);
 /// Three strokes merging into one: several notes hearing one modulator. For
 /// the gutter switch that shares a modulator between all notes.
 void drawSharedIcon(juce::Graphics &, juce::Rectangle<float>, juce::Colour);
+
+/// A crotchet: a filled head with its stem up on the right. For a control
+/// that follows the host's tempo. Scales with the area.
+void drawNoteIcon(juce::Graphics &, juce::Rectangle<float>, juce::Colour);
 /// The noise channel's mark, a jagged trace across `area`, where a numbered
 /// channel has its number. The same fixed sequence wherever it is drawn.
 void drawNoiseTrace(juce::Graphics &, juce::Rectangle<float> area, juce::Colour,
@@ -452,6 +463,30 @@ struct HoverTarget {
   /// Called when the pointer arrives on a column or leaves it, the noise
   /// channel's included. See StripColumn::isHovered.
   virtual void columnHoverChanged() {}
+};
+
+/// Marks a component that opens a menu on a right-click in its mouseDown,
+/// either its own or, for one that hears its children's clicks, a menu for
+/// the control the click landed on. Shift+F10 hands the focused control's
+/// right-click to the control and to each parent marked so, as JUCE hands a
+/// click on, and leaves everything else out. A plain slider or button starts
+/// a drag or a press on any click and would wait for a release that never
+/// comes. See FocusNavigator::openMenuOf.
+struct OpensMenuOnRightClick {
+  virtual ~OpensMenuOnRightClick() = default;
+};
+
+/// An area whose controls sit in groups side by side, each group with lines
+/// of its own, such as the top bar. Tab reads one group at a time, the groups
+/// in reading order and each group's lines from the top, since lines read
+/// straight across the area would run through every group at once. See
+/// FocusNavigator::controlsIn.
+struct ReadsByGroup {
+  virtual ~ReadsByGroup() = default;
+
+  /// Where each group sits, in the area's own coordinates. Empty ones are
+  /// left out. A control in none of them reads as a group of its own.
+  virtual std::vector<juce::Rectangle<int>> readingGroups() const = 0;
 };
 
 /// An opaque lid over a column's pinned header, so it hides and blocks a

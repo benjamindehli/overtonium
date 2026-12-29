@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 1.20.x  | yes       |
-| < 1.20  | no        |
+| 1.21.x  | yes       |
+| < 1.21  | no        |
 
 Fixes go into the next release, and older releases stay as they shipped. This is a one-person project, and the newest release line is the only one it maintains.
 

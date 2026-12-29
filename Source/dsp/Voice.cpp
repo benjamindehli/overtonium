@@ -406,11 +406,11 @@ void Voice::prepare(double newSampleRate, uint32_t seed) {
   noise.string.prepare(newSampleRate);
   setRenderRate(newSampleRate);
 
-  rng.reseed(seed);
-  noise.rng.reseed(seed ^ 0x5bf03635u);
-  wheelRng.reseed(seed ^ 0x2545f491u);
-  vcoRng.reseed(seed ^ 0x7f4a7c15u);
-  ringRng.reseed(seed ^ 0x1b873593u);
+  if (tables == nullptr)
+    tables = CharacterTables::shared();
+
+  randomSeed = seed;
+  restartStreams();
 
   for (int note = 0; note < 128; ++note) {
     const double freq = 440.0 * std::exp2(((double)note - 69.0) / 12.0);
@@ -423,6 +423,20 @@ void Voice::prepare(double newSampleRate, uint32_t seed) {
   }
 
   reset();
+}
+
+void Voice::restartStreams() noexcept {
+  rng.reseed(randomSeed);
+  noise.rng.reseed(randomSeed ^ 0x5bf03635u);
+  wheelRng.reseed(randomSeed ^ 0x2545f491u);
+  vcoRng.reseed(randomSeed ^ 0x7f4a7c15u);
+  ringRng.reseed(randomSeed ^ 0x1b873593u);
+
+  for (auto &pt : partials) {
+    pt.shaftTurns = 0.0;
+    pt.motorTurn = 0.0;
+    pt.ringTurns.fill(0.0);
+  }
 }
 
 void Voice::reset() noexcept {
@@ -451,6 +465,8 @@ void Voice::reset() noexcept {
 
   noise.env.reset();
   noise.ampLfo.reset();
+  noise.glideSemis = 0.0;
+  noise.glideStep = 0.0;
   noise.lowpassState = 0.0f;
   noise.lastGain = 0.0f;
   noise.gainPrimed = false;
@@ -640,6 +656,10 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
   {
     const auto &np = p.noise;
 
+    // At its own pitch, as the partials start. See above.
+    noise.glideSemis = 0.0;
+    noise.glideStep = 0.0;
+
     noise.velGain = velocityGain(np.velAmount, vel, p.global.velocityCurve);
 
     noise.delayScale = strikeDelayScale(np.strikeAmount, vel);
@@ -708,6 +728,7 @@ Voice::Pitches Voice::notePitches() const noexcept {
   for (int i = 0; i < kNumHarmonics; ++i)
     out[(size_t)i] = at + partials[(size_t)i].glideSemis;
 
+  out[(size_t)kNumHarmonics] = at + noise.glideSemis;
   return out;
 }
 
@@ -722,14 +743,18 @@ void Voice::startGlide(const Pitches &from,
   const double to = 12.0 * std::log2(baseFreq);
   const double blocksPerSecond = sampleRate / (double)kControlBlock;
 
-  for (int i = 0; i < kNumHarmonics; ++i) {
-    auto &pt = partials[(size_t)i];
+  // The partials, then the noise channel.
+  for (int i = 0; i <= kNumHarmonics; ++i) {
+    auto &semis =
+        i < kNumHarmonics ? partials[(size_t)i].glideSemis : noise.glideSemis;
+    auto &step =
+        i < kNumHarmonics ? partials[(size_t)i].glideStep : noise.glideStep;
     const double seconds = (double)glide.seconds[(size_t)i];
     const double offset = from[(size_t)i] - to;
 
     if (seconds <= 0.0 || std::abs(offset) < 1.0e-6) {
-      pt.glideSemis = 0.0;
-      pt.glideStep = 0.0;
+      semis = 0.0;
+      step = 0.0;
       continue;
     }
 
@@ -739,8 +764,8 @@ void Voice::startGlide(const Pitches &from,
                             ? seconds * std::abs(offset) / 12.0
                             : seconds;
 
-    pt.glideSemis = offset;
-    pt.glideStep = std::abs(offset) / std::max(1.0, span * blocksPerSecond);
+    semis = offset;
+    step = std::abs(offset) / std::max(1.0, span * blocksPerSecond);
   }
 }
 
@@ -857,7 +882,7 @@ void Voice::render(float *left, float *right, int numSamples,
   if (!active || numSamples <= 0)
     return;
 
-  const auto &characters = CharacterTables::instance();
+  const auto &characters = *tables;
 
   // Which thirty-two units this character's rack came out at. The spread is
   // fixed, so one lookup serves the whole call. See UnitSpread.
@@ -1188,8 +1213,21 @@ void Voice::render(float *left, float *right, int numSamples,
   for (int start = 0; start < numSamples; start += kControlBlock, ++block) {
     const int len = std::min(kControlBlock, numSamples - start);
 
-    pressureSmoothed += (pressureTarget - pressureSmoothed) * pressureCoef;
+    // A render call can end part way into a block, and the processor renders
+    // one stretch per MIDI event, so a short block is common. Everything that
+    // steps once a block takes the part of a step its length is worth, so the
+    // times stay the same however the calls fall.
+    const bool fullBlock = len == kControlBlock;
+    const double share = (double)len / (double)kControlBlock;
+    const auto partOf = [fullBlock, share](float coef) {
+      return fullBlock ? coef
+                       : (float)(1.0 - std::pow(1.0 - (double)coef, share));
+    };
+
+    pressureSmoothed +=
+        (pressureTarget - pressureSmoothed) * partOf(pressureCoef);
     const float pressure = pressureSmoothed;
+    const float bulbStep = partOf(bulbCoef);
 
     // How loud the note's partials are together this block, as the sum of
     // their squared amplitudes. The leaking wheels and the synthesizers' noise
@@ -1286,7 +1324,8 @@ void Voice::render(float *left, float *right, int numSamples,
 
       // Advanced unconditionally so that turning the knob up mid-note joins the
       // wander already in progress.
-      const double driftCents = (double)(pt.drift.advance(rng) * op.driftCents);
+      const double driftCents =
+          (double)(pt.drift.advance(rng, share) * op.driftCents);
 
       // The unit's own tuning error goes in with the modulation, so everything
       // below sees the pitch the partial is actually at: the table, the slew
@@ -1327,7 +1366,7 @@ void Voice::render(float *left, float *right, int numSamples,
           pt.keyboard.at(op.keyAmount, (double)midiNote + pt.glideSemis);
 
       if (!exactly(pt.glideSemis, 0.0)) {
-        const double remaining = std::abs(pt.glideSemis) - pt.glideStep;
+        const double remaining = std::abs(pt.glideSemis) - pt.glideStep * share;
         pt.glideSemis =
             remaining > 0.0 ? std::copysign(remaining, pt.glideSemis) : 0.0;
       }
@@ -1373,8 +1412,20 @@ void Voice::render(float *left, float *right, int numSamples,
       }
 
       if (vco) {
-        pt.wanderCents += wanderPole * (wanderScale * (double)vcoRng.bipolar() -
-                                        pt.wanderCents);
+        if (fullBlock) {
+          pt.wanderCents +=
+              wanderPole *
+              (wanderScale * (double)vcoRng.bipolar() - pt.wanderCents);
+        } else {
+          // The same pole over part of a block. The noise put in is scaled so
+          // the wander keeps its kVcoWanderCents rms.
+          const double keep = std::pow(1.0 - wanderPole, share);
+          pt.wanderCents =
+              keep * pt.wanderCents + kVcoWanderCents *
+                                          std::sqrt(3.0 * (1.0 - keep * keep)) *
+                                          (double)vcoRng.bipolar();
+        }
+
         wobbleCents = pt.wanderCents;
       }
 
@@ -1678,7 +1729,7 @@ void Voice::render(float *left, float *right, int numSamples,
           pt.semisPrimed = true;
         }
 
-        pt.bulbSettled += (semis - pt.bulbSettled) * bulbCoef;
+        pt.bulbSettled += (semis - pt.bulbSettled) * bulbStep;
 
         // Clamped, since a clamp is a compare where a soft
         // limit is a divide, and this runs for every partial.
@@ -2283,7 +2334,7 @@ void Voice::render(float *left, float *right, int numSamples,
 
 void Voice::renderLeaks(float *left, float *right, int len, double keyFreq,
                         double power, bool foldAliases) noexcept {
-  const auto &tables = CharacterTables::instance();
+  const auto &characters = *tables;
   const auto loudness = (float)std::sqrt(power);
 
   // Centred, as the leaks come from the whole generator.
@@ -2312,9 +2363,9 @@ void Voice::renderLeaks(float *left, float *right, int len, double keyFreq,
     // A leaking wheel has the shape the wheels at its pitch have. A leak is
     // quiet enough that a hard table change is inaudible.
     const auto &wave =
-        tables.table(Character::Wheel, freq,
-                     foldAliases ? kMostCharacterHarmonics
-                                 : highestHarmonicUnder(freq, sampleRate));
+        characters.table(Character::Wheel, freq,
+                         foldAliases ? kMostCharacterHarmonics
+                                     : highestHarmonicUnder(freq, sampleRate));
 
     float g = leak.lastGain;
     const float gInc = (target - g) / (float)len;
@@ -2460,10 +2511,21 @@ bool Voice::renderNoise(float *left, float *right, int len,
           : tremoloGain(shared.amp != nullptr ? shared.amp[at + 1] : ownEnd,
                         np.amDepth);
 
-  // The noise is unpitched, so it takes its key from the first
-  // partial's, glide and all, as the resonator does.
-  const float keyGain = noise.keyboard.at(
-      np.keyAmount, (double)midiNote + partials[0].glideSemis);
+  // A block's step of its glide, taken before the block's pitch and key are
+  // read. The noise is drawn after the partials, which have taken this
+  // block's step by then, so a string given a partial's glide time keeps step
+  // with that partial.
+  if (!exactly(noise.glideSemis, 0.0)) {
+    const double remaining =
+        std::abs(noise.glideSemis) -
+        noise.glideStep * (double)len / (double)kControlBlock;
+    noise.glideSemis =
+        remaining > 0.0 ? std::copysign(remaining, noise.glideSemis) : 0.0;
+  }
+
+  // The key it reads, carried by its own glide, as a partial's is.
+  const float keyGain =
+      noise.keyboard.at(np.keyAmount, (double)midiNote + noise.glideSemis);
 
   const float level =
       std::clamp(np.volume * noise.velGain +
@@ -2501,7 +2563,7 @@ bool Voice::renderNoise(float *left, float *right, int len,
   const double stringPitch =
       baseFreq *
       std::exp2(((double)(p.global.bendSemitones + noteBendSemitones) +
-                 partials[0].glideSemis + retuneSemis) /
+                 noise.glideSemis + retuneSemis) /
                 12.0);
   noise.lastFreq = stringOn ? stringPitch : 0.0;
 

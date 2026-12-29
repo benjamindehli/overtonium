@@ -316,6 +316,9 @@ void OptionBar::paint(juce::Graphics &g) {
   g.setColour(colours::panel.darker(0.12f));
   g.fillRect(getLocalBounds());
 
+  // The window's key light runs across the bar too.
+  paintPanelLight(*this, g, getLocalBounds());
+
   g.setColour(colours::outline);
   g.fillRect(0, getHeight() - 1, getWidth(), 1);
 
@@ -336,6 +339,15 @@ void OptionBar::paint(juce::Graphics &g) {
 
     // The pocket's shading again, over whatever the bar laid in it.
     paintGroupPocketShade(g, bounds);
+  }
+
+  // The light the knobs and lamps give off, on the pockets and under the
+  // captions.
+  paintControlLight(*this, g);
+
+  for (size_t i = 0; i < groups.size() && i < groupBounds.size(); ++i) {
+    if (groupBounds[i].isEmpty())
+      continue;
 
     for (const auto &item : groups[i].items)
       if (item.caption.isNotEmpty() && item.shown) {

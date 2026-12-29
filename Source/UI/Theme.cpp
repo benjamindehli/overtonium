@@ -92,6 +92,29 @@ void drawSharedIcon(juce::Graphics &g, juce::Rectangle<float> area,
                                        juce::PathStrokeType::rounded));
 }
 
+void drawNoteIcon(juce::Graphics &g, juce::Rectangle<float> area,
+                  juce::Colour colour) {
+  // A head tilted up to the right, and a stem from its right side. Fractions
+  // of the side it is given, so it scales.
+  const auto s = juce::jmin(area.getWidth(), area.getHeight());
+  const auto c = area.getCentre();
+  const auto headW = s * 0.42f;
+  const auto headH = s * 0.30f;
+  const auto head = juce::Point<float>(c.x - s * 0.08f, c.y + s * 0.24f);
+
+  juce::Path p;
+  p.addEllipse(head.x - headW * 0.5f, head.y - headH * 0.5f, headW, headH);
+  p.applyTransform(juce::AffineTransform::rotation(-0.45f, head.x, head.y));
+
+  const auto stemX = head.x + headW * 0.40f;
+  const auto stemW = juce::jmax(1.0f, s * 0.09f);
+  p.addRectangle(stemX - stemW, c.y - s * 0.42f, stemW,
+                 head.y - (c.y - s * 0.42f) - headH * 0.1f);
+
+  g.setColour(colour);
+  g.fillPath(p);
+}
+
 void drawMacroIcon(juce::Graphics &g, juce::Rectangle<float> area,
                    juce::Colour colour) {
   // Three faders with their caps at different places. Fractions of the height,

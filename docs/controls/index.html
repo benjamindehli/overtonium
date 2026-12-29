@@ -65,7 +65,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-15",
+                "dateModified": "2026-12-23",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/controls/#breadcrumb"
                 }
@@ -117,12 +117,18 @@
                                 <ul>
                                     <li><a href="#channel-strip">A channel strip</a></li>
                                     <li><a href="#modulators">What the modulators trace</a></li>
+                                    <li><a href="#tempo">Following the tempo</a></li>
                                     <li><a href="#sync">Sync to the note</a></li>
                                     <li><a href="#velocity-and-pressure">Velocity and pressure, per partial</a></li>
                                     <li><a href="#keyboard">Following the keyboard, per partial</a></li>
                                     <li><a href="#envelope">The two-part envelope</a></li>
                                     <li><a href="#link">Ganging the channels</a></li>
-                                    <li><a href="#panel">Working the panel</a></li>
+                                    <li>
+                                        <a href="#panel">Working the panel</a>
+                                        <ul>
+                                            <li><a href="#keyboard">From the keyboard</a></li>
+                                        </ul>
+                                    </li>
                                     <li>
                                         <a href="#reading-the-mixer">Reading the mixer</a>
                                         <ul>
@@ -299,7 +305,7 @@
                         <img
                             loading="lazy"
                             src="../overtonium-pitch-mod.webp"
-                            alt="The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the L, T and G buttons."
+                            alt="The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the shared switch beside shape, the tempo switch beside rate, and the L, T and G buttons."
                             width="764"
                             height="346"
                         />
@@ -379,7 +385,7 @@
                         <img
                             loading="lazy"
                             src="../overtonium-amp-mod.webp"
-                            alt="The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs."
+                            alt="The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs. The caption gutter on the left holds the shared switch beside shape and the tempo switch beside rate."
                             width="764"
                             height="190"
                         />
@@ -502,6 +508,35 @@
                     <p>
                         The switch lights when its modulator is shared, so a preset with a shared tremolo shows it on the panel as well as in the
                         menu. There is one switch per modulator, and it applies to all thirty-three channels.
+                    </p>
+                </section>
+
+                <section id="tempo">
+                    <h2>Following the tempo</h2>
+
+                    <p>
+                        Each of the two modulators has a switch beside its RATE caption on the left of the mixer, marked with a crotchet. Lit, every
+                        channel's RATE for that modulator follows the host's tempo, and the knob picks a note value in place of a frequency. It goes
+                        from 4 bars at the left end, through 1/1, 1/2, 1/4 and their dotted and triplet values, to 1/32 at the right end. The knob's
+                        reading names the value, such as 1/4 or 1/8 dotted, and so does the parameter in the host.
+                    </p>
+
+                    <p>
+                        The switch uses the same RATE knob and the same parameter, so turning it on and off moves no knob. A knob at the middle that
+                        reads a few hertz with the switch off reads a quarter or an eighth with it on. A macro on RATE steps through the note values.
+                        While Fall or Rise is chosen, RATE is a time that follows the tempo too, so a fall can take exactly one beat.
+                    </p>
+
+                    <p>
+                        With <strong>Shared by all notes</strong> on as well, the modulator keeps in step with the song while the host plays, so a
+                        quarter-note tremolo dips on every beat wherever playback starts. Stopped, it runs freely at the same rate. A modulator that
+                        each note starts for itself keeps the rate and starts with its key. A host that sends no tempo leaves it at 120 BPM.
+                    </p>
+
+                    <p>
+                        The switches are part of the patch, so a preset saves them. Both are off until you turn them on, and each applies to all
+                        thirty-three channels. The echo's time has a switch of its own, in the echo menu. See
+                        <a href="../effects/#echo">Echo</a>.
                     </p>
                 </section>
 
@@ -963,6 +998,116 @@
                         channel, the noise channel included. Doing it again on the channel that is already alone turns it off, so the same click goes
                         in and out of hearing one partial. Either way it is a single step to undo.
                     </p>
+
+                    <h3 id="keyboard">From the keyboard</h3>
+                    <p>
+                        <strong>Every control can be reached and changed from the keyboard.</strong> In the mixer, Tab runs down a channel from TUNE
+                        to the fader and the mute and solo buttons, then on to the top of the next channel, so a channel reads from top to bottom.
+                        Elsewhere it reads along each line and then down, and the top bar one group at a time. Past the last control of an area, Tab
+                        goes on to the next area. The rows and the mixer scroll to show the control that has the focus, and white corners mark it
+                        while the keyboard is in use. A click puts the corners away.
+                    </p>
+
+                    <div class="scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Keys</th>
+                                    <th>On</th>
+                                    <th>Do</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Tab, Shift+Tab</td>
+                                    <td>any control</td>
+                                    <td>move to the next or the previous control, and on into the next or the previous area at either end of one</td>
+                                </tr>
+                                <tr>
+                                    <td>Left, Right</td>
+                                    <td>any control</td>
+                                    <td>move to the control beside it on the same row, in the mixer the same row on the channel beside it</td>
+                                </tr>
+                                <tr>
+                                    <td>F6, Shift+F6</td>
+                                    <td>anywhere</td>
+                                    <td>
+                                        move to the next or the previous area: the top bar, the Playing and Tuning bars, the caption gutter, the
+                                        mixer, the noise channel and the keyboard bar. Each area goes back to the control it last had
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>Up, Down</td>
+                                    <td>a knob or fader</td>
+                                    <td>move it a hundredth of its travel</td>
+                                </tr>
+                                <tr>
+                                    <td>Shift+Up, Shift+Down</td>
+                                    <td>a knob or fader</td>
+                                    <td>move it a thousandth of its travel</td>
+                                </tr>
+                                <tr>
+                                    <td>Page Up, Page Down</td>
+                                    <td>a knob or fader</td>
+                                    <td>move it a tenth of its travel</td>
+                                </tr>
+                                <tr>
+                                    <td>Home, End</td>
+                                    <td>a knob or fader</td>
+                                    <td>set it to its lowest or highest value</td>
+                                </tr>
+                                <tr>
+                                    <td>Delete, Backspace</td>
+                                    <td>a knob or fader</td>
+                                    <td>set it to its default, as a double-click does</td>
+                                </tr>
+                                <tr>
+                                    <td>Space, Enter</td>
+                                    <td>a switch or a button</td>
+                                    <td>press it</td>
+                                </tr>
+                                <tr>
+                                    <td>Space, Enter</td>
+                                    <td>a shape screen or a display with a list</td>
+                                    <td>open its menu</td>
+                                </tr>
+                                <tr>
+                                    <td>Shift+F10</td>
+                                    <td>any control</td>
+                                    <td>
+                                        open the menu a right-click opens, beside the control. In a channel it also has Copy and Paste for that
+                                        channel
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>Escape</td>
+                                    <td>MACROS</td>
+                                    <td>close it, and put the focus back on the control that opened it</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <p>
+                        <strong>A key changes a value as a drag does.</strong> The step is a share of the travel, so a knob such as a time or a rate
+                        moves as evenly from the keys as under the pointer. A control with a few fixed settings moves one setting at a time. The
+                        reading shows beside the control, and a screen reader reads it out. Each press is one step to undo and one gesture for the
+                        host, and a key held down is one step for as long as it repeats. LINK and the selected channels carry a key's change across
+                        the mixer as they carry a drag.
+                    </p>
+
+                    <p>
+                        <strong>Menus and MACROS work from the keyboard too.</strong> In an open menu the arrows move, Enter chooses and Escape closes
+                        it, and the focus goes back to the control. MACROS opened from the keyboard takes the focus to its first control, and Tab and
+                        F6 stay inside it until it closes.
+                    </p>
+
+                    <p>
+                        <strong>A host chooses which keys reach the window</strong>, as with undo above. In the standalone the letter keys play notes,
+                        as described in <a href="../playing/#computer-keyboard">Playing</a>, and none of the keys above is one of them. Folding a
+                        section, picking channels for Selected, drawing across the faders, and the keys and wheels on the keyboard bar still need a
+                        pointer.
+                    </p>
                 </section>
 
                 <section id="reading-the-mixer">
@@ -1102,9 +1247,9 @@
                             <p>
                                 A noise channel, marked with a noise trace where the others have a number, sits on the right, after the series. It has
                                 the same envelope, tremolo, velocity, keyboard, aftertouch, pan, mute, solo, level and meter as a partial, and takes
-                                part in solo alongside them. It stands outside the harmonic series, so COLOUR takes the place of the tuning row, and a
-                                string takes the place of pitch modulation and drift. It can be the source of a partial's amplitude or pitch
-                                modulation, and a partial can be the source of its amplitude modulation. See <a href="#modulators">the modulators</a>.
+                                part in solo alongside them. It stands outside the harmonic series, so COLOUR and a string take the place of tuning,
+                                pitch modulation and drift. It can be the source of a partial's amplitude or pitch modulation, and a partial can be
+                                the source of its amplitude modulation. See <a href="#modulators">the modulators</a>.
                             </p>
 
                             <p>
@@ -1116,18 +1261,19 @@
                                 <strong>A string</strong> sits under COLOUR, where a partial's pitch modulation would be, for the noise to strike. It
                                 is a Karplus-Strong string: a delay line one period of the note long, fed back through a gentle low-pass filter, so a
                                 burst of noise sent into it comes out as a plucked note that loses its high frequencies first. It is tuned to the note
-                                and follows the pitch wheel, glide and Adaptive like the fundamental does. The noise strikes it after COLOUR and the
-                                envelope have shaped the noise, so a darker colour strikes it more softly. STRING crossfades from the noise alone to
-                                the string alone. DECAY sets how long the string rings while the key is down, DAMP how quickly it loses its high
-                                frequencies, and POINT where along the string the noise strikes. POINT runs from near the end, which keeps every
-                                harmonic, to the middle, which removes the even ones.
+                                and follows the pitch wheel and Adaptive like the fundamental does. The noise strikes it after COLOUR and the envelope
+                                have shaped the noise, so a darker colour strikes it more softly. STRING crossfades from the noise alone to the string
+                                alone. DECAY sets how long the string rings while the key is down, DAMP how quickly it loses its high frequencies, and
+                                POINT where along the string the noise strikes. POINT runs from near the end, which keeps every harmonic, to the
+                                middle, which removes the even ones. GLIDE sets how long the string takes to reach a new note, as a partial's GLIDE
+                                does, with the same L and T switches, and the channel's KEYBOARD row follows the same glide.
                             </p>
 
                             <p>
                                 The envelope sets how the string is played. A noise envelope a few milliseconds long plucks the string and lets it
                                 ring, like the start of a harpsichord note, or of a guitar note under the organ. A noise held on a short, dark string
                                 blows into it, which gives a pitched breath. When the key is released, the channel's RELEASE damps the string. At the
-                                top of the keyboard, where the string is too short to tune, it fades back to plain noise. COLOUR and the string's four
+                                top of the keyboard, where the string is too short to tune, it fades back to plain noise. COLOUR and the string's five
                                 knobs belong only to the noise channel, so the row highlight stays off when you point at them. The
                                 <a href="../presets/#what-ships">Space Cowboy</a> preset plucks it for its tremolo guitar, and KarplusStrong strikes
                                 it beside a lone fundamental.
@@ -1138,7 +1284,7 @@
                             <img
                                 loading="lazy"
                                 src="../overtonium-noise.webp"
-                                alt="Partials 31 and 32 beside the noise channel, from their tops to their faders. Where the partials have a number, a TUNE knob, a cents readout and the pitch modulation rows, the noise channel has a noise trace, the COLOUR knob and the string's STRING, DECAY, DAMP and POINT knobs. Every row from the envelope down is the same on all three."
+                                alt="Partials 31 and 32 beside the noise channel, from their tops to their faders. Where the partials have a number, a TUNE knob, a cents readout and the pitch modulation rows, the noise channel has a noise trace, the COLOUR knob and the string's STRING, DECAY, DAMP, POINT and GLIDE knobs. Every row from the envelope down is the same on all three."
                                 width="122"
                                 height="944"
                             />

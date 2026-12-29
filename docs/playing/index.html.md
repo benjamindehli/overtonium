@@ -1,6 +1,6 @@
 Page: Playing Overtonium: MPE, automation, macros and MIDI Learn
 URL: https://benjamindehli.github.io/overtonium/playing/
-Last changed: 2026-12-15
+Last changed: 2026-12-27
 
 # Playing Overtonium
 
@@ -107,7 +107,7 @@ The safety clip is the exception in this table, and the master fader is the exce
 
 ## Automating it from the host
 
-Nine hundred and eighteen parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials, twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
+Nine hundred and twenty-two parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials, twenty-four on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
 
 Every per-channel name includes its channel, so you can search a parameter list either way. Type `H7` to find that partial, or type `Tune` to find that row across the whole mixer. A screen reader reads the same names, which is why they are words.
 
@@ -119,7 +119,7 @@ Every per-channel name includes its channel, so you can search a parameter list 
 | The noise channel's brightness  | `Noise Colour`         |
 | How long the echo's repeats are | `Echo Time`            |
 
-The noise channel has twenty-three, two fewer than a partial. It is unpitched, so in place of tuning, pitch modulation, drift, glide and sync it has COLOUR and the four knobs of its string.
+The noise channel has twenty-four, one fewer than a partial. In place of tuning, pitch modulation, drift and sync it has COLOUR and the four knobs of its string. Its GLIDE is for the string, which has a pitch of its own.
 
 Everything in Settings is in the list too, even though presets leave it alone. The temperament, the polyphony and the bend range can all be automated, so a host can change the temperament partway through a piece.
 
@@ -129,59 +129,62 @@ LINK is a mouse tool, outside the sound, and it lives in the panel alone. A LINK
 
 ### Every parameter
 
-All 918 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
+All 922 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
 
-**Global**, forty-seven of them.
+**Global**, fifty of them.
 
-| What the host calls it       | Id                | Range                                                                                                                              | Default    |
-| ---------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| `Master`                     | `masterGain`      | -60.0 to 12.0 dB                                                                                                                   | -12.0 dB   |
-| `Polyphony`                  | `polyphony`       | Legato, 1 voice, 2 voices, 4 voices, 6 voices, 8 voices, 12 voices, 16 voices                                                      | 8 voices   |
-| `No Stack`                   | `oneVoicePerKey`  | Off or on                                                                                                                          | On         |
-| `Pitch Bend Range`           | `bendRange`       | 0 to 24                                                                                                                            | 2          |
-| `Phase Reset`                | `phaseReset`      | Off or on                                                                                                                          | On         |
-| `Safety Clip`                | `safetyClip`      | Off or on                                                                                                                          | On         |
-| `Lookahead`                  | `lookahead`       | Off or on                                                                                                                          | Off        |
-| `MPE`                        | `mpe`             | Off or on                                                                                                                          | Off        |
-| `Stretch`                    | `stretch`         | -1200 ct to +1200 ct                                                                                                               | Harmonic   |
-| `Tracking`                   | `track`           | Off to 12.0 dB/oct                                                                                                                 | Off        |
-| `Character`                  | `character`       | Pure, Bulb, Rail, Diode, Valve, Op-amp, Wheel, FM, PD, 6581, VCO, Combo, Motor, Coil                                               | Pure       |
-| `Wobble`                     | `wobble`          | 0 % to 100 %                                                                                                                       | 0 %        |
-| `Temperament`                | `temperament`     | Equal, Just (major), Pythagorean, Quarter-comma meantone, Werckmeister III, Young, Adaptive, Kirnberger III, Vallotti, Scala file  | Equal      |
-| `Tuning Root`                | `tuningRoot`      | C, C#, D, D#, E, F, F#, G, G#, A, A#, B                                                                                            | C          |
-| `Reference Pitch`            | `referenceHz`     | A = 415 Hz, A = 430 Hz, A = 432 Hz, A = 435 Hz, A = 438 Hz, A = 440 Hz, A = 442 Hz, A = 443 Hz, A = 444 Hz, A = 446 Hz, A = 466 Hz | A = 440 Hz |
-| `Aftertouch From`            | `atSource`        | Channel pressure, Mod wheel, Either                                                                                                | Either     |
-| `Slide To`                   | `slideDest`       | Off, Brightness, Tuning                                                                                                            | Brightness |
-| `Sample Rate`                | `lofiRate`        | Host, 32 kHz, 22.050 kHz, 16 kHz, 11.025 kHz, 8 kHz, 6 kHz, 4 kHz                                                                  | Host       |
-| `Bit Depth`                  | `lofiBits`        | Host, 16 bit, 12 bit, 10 bit, 8 bit, 6 bit, 4 bit, 3 bit, 2 bit                                                                    | Host       |
-| `Echo`                       | `echoOn`          | Off or on                                                                                                                          | Off        |
-| `Echo Mix`                   | `echoMix`         | 0 % to 100 %                                                                                                                       | 25 %       |
-| `Echo Time`                  | `echoTime`        | 20.0 ms to 2.00 s                                                                                                                  | 350 ms     |
-| `Echo Feedback`              | `echoFeedback`    | 0 % to 95 %                                                                                                                        | 35 %       |
-| `Echo Age`                   | `echoAge`         | 0 % to 100 %                                                                                                                       | 29 %       |
-| `Reverb`                     | `reverbOn`        | Off or on                                                                                                                          | Off        |
-| `Reverb Mix`                 | `reverbMix`       | 0 % to 100 %                                                                                                                       | 25 %       |
-| `Reverb Decay`               | `reverbDecay`     | 200 ms to 20.00 s                                                                                                                  | 2.00 s     |
-| `Reverb Damping`             | `reverbDamp`      | 0 % to 100 %                                                                                                                       | 50 %       |
-| `Reverb Pre-delay`           | `reverbPreDelay`  | 0.0 ms to 250 ms                                                                                                                   | 0.0 ms     |
-| `Pitch Mod Shared`           | `pmInPhase`       | Off or on                                                                                                                          | Off        |
-| `Amp Mod Shared`             | `amInPhase`       | Off or on                                                                                                                          | Off        |
-| `Echo Type`                  | `echoType`        | Tape, Bucket brigade, Digital                                                                                                      | Tape       |
-| `Clip Type`                  | `clipType`        | Soft, Hard, Asymmetric, Limiter, Fold, Console, Cassette, Print, Preamp                                                            | Soft       |
-| `Reverb Type`                | `reverbType`      | Room, Modulated Plate, Spring                                                                                                      | Room       |
-| `Glide Trigger`              | `glideTrigger`    | Always, Legato                                                                                                                     | Always     |
-| `Glide Mode`                 | `glideMode`       | Fixed rate, Fixed time                                                                                                             | Fixed rate |
-| `Legato`                     | `legato`          | Off or on                                                                                                                          | Off        |
-| `Adaptive Retune`            | `adaptiveRetune`  | 0.0 ms to 1.00 s                                                                                                                   | 30.0 ms    |
-| `Adaptive Harmonic Sevenths` | `adaptiveSeventh` | Off or on                                                                                                                          | On         |
-| `Adaptive No Drift`          | `adaptiveHome`    | Off or on                                                                                                                          | Off        |
-| `Resonator Mode`             | `resonatorMode`   | Off, Piano, Open, Octave, Series, Fifths, Chord                                                                                    | Off        |
-| `Resonator Mix`              | `resonatorMix`    | 0 % to 100 %                                                                                                                       | 50 %       |
-| `Resonator Decay`            | `resonatorDecay`  | 200 ms to 10.00 s                                                                                                                  | 4.00 s     |
-| `Resonator Damp`             | `resonatorDamp`   | 0 % to 100 %                                                                                                                       | 40 %       |
-| `Velocity Curve`             | `velocityCurve`   | Classic, dB                                                                                                                        | dB         |
-| `Follow MTS-ESP`             | `mtsFollow`       | Off or on                                                                                                                          | On         |
-| `Glide Sweeps Sync`          | `syncGlide`       | Off or on                                                                                                                          | Off        |
+| What the host calls it         | Id                | Range                                                                                                                              | Default    |
+| ------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `Master`                       | `masterGain`      | -60.0 to 12.0 dB                                                                                                                   | -12.0 dB   |
+| `Polyphony`                    | `polyphony`       | Legato, 1 voice, 2 voices, 4 voices, 6 voices, 8 voices, 12 voices, 16 voices                                                      | 8 voices   |
+| `No Stack`                     | `oneVoicePerKey`  | Off or on                                                                                                                          | On         |
+| `Pitch Bend Range`             | `bendRange`       | 0 to 24                                                                                                                            | 2          |
+| `Phase Reset`                  | `phaseReset`      | Off or on                                                                                                                          | On         |
+| `Safety Clip`                  | `safetyClip`      | Off or on                                                                                                                          | On         |
+| `Lookahead`                    | `lookahead`       | Off or on                                                                                                                          | Off        |
+| `MPE`                          | `mpe`             | Off or on                                                                                                                          | Off        |
+| `Stretch`                      | `stretch`         | -1200 ct to +1200 ct                                                                                                               | Harmonic   |
+| `Tracking`                     | `track`           | Off to 12.0 dB/oct                                                                                                                 | Off        |
+| `Character`                    | `character`       | Pure, Bulb, Rail, Diode, Valve, Op-amp, Wheel, FM, PD, 6581, VCO, Combo, Motor, Coil                                               | Pure       |
+| `Wobble`                       | `wobble`          | 0 % to 100 %                                                                                                                       | 0 %        |
+| `Temperament`                  | `temperament`     | Equal, Just (major), Pythagorean, Quarter-comma meantone, Werckmeister III, Young, Adaptive, Kirnberger III, Vallotti, Scala file  | Equal      |
+| `Tuning Root`                  | `tuningRoot`      | C, C#, D, D#, E, F, F#, G, G#, A, A#, B                                                                                            | C          |
+| `Reference Pitch`              | `referenceHz`     | A = 415 Hz, A = 430 Hz, A = 432 Hz, A = 435 Hz, A = 438 Hz, A = 440 Hz, A = 442 Hz, A = 443 Hz, A = 444 Hz, A = 446 Hz, A = 466 Hz | A = 440 Hz |
+| `Aftertouch From`              | `atSource`        | Channel pressure, Mod wheel, Either                                                                                                | Either     |
+| `Slide To`                     | `slideDest`       | Off, Brightness, Tuning                                                                                                            | Brightness |
+| `Sample Rate`                  | `lofiRate`        | Host, 32 kHz, 22.050 kHz, 16 kHz, 11.025 kHz, 8 kHz, 6 kHz, 4 kHz, 2 kHz, 1 kHz                                                    | Host       |
+| `Bit Depth`                    | `lofiBits`        | Host, 16 bit, 12 bit, 10 bit, 8 bit, 6 bit, 4 bit, 3 bit, 2 bit, 1 bit                                                             | Host       |
+| `Echo`                         | `echoOn`          | Off or on                                                                                                                          | Off        |
+| `Echo Mix`                     | `echoMix`         | 0 % to 100 %                                                                                                                       | 25 %       |
+| `Echo Time`                    | `echoTime`        | 20.0 ms to 2.00 s                                                                                                                  | 350 ms     |
+| `Echo Feedback`                | `echoFeedback`    | 0 % to 95 %                                                                                                                        | 35 %       |
+| `Echo Age`                     | `echoAge`         | 0 % to 100 %                                                                                                                       | 29 %       |
+| `Reverb`                       | `reverbOn`        | Off or on                                                                                                                          | Off        |
+| `Reverb Mix`                   | `reverbMix`       | 0 % to 100 %                                                                                                                       | 25 %       |
+| `Reverb Decay`                 | `reverbDecay`     | 200 ms to 20.00 s                                                                                                                  | 2.00 s     |
+| `Reverb Damping`               | `reverbDamp`      | 0 % to 100 %                                                                                                                       | 50 %       |
+| `Reverb Pre-delay`             | `reverbPreDelay`  | 0.0 ms to 250 ms                                                                                                                   | 0.0 ms     |
+| `Pitch Mod Shared`             | `pmInPhase`       | Off or on                                                                                                                          | Off        |
+| `Amp Mod Shared`               | `amInPhase`       | Off or on                                                                                                                          | Off        |
+| `Echo Type`                    | `echoType`        | Tape, Bucket brigade, Digital                                                                                                      | Tape       |
+| `Clip Type`                    | `clipType`        | Soft, Hard, Asymmetric, Limiter, Fold, Console, Cassette, Print, Preamp                                                            | Soft       |
+| `Reverb Type`                  | `reverbType`      | Room, Modulated Plate, Spring                                                                                                      | Room       |
+| `Glide Trigger`                | `glideTrigger`    | Always, Legato                                                                                                                     | Always     |
+| `Glide Mode`                   | `glideMode`       | Fixed rate, Fixed time                                                                                                             | Fixed rate |
+| `Legato`                       | `legato`          | Off or on                                                                                                                          | Off        |
+| `Adaptive Retune`              | `adaptiveRetune`  | 0.0 ms to 1.00 s                                                                                                                   | 30.0 ms    |
+| `Adaptive Harmonic Sevenths`   | `adaptiveSeventh` | Off or on                                                                                                                          | On         |
+| `Adaptive No Drift`            | `adaptiveHome`    | Off or on                                                                                                                          | Off        |
+| `Resonator Mode`               | `resonatorMode`   | Off, Piano, Open, Octave, Series, Fifths, Chord                                                                                    | Off        |
+| `Resonator Mix`                | `resonatorMix`    | 0 % to 100 %                                                                                                                       | 50 %       |
+| `Resonator Decay`              | `resonatorDecay`  | 200 ms to 10.00 s                                                                                                                  | 4.00 s     |
+| `Resonator Damp`               | `resonatorDamp`   | 0 % to 100 %                                                                                                                       | 40 %       |
+| `Velocity Curve`               | `velocityCurve`   | Classic, dB                                                                                                                        | dB         |
+| `Follow MTS-ESP`               | `mtsFollow`       | Off or on                                                                                                                          | On         |
+| `Glide Sweeps Sync`            | `syncGlide`       | Off or on                                                                                                                          | Off        |
+| `Pitch Mod Rate Follows Tempo` | `pmTempo`         | Off or on                                                                                                                          | Off        |
+| `Amp Mod Rate Follows Tempo`   | `amTempo`         | Off or on                                                                                                                          | Off        |
+| `Echo Time Follows Tempo`      | `echoTempo`       | Off or on                                                                                                                          | Off        |
 
 **On every partial**, twenty-five controls, each one on all 32 partials.
 
@@ -213,7 +216,7 @@ All 918 as the host lists them, with a control that every partial or every macro
 | `H1 Keyboard to H32 Keyboard`               | `h01_keyboard to h32_keyboard`     | 24 dB/oct above C-1 to 24 dB/oct below C9                                                                                                                                                                                                                                                                                                                                                                                                                                                        | 0 dB/oct                                           |
 | `H1 Sync to H32 Sync`                       | `h01_sync to h32_sync`             | Off or on                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Off                                                |
 
-**On the noise channel**, twenty-three of them.
+**On the noise channel**, twenty-four of them.
 
 | What the host calls it  | Id                  | Range                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Default  |
 | ----------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
@@ -240,6 +243,7 @@ All 918 as the host lists them, with a control that every partial or every macro
 | `Noise String Damp`     | `noise_stringDamp`  | 0 % to 100 %                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 40 %     |
 | `Noise String Point`    | `noise_stringPoint` | 0 % to 100 %                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 25 %     |
 | `Noise Keyboard`        | `noise_keyboard`    | 24 dB/oct above C-1 to 24 dB/oct below C9                                                                                                                                                                                                                                                                                                                                                                                                                        | 0 dB/oct |
+| `Noise Glide`           | `noise_glide`       | Off to 5.00 s                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Off      |
 
 **On every macro**, six controls, each one on all eight macros.
 
@@ -258,6 +262,8 @@ All 918 as the host lists them, with a control that every partial or every macro
 
 The icon of three faders on the top bar, beside the settings cog, opens the macros over the mixer. Each macro is one line: a colour, the row it controls, which channels of that row it reaches, how the movement is shared between them, and the amount. Add a macro uses one of the eight, and the cross at the end of the line frees it again.
 
+Done or a click outside the macros closes them. From the keyboard, Space on the icon opens them with the focus on the first control, Tab and F6 stay inside them, and Escape closes them and puts the focus back on the icon. The other keys are listed under [working the panel from the keyboard](https://benjamindehli.github.io/overtonium/controls/#keyboard).
+
 [Image: The MACROS panel with three macros made, each on All partials and Uniform: Level in red at 45.0 percent, Pitch mod depth in green at minus 30.0 percent, and Release in blue at 70.0 percent. Each amount bar is lit in its macro's colour from the middle to the handle, and a cross ends each line. Add a macro and Done sit under them.]
 
 Three macros, each a line of colour, row, scope, curve and amount.
@@ -269,6 +275,8 @@ Three macros, each a line of colour, row, scope, curve and amount.
 **A macro offsets the patch's values.** Your sound stays as you set it, the host has one lane to draw where it would have thirty-two to record, and the knobs stay where they are when a macro moves. That last part is normal for controls that work this way, but it can be surprising at first, so the controls show both values at once. The ring around a knob lights up to the value the macro has set, in the macro's colour, while the pointer on the cap stays at the patch's value, in the channel's colour. The gap between them is the macro. A fader shows this in the gutters on either side of its track. Two narrow columns of segments appear there, in the same style as the meter behind the fader, and light from the bottom of the track up to the level the macro has set. The glass of the cap is tinted in the same colour.
 
 With a macro at rest the two are in the same place, so a macro you have assigned and left at rest looks the same as an unassigned one.
+
+**Pointing at a control names its macro.** The popup shows the macro's number after the value, as in _250 ms, Macro 3_, so the number tells you which macro it is as well as the colour. It does so on a silenced channel, where the ring is dark, and with a macro that wears no colour. A screen reader reads the same with the control's value.
 
 On a [silenced channel](https://benjamindehli.github.io/overtonium/controls/#silenced) the macro's ring and columns go dark with the rest of the strip, and only the pointer and the fader cap still show the patch's value.
 
@@ -282,7 +290,7 @@ A full sweep reaches the ends of the range, so if the patch value is already nea
 
 **Right-click any control and choose MIDI Learn**, then move something on your controller. A violet ring marks the control while it waits, so you can see which control is listening at a glance. Only one control can wait at a time. Right-click the same control afterwards and the menu shows which controller moves it, with options to remove the binding or bind a different one. In the mixer these items are below the LINK settings in the right-click menu. On the top bar, the Playing and Tuning bars and the noise channel, they have a menu of their own, because all of these sit outside the series LINK gangs.
 
-Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 918 parameters, and it works the same way in every host.
+Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 922 parameters, and it works the same way in every host.
 
 **Eighteen controllers are reserved**, because the instrument already uses them and your playing depends on them. Controller 1 is the mod wheel, which can drive aftertouch. 64 and 66 are the sustain and sostenuto pedals. 74 is the slide axis, the easiest to bind by accident because it moves whenever a finger moves on an MPE keyboard. Controllers 6, 38, 98, 99, 100 and 101 are how a keyboard tells the instrument what kind of keyboard it is. 120 to 127 are the channel mode messages, which stop notes, reset controllers and switch modes. Some hosts send 121 when the transport stops. If you arm a knob and then touch the slide to steady a note, the note is steadied and the knob keeps waiting.
 

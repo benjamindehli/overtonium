@@ -8,7 +8,7 @@ There are three layers, and the boundary between the first two is the important 
 
 **A DSP core in plain C++.** Everything under `Source/dsp/` compiles from a bare compiler, with the standard library and dehli-musikk-plugin-core as its only dependencies. A CI job checks this. It builds the core with `c++ -std=c++17 -Wall -Wextra -Werror` and runs its tests, so an accidental `#include <juce_core/...>` fails the build. This means the part that does the arithmetic can be tested with a compiler alone.
 
-**A JUCE layer** that owns parameters, MIDI, state and the editor. `PluginProcessor` handles notes and rendering, `PluginParameters` declares the 918 parameters and flattens them into a plain snapshot the audio thread can read, and `Presets` holds the fifty-four factory patches.
+**A JUCE layer** that owns parameters, MIDI, state and the editor. `PluginProcessor` handles notes and rendering, `PluginParameters` declares the 922 parameters and flattens them into a plain snapshot the audio thread can read, and `Presets` holds the fifty-eight factory patches.
 
 **A UI layer** under `Source/UI/`, which draws the mixer and leaves how sound is made to the DSP core.
 
@@ -26,7 +26,7 @@ The message thread owns the editor and the state tree. Values the editor display
 
 Work that arrives over MIDI but belongs to the message thread is handled the same way. A program change is a preset load, which moves hundreds of parameters and reports each one to the host. So the audio thread stores the number in an atomic and a 20 Hz timer on the processor picks it up. The audio thread hands this work over through atomics alone, because posting a message would take the message queue's lock.
 
-There is also a third lifetime, and it is the easiest one to get wrong. A plugin is a library the host loads and later unloads, so anything with static lifetime is destroyed at unload, which can come long after the last instance is removed. By then JUCE has shut its event system down, and on Windows the destructors run under the loader lock. A destructor that needs another thread to finish, or hands something back to a graphics driver whose threads are waiting on that same lock, deadlocks the host, where the same wait at another time would only delay the unload. So the rule is that a static holds only plain memory: tables, identifiers and lists of names. The test is whether its destructor touches anything outside the heap. Owning a thread is only one way to do that. A `juce::Image` can be a texture on a graphics device, which is why the panel's grain tile lives in a `juce::SharedResourcePointer` held by each look and feel and goes with the last window. `juce::PropertiesFile` privately inherits `juce::Timer`, and every `Timer` holds a reference to the single thread JUCE runs timers on, so a settings file kept in a static joins a thread at unload, hidden inside JUCE. The picture caches the controls draw from belong to the controls for the same reason. The one exception is ODDSound's MTS-ESP client, copied as published into `ThirdParty/MTS-ESP`, which keeps the MTS-ESP library open in a static of its own from load to unload, as every plugin that supports MTS-ESP does. When a host hangs on unloading Overtonium with an MTS-ESP master installed, look there first.
+There is also a third lifetime, and it is the easiest one to get wrong. A plugin is a library the host loads and later unloads, so anything with static lifetime is destroyed at unload, which can come long after the last instance is removed. By then JUCE has shut its event system down, and on Windows the destructors run under the loader lock. A destructor that needs another thread to finish, or hands something back to a graphics driver whose threads are waiting on that same lock, deadlocks the host, where the same wait at another time would only delay the unload. So the rule is that a static holds only plain memory: tables, identifiers and lists of names. The test is whether its destructor touches anything outside the heap. Owning a thread is only one way to do that. A `juce::Image` can be a texture on a graphics device, which is why the panel's grain tile lives in a `juce::SharedResourcePointer` held by each look and feel and goes with the last window. The oscillator tables, about 20 MB, are shared the same way, held by each voice and freed with the last one. `juce::PropertiesFile` privately inherits `juce::Timer`, and every `Timer` holds a reference to the single thread JUCE runs timers on, so a settings file kept in a static joins a thread at unload, hidden inside JUCE. The picture caches the controls draw from belong to the controls for the same reason. The one exception is ODDSound's MTS-ESP client, copied as published into `ThirdParty/MTS-ESP`, which keeps the MTS-ESP library open in a static of its own from load to unload, as every plugin that supports MTS-ESP does. When a host hangs on unloading Overtonium with an MTS-ESP master installed, look there first.
 
 ## Layout
 
@@ -76,7 +76,7 @@ Source/
     SynthEngine.*   voice pool, allocation, stealing, effects, master stage
     AdaptiveSnapshot.h  Adaptive's result for the held chord, and the
                     triple buffer that hands it to the editor
-  PluginParameters.*  APVTS layout, 918 parameters, and the audio-thread snapshot
+  PluginParameters.*  APVTS layout, 922 parameters, and the audio-thread snapshot
   Presets.*           factory presets
   MidiLearn.*         which controller moves which control
   ComputerKeys.h      playing notes from the computer keyboard
@@ -95,6 +95,12 @@ Source/
                       release are shown in
     StripColumn.*     what the channel strips and the noise strip share: rows,
                       scroll, folding, hover, the drawn fader and solo dimming
+    KeyboardFocus.*   moving the focus from the keyboard: Tab down a channel
+                      and on through every area, the top bar a group at a
+                      time, Left and Right along a row, F6 between areas, and
+                      Shift+F10 for a control's right-click menu
+    ValueKeys.*       changing a value from the keyboard, each press one
+                      gesture, and Space and Enter on buttons and menus
 ThirdParty/
   MTS-ESP/            ODDSound's MTS-ESP client, as published
 Tests/
@@ -149,4 +155,4 @@ The factory presets are generated C++, converted from patches saved on the panel
 
 ## Formats
 
-`juce_add_plugin` builds VST3 and standalone everywhere, an Audio Unit on macOS and LV2 on Linux. With `OVERTONIUM_CLAP` on, as CI and the release have it, clap-juce-extensions wraps the same plugin as a CLAP on all three, since JUCE's own build covers the other formats. Most of the plugin runs the same in every format, with one deliberate exception. `getNumPrograms` reports the fifty-four factory presets to the Audio Unit alone, because Logic reads its preset menu from there. A program count above one would make the VST3 wrapper publish an automatable parameter that rewrites every other parameter when it moves.
+`juce_add_plugin` builds VST3 and standalone everywhere, an Audio Unit on macOS and LV2 on Linux. With `OVERTONIUM_CLAP` on, as CI and the release have it, clap-juce-extensions wraps the same plugin as a CLAP on all three, since JUCE's own build covers the other formats. Most of the plugin runs the same in every format, with one deliberate exception. `getNumPrograms` reports the fifty-eight factory presets to the Audio Unit alone, because Logic reads its preset menu from there. A program count above one would make the VST3 wrapper publish an automatable parameter that rewrites every other parameter when it moves.

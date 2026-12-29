@@ -12,6 +12,7 @@
 #include "PluginProcessor.h"
 #include "UI/ChannelStrip.h"
 #include "UI/KeyboardBar.h"
+#include "UI/KeyboardFocus.h"
 #include "UI/LookAndFeel.h"
 #include "UI/MacroPanel.h"
 #include "UI/NoiseStrip.h"
@@ -75,6 +76,16 @@ public:
   /// Fired when the G switch is clicked. The editor owns the parameter.
   std::function<void()> onSyncGlideClicked;
 
+  /// The switch beside each modulator's RATE caption: whether that rate
+  /// follows the host's tempo, so the knob picks a note value. Part of the
+  /// patch.
+  void setTempoSwitches(bool pitch, bool amp);
+
+  /// Fired when one of the tempo switches is clicked. The editor owns the
+  /// parameter.
+  std::function<void()> onPitchTempoClicked;
+  std::function<void()> onAmpTempoClicked;
+
   /// The dB switch beside the VELOCITY caption: whether every channel's
   /// velocity row works in decibels or on the Classic curve. Part of the patch.
   void setVelocityCurve(bool decibels);
@@ -104,9 +115,6 @@ public:
 
   /// Lights the KEYS button while the keyboard is open.
   void setKeyboardOpen(bool);
-
-  /// The KEYS button, for the tests.
-  ovt::ui::GlowButton &keyboardToggle() noexcept { return keyboardButton; }
 
   void resized() override;
   void mouseDown(const juce::MouseEvent &) override;
@@ -141,6 +149,10 @@ private:
   /// The in-phase switches, one just left of each shape caption. Lit is one
   /// modulator shared by the whole keyboard.
   ovt::ui::ScreenSwitch pitchInPhase, ampInPhase;
+
+  /// The tempo switches, one just left of each rate caption. Lit is the rate
+  /// following the host's tempo.
+  ovt::ui::ScreenSwitch pitchTempo, ampTempo;
 
   /// Puts a run of switches right up against a row's caption, or hides them
   /// with it.
@@ -186,6 +198,9 @@ public:
 
   /// The keyboard along the bottom, for the tests.
   ovt::ui::KeyboardBar &keyboard() noexcept { return keyboardBar; }
+
+  /// Where Tab, the arrows and F6 take the focus, for the tests.
+  ovt::ui::FocusNavigator &focusNavigator() noexcept { return navigator; }
 
   // ---- ovt::ui::LinkTarget ----
   bool isLinkEnabled() const override;
@@ -252,6 +267,13 @@ public:
 
   void showLinkMenu(const juce::String &parameterId) override;
   void showChannelMenu(int channel) override;
+
+  /// Copy and paste for @p channel, as its menu offers them.
+  ovt::ui::channelmenu::Offer channelOffer(int channel);
+
+  /// Where a menu that opens under the pointer goes: beside the control
+  /// Shift+F10 opened it from, or under the pointer.
+  juce::PopupMenu::Options placeMenu(juce::PopupMenu::Options) const;
 
   /// Copy and paste from a channel's menu, through the system clipboard.
   ///
@@ -323,6 +345,12 @@ public:
 
   /// The two questions the update check asks. Public for the tests.
   ovt::ui::Notice &updateNotice() noexcept { return notice; }
+
+  /// Where a click on @p clicked puts the keyboard: the control it landed on,
+  /// or the editor for a click beside every control, or on one under MACROS or
+  /// a question. Public for the tests, since a window that is not on screen
+  /// cannot take the focus.
+  juce::Component &keyboardAfterClickOn(juce::Component *clicked);
 
 private:
   void timerCallback() override;
@@ -462,6 +490,10 @@ private:
 
   juce::TooltipWindow tooltips{this, 600};
 
+  /// Moves the focus from the keyboard. Declared before the controls, which
+  /// hold it as a key listener, so it outlives them.
+  ovt::ui::FocusNavigator navigator;
+
   /// The standalone's window, once dressed. Held so the component listener
   /// can be removed, since a listener is a raw pointer.
   juce::Component::SafePointer<juce::DocumentWindow> standaloneWindow;
@@ -485,6 +517,18 @@ private:
 
   /// The two questions the update check asks, over everything else.
   ovt::ui::Notice notice;
+
+  /// The mark on the control that has the keyboard focus, over the whole
+  /// window while the keyboard is in use.
+  ovt::ui::FocusIndicator focusIndicator;
+
+  /// The control the keyboard opened MACROS from, which the focus goes back
+  /// to when it closes.
+  juce::Component::SafePointer<juce::Component> macroOpener;
+
+  /// The control the keyboard was on when a question took the focus, marked
+  /// at the time, which the focus goes back to when it is answered.
+  juce::Component::SafePointer<juce::Component> noticeOpener;
 
   // Declared before the viewport that displays it, so the viewport is
   // destroyed first.
@@ -550,6 +594,30 @@ private:
   /// Ends the notes of keys that are up, or of every key once the window has
   /// lost the keyboard, which can happen without a key event to say so.
   void followComputerKeys();
+
+  /// Gives the keyboard to the editor when it has gone outside it, to the
+  /// standalone's window or to nothing. Left where it is while a control in
+  /// the editor has it, and while a menu or a dialog is open.
+  void takeKeyboardBack();
+
+  /// Moves the keyboard to where keyboardAfterClickOn says, so the keys
+  /// change the control that was clicked and never one the keyboard reached
+  /// before it. Left alone while a menu or a dialog is open.
+  void followClick(juce::Component *clicked);
+
+  /// Hears every click in the editor, so a click anywhere in it moves the
+  /// keyboard. JUCE offers a click to the nearest control that takes the
+  /// focus, every control refuses it from a click, and the click alone would
+  /// leave the keyboard where it was.
+  struct ClickListener : juce::MouseListener {
+    explicit ClickListener(OvertoniumEditor &e) : editor(e) {}
+    void mouseDown(const juce::MouseEvent &e) override {
+      editor.followClick(e.originalComponent);
+    }
+    OvertoniumEditor &editor;
+  };
+
+  ClickListener clickListener{*this};
 
   // ---- juce::ComponentListener ----
   //

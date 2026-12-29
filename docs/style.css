@@ -259,7 +259,10 @@ header.nav-only .sections {
    brightness it has without the pool.
 
    Sized in percentages of this box, which grows with the copy, so the pool
-   follows the paragraph as it wraps at every width. */
+   follows the paragraph as it wraps at every width. On a phone the paragraph
+   wraps to many lines and the box grows tall, which leaves the tagline at the
+   pool's thin top edge, so the phone layout below makes the pool larger and
+   moves it up. */
 .hero-body::before {
     content: "";
     position: absolute;
@@ -1115,6 +1118,14 @@ footer a:hover {
         font-size: clamp(10px, 3.05vw, 12px);
         letter-spacing: 0.1em;
         text-wrap: balance;
+    }
+
+    /* The same shade, larger and higher, so the tagline sits well inside the
+       pool in the tall box a phone gives the copy. Measured as above, every
+       line holds 8.4:1 or better from 560px down to 320px, where the tagline
+       had fallen to 3.7:1. */
+    .hero-body::before {
+        background: radial-gradient(ellipse 66% 62% at 50% 48%, rgba(11, 13, 16, 0.72) 0%, rgba(11, 13, 16, 0.58) 55%, rgba(11, 13, 16, 0) 100%);
     }
 }
 

@@ -196,6 +196,29 @@ RowGutter::RowGutter() {
   setUpInPhase(ampInPhase, "Amp modulation", "ampInPhase",
                &RowGutter::onAmpInPhaseClicked);
 
+  // The tempo switch on each rate row, a crotchet for a note value.
+  const auto setUpTempo = [this](ovt::ui::ScreenSwitch &b, const char *which,
+                                 const char *id,
+                                 std::function<void()> RowGutter::*callback) {
+    b.onIcon = ovt::ui::drawNoteIcon;
+    b.setTooltip(juce::String(which) +
+                 " rate follows the tempo: the RATE knob picks a note value, "
+                 "from 4 bars to 1/32, timed by the host's tempo. While the "
+                 "host plays, a shared modulator keeps in step with the song.");
+    b.setTitle(juce::String(which) + " rate follows tempo");
+    b.setComponentID(id);
+    b.onClick = [this, callback] {
+      if (this->*callback != nullptr)
+        (this->*callback)();
+    };
+    addAndMakeVisible(b);
+  };
+
+  setUpTempo(pitchTempo, "Pitch modulation", "pitchTempo",
+             &RowGutter::onPitchTempoClicked);
+  setUpTempo(ampTempo, "Amp modulation", "ampTempo",
+             &RowGutter::onAmpTempoClicked);
+
   headerCap.onPaint = [this](juce::Graphics &g) { paintHeaderBand(g); };
   addAndMakeVisible(headerCap);
 }
@@ -231,7 +254,9 @@ void RowGutter::resized() {
   placeCaps(Row::PmShape, {&pitchInPhase}, rows, headerBottom);
   placeCaps(Row::Glide, {&glideLegato, &glideFixedTime}, rows, headerBottom);
   placeCaps(Row::Sync, {&syncGlide}, rows, headerBottom);
+  placeCaps(Row::PmRate, {&pitchTempo}, rows, headerBottom);
   placeCaps(Row::AmShape, {&ampInPhase}, rows, headerBottom);
+  placeCaps(Row::AmRate, {&ampTempo}, rows, headerBottom);
   placeCaps(Row::Velocity, {&velocityDecibels}, rows, headerBottom);
 
   headerCap.toFront(false);
@@ -341,6 +366,11 @@ void RowGutter::setSyncGlide(bool on) {
   syncGlide.setToggleState(on, juce::dontSendNotification);
 }
 
+void RowGutter::setTempoSwitches(bool pitch, bool amp) {
+  pitchTempo.setToggleState(pitch, juce::dontSendNotification);
+  ampTempo.setToggleState(amp, juce::dontSendNotification);
+}
+
 void RowGutter::setSharedModulators(bool pitch, bool amp) {
   pitchInPhase.setToggleState(pitch, juce::dontSendNotification);
   ampInPhase.setToggleState(amp, juce::dontSendNotification);
@@ -404,6 +434,7 @@ void RowGutter::paintHeaderBand(juce::Graphics &g) {
   // resized.
   paintChannelBackground(*this, g, getLocalBounds(),
                          colours::panel.darker(0.37f));
+  paintControlLight(*this, g, &headerCap);
 
   // The right-edge divider too, drawn here so it runs on through the cap.
   g.setColour(colours::outline);
@@ -413,6 +444,10 @@ void RowGutter::paintHeaderBand(juce::Graphics &g) {
 void RowGutter::paint(juce::Graphics &g) {
   paintChannelBackground(*this, g, getLocalBounds(),
                          colours::panel.darker(0.37f));
+
+  // The light the tool button and the switches give off. Controls scrolled
+  // under the header give none.
+  paintControlLight(*this, g, &headerCap);
 
   const auto rows =
       layoutRows(getLocalBounds().reduced(0, kStripPadY), collapsed, scroll);
@@ -517,6 +552,11 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
 
   setLookAndFeel(&lookAndFeel);
 
+  // A key light across the window, glow from the lit knobs and lamps, longer
+  // shadows and a fine texture. Each panel paints the light under its own
+  // controls. See dm::ui::paintControlLight.
+  lookAndFeel.setPanelLit(true);
+
   // The background is filled edge to edge.
   setOpaque(true);
 
@@ -620,6 +660,78 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   // Needed to see key presses at all. Many hosts keep Cmd-Z for themselves,
   // so the menu has undo and redo too.
   setWantsKeyboardFocus(true);
+  addMouseListener(&clickListener, true);
+
+  // ---- moving between the controls from the keyboard ------------------------
+  //
+  // The areas in the order F6 visits them, top to bottom of the window. See
+  // ovt::ui::FocusNavigator.
+  navigator.areas = [this] {
+    using Area = ovt::ui::FocusNavigator::Area;
+
+    // A question covers the window until it is answered, and MACROS while it
+    // is open, so the focus stays in it.
+    if (notice.isShowing())
+      return std::vector<Area>{{&notice, false, false}};
+
+    if (macroPanel.isVisible())
+      return std::vector<Area>{{&macroPanel, false, false}};
+
+    std::vector<Area> out{{&topBar, false, false}};
+
+    if (playingBar.isVisible())
+      out.push_back({&playingBar, false, false});
+
+    if (tuningBar.isVisible())
+      out.push_back({&tuningBar, false, false});
+
+    out.push_back({&gutter, false, true});
+    out.push_back({&stripsHolder, true, true});
+    out.push_back({&noiseStrip, false, true});
+
+    if (keyboardBar.isVisible())
+      out.push_back({&keyboardBar, false, false});
+
+    return out;
+  };
+
+  // Whether the rows moved, where scrollParameters reports a wheel taken even
+  // at either end.
+  navigator.scrollRowsBy = [this](int delta) {
+    const int before = scrollY;
+    scrollParameters(delta);
+    return scrollY != before;
+  };
+
+  navigator.isCovered = [this](const juce::Component &control) {
+    if (notice.isShowing())
+      return !notice.isParentOf(&control);
+
+    return macroPanel.isVisible() && !macroPanel.isParentOf(&control);
+  };
+
+  navigator.onEscape = [this] {
+    if (notice.isShowing()) {
+      notice.decline();
+      return true;
+    }
+
+    if (!macroPanel.isVisible())
+      return false;
+
+    showMacroPanel(false);
+    return true;
+  };
+
+  navigator.prepare(content);
+  navigator.values.bubbleParent = &content;
+  addKeyListener(&navigator);
+
+  // Over every control, MACROS and the notices included, and shown only while
+  // the keyboard moves the focus. On top, so a panel brought to the front
+  // stays under it. Unzoomed, as MACROS is.
+  focusIndicator.setAlwaysOnTop(true);
+  addAndMakeVisible(focusIndicator);
 
   // ---- restore the last window size -----------------------------------------
   //
@@ -697,6 +809,39 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   // Above even MACROS, so a waiting question stays on top.
   addChildComponent(notice);
 
+  // While the window has the keyboard, a question takes it, so the keys
+  // answer it and leave the controls under it alone. Answered, the keyboard
+  // goes back to where it was.
+  navigator.prepare(notice);
+
+  notice.onShown = [this] {
+    if (!hasKeyboardFocus(true) || notice.hasKeyboardFocus(true))
+      return;
+
+    auto *marked = focusIndicator.shownFor();
+    noticeOpener = marked;
+
+    notice.primaryButton().grabKeyboardFocus();
+
+    if (marked != nullptr)
+      focusIndicator.showFor(notice.primaryButton());
+  };
+
+  notice.onClosed = [this](bool hadFocus) {
+    auto *back = noticeOpener.getComponent();
+    noticeOpener = nullptr;
+
+    if (!hadFocus)
+      return;
+
+    if (back != nullptr && back->isShowing()) {
+      back->grabKeyboardFocus();
+      focusIndicator.showFor(*back);
+    } else {
+      grabKeyboardFocus();
+    }
+  };
+
   macroPanel.channels = &plugin().macroChannels();
   macroPanel.recordEdit = [this](const juce::String &name,
                                  const std::function<void()> &change) {
@@ -716,7 +861,7 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
     showLearnMenu(id);
   };
 
-  macroPanel.onDismiss = [this] { macroPanel.setVisible(false); };
+  macroPanel.onDismiss = [this] { showMacroPanel(false); };
 
   topBar.onMacrosClicked = [this] { showMacroPanel(!macroPanel.isVisible()); };
 
@@ -809,6 +954,8 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   gutter.onSyncGlideClicked = [flip] { flip(ovt::params::syncGlideId); };
   gutter.onPitchInPhaseClicked = [flip] { flip(ovt::params::pmInPhaseId); };
   gutter.onAmpInPhaseClicked = [flip] { flip(ovt::params::amInPhaseId); };
+  gutter.onPitchTempoClicked = [flip] { flip(ovt::params::pmTempoId); };
+  gutter.onAmpTempoClicked = [flip] { flip(ovt::params::amTempoId); };
 
   // More than a flip: every channel's amount is converted with it.
   gutter.onVelocityCurveClicked = [this] {
@@ -930,6 +1077,10 @@ void OvertoniumEditor::setPresetName(const juce::String &name) {
 
 OvertoniumEditor::~OvertoniumEditor() {
   stopTimer();
+  removeMouseListener(&clickListener);
+
+  // A key's gesture is closed while its slider is still here.
+  navigator.values.letGo();
 
   // So a key held as the window closes does not leave its note sounding, nor
   // a key or a bend held with the mouse.
@@ -1735,6 +1886,7 @@ void OvertoniumEditor::followMacroTints() {
         continue;
 
       juce::Colour wearing;
+      int number = 0;
       auto result = q->getValue();
 
       // The lowest-numbered macro reaching this control colours it.
@@ -1749,6 +1901,7 @@ void OvertoniumEditor::followMacroTints() {
 
         // A macro wearing None drives the control and leaves its colour.
         wearing = reach.colour;
+        number = (int)(&reach - macros.data()) + 1;
 
         // Where the engine will put it, by the snapshot's arithmetic. See
         // Cache::snapshot.
@@ -1759,7 +1912,7 @@ void OvertoniumEditor::followMacroTints() {
         break;
       }
 
-      strips[(size_t)i]->setMacroTint((Role)r, wearing, result);
+      strips[(size_t)i]->setMacroTint((Role)r, wearing, result, number);
     }
   }
 
@@ -1776,6 +1929,7 @@ void OvertoniumEditor::followMacroTints() {
       continue;
 
     juce::Colour wearing;
+    int number = 0;
     auto result = q->getValue();
 
     for (const auto &reach : macros) {
@@ -1784,11 +1938,12 @@ void OvertoniumEditor::followMacroTints() {
         continue;
 
       wearing = reach.colour;
+      number = (int)(&reach - macros.data()) + 1;
       result = juce::jlimit(0.0f, 1.0f, q->getValue() + reach.amount);
       break;
     }
 
-    noiseStrip.setMacroTint((Role)r, wearing, result);
+    noiseStrip.setMacroTint((Role)r, wearing, result, number);
   }
 }
 
@@ -1825,31 +1980,66 @@ void OvertoniumEditor::showLearnMenu(const juce::String &parameterId) {
   m.addSectionHeader(parameter->getName(40));
   ovt::ui::learn::appendItems(m, plugin().midiLearn, parameter);
 
-  const auto p = juce::Desktop::getInstance()
-                     .getMainMouseSource()
-                     .getScreenPosition()
-                     .roundToInt();
-
   // A SafePointer, since a menu with a null target component outlives the
   // window, and closing the window dismisses it with a call to this.
   juce::Component::SafePointer<OvertoniumEditor> self(this);
 
-  m.showMenuAsync(juce::PopupMenu::Options()
-                      .withStandardItemHeight(22)
-                      .withTargetScreenArea({p.x, p.y, 1, 1}),
-                  [self, parameter](int result) {
-                    if (self != nullptr)
-                      ovt::ui::learn::applyChoice(
-                          result, self->plugin().midiLearn, parameter);
-                  });
+  m.showMenuAsync(
+      placeMenu(juce::PopupMenu::Options().withStandardItemHeight(22)),
+      [self, parameter](int result) {
+        if (self != nullptr)
+          ovt::ui::learn::applyChoice(result, self->plugin().midiLearn,
+                                      parameter);
+      });
 }
 
 void OvertoniumEditor::showMacroPanel(bool show) {
+  // The keyboard is in use while the focus mark shows. Then the focus goes
+  // into the panel with it, and back to where it came from after.
+  auto *marked = focusIndicator.shownFor();
+  const bool wasOpen = macroPanel.isVisible();
+
   if (show)
     macroPanel.refresh();
 
   macroPanel.setVisible(show);
   macroPanel.toFront(false);
+
+  juce::Component *focusOn = nullptr;
+
+  if (show && !wasOpen) {
+    // Empty when the pointer opened it.
+    macroOpener = marked;
+
+    if (marked != nullptr) {
+      navigator.prepare(macroPanel);
+      const auto controls = navigator.controlsIn({&macroPanel, false, false});
+
+      if (!controls.empty())
+        focusOn = controls.front();
+    }
+  } else if (!show && wasOpen) {
+    // Only while the keyboard is still in the panel, and to a control still
+    // in view, which one on a bar closed since is not.
+    bool back = macroOpener != nullptr && macroPanel.isParentOf(marked) &&
+                isParentOf(macroOpener);
+
+    for (auto *at = macroOpener.getComponent(); back && at != this;
+         at = at->getParentComponent())
+      back = at->isVisible();
+
+    if (back)
+      focusOn = macroOpener.getComponent();
+
+    macroOpener = nullptr;
+  }
+
+  if (focusOn != nullptr) {
+    focusOn->grabKeyboardFocus();
+
+    // Also shown directly, since a window off screen cannot take the focus.
+    focusIndicator.showFor(*focusOn);
+  }
 
   // A question still waiting stays in front of it.
   if (notice.isShowing())
@@ -1873,38 +2063,63 @@ void OvertoniumEditor::showMacroMenu(int macro) {
   auto m = PlayingBar::macroMenu(macro, made, plugin().midiLearn, amount);
   m.setLookAndFeel(&getLookAndFeel());
 
+  juce::Component::SafePointer<OvertoniumEditor> self(this);
+
+  m.showMenuAsync(
+      placeMenu(juce::PopupMenu::Options().withStandardItemHeight(22)),
+      [self, macro, amount](int result) {
+        if (self == nullptr)
+          return;
+
+        if (result == PlayingBar::kAssignMacro) {
+          self->macroPanel.make(macro);
+          self->showMacroPanel(true);
+          self->playingBar.refresh();
+        } else if (result == PlayingBar::kEditMacro) {
+          self->showMacroPanel(true);
+        } else {
+          ovt::ui::learn::applyChoice(result, self->plugin().midiLearn, amount);
+        }
+      });
+}
+
+void OvertoniumEditor::showLinkMenu(const juce::String &parameterId) {
+  auto *anchor = navigator.menuOpener();
+
+  // From the keyboard, a control in a channel also offers the channel's copy
+  // and paste, which the pointer finds on the channel's number.
+  if (anchor != nullptr)
+    if (auto *strip =
+            anchor->findParentComponentOfClass<ovt::ui::ChannelStrip>()) {
+      auto offer = channelOffer(strip->channelIndex());
+      topBar.showLinkMenu(anchor, parameterId, &plugin().midiLearn,
+                          currentTool(), &offer);
+      return;
+    }
+
+  topBar.showLinkMenu(anchor, parameterId, &plugin().midiLearn, currentTool());
+}
+
+juce::PopupMenu::Options
+OvertoniumEditor::placeMenu(juce::PopupMenu::Options options) const {
+  if (auto *anchor = navigator.menuOpener())
+    return options.withTargetComponent(anchor);
+
   const auto p = juce::Desktop::getInstance()
                      .getMainMouseSource()
                      .getScreenPosition()
                      .roundToInt();
 
-  juce::Component::SafePointer<OvertoniumEditor> self(this);
-
-  m.showMenuAsync(juce::PopupMenu::Options()
-                      .withStandardItemHeight(22)
-                      .withTargetScreenArea({p.x, p.y, 1, 1}),
-                  [self, macro, amount](int result) {
-                    if (self == nullptr)
-                      return;
-
-                    if (result == PlayingBar::kAssignMacro) {
-                      self->macroPanel.make(macro);
-                      self->showMacroPanel(true);
-                      self->playingBar.refresh();
-                    } else if (result == PlayingBar::kEditMacro) {
-                      self->showMacroPanel(true);
-                    } else {
-                      ovt::ui::learn::applyChoice(
-                          result, self->plugin().midiLearn, amount);
-                    }
-                  });
-}
-
-void OvertoniumEditor::showLinkMenu(const juce::String &parameterId) {
-  topBar.showLinkMenu(nullptr, parameterId, &plugin().midiLearn, currentTool());
+  return options.withTargetScreenArea({p.x, p.y, 1, 1});
 }
 
 void OvertoniumEditor::showChannelMenu(int channel) {
+  auto offer = channelOffer(channel);
+  topBar.showLinkMenu(navigator.menuOpener(), {}, &plugin().midiLearn,
+                      currentTool(), &offer);
+}
+
+ovt::ui::channelmenu::Offer OvertoniumEditor::channelOffer(int channel) {
   ui::channelmenu::Offer offer;
   offer.channel = channel;
   offer.canPaste =
@@ -1921,7 +2136,7 @@ void OvertoniumEditor::showChannelMenu(int channel) {
       self->chooseChannelItem(channel, choice);
   };
 
-  topBar.showLinkMenu(nullptr, {}, &plugin().midiLearn, currentTool(), &offer);
+  return offer;
 }
 
 void OvertoniumEditor::chooseChannelItem(int channel, int choice) {
@@ -2295,6 +2510,36 @@ void OvertoniumEditor::followComputerKeys() {
       [](int code) { return juce::KeyPress::isKeyCurrentlyDown(code); }, send);
 }
 
+void OvertoniumEditor::takeKeyboardBack() {
+  if (!isShowing() || hasKeyboardFocus(true) ||
+      isCurrentlyBlockedByAnotherModalComponent())
+    return;
+
+  grabKeyboardFocus();
+}
+
+juce::Component &
+OvertoniumEditor::keyboardAfterClickOn(juce::Component *clicked) {
+  for (auto *at = clicked; at != nullptr && at != this;
+       at = at->getParentComponent())
+    if (ovt::ui::FocusNavigator::isControl(*at) && at->getWantsKeyboardFocus())
+      return navigator.isCovered != nullptr && navigator.isCovered(*at)
+                 ? static_cast<juce::Component &>(*this)
+                 : *at;
+
+  return *this;
+}
+
+void OvertoniumEditor::followClick(juce::Component *clicked) {
+  if (!isShowing() || isCurrentlyBlockedByAnotherModalComponent())
+    return;
+
+  auto &target = keyboardAfterClickOn(clicked);
+
+  if (!target.hasKeyboardFocus(false))
+    target.grabKeyboardFocus();
+}
+
 void OvertoniumEditor::syncSharedModulators() {
   // Read back from the cached atomics every tick, since a preset or a menu can
   // change these. The gutter acts only on calls that change something.
@@ -2307,6 +2552,7 @@ void OvertoniumEditor::syncSharedModulators() {
   gutter.setSharedModulators(on(cache.pmInPhase), on(cache.amInPhase));
   gutter.setGlideSwitches(on(cache.glideTrigger), on(cache.glideMode));
   gutter.setSyncGlide(on(cache.syncGlide));
+  gutter.setTempoSwitches(on(cache.pmTempo), on(cache.amTempo));
   gutter.setVelocityCurve(on(cache.velocityCurve));
 }
 
@@ -2314,9 +2560,22 @@ void OvertoniumEditor::timerCallback() {
   ++tick;
 
   followComputerKeys();
+
+  // While the keys play, which is in the standalone only, a click on the
+  // window's title bar or edge gives the window the keyboard, and the keys
+  // then reach the window and never the editor inside it. In a host the
+  // keyboard is the host's until a click in the editor.
+  if (computerKeysOn)
+    if (auto *peer = getPeer(); peer != nullptr && peer->isFocused())
+      takeKeyboardBack();
+
   pollDrawModifier();
   followArmedControl();
   followMacroTints();
+
+  // A knob or a lamp repaints only itself, and on the lit panel its glow
+  // reaches past it.
+  dm::ui::repaintChangedLight(*this);
 
   // Frames and the area the dirty rectangles enclose both cost the window
   // manager, so the mixer is invalidated as a few merged rectangles, and the

@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <vector>
 
 #include "Drift.h"
@@ -396,9 +398,24 @@ inline int slewBandFor(double freq) noexcept {
 /// inner loop. A patch only reads its own character's tables.
 class CharacterTables {
 public:
-  static const CharacterTables &instance() noexcept {
-    static const CharacterTables t;
-    return t;
+  /// The tables every voice in the process shares. The first call builds
+  /// them, which takes about eight milliseconds, and they are freed when the
+  /// last holder lets go, so a host that keeps the plugin loaded after its
+  /// last instance closes gets the memory back.
+  static std::shared_ptr<const CharacterTables> shared() {
+    static std::mutex lock;
+    static std::weak_ptr<const CharacterTables> current;
+
+    const std::lock_guard<std::mutex> hold(lock);
+    auto tables = current.lock();
+
+    if (tables == nullptr) {
+      // A plain new, as the constructor is private to this class.
+      tables = std::shared_ptr<const CharacterTables>(new CharacterTables());
+      current = tables;
+    }
+
+    return tables;
   }
 
   /// The table to read for this character, at this pitch.

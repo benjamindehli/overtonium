@@ -55,7 +55,7 @@ public:
 private:
   /// A fader that hands its right-click on. The slider would open a drag
   /// gesture whose mouse-up goes to the menu. As ui::LinkableSlider.
-  class AmountSlider final : public juce::Slider {
+  class AmountSlider final : public juce::Slider, public OpensMenuOnRightClick {
   public:
     AmountSlider()
         : juce::Slider(juce::Slider::LinearHorizontal,

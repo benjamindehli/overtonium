@@ -8,7 +8,7 @@ Every page of https://benjamindehli.github.io/overtonium/ as Markdown, in the or
 
 Page: Overtonium, a free additive synthesizer VST3, AU and CLAP plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-12-18
+Last changed: 2026-12-28
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -23,7 +23,7 @@ An additive synthesizer laid out like a 32-channel mixer. Every channel is one s
 
 **Version**
 
-1.20.0
+1.21.0
 
 **Downloads**
 
@@ -49,11 +49,11 @@ The whole instrument. Thirty-two channels, a noise channel pinned on the right, 
 
 ## What it sounds like
 
-Eight of the fifty-four [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
+Eight of the fifty-eight [factory presets](https://benjamindehli.github.io/overtonium/presets/), played on an Expressive E Osmose, with the plugin's own effects as the only processing on the output. It shows the Karplus-Strong string, Adaptive tuning, and FM and ring modulation between the partials. All the other audio on this site is the plugin rendering a chord to a file. That keeps those clips accurate. The video shows how the plugin responds to playing.
 
 [Video: Karplus-Strong, Adaptive Tuning, FM and AM in Overtonium](https://www.youtube.com/watch?v=6scfdVeF3D8)
 
-[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the fifty-four presets.
+[The presets page](https://benjamindehli.github.io/overtonium/presets/#video) has a chapter link for each of the eight, an earlier video of eleven others, and a clip of every one of the fifty-eight presets.
 
 ## The control to try first
 
@@ -75,7 +75,7 @@ The tuning is computed. For harmonic `n` the just interval is `1200 * log2(n)` c
 - [**Controls**Every knob on a channel strip, the two-part envelope, LINK for ganging channels, the lamps and meters, and the noise channel.](https://benjamindehli.github.io/overtonium/controls/)
 - [**Effects**The bar across the top: the oscillator characters, wobble, the resonator, the echo and reverb machines, the converter and CLIP on the output.](https://benjamindehli.github.io/overtonium/effects/)
 - [**Playing**MPE, legato and glide, the Settings menu, automation, macros and MIDI Learn, and playing it from a controller, the computer keyboard or the on-screen keys.](https://benjamindehli.github.io/overtonium/playing/)
-- [**Presets**The fifty-four that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
+- [**Presets**The fifty-eight that ship, what a preset carries, and where your own are kept on each platform.](https://benjamindehli.github.io/overtonium/presets/)
 - [**Install**Installers for macOS and Windows, a zip for Linux, what to do when it is missing from a host, and building from source.](https://benjamindehli.github.io/overtonium/install/)
 
 What changed in each version, newest first, and what to know before upgrading are on [the releases page](https://benjamindehli.github.io/overtonium/releases/).
@@ -105,6 +105,10 @@ Yes. With [MPE](https://benjamindehli.github.io/overtonium/playing/#mpe) switche
 **Can I play Overtonium from a MIDI controller?**
 
 Yes. Right-click any control, choose [MIDI Learn](https://benjamindehli.github.io/overtonium/playing/#midi-learn) and move a knob or fader on the controller. The mapping is saved with your project and stays the same when you change preset. A [macro](https://benjamindehli.github.io/overtonium/playing/#macros) is one parameter that moves a whole row, so one controller or one automation lane can move up to 32 controls at once.
+
+**Can I use Overtonium without a mouse?**
+
+Yes, from the keyboard. Tab moves through every control, down a channel and on to the next, Left and Right move across the channels, F6 moves between the top bar, the bars, the mixer and the noise channel, and white corners mark the control that has the focus. Up and Down change a value, Space presses a button, and Shift+F10 opens the menu a right-click opens. Every control has a name a screen reader reads, and every one is also a host parameter. [Working the panel from the keyboard](https://benjamindehli.github.io/overtonium/controls/#keyboard) lists every key.
 
 **Does Overtonium have portamento or glide?**
 
@@ -335,7 +339,7 @@ One held chord, twice. With drift off, each partial stays exactly at its pitch. 
 
 Page: Overtonium controls: every knob on a channel strip
 URL: https://benjamindehli.github.io/overtonium/controls/
-Last changed: 2026-12-15
+Last changed: 2026-12-23
 
 # Overtonium controls
 
@@ -372,7 +376,7 @@ Hold the pointer over a row's name in the gutter to see what the row does. The t
 
 Both per-partial modulators have a shape as well as a rate and a depth. You pick the shape from a small drawing of the wave between the two knobs. Click it to see the list by name. Pitch has eight shapes that cycle and two that play once per note, and amplitude has seven. Each channel has its own, the noise channel included, so the fifth partial can switch on and off while the fourth swells smoothly.
 
-[Image: The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the L, T and G buttons.]
+[Image: The PITCH MOD rows of the first eight channels, each on a different shape: sine, triangle, sawtooth, reverse sawtooth, square, square up, sample and hold, and random. Under each shape are its rate, depth, drift and glide knobs and a SYNC button. The caption gutter on the left names the rows and holds the shared switch beside shape, the tempo switch beside rate, and the L, T and G buttons.]
 
 The first eight channels on the eight cycling pitch shapes.
 
@@ -390,7 +394,7 @@ The first eight channels on the eight cycling pitch shapes.
 
 **Amplitude has only one square.** A tremolo only ever lowers the level set by the fader, so it already moves in one direction, as a unipolar shape does. The one square switches across the whole depth. For the same reason, every amplitude shape starts a quarter of a cycle ahead. A note begins at full level and then dips. Starting from the middle of the cycle would leave it half attenuated.
 
-[Image: The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs.]
+[Image: The AMP MOD rows of the first eight channels: sine, triangle, sawtooth, reverse sawtooth, square, sample and hold, random and sine again, each over its rate and depth knobs. The caption gutter on the left holds the shared switch beside shape and the tempo switch beside rate.]
 
 The seven amplitude shapes, so the eighth channel starts again at the sine.
 
@@ -419,6 +423,16 @@ LINK works on values. It moves a value across the series along a weighted curve,
 Each channel keeps its own rate and shape either way. Sharing gives one modulator per channel, so a patch built on thirty-two unrelated rates still sounds the same with the switch on. The switch is part of the patch, so a preset saves it. Both switches stay off until a patch turns them on.
 
 The switch lights when its modulator is shared, so a preset with a shared tremolo shows it on the panel as well as in the menu. There is one switch per modulator, and it applies to all thirty-three channels.
+
+## Following the tempo
+
+Each of the two modulators has a switch beside its RATE caption on the left of the mixer, marked with a crotchet. Lit, every channel's RATE for that modulator follows the host's tempo, and the knob picks a note value in place of a frequency. It goes from 4 bars at the left end, through 1/1, 1/2, 1/4 and their dotted and triplet values, to 1/32 at the right end. The knob's reading names the value, such as 1/4 or 1/8 dotted, and so does the parameter in the host.
+
+The switch uses the same RATE knob and the same parameter, so turning it on and off moves no knob. A knob at the middle that reads a few hertz with the switch off reads a quarter or an eighth with it on. A macro on RATE steps through the note values. While Fall or Rise is chosen, RATE is a time that follows the tempo too, so a fall can take exactly one beat.
+
+With **Shared by all notes** on as well, the modulator keeps in step with the song while the host plays, so a quarter-note tremolo dips on every beat wherever playback starts. Stopped, it runs freely at the same rate. A modulator that each note starts for itself keeps the rate and starts with its key. A host that sends no tempo leaves it at 120 BPM.
+
+The switches are part of the patch, so a preset saves them. Both are off until you turn them on, and each applies to all thirty-three channels. The echo's time has a switch of its own, in the echo menu. See [Echo](https://benjamindehli.github.io/overtonium/effects/#echo).
 
 ## Sync to the note
 
@@ -546,6 +560,31 @@ LINK gangs the 32 partials only, the channels with tuning, pitch modulation and 
 
 **Option-click or Alt-click** on M or S mutes or solos only that channel, and turns the switch off on every other channel, the noise channel included. Doing it again on the channel that is already alone turns it off, so the same click goes in and out of hearing one partial. Either way it is a single step to undo.
 
+### From the keyboard
+
+**Every control can be reached and changed from the keyboard.** In the mixer, Tab runs down a channel from TUNE to the fader and the mute and solo buttons, then on to the top of the next channel, so a channel reads from top to bottom. Elsewhere it reads along each line and then down, and the top bar one group at a time. Past the last control of an area, Tab goes on to the next area. The rows and the mixer scroll to show the control that has the focus, and white corners mark it while the keyboard is in use. A click puts the corners away.
+
+| Keys | On | Do |
+|---|---|---|
+| Tab, Shift+Tab | any control | move to the next or the previous control, and on into the next or the previous area at either end of one |
+| Left, Right | any control | move to the control beside it on the same row, in the mixer the same row on the channel beside it |
+| F6, Shift+F6 | anywhere | move to the next or the previous area: the top bar, the Playing and Tuning bars, the caption gutter, the mixer, the noise channel and the keyboard bar. Each area goes back to the control it last had |
+| Up, Down | a knob or fader | move it a hundredth of its travel |
+| Shift+Up, Shift+Down | a knob or fader | move it a thousandth of its travel |
+| Page Up, Page Down | a knob or fader | move it a tenth of its travel |
+| Home, End | a knob or fader | set it to its lowest or highest value |
+| Delete, Backspace | a knob or fader | set it to its default, as a double-click does |
+| Space, Enter | a switch or a button | press it |
+| Space, Enter | a shape screen or a display with a list | open its menu |
+| Shift+F10 | any control | open the menu a right-click opens, beside the control. In a channel it also has Copy and Paste for that channel |
+| Escape | MACROS | close it, and put the focus back on the control that opened it |
+
+**A key changes a value as a drag does.** The step is a share of the travel, so a knob such as a time or a rate moves as evenly from the keys as under the pointer. A control with a few fixed settings moves one setting at a time. The reading shows beside the control, and a screen reader reads it out. Each press is one step to undo and one gesture for the host, and a key held down is one step for as long as it repeats. LINK and the selected channels carry a key's change across the mixer as they carry a drag.
+
+**Menus and MACROS work from the keyboard too.** In an open menu the arrows move, Enter chooses and Escape closes it, and the focus goes back to the control. MACROS opened from the keyboard takes the focus to its first control, and Tab and F6 stay inside it until it closes.
+
+**A host chooses which keys reach the window**, as with undo above. In the standalone the letter keys play notes, as described in [Playing](https://benjamindehli.github.io/overtonium/playing/#computer-keyboard), and none of the keys above is one of them. Folding a section, picking channels for Selected, drawing across the faders, and the keys and wheels on the keyboard bar still need a pointer.
+
 ## Reading the mixer
 
 ### The two readouts
@@ -590,15 +629,15 @@ Clicking a section heading in the caption gutter folds that group of rows away o
 
 ## The noise channel
 
-A noise channel, marked with a noise trace where the others have a number, sits on the right, after the series. It has the same envelope, tremolo, velocity, keyboard, aftertouch, pan, mute, solo, level and meter as a partial, and takes part in solo alongside them. It stands outside the harmonic series, so COLOUR takes the place of the tuning row, and a string takes the place of pitch modulation and drift. It can be the source of a partial's amplitude or pitch modulation, and a partial can be the source of its amplitude modulation. See [the modulators](https://benjamindehli.github.io/overtonium/controls/#modulators).
+A noise channel, marked with a noise trace where the others have a number, sits on the right, after the series. It has the same envelope, tremolo, velocity, keyboard, aftertouch, pan, mute, solo, level and meter as a partial, and takes part in solo alongside them. It stands outside the harmonic series, so COLOUR and a string take the place of tuning, pitch modulation and drift. It can be the source of a partial's amplitude or pitch modulation, and a partial can be the source of its amplitude modulation. See [the modulators](https://benjamindehli.github.io/overtonium/controls/#modulators).
 
 COLOUR tilts the noise from a dark rumble at one end, through flat in the middle, to a bright hiss at the other. The middle is fully flat. Each voice runs its own noise stream, so a chord layers eight different streams.
 
-**A string** sits under COLOUR, where a partial's pitch modulation would be, for the noise to strike. It is a Karplus-Strong string: a delay line one period of the note long, fed back through a gentle low-pass filter, so a burst of noise sent into it comes out as a plucked note that loses its high frequencies first. It is tuned to the note and follows the pitch wheel, glide and Adaptive like the fundamental does. The noise strikes it after COLOUR and the envelope have shaped the noise, so a darker colour strikes it more softly. STRING crossfades from the noise alone to the string alone. DECAY sets how long the string rings while the key is down, DAMP how quickly it loses its high frequencies, and POINT where along the string the noise strikes. POINT runs from near the end, which keeps every harmonic, to the middle, which removes the even ones.
+**A string** sits under COLOUR, where a partial's pitch modulation would be, for the noise to strike. It is a Karplus-Strong string: a delay line one period of the note long, fed back through a gentle low-pass filter, so a burst of noise sent into it comes out as a plucked note that loses its high frequencies first. It is tuned to the note and follows the pitch wheel and Adaptive like the fundamental does. The noise strikes it after COLOUR and the envelope have shaped the noise, so a darker colour strikes it more softly. STRING crossfades from the noise alone to the string alone. DECAY sets how long the string rings while the key is down, DAMP how quickly it loses its high frequencies, and POINT where along the string the noise strikes. POINT runs from near the end, which keeps every harmonic, to the middle, which removes the even ones. GLIDE sets how long the string takes to reach a new note, as a partial's GLIDE does, with the same L and T switches, and the channel's KEYBOARD row follows the same glide.
 
-The envelope sets how the string is played. A noise envelope a few milliseconds long plucks the string and lets it ring, like the start of a harpsichord note, or of a guitar note under the organ. A noise held on a short, dark string blows into it, which gives a pitched breath. When the key is released, the channel's RELEASE damps the string. At the top of the keyboard, where the string is too short to tune, it fades back to plain noise. COLOUR and the string's four knobs belong only to the noise channel, so the row highlight stays off when you point at them. The [Space Cowboy](https://benjamindehli.github.io/overtonium/presets/#what-ships) preset plucks it for its tremolo guitar, and KarplusStrong strikes it beside a lone fundamental.
+The envelope sets how the string is played. A noise envelope a few milliseconds long plucks the string and lets it ring, like the start of a harpsichord note, or of a guitar note under the organ. A noise held on a short, dark string blows into it, which gives a pitched breath. When the key is released, the channel's RELEASE damps the string. At the top of the keyboard, where the string is too short to tune, it fades back to plain noise. COLOUR and the string's five knobs belong only to the noise channel, so the row highlight stays off when you point at them. The [Space Cowboy](https://benjamindehli.github.io/overtonium/presets/#what-ships) preset plucks it for its tremolo guitar, and KarplusStrong strikes it beside a lone fundamental.
 
-[Image: Partials 31 and 32 beside the noise channel, from their tops to their faders. Where the partials have a number, a TUNE knob, a cents readout and the pitch modulation rows, the noise channel has a noise trace, the COLOUR knob and the string's STRING, DECAY, DAMP and POINT knobs. Every row from the envelope down is the same on all three.]
+[Image: Partials 31 and 32 beside the noise channel, from their tops to their faders. Where the partials have a number, a TUNE knob, a cents readout and the pitch modulation rows, the noise channel has a noise trace, the COLOUR knob and the string's STRING, DECAY, DAMP, POINT and GLIDE knobs. Every row from the envelope down is the same on all three.]
 
 The noise channel, after partial 32.
 
@@ -606,7 +645,7 @@ The noise channel, after partial 32.
 
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-16
+Last changed: 2026-12-28
 
 # Overtonium effects
 
@@ -696,7 +735,7 @@ Each character is also a rack of thirty-two oscillators, one per partial. Units 
 
 The button lights in the character's own colour, so you can tell which one is chosen at a glance. FM, PD and 6581 light in a colour of the instrument they were measured from: FM in the green of the synthesizer's membrane buttons, PD in the colour of the model name printed on the synthesizer, and 6581 in the blue of the startup screen of the computer the chip was made for. The others are placed as far apart from each other and from those three as they can be. Pure stays unlit, because it is the plain sine.
 
-Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-eight of the fifty-four [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
+Character is part of the patch, so a preset can change it and saving a preset stores it. Fifty-two of the fifty-eight [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
 
 ## Wobble
 
@@ -736,6 +775,8 @@ AGE means something different on each machine. On the tape it is wear: the high 
 
 A bucket brigade chip in a delay, the kind of line BBD is modelled on.
 
+**Time follows tempo**, at the foot of the echo menu, sets the repeats to a note value timed by the host's tempo. The time knob's caption then reads BEAT, and the knob goes from 1/32 at the left end, through the dotted and triplet values, to 1/1 at the right end. Its reading names the value, such as 1/8 dotted. When the host changes tempo, the repeats slide to the new time the same way they do when you turn the knob. A host that sends no tempo leaves it at 120 BPM. The setting is part of the patch, so a preset saves it.
+
 ## Reverb
 
 Three machines again, on the same kind of button. **Room** is a feedback delay network whose room size follows its decay time, because a long tail in a small room sounds like a spring. **Modulated plate** is a plain sheet of steel, so a hit spreads across all of it at once and the tail is dense from the start, where a room builds up in stages. Its allpass filters move further than a real plate's would, which is why the menu calls it modulated. That movement lets a long decay wash out. A still plate would repeat its own pattern. **Spring** is a tray of coiled springs. A coil carries high frequencies faster than low ones, so a hit comes back as a chirp that starts high and falls. Every bounce adds another chirp, so as a spring decays it grows quieter and also less like what you played.
@@ -748,7 +789,9 @@ DECAY, DAMP and PRE mean the same on all three and are matched, so switching mac
 
 ## The converter
 
-Shown as two seven-segment readouts under the output meter. Turning the sample rate down lowers the rate the engine runs at. The whole voice pool renders at the lower rate, which costs a fifth as much at 8 kHz, and partials above the new ceiling fold back down below it, as aliases.
+Shown as two seven-segment readouts under the output meter. Turning the sample rate down lowers the rate the engine runs at. The whole voice pool renders at the lower rate, which costs a fifth as much at 8 kHz, and partials above the new ceiling fold back down below it, as aliases. The rate goes down to 1 kHz. Envelopes and modulation are worked out once every 32 samples of the lower rate and follow a straight line in between, so at 1 kHz nothing changes faster than about 32 ms, and a fast attack takes that long.
+
+Turning the bit depth down rounds the sound to fewer steps, down to 2 bits. At 1 bit only the sign is kept, as on a 1-bit converter. Every note plays at the same level whatever its volume, about as loud as a typical patch without the converter, and a tail stops once it falls 40 dB under that level.
 
 ## CLIP
 
@@ -794,7 +837,7 @@ Horizontal, and split into left and right. The two channels are identical until 
 
 Page: Playing Overtonium: MPE, automation, macros and MIDI Learn
 URL: https://benjamindehli.github.io/overtonium/playing/
-Last changed: 2026-12-15
+Last changed: 2026-12-27
 
 # Playing Overtonium
 
@@ -901,7 +944,7 @@ The safety clip is the exception in this table, and the master fader is the exce
 
 ## Automating it from the host
 
-Nine hundred and eighteen parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials, twenty-three on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
+Nine hundred and twenty-two parameters reach the host: forty-seven global ones, twenty-five on each of the 32 partials, twenty-four on the noise channel, and six for each of the eight macros. They are listed in the same order as the panel, with the globals first, then each channel in turn, and the noise channel last. Controls added later, such as KEYBOARD and SYNC, come after all of them, so automation written before they existed keeps its place.
 
 Every per-channel name includes its channel, so you can search a parameter list either way. Type `H7` to find that partial, or type `Tune` to find that row across the whole mixer. A screen reader reads the same names, which is why they are words.
 
@@ -913,7 +956,7 @@ Every per-channel name includes its channel, so you can search a parameter list 
 | The noise channel's brightness | `Noise Colour` |
 | How long the echo's repeats are | `Echo Time` |
 
-The noise channel has twenty-three, two fewer than a partial. It is unpitched, so in place of tuning, pitch modulation, drift, glide and sync it has COLOUR and the four knobs of its string.
+The noise channel has twenty-four, one fewer than a partial. In place of tuning, pitch modulation, drift and sync it has COLOUR and the four knobs of its string. Its GLIDE is for the string, which has a pitch of its own.
 
 Everything in Settings is in the list too, even though presets leave it alone. The temperament, the polyphony and the bend range can all be automated, so a host can change the temperament partway through a piece.
 
@@ -923,9 +966,9 @@ LINK is a mouse tool, outside the sound, and it lives in the panel alone. A LINK
 
 ### Every parameter
 
-All 918 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
+All 922 as the host lists them, with a control that every partial or every macro carries given one row for all of them. The range and the default are what the plugin itself shows. The same list, one parameter per line with its id, is [parameters.json](https://benjamindehli.github.io/overtonium/parameters.json), written by the plugin itself.
 
-**Global**, forty-seven of them.
+**Global**, fifty of them.
 
 | What the host calls it | Id | Range | Default |
 |---|---|---|---|
@@ -946,8 +989,8 @@ All 918 as the host lists them, with a control that every partial or every macro
 | `Reference Pitch` | `referenceHz` | A = 415 Hz, A = 430 Hz, A = 432 Hz, A = 435 Hz, A = 438 Hz, A = 440 Hz, A = 442 Hz, A = 443 Hz, A = 444 Hz, A = 446 Hz, A = 466 Hz | A = 440 Hz |
 | `Aftertouch From` | `atSource` | Channel pressure, Mod wheel, Either | Either |
 | `Slide To` | `slideDest` | Off, Brightness, Tuning | Brightness |
-| `Sample Rate` | `lofiRate` | Host, 32 kHz, 22.050 kHz, 16 kHz, 11.025 kHz, 8 kHz, 6 kHz, 4 kHz | Host |
-| `Bit Depth` | `lofiBits` | Host, 16 bit, 12 bit, 10 bit, 8 bit, 6 bit, 4 bit, 3 bit, 2 bit | Host |
+| `Sample Rate` | `lofiRate` | Host, 32 kHz, 22.050 kHz, 16 kHz, 11.025 kHz, 8 kHz, 6 kHz, 4 kHz, 2 kHz, 1 kHz | Host |
+| `Bit Depth` | `lofiBits` | Host, 16 bit, 12 bit, 10 bit, 8 bit, 6 bit, 4 bit, 3 bit, 2 bit, 1 bit | Host |
 | `Echo` | `echoOn` | Off or on | Off |
 | `Echo Mix` | `echoMix` | 0 % to 100 % | 25 % |
 | `Echo Time` | `echoTime` | 20.0 ms to 2.00 s | 350 ms |
@@ -976,6 +1019,9 @@ All 918 as the host lists them, with a control that every partial or every macro
 | `Velocity Curve` | `velocityCurve` | Classic, dB | dB |
 | `Follow MTS-ESP` | `mtsFollow` | Off or on | On |
 | `Glide Sweeps Sync` | `syncGlide` | Off or on | Off |
+| `Pitch Mod Rate Follows Tempo` | `pmTempo` | Off or on | Off |
+| `Amp Mod Rate Follows Tempo` | `amTempo` | Off or on | Off |
+| `Echo Time Follows Tempo` | `echoTempo` | Off or on | Off |
 
 **On every partial**, twenty-five controls, each one on all 32 partials.
 
@@ -1007,7 +1053,7 @@ All 918 as the host lists them, with a control that every partial or every macro
 | `H1 Keyboard to H32 Keyboard` | `h01_keyboard to h32_keyboard` | 24 dB/oct above C-1 to 24 dB/oct below C9 | 0 dB/oct |
 | `H1 Sync to H32 Sync` | `h01_sync to h32_sync` | Off or on | Off |
 
-**On the noise channel**, twenty-three of them.
+**On the noise channel**, twenty-four of them.
 
 | What the host calls it | Id | Range | Default |
 |---|---|---|---|
@@ -1034,6 +1080,7 @@ All 918 as the host lists them, with a control that every partial or every macro
 | `Noise String Damp` | `noise_stringDamp` | 0 % to 100 % | 40 % |
 | `Noise String Point` | `noise_stringPoint` | 0 % to 100 % | 25 % |
 | `Noise Keyboard` | `noise_keyboard` | 24 dB/oct above C-1 to 24 dB/oct below C9 | 0 dB/oct |
+| `Noise Glide` | `noise_glide` | Off to 5.00 s | Off |
 
 **On every macro**, six controls, each one on all eight macros.
 
@@ -1052,6 +1099,8 @@ All 918 as the host lists them, with a control that every partial or every macro
 
 The icon of three faders on the top bar, beside the settings cog, opens the macros over the mixer. Each macro is one line: a colour, the row it controls, which channels of that row it reaches, how the movement is shared between them, and the amount. Add a macro uses one of the eight, and the cross at the end of the line frees it again.
 
+Done or a click outside the macros closes them. From the keyboard, Space on the icon opens them with the focus on the first control, Tab and F6 stay inside them, and Escape closes them and puts the focus back on the icon. The other keys are listed under [working the panel from the keyboard](https://benjamindehli.github.io/overtonium/controls/#keyboard).
+
 [Image: The MACROS panel with three macros made, each on All partials and Uniform: Level in red at 45.0 percent, Pitch mod depth in green at minus 30.0 percent, and Release in blue at 70.0 percent. Each amount bar is lit in its macro's colour from the middle to the handle, and a cross ends each line. Add a macro and Done sit under them.]
 
 Three macros, each a line of colour, row, scope, curve and amount.
@@ -1063,6 +1112,8 @@ Three macros, each a line of colour, row, scope, curve and amount.
 **A macro offsets the patch's values.** Your sound stays as you set it, the host has one lane to draw where it would have thirty-two to record, and the knobs stay where they are when a macro moves. That last part is normal for controls that work this way, but it can be surprising at first, so the controls show both values at once. The ring around a knob lights up to the value the macro has set, in the macro's colour, while the pointer on the cap stays at the patch's value, in the channel's colour. The gap between them is the macro. A fader shows this in the gutters on either side of its track. Two narrow columns of segments appear there, in the same style as the meter behind the fader, and light from the bottom of the track up to the level the macro has set. The glass of the cap is tinted in the same colour.
 
 With a macro at rest the two are in the same place, so a macro you have assigned and left at rest looks the same as an unassigned one.
+
+**Pointing at a control names its macro.** The popup shows the macro's number after the value, as in *250 ms, Macro 3*, so the number tells you which macro it is as well as the colour. It does so on a silenced channel, where the ring is dark, and with a macro that wears no colour. A screen reader reads the same with the control's value.
 
 On a [silenced channel](https://benjamindehli.github.io/overtonium/controls/#silenced) the macro's ring and columns go dark with the rest of the strip, and only the pointer and the fader cap still show the patch's value.
 
@@ -1076,7 +1127,7 @@ A full sweep reaches the ends of the range, so if the patch value is already nea
 
 **Right-click any control and choose MIDI Learn**, then move something on your controller. A violet ring marks the control while it waits, so you can see which control is listening at a glance. Only one control can wait at a time. Right-click the same control afterwards and the menu shows which controller moves it, with options to remove the binding or bind a different one. In the mixer these items are below the LINK settings in the right-click menu. On the top bar, the Playing and Tuning bars and the noise channel, they have a menu of their own, because all of these sit outside the series LINK gangs.
 
-Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 918 parameters, and it works the same way in every host.
+Your host almost certainly offers the same thing. The difference is that here you set up the mapping by right-clicking the knob itself, where a host has you find `H17 AM Rate` in a list of 922 parameters, and it works the same way in every host.
 
 **Eighteen controllers are reserved**, because the instrument already uses them and your playing depends on them. Controller 1 is the mod wheel, which can drive aftertouch. 64 and 66 are the sustain and sostenuto pedals. 74 is the slide axis, the easiest to bind by accident because it moves whenever a finger moves on an MPE keyboard. Controllers 6, 38, 98, 99, 100 and 101 are how a keyboard tells the instrument what kind of keyboard it is. 120 to 127 are the channel mode messages, which stop notes, reset controllers and switch modes. Some hosts send 121 when the transport stops. If you arm a knob and then touch the slide to steady a note, the note is steadied and the knob keeps waiting.
 
@@ -1100,13 +1151,13 @@ Keys pressed with Cmd, Ctrl or Alt are left alone, so the shortcuts work as befo
 
 ---
 
-Page: Overtonium presets: the fifty-four that ship, and saving your own
+Page: Overtonium presets: the fifty-eight that ship, and saving your own
 URL: https://benjamindehli.github.io/overtonium/presets/
-Last changed: 2026-12-16
+Last changed: 2026-12-28
 
 # Overtonium presets
 
-Fifty-four presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
+Fifty-eight presets ship with the plugin. All but a handful were set up on the panel and converted directly from the saved file. What ships is exactly what was played.
 
 ## Hear them played
 
@@ -1149,11 +1200,15 @@ Straight to one of them:
 
 ## What ships
 
-Fifty-four presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
+Fifty-eight presets. Only two of them are versions of one patch, and they are the place to start: **Just Saw** and **Equal Saw** differ in [TUNE](https://benjamindehli.github.io/overtonium/tuning/) alone, and they sound completely different.
 
 Each clip plays the same thing: a spread C major chord, played a note at a time and released all at once. This makes it easy to listen through them in order. The clips are rendered by the plugin, so they always match what it does. The levels are the ones each preset sets, each at its own level. A clip downloads when you press play.
 
 Forty-five of them use one of the thirteen [oscillator characters](https://benjamindehli.github.io/overtonium/effects/#character). The character is part of the patch like everything else here, so what you hear is the preset as it ships. Keep two of them in mind while listening. Bulb is only audible when the pitch moves, and Op-amp only affects partials above a kilohertz. Both do more when you play them on a keyboard than in a clip of a held chord.
+
+**1-bit Sync**
+
+A lead through the 1-bit converter, with its first, third and sixth partials synced to the note. Two of them fall slowly in pitch while a note is held, and the sync turns the fall into a squeal sweeping through the harmonics, like pinch harmonics on a heavily distorted guitar. A short burst of noise marks the pick, with a bucket brigade echo and a room behind it. Pressing harder brings the upper partials forward over the root
 
 **2-bit Fuzz Organ**
 
@@ -1207,9 +1262,17 @@ A transistor combo organ on the Combo character, with one vibrato for the whole 
 
 A digital instrument played through worn analogue gear, at 16 kHz and 8 bits. The envelope delay gets longer for higher partials, so the series comes in from the bottom up. It opens in steps like a filter
 
+**Digital Bass**
+
+A bass between an FM bass and a bass guitar sampled into an old sampler. The root modulates itself, as an FM operator with feedback does, the whole voice pool runs at 8 kHz and 10 bits, so the top folds back down as aliases, and a plucked string on the noise channel gives each note the attack of a picked string. Preamp, a touch of tape echo and a small room finish it
+
 **Dire Dire EP**
 
 A soft, round electric piano of the kind used in underwater music. It is dark except for the 13th and 15th partials, which stand out from their neighbours as the tine
+
+**Distorted Reality**
+
+A gritty, orchestral ambient pad on the Combo character. The upper partials wander in pitch at random, further the higher they go, their levels drift at random, and the partials are panned hard left and right in turn. It runs through the converter at 16 kHz and 8 bits and Preamp, with the resonator ringing an octave of strings, a bucket brigade echo held close to running away, and a modulated plate
 
 **Drawbar Organ**
 
@@ -1326,6 +1389,10 @@ A synthetic tremolo guitar, plucked from [the string in the noise channel](https
 **Space Flute**
 
 A pan flute in the distance. The breath is on the noise channel, and the echo and the reverb give the distance
+
+**Space Koto**
+
+A koto-like pluck on the 6581 character with a stepped pad behind it. The root modulates itself for the twang, and a plucked string on the noise channel gives each note its attack. Every partial above the root jumps an octave in square steps at a rate of its own, its level stepping at random, and the octaves of the root hold on after the pluck, so the pad behind a note keeps rearranging itself. The converter at 16 kHz and 10 bits, a digital echo, a room and Cassette finish it
 
 **Sparkle Pad**
 
@@ -1548,11 +1615,25 @@ Logic and GarageBand look for new Audio Units only when they start, so quit and 
 
 Page: Overtonium releases: what changed in each version
 URL: https://benjamindehli.github.io/overtonium/releases/
-Last changed: 2026-12-16
+Last changed: 2026-12-28
 
 # Overtonium releases
 
 What changed in each version, newest first. Each one links to its full notes, which say more and carry the installing and upgrading detail as well.
+
+## 1.21.0, 29 December 2026
+
+**The whole panel from the keyboard (#239, #241, #243, #245).** Tab runs down a channel and on to the next, Left and Right cross the mixer row by row, Up and Down change the value, F6 moves between areas and Shift+F10 opens a control's menu. White corners show where the keyboard is, only while you use it.
+
+**Tempo, a lower converter and a string glide.** The modulators' rates and the echo can follow the host's tempo in note values (#235). The converter adds 2 kHz, 1 kHz and a true 1-bit setting (#262). The noise channel's string has a GLIDE knob of its own.
+
+**On the panel.** The panel is lit, with glowing knobs and lamps, soft shadows and a fine texture (#237), and the switches stand up from it while they are off (#248). A control's reading names the macro that drives it (#233).
+
+**Four new presets.** 1-bit Sync, Digital Bass, Distorted Reality and Space Koto make fifty-eight presets.
+
+**Fixes.** Notes let go during a bypass are released. MPE legato keeps the held finger's expression, and the MPE bend range follows BEND. Glide, drift and pressure keep their speed between MIDI events. All Sound Off silences the effect tails. A right-click on the noise channel's controls or the master fader only opens the menu (#247), and a click gives the computer keys back to the plugin (#253).
+
+**Before upgrading.** The Sample Rate and Bit Depth lists grow, so automation drawn on them before can land on a different entry. Every MIDI program change lands later. 922 parameters.
 
 ## 1.20.0, 17 December 2026
 

@@ -84,11 +84,12 @@ jobs:
           # the system it was built on, and ubuntu-latest moves to each new
           # Ubuntu, so a build made there loads only on systems as new as the
           # runner. See glibc_floor.py, which checks the result. The image is
-          # Canonical's, from its copy on Amazon's public registry, which
-          # allows far more anonymous pulls than Docker Hub.
+          # Docker Hub's official Ubuntu, from Google's mirror of Docker Hub.
+          # Docker Hub itself and Amazon's copy both turn runners away once
+          # the anonymous pulls from their shared addresses pass a limit.
           - name: Linux
             os: ubuntu-latest
-            container: public.ecr.aws/ubuntu/ubuntu:22.04
+            container: mirror.gcr.io/library/ubuntu:22.04
           - name: Windows
             os: windows-latest
 

@@ -81,6 +81,13 @@ inline constexpr const char *mtsFollowId = "mtsFollow";
 /// where off the note glides with the partial. Part of the patch.
 inline constexpr const char *syncGlideId = "syncGlide";
 
+/// Whether every channel's pitch modulator, its amplitude modulator, or the
+/// echo follows the host's tempo, where the RATE and TIME knobs pick a note
+/// value. Part of the patch. See ovt::tempo.
+inline constexpr const char *pmTempoId = "pmTempo";
+inline constexpr const char *amTempoId = "amTempo";
+inline constexpr const char *echoTempoId = "echoTempo";
+
 /// The longest a retune can take, in seconds.
 inline constexpr float kMaxAdaptiveRetuneSeconds = 1.0f;
 
@@ -228,8 +235,8 @@ bool macroReaches(int scope, int index0, std::uint32_t selected = 0);
 bool macroReachesNoise(int scope);
 
 /// Which of the noise channel's parameters a macro row drives, such as
-/// "noise_attack", or an empty string for a row it lacks: TUNE, glide, PITCH
-/// MOD rate and depth and drift.
+/// "noise_attack", or an empty string for a row it lacks: TUNE, PITCH MOD rate
+/// and depth and drift.
 juce::String noiseMacroParamId(int row);
 
 /// This channel's share of a macro. Shared by the snapshot and the window so
@@ -463,6 +470,7 @@ struct Cache {
     std::atomic<float> *stringDecay = nullptr;
     std::atomic<float> *stringDamp = nullptr;
     std::atomic<float> *stringPoint = nullptr;
+    std::atomic<float> *glide = nullptr;
   };
 
   NoiseChannel noise{};
@@ -525,6 +533,15 @@ struct Cache {
   std::atomic<float> *lofiBits = nullptr;
   std::atomic<float> *pmInPhase = nullptr;
   std::atomic<float> *amInPhase = nullptr;
+  std::atomic<float> *pmTempo = nullptr;
+  std::atomic<float> *amTempo = nullptr;
+  std::atomic<float> *echoTempo = nullptr;
+
+  /// The RATE and TIME ranges, read once, for the note value a knob picks.
+  /// Every channel's RATE has the same range, the noise channel's included.
+  juce::NormalisableRange<float> pmRateRange{0.0f, 1.0f};
+  juce::NormalisableRange<float> amRateRange{0.0f, 1.0f};
+  juce::NormalisableRange<float> echoTimeRange{0.0f, 1.0f};
   std::atomic<float> *glideTrigger = nullptr;
   std::atomic<float> *legato = nullptr;
   std::atomic<float> *adaptiveRetune = nullptr;
@@ -635,6 +652,13 @@ inline const std::array<const char *, 16> kSessionParamIds{
 /// Sweeps Sync read as off. Returns a plain value.
 std::optional<float> valueInOlderFiles(juce::StringRef id);
 
+/// The parameter whose value another takes when a saved session or preset file
+/// comes from before it existed, for one that used to follow another. The
+/// noise channel's glide takes partial 1's, which its string and KEYBOARD row
+/// followed until it had its own. Returns an empty string for every other
+/// parameter.
+juce::String sourceInOlderFiles(juce::StringRef id);
+
 /// Whether `id` is one of those.
 inline bool isSessionParam(juce::StringRef id) {
   for (auto *session : kSessionParamIds)
@@ -695,12 +719,13 @@ inline const std::array<const char *, 3> kAftertouchSourceNames{
 
 /// Render rates, in parameter order. Zero means the host's own rate, the
 /// default.
-inline const std::array<int, 8> kLofiRateChoices{0,     32000, 22050, 16000,
-                                                 11025, 8000,  6000,  4000};
+inline const std::array<int, 10> kLofiRateChoices{
+    0, 32000, 22050, 16000, 11025, 8000, 6000, 4000, 2000, 1000};
 
 /// Quantiser depths, in parameter order. Zero turns quantising off, the
 /// default.
-inline const std::array<int, 9> kLofiBitChoices{0, 16, 12, 10, 8, 6, 4, 3, 2};
+inline const std::array<int, 10> kLofiBitChoices{0, 16, 12, 10, 8,
+                                                 6, 4,  3,  2,  1};
 
 /// What the menu calls each of them.
 juce::String lofiRateName(int hz);

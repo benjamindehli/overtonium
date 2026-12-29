@@ -126,6 +126,7 @@ struct Applier {
         params::kStringDecayDefault);
     set(params::noiseParamId(params::stringDampSuffix), 0.4f);
     set(params::noiseParamId(params::stringPointSuffix), 0.25f);
+    set(params::noiseParamId(params::glideSuffix), 0.0f);
 
     // Every factory preset is voiced on the dB velocity curve.
     set(params::velocityCurveId, (float)VelocityCurve::Decibels);
@@ -142,6 +143,13 @@ struct Applier {
     // Each modulator runs per note unless a patch shares it.
     set(params::pmInPhaseId, 0.0f);
     set(params::amInPhaseId, 0.0f);
+
+    // The rates and the echo time are in hertz and seconds unless a patch
+    // follows the tempo.
+    set(params::pmTempoId, 0.0f);
+    set(params::amTempoId, 0.0f);
+    set(params::echoTempoId, 0.0f);
+
     set(params::glideTriggerId, (float)(int)GlideTrigger::Always);
     set(params::glideModeId, (float)(int)GlideMode::Rate);
     set(params::syncGlideId, 0.0f);
@@ -254,6 +262,7 @@ struct Applier {
 // One name per line, since the docs check counts the presets by reading
 // this list line by line.
 const char *const kNames[] = {
+    "1-bit Sync",
     "2-bit Fuzz Organ",
     "2MuchModulation",
     "60s Organ",
@@ -267,7 +276,9 @@ const char *const kNames[] = {
     "Coil Piano",
     "Combo Organ",
     "DigiLog",
+    "Digital Bass",
     "Dire Dire EP",
+    "Distorted Reality",
     "Drawbar Organ",
     "Dream Phase",
     "EP Chimes",
@@ -297,6 +308,7 @@ const char *const kNames[] = {
     "Soft Trio",
     "Space Cowboy",
     "Space Flute",
+    "Space Koto",
     "Sparkle Pad",
     "Stepped",
     "Struck Bell",
@@ -463,6 +475,15 @@ int restore(APVTS &apvts, const juce::XmlElement &doc,
 
     if (const auto older = params::valueInOlderFiles(ranged->paramID))
       ranged->setValueNotifyingHost(ranged->convertTo0to1(*older));
+
+    // One that used to follow another takes that one's value from this file,
+    // which has been applied above. See params::sourceInOlderFiles.
+    if (const auto source = params::sourceInOlderFiles(ranged->paramID);
+        source.isNotEmpty())
+      if (auto *from = dynamic_cast<juce::RangedAudioParameter *>(
+              apvts.getParameter(source)))
+        ranged->setValueNotifyingHost(
+            ranged->convertTo0to1(from->convertFrom0to1(from->getValue())));
   }
 
   return applied;
@@ -687,6 +708,153 @@ bool build(const Applier &ap, const juce::String &name) {
   // whole. Formatting it would stop a regenerated preset matching the file.
   // See Tools/preset_to_code.cpp. Each block is found by its name, so adding a
   // preset leaves the others where they are.
+  if (name == "1-bit Sync") {
+    ap.neutralBase();
+
+    // A lead through the 1-bit converter, the first, third and sixth partials
+    // synced to the note. Two of them fall slowly in pitch while a note is
+    // held, which sync turns into a squealing sweep through the harmonics.
+    ap.oscTable(params::attackSuffix,
+                {0.0002f, 5.0f, 2.8534f, 0.0008f, 0.0008f, 4.1497f, 0.0008f,
+                 0.0008f, 0.0008f, 0.0008f, 0.0008f, 0.0008f, 0.0008f, 0.0008f,
+                 0.0008f, 0.0008f, 0.0008f, 0.0008f, 0.0008f, 0.0008f, 0.0008f,
+                 0.0008f, 0.0008f, 0.0008f, 0.0008f, 0.0008f, 0.0008f, 0.0008f,
+                 0.0008f, 0.0008f, 0.0008f, 0.0008f});
+    ap.oscTable(params::releaseSuffix,
+                {0.0415f, 0.0211f, 0.0148f, 0.008f, 0.008f, 0.008f, 0.008f,
+                 0.008f, 0.008f, 0.008f, 0.008f, 0.008f, 0.008f, 0.008f, 0.008f,
+                 0.008f, 0.008f, 0.008f, 0.008f, 0.008f, 0.008f, 0.008f, 0.008f,
+                 0.008f, 0.008f, 0.008f, 0.008f, 0.008f, 0.008f, 0.008f, 0.008f,
+                 0.008f});
+    ap.set("h01_aftertouch", -0.4305f);
+    ap.set("h01_decay", 1.6238f);
+    ap.set("h01_drift", 25.0f);
+    ap.set("h01_offLevel", 1.0f);
+    ap.set("h01_pmDepth", 1200.0f);
+    ap.set("h01_pmRate", 0.0785f);
+    ap.set("h01_pmShape", 41.0f);
+    ap.set("h01_sustain", 0.0133f);
+    ap.set("h01_swell", 0.0042f);
+    ap.set("h01_sync", 1.0f);
+    ap.set("h01_vel", 0.1149f);
+    ap.set("h01_volume", 1.0f);
+    ap.set("h02_aftertouch", 0.6923f);
+    ap.set("h02_decay", 4.3289f);
+    ap.set("h02_drift", 9.1197f);
+    ap.set("h02_offLevel", 1.0f);
+    ap.set("h02_pmDepth", 18.1496f);
+    ap.set("h02_pmRate", 3.4476f);
+    ap.set("h02_sustain", 0.0898f);
+    ap.set("h02_swell", 0.0046f);
+    ap.set("h02_vel", 0.4977f);
+    ap.set("h02_volume", 0.0166f);
+    ap.set("h03_aftertouch", 0.692f);
+    ap.set("h03_decay", 1.1673f);
+    ap.set("h03_drift", 25.0f);
+    ap.set("h03_offLevel", 1.0f);
+    ap.set("h03_pan", -1.0f);
+    ap.set("h03_pmDepth", 274.2175f);
+    ap.set("h03_pmRate", 0.0395f);
+    ap.set("h03_pmShape", 41.0f);
+    ap.set("h03_sustain", 0.0f);
+    ap.set("h03_sync", 1.0f);
+    ap.set("h03_vel", 0.8023f);
+    ap.set("h03_volume", 0.2501f);
+    ap.set("h04_mute", 1.0f);
+    ap.set("h05_mute", 1.0f);
+    ap.set("h06_aftertouch", 0.5953f);
+    ap.set("h06_decay", 2.3871f);
+    ap.set("h06_drift", 25.0f);
+    ap.set("h06_offLevel", 0.865f);
+    ap.set("h06_pan", 1.0f);
+    ap.set("h06_pmDepth", 121.0341f);
+    ap.set("h06_pmRate", 0.4158f);
+    ap.set("h06_sustain", 0.0f);
+    ap.set("h06_sync", 1.0f);
+    ap.set("h06_vel", 1.0f);
+    ap.set("h06_volume", 0.0631f);
+    ap.set("h07_mute", 1.0f);
+    ap.set("h07_volume", 0.0f);
+    ap.set("h08_mute", 1.0f);
+    ap.set("h08_volume", 0.0f);
+    ap.set("h09_mute", 1.0f);
+    ap.set("h09_volume", 0.0f);
+    ap.set("h10_mute", 1.0f);
+    ap.set("h10_volume", 0.0f);
+    ap.set("h11_mute", 1.0f);
+    ap.set("h11_volume", 0.0f);
+    ap.set("h12_mute", 1.0f);
+    ap.set("h12_volume", 0.0f);
+    ap.set("h13_mute", 1.0f);
+    ap.set("h13_volume", 0.0f);
+    ap.set("h14_mute", 1.0f);
+    ap.set("h14_volume", 0.0f);
+    ap.set("h15_mute", 1.0f);
+    ap.set("h15_volume", 0.0f);
+    ap.set("h16_mute", 1.0f);
+    ap.set("h16_volume", 0.0f);
+    ap.set("h17_mute", 1.0f);
+    ap.set("h17_volume", 0.0f);
+    ap.set("h18_mute", 1.0f);
+    ap.set("h18_volume", 0.0f);
+    ap.set("h19_mute", 1.0f);
+    ap.set("h19_volume", 0.0f);
+    ap.set("h20_mute", 1.0f);
+    ap.set("h20_volume", 0.0f);
+    ap.set("h21_mute", 1.0f);
+    ap.set("h21_volume", 0.0f);
+    ap.set("h22_mute", 1.0f);
+    ap.set("h22_volume", 0.0f);
+    ap.set("h23_mute", 1.0f);
+    ap.set("h23_volume", 0.0f);
+    ap.set("h24_mute", 1.0f);
+    ap.set("h24_volume", 0.0f);
+    ap.set("h25_mute", 1.0f);
+    ap.set("h25_volume", 0.0f);
+    ap.set("h26_mute", 1.0f);
+    ap.set("h26_volume", 0.0f);
+    ap.set("h27_mute", 1.0f);
+    ap.set("h27_volume", 0.0f);
+    ap.set("h28_mute", 1.0f);
+    ap.set("h28_volume", 0.0f);
+    ap.set("h29_mute", 1.0f);
+    ap.set("h29_volume", 0.0f);
+    ap.set("h30_mute", 1.0f);
+    ap.set("h30_volume", 0.0f);
+    ap.set("h31_mute", 1.0f);
+    ap.set("h31_volume", 0.0f);
+    ap.set("h32_mute", 1.0f);
+    ap.set("h32_volume", 0.0f);
+    ap.set("character", 13.0f);
+    ap.set("clipType", 8.0f);
+    ap.set("echoAge", 1.0f);
+    ap.set("echoFeedback", 0.8063f);
+    ap.set("echoMix", 0.2826f);
+    ap.set("echoOn", 1.0f);
+    ap.set("echoTime", 0.1582f);
+    ap.set("echoType", 1.0f);
+    ap.set("lofiBits", 9.0f);
+    ap.set("masterGain", -3.0f);
+    ap.set("noise_attack", 0.0002f);
+    ap.set("noise_colour", 0.2503f);
+    ap.set("noise_decay", 0.0446f);
+    ap.set("noise_keyboard", 0.4082f);
+    ap.set("noise_offLevel", 1.0f);
+    ap.set("noise_release", 0.0367f);
+    ap.set("noise_sustain", 0.0f);
+    ap.set("noise_swell", 0.0018f);
+    ap.set("noise_vel", 0.7742f);
+    ap.set("noise_volume", 0.0944f);
+    ap.set("reverbDamp", 0.2275f);
+    ap.set("reverbDecay", 3.968f);
+    ap.set("reverbMix", 0.1994f);
+    ap.set("reverbOn", 1.0f);
+    ap.set("reverbPreDelay", 0.0084f);
+    ap.set("track", 2.5f);
+    ap.set("wobble", 0.1674f);
+    return true;
+  }
+
   if (name == "2-bit Fuzz Organ") {
     ap.neutralBase();
 
@@ -835,6 +1003,7 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.set("noise_amShape", 5.0f);
     ap.set("noise_attack", 0.1511f);
     ap.set("noise_colour", 0.2092f);
+    ap.set("noise_glide", 0.0643f);
     ap.set("noise_string", 0.069f);
     ap.set("noise_stringDamp", 0.7154f);
     ap.set("noise_stringDecay", 5.5012f);
@@ -1226,6 +1395,7 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.set("noise_colour", 0.4559f);
     ap.set("noise_decay", 2.8207f);
     ap.set("noise_delay", 0.0004f);
+    ap.set("noise_glide", 0.0272f);
     ap.set("noise_keyboard", 0.5297f);
     ap.set("noise_release", 0.8588f);
     ap.set("noise_strike", 0.0029f);
@@ -1927,6 +2097,161 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.set("wobble", 0.1476f);
     return true;
   }
+  if (name == "Digital Bass") {
+    ap.neutralBase();
+
+    // A bass between an FM bass and a bass guitar in an old sampler: the
+    // root modulating itself, the converter at 8 kHz and 10 bits, and a
+    // plucked string on the noise channel.
+    ap.oscTable(params::driftSuffix,
+                {0.3849f, 3.1019f, 0.5105f, 0.5612f, 0.6128f, 0.6651f, 0.7183f,
+                 0.7723f, 0.8271f, 0.8827f, 0.9393f, 0.9967f, 1.0549f, 1.1141f,
+                 1.1743f, 1.2353f, 1.2973f, 1.3602f, 1.4241f, 1.489f, 1.555f,
+                 1.6219f, 1.6899f, 1.7589f, 1.829f, 1.9001f, 1.9724f, 2.0458f,
+                 2.1203f, 2.196f, 2.2729f, 2.3509f});
+    ap.oscTable(params::strikeSuffix,
+                {0.7202f, 0.7776f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                 1.0f, 1.0f, 1.0f});
+    ap.oscTable(params::attackSuffix,
+                {0.0002f, 0.0004f, 0.0008f, 0.0009f, 0.0006f, 0.0006f, 0.0006f,
+                 0.0006f, 0.0007f, 0.0007f, 0.0007f, 0.0007f, 0.0007f, 0.0007f,
+                 0.0007f, 0.0007f, 0.0007f, 0.0007f, 0.0007f, 0.0007f, 0.0007f,
+                 0.0007f, 0.0007f, 0.0006f, 0.0006f, 0.0006f, 0.0006f, 0.0006f,
+                 0.0006f, 0.0006f, 0.0006f, 0.0006f});
+    ap.oscTable(params::decaySuffix,
+                {9.2461f, 1.3653f, 0.8383f, 0.7516f, 0.6739f, 0.6042f, 0.5417f,
+                 0.4857f, 0.4355f, 0.3905f, 0.3501f, 0.3139f, 0.2815f, 0.2524f,
+                 0.2263f, 0.2029f, 0.1819f, 0.1631f, 0.1462f, 0.1311f, 0.1176f,
+                 0.1054f, 0.0945f, 0.0847f, 0.076f, 0.0681f, 0.0611f, 0.0548f,
+                 0.0491f, 0.044f, 0.0395f, 0.0354f});
+    ap.oscTable(params::sustainSuffix,
+                {0.0519f, 0.0111f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                 0.0f, 0.0f, 0.0f});
+    ap.oscTable(params::swellSuffix,
+                {0.0041f, 0.0042f, 0.0117f, 0.011f, 0.0103f, 0.0097f, 0.0091f,
+                 0.0085f, 0.008f, 0.0075f, 0.007f, 0.0066f, 0.0061f, 0.0057f,
+                 0.0053f, 0.005f, 0.0046f, 0.0043f, 0.004f, 0.0037f, 0.0034f,
+                 0.0031f, 0.0028f, 0.0026f, 0.0024f, 0.0021f, 0.0019f, 0.0017f,
+                 0.0015f, 0.0014f, 0.0012f, 0.001f});
+    ap.oscTable(params::offLevelSuffix,
+                {0.3002f, 0.2434f, 0.5143f, 0.5167f, 0.5191f, 0.5215f, 0.5238f,
+                 0.5262f, 0.5286f, 0.531f, 0.5334f, 0.5357f, 0.5381f, 0.5405f,
+                 0.5429f, 0.5453f, 0.5477f, 0.55f, 0.5524f, 0.5548f, 0.5572f,
+                 0.5596f, 0.5619f, 0.5643f, 0.5667f, 0.5691f, 0.5715f, 0.5739f,
+                 0.5762f, 0.5786f, 0.581f, 0.5835f});
+    ap.oscTable(params::releaseSuffix,
+                {0.0511f, 0.0218f, 0.0042f, 0.0044f, 0.0046f, 0.0048f, 0.0051f,
+                 0.0053f, 0.0055f, 0.0058f, 0.0061f, 0.0063f, 0.0066f, 0.0069f,
+                 0.0073f, 0.0076f, 0.008f, 0.0083f, 0.0087f, 0.0091f, 0.0095f,
+                 0.01f, 0.0104f, 0.0109f, 0.0114f, 0.0119f, 0.0125f, 0.0131f,
+                 0.0137f, 0.0143f, 0.015f, 0.0157f});
+    ap.allOsc(params::amShapeSuffix, [](int) { return 6.0; });
+    ap.oscTable(params::amRateSuffix,
+                {6.686f, 6.016f, 4.5584f, 4.6377f, 4.7184f, 4.8005f, 4.884f,
+                 4.969f, 5.0555f, 5.1435f, 5.233f, 5.324f, 5.4167f, 5.5109f,
+                 5.6068f, 5.7044f, 5.8037f, 5.9047f, 6.0074f, 6.112f, 6.2183f,
+                 6.3265f, 6.4366f, 6.5486f, 6.6626f, 6.7785f, 6.8965f, 7.0165f,
+                 7.1385f, 7.2628f, 7.3892f, 7.5177f});
+    ap.oscTable(params::amDepthSuffix,
+                {0.0688f, 0.5052f, 0.9009f, 0.9386f, 0.9117f, 0.9009f, 0.9009f,
+                 0.9009f, 0.9009f, 0.9009f, 0.9009f, 0.9009f, 0.9009f, 0.9009f,
+                 0.9009f, 0.9009f, 0.9009f, 0.9009f, 0.9009f, 0.9009f, 0.9009f,
+                 0.9009f, 0.9009f, 0.9009f, 0.9009f, 0.9009f, 0.9009f, 0.9009f,
+                 0.9009f, 0.9009f, 0.9009f, 0.9009f});
+    ap.oscTable(params::velSuffix,
+                {0.2516f, 0.5656f, 0.734f, 0.7431f, 0.7523f, 0.7615f, 0.7707f,
+                 0.7798f, 0.789f, 0.7982f, 0.8074f, 0.8165f, 0.8257f, 0.8349f,
+                 0.8441f, 0.8532f, 0.8624f, 0.8716f, 0.8807f, 0.8899f, 0.8991f,
+                 0.9083f, 0.9174f, 0.9266f, 0.9358f, 0.945f, 0.9541f, 0.9633f,
+                 0.9725f, 0.9817f, 0.9908f, 1.0f});
+    ap.oscTable(params::keySuffix,
+                {-0.7816f, -0.7606f, -0.7422f, -0.7175f, -0.6928f, -0.6681f,
+                 -0.6434f, -0.6188f, -0.5941f, -0.5694f, -0.5447f, -0.52f,
+                 -0.4953f, -0.4707f, -0.446f, -0.4213f, -0.3966f, -0.3719f,
+                 -0.3472f, -0.3225f, -0.2979f, -0.2732f, -0.2485f, -0.2238f,
+                 -0.1991f, -0.1744f, -0.1498f, -0.1251f, -0.1004f, -0.0757f,
+                 -0.051f, -0.0263f});
+    ap.oscTable(params::volumeSuffix,
+                {1.0f, 0.8462f, 0.2835f, 0.2052f, 0.1486f, 0.1076f, 0.0779f,
+                 0.0564f, 0.0408f, 0.0296f, 0.0214f, 0.0155f, 0.0112f, 0.0081f,
+                 0.0059f, 0.0043f, 0.0031f, 0.0022f, 0.0016f, 0.0012f, 0.0008f,
+                 0.0006f, 0.0004f, 0.0003f, 0.0002f, 0.0002f, 0.0001f, 0.0001f,
+                 0.0001f, 0.0f, 0.0f, 0.0f});
+    ap.set("h01_pmDepth", 146.1021f);
+    ap.set("h01_pmShape", 8.0f);
+    ap.set("h02_pmDepth", 10.2335f);
+    ap.set("h02_pmRate", 1.5462f);
+    ap.set("h03_delay", 0.0051f);
+    ap.set("h04_delay", 0.0049f);
+    ap.set("h05_delay", 0.0047f);
+    ap.set("h06_delay", 0.0045f);
+    ap.set("h07_delay", 0.0043f);
+    ap.set("h08_delay", 0.0041f);
+    ap.set("h09_delay", 0.0039f);
+    ap.set("h10_delay", 0.0038f);
+    ap.set("h11_delay", 0.0036f);
+    ap.set("h12_delay", 0.0034f);
+    ap.set("h13_delay", 0.0032f);
+    ap.set("h14_delay", 0.003f);
+    ap.set("h15_delay", 0.0029f);
+    ap.set("h16_delay", 0.0027f);
+    ap.set("h17_delay", 0.0025f);
+    ap.set("h18_delay", 0.0024f);
+    ap.set("h19_delay", 0.0022f);
+    ap.set("h20_delay", 0.002f);
+    ap.set("h21_delay", 0.0019f);
+    ap.set("h22_delay", 0.0017f);
+    ap.set("h23_delay", 0.0016f);
+    ap.set("h24_delay", 0.0014f);
+    ap.set("h25_delay", 0.0013f);
+    ap.set("h26_delay", 0.0011f);
+    ap.set("h27_delay", 0.001f);
+    ap.set("h28_delay", 0.0008f);
+    ap.set("h29_delay", 0.0007f);
+    ap.set("h30_delay", 0.0005f);
+    ap.set("h31_delay", 0.0004f);
+    ap.set("h32_delay", 0.0003f);
+    ap.set("character", 3.0f);
+    ap.set("clipType", 8.0f);
+    ap.set("echoAge", 0.7656f);
+    ap.set("echoFeedback", 0.0966f);
+    ap.set("echoMix", 0.0824f);
+    ap.set("echoOn", 1.0f);
+    ap.set("echoTime", 0.0919f);
+    ap.set("lofiBits", 3.0f);
+    ap.set("lofiRate", 5.0f);
+    ap.set("masterGain", -3.0f);
+    ap.set("noise_amDepth", 0.0363f);
+    ap.set("noise_amShape", 6.0f);
+    ap.set("noise_attack", 0.0002f);
+    ap.set("noise_colour", 0.5023f);
+    ap.set("noise_decay", 0.1481f);
+    ap.set("noise_keyboard", 0.525f);
+    ap.set("noise_offLevel", 0.2454f);
+    ap.set("noise_release", 0.0201f);
+    ap.set("noise_string", 0.5026f);
+    ap.set("noise_stringDamp", 1.0f);
+    ap.set("noise_stringDecay", 10.0f);
+    ap.set("noise_stringPoint", 0.3661f);
+    ap.set("noise_sustain", 0.0085f);
+    ap.set("noise_swell", 0.0074f);
+    ap.set("noise_vel", 1.0f);
+    ap.set("noise_volume", 0.844f);
+    ap.set("reverbDamp", 0.5818f);
+    ap.set("reverbDecay", 0.2f);
+    ap.set("reverbMix", 0.1318f);
+    ap.set("reverbOn", 1.0f);
+    ap.set("reverbPreDelay", 0.0064f);
+    ap.set("stretch", 3.6926f);
+    ap.set("track", 4.0f);
+    ap.set("wobble", 0.0865f);
+    return true;
+  }
+
   if (name == "Dire Dire EP") {
     ap.neutralBase();
 
@@ -2070,6 +2395,163 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.character(Character::Valve);
     return true;
   }
+  if (name == "Distorted Reality") {
+    ap.neutralBase();
+
+    // A gritty pad. The upper partials wander in pitch, further the higher
+    // they go, through an octave of resonator strings, the converter and an
+    // echo held near the point of running away.
+    ap.oscTable(params::pmShapeSuffix,
+                {8.0f, 40.0f, 40.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f,
+                 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f,
+                 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f,
+                 7.0f, 7.0f});
+    ap.oscTable(params::pmRateSuffix,
+                {4.0031f, 3.6945f, 4.2057f, 4.3125f, 4.422f, 4.5342f, 4.6494f,
+                 4.7674f, 4.8884f, 5.0126f, 5.1398f, 5.2703f, 5.4041f, 5.5413f,
+                 5.682f, 5.8263f, 5.9742f, 6.1259f, 6.2814f, 6.4409f, 6.6045f,
+                 6.7721f, 6.9441f, 7.1204f, 7.3012f, 7.4865f, 7.6766f, 7.8715f,
+                 8.0714f, 8.2763f, 8.4864f, 8.7019f});
+    ap.oscTable(params::pmDepthSuffix,
+                {159.4125f, 159.9855f, 158.1871f, 1.5715f, 2.1678f, 2.9324f,
+                 3.9124f, 5.1689f, 6.7796f, 8.8444f, 11.4915f, 14.885f,
+                 19.2353f, 24.8123f, 31.9619f, 41.1274f, 52.8772f, 67.9401f,
+                 87.2503f, 112.0054f, 143.7406f, 184.4242f, 236.5792f,
+                 303.4402f, 389.1538f, 499.0365f, 639.9015f, 820.4872f,
+                 1051.9921f, 1189.2161f, 1189.2161f, 1189.2161f});
+    ap.oscTable(params::driftSuffix,
+                {0.6747f, 2.2123f, 2.4711f, 1.1047f, 1.2613f, 1.4242f, 1.5938f,
+                 1.7701f, 1.9536f, 2.1446f, 2.3432f, 2.5499f, 2.7649f, 2.9887f,
+                 3.2214f, 3.4636f, 3.7156f, 3.9777f, 4.2505f, 4.5343f, 4.8295f,
+                 5.1367f, 5.4563f, 5.7889f, 6.1348f, 6.4948f, 6.8693f, 7.2589f,
+                 7.6643f, 8.0861f, 8.525f, 8.9816f});
+    ap.allOsc(params::strikeSuffix, [](int) { return 0.3844; });
+    ap.oscTable(params::delaySuffix,
+                {0.0f, 0.0002f, 0.0004f, 0.0006f, 0.0008f, 0.001f, 0.0012f,
+                 0.0014f, 0.0017f, 0.0019f, 0.0021f, 0.0024f, 0.0026f, 0.0028f,
+                 0.0031f, 0.0034f, 0.0036f, 0.0039f, 0.0042f, 0.0045f, 0.0048f,
+                 0.0051f, 0.0054f, 0.0057f, 0.006f, 0.0063f, 0.0066f, 0.007f,
+                 0.0073f, 0.0077f, 0.008f, 0.0084f});
+    ap.oscTable(params::attackSuffix,
+                {0.1507f, 0.9176f, 0.9281f, 0.3696f, 0.3738f, 0.3781f, 0.3824f,
+                 0.3867f, 0.3911f, 0.3956f, 0.4001f, 0.4046f, 0.4092f, 0.4139f,
+                 0.4186f, 0.4233f, 0.4282f, 0.433f, 0.438f, 0.443f, 0.448f,
+                 0.4531f, 0.4582f, 0.4635f, 0.4687f, 0.4741f, 0.4795f, 0.4849f,
+                 0.4904f, 0.496f, 0.5017f, 0.5074f});
+    ap.oscTable(params::decaySuffix,
+                {4.5862f, 8.313f, 8.297f, 3.5f, 3.2894f, 3.0915f, 2.9055f,
+                 2.7307f, 2.5664f, 2.412f, 2.2669f, 2.1305f, 2.0023f, 1.8818f,
+                 1.7686f, 1.6622f, 1.5622f, 1.4682f, 1.3798f, 1.2968f, 1.2188f,
+                 1.1455f, 1.0766f, 1.0118f, 0.9509f, 0.8937f, 0.8399f, 0.7894f,
+                 0.7419f, 0.6973f, 0.6553f, 0.6171f});
+    ap.oscTable(params::sustainSuffix,
+                {0.4028f, 0.3898f, 0.3768f, 0.3638f, 0.3509f, 0.3379f, 0.3249f,
+                 0.3119f, 0.2989f, 0.2859f, 0.2729f, 0.2599f, 0.2469f, 0.2339f,
+                 0.2209f, 0.2079f, 0.1949f, 0.1819f, 0.1689f, 0.1559f, 0.1429f,
+                 0.1299f, 0.117f, 0.104f, 0.091f, 0.078f, 0.065f, 0.052f,
+                 0.039f, 0.026f, 0.013f, 0.0004f});
+    ap.allOsc(params::releaseSuffix, [](int) { return 0.008; });
+    ap.allOsc(params::amShapeSuffix, [](int) { return 6.0; });
+    ap.oscTable(params::amRateSuffix,
+                {4.0034f, 2.82f, 4.2222f, 4.3379f, 4.4567f, 4.5788f, 4.7043f,
+                 4.8332f, 4.9656f, 5.1016f, 5.2414f, 5.385f, 5.5326f, 5.6841f,
+                 5.8399f, 5.9999f, 6.1643f, 6.3331f, 6.5067f, 6.6849f, 6.8681f,
+                 7.0563f, 7.2496f, 7.4482f, 7.6523f, 7.8619f, 8.0773f, 8.2987f,
+                 8.526f, 8.7596f, 8.9996f, 9.2462f});
+    ap.oscTable(params::amDepthSuffix,
+                {0.001f, 0.5035f, 0.5031f, 0.0968f, 0.129f, 0.1613f, 0.1935f,
+                 0.2258f, 0.2581f, 0.2903f, 0.3226f, 0.3548f, 0.3871f, 0.4194f,
+                 0.4516f, 0.4839f, 0.5161f, 0.5484f, 0.5806f, 0.6129f, 0.6452f,
+                 0.6774f, 0.7097f, 0.7419f, 0.7742f, 0.8065f, 0.8387f, 0.871f,
+                 0.9032f, 0.9355f, 0.9677f, 1.0f});
+    ap.oscTable(params::velSuffix,
+                {0.1223f, 0.1701f, 0.2189f, 0.2678f, 0.3166f, 0.3654f, 0.4142f,
+                 0.463f, 0.5118f, 0.5607f, 0.6095f, 0.6583f, 0.7071f, 0.7559f,
+                 0.8047f, 0.8536f, 0.9024f, 0.9512f, 1.0f, 1.0f, 1.0f, 1.0f,
+                 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    ap.oscTable(params::keySuffix,
+                {-0.4107f, 0.409f, 0.409f, 0.3516f, 0.3516f, 0.3516f, 0.3516f,
+                 0.3516f, 0.3516f, 0.3516f, 0.3516f, 0.3516f, 0.3516f, 0.3516f,
+                 0.3516f, 0.3516f, 0.3516f, 0.3516f, 0.3516f, 0.3516f, 0.3516f,
+                 0.3516f, 0.3516f, 0.3516f, 0.3516f, 0.3516f, 0.3516f, 0.3516f,
+                 0.3516f, 0.3516f, 0.3516f, 0.3516f});
+    ap.oscTable(params::volumeSuffix,
+                {1.0f, 0.978f, 0.9873f, 0.766f, 0.7009f, 0.6413f, 0.5868f,
+                 0.5369f, 0.4912f, 0.4495f, 0.4113f, 0.3763f, 0.3443f, 0.315f,
+                 0.2883f, 0.2637f, 0.2413f, 0.2208f, 0.202f, 0.1849f, 0.1691f,
+                 0.1548f, 0.1416f, 0.1296f, 0.1185f, 0.1085f, 0.0992f, 0.0908f,
+                 0.0831f, 0.076f, 0.0696f, 0.0737f});
+    ap.set("h02_pan", -1.0f);
+    ap.set("h03_pan", 1.0f);
+    ap.set("h04_pan", -1.0f);
+    ap.set("h05_pan", 1.0f);
+    ap.set("h06_pan", 1.0f);
+    ap.set("h07_pan", -1.0f);
+    ap.set("h08_pan", 1.0f);
+    ap.set("h09_pan", -1.0f);
+    ap.set("h10_pan", -1.0f);
+    ap.set("h11_pan", 1.0f);
+    ap.set("h12_pan", 1.0f);
+    ap.set("h13_pan", -1.0f);
+    ap.set("h14_pan", -1.0f);
+    ap.set("h15_pan", 1.0f);
+    ap.set("h16_pan", 1.0f);
+    ap.set("h17_pan", -1.0f);
+    ap.set("h18_pan", -1.0f);
+    ap.set("h19_pan", 1.0f);
+    ap.set("h20_pan", 1.0f);
+    ap.set("h21_pan", -1.0f);
+    ap.set("h22_pan", -1.0f);
+    ap.set("h23_pan", 1.0f);
+    ap.set("h24_pan", 1.0f);
+    ap.set("h25_pan", -1.0f);
+    ap.set("h26_pan", -1.0f);
+    ap.set("h27_pan", 1.0f);
+    ap.set("h28_pan", 1.0f);
+    ap.set("h29_pan", -1.0f);
+    ap.set("h30_pan", -1.0f);
+    ap.set("h31_pan", 1.0f);
+    ap.set("h32_pan", 1.0f);
+    ap.set("character", 11.0f);
+    ap.set("clipType", 8.0f);
+    ap.set("echoAge", 1.0f);
+    ap.set("echoFeedback", 0.95f);
+    ap.set("echoMix", 0.5484f);
+    ap.set("echoOn", 1.0f);
+    ap.set("echoTime", 0.2067f);
+    ap.set("echoType", 1.0f);
+    ap.set("lofiBits", 4.0f);
+    ap.set("lofiRate", 3.0f);
+    ap.set("masterGain", -2.1f);
+    ap.set("noise_amDepth", 0.4871f);
+    ap.set("noise_amRate", 9.4754f);
+    ap.set("noise_amShape", 6.0f);
+    ap.set("noise_attack", 0.0005f);
+    ap.set("noise_colour", 0.3802f);
+    ap.set("noise_decay", 1.9402f);
+    ap.set("noise_keyboard", 0.5203f);
+    ap.set("noise_string", 0.8984f);
+    ap.set("noise_stringDamp", 1.0f);
+    ap.set("noise_stringDecay", 0.7363f);
+    ap.set("noise_stringPoint", 0.4683f);
+    ap.set("noise_sustain", 0.4899f);
+    ap.set("noise_volume", 0.2214f);
+    ap.set("resonatorDamp", 0.1044f);
+    ap.set("resonatorDecay", 0.8428f);
+    ap.set("resonatorMix", 0.5538f);
+    ap.set("resonatorMode", 3.0f);
+    ap.set("reverbDamp", 0.0652f);
+    ap.set("reverbDecay", 3.4404f);
+    ap.set("reverbMix", 0.326f);
+    ap.set("reverbOn", 1.0f);
+    ap.set("reverbPreDelay", 0.0114f);
+    ap.set("reverbType", 1.0f);
+    ap.set("stretch", 10.6824f);
+    ap.set("track", 5.7f);
+    ap.set("wobble", 0.1425f);
+    return true;
+  }
+
   if (name == "Drawbar Organ") {
     ap.neutralBase();
 
@@ -5179,6 +5661,198 @@ bool build(const Applier &ap, const juce::String &name) {
     ap.set("wobble", 0.2795f);
     return true;
   }
+  if (name == "Space Koto") {
+    ap.neutralBase();
+
+    // A koto-like pluck over a pad. The octaves of the root hold on and jump
+    // an octave in square steps at rates of their own, with their levels
+    // stepping at random.
+    ap.allOsc(params::tuneSuffix, [](int) { return 0.891; });
+    ap.oscTable(params::pmShapeSuffix,
+                {8.0f, 4.0f, 5.0f, 4.0f, 4.0f, 5.0f, 4.0f, 4.0f, 4.0f, 4.0f,
+                 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f,
+                 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f,
+                 4.0f, 4.0f});
+    ap.oscTable(params::pmRateSuffix,
+                {3.1896f, 0.5808f, 0.6495f, 0.4632f, 0.8383f, 0.997f, 1.1587f,
+                 1.6232f, 1.0275f, 1.6361f, 1.5519f, 1.1112f, 1.0761f, 4.4171f,
+                 4.5346f, 4.6553f, 4.7791f, 4.9063f, 5.0368f, 5.1708f, 5.3084f,
+                 5.4496f, 5.5946f, 5.7434f, 5.8962f, 6.053f, 6.2141f, 6.3794f,
+                 6.5491f, 6.7233f, 6.9022f, 7.0858f});
+    ap.oscTable(params::pmDepthSuffix,
+                {192.9519f, 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f,
+                 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f,
+                 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f,
+                 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f,
+                 1200.0f, 1200.0f, 1200.0f, 1200.0f, 1200.0f});
+    ap.allOsc(params::driftSuffix, [](int) { return 2.0751; });
+    ap.oscTable(params::strikeSuffix,
+                {0.2115f, 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f,
+                 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f,
+                 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f,
+                 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f, 0.5248f,
+                 0.5248f, 0.5248f, 0.5248f, 0.5248f});
+    ap.oscTable(params::attackSuffix,
+                {0.0267f, 0.0945f, 0.1966f, 0.0945f, 0.4018f, 0.1966f, 0.4018f,
+                 0.0945f, 0.4018f, 0.4018f, 0.4018f, 0.1966f, 0.4018f, 0.4018f,
+                 0.4018f, 0.0945f, 0.4018f, 0.4018f, 0.4018f, 0.4018f, 0.4018f,
+                 0.4018f, 0.4018f, 0.1966f, 0.4018f, 0.4018f, 0.4018f, 0.4018f,
+                 0.4018f, 0.4018f, 0.4018f, 0.0945f});
+    ap.oscTable(params::decaySuffix,
+                {7.3911f, 4.618f, 4.1697f, 3.765f, 3.3995f, 3.0695f, 2.7715f,
+                 2.5025f, 2.2596f, 2.0402f, 1.8422f, 1.6634f, 1.5019f, 1.3561f,
+                 1.2245f, 1.1056f, 0.9983f, 0.9014f, 0.8139f, 0.7349f, 0.6636f,
+                 0.5991f, 0.541f, 0.4885f, 0.4411f, 0.3982f, 0.3596f, 0.3247f,
+                 0.2932f, 0.2647f, 0.239f, 0.2158f});
+    ap.oscTable(params::sustainSuffix,
+                {0.6976f, 0.5069f, 0.2081f, 0.5069f, 0.0417f, 0.2081f, 0.0417f,
+                 0.5069f, 0.0417f, 0.0417f, 0.0417f, 0.2081f, 0.0417f, 0.0417f,
+                 0.0417f, 0.5069f, 0.0417f, 0.0417f, 0.0417f, 0.0417f, 0.0417f,
+                 0.0417f, 0.0417f, 0.2081f, 0.0417f, 0.0417f, 0.0417f, 0.0417f,
+                 0.0417f, 0.0417f, 0.0417f, 0.5069f});
+    ap.oscTable(params::releaseSuffix,
+                {0.8311f, 0.7243f, 0.6312f, 0.5501f, 0.4795f, 0.4179f, 0.3642f,
+                 0.3174f, 0.2766f, 0.2411f, 0.2101f, 0.1831f, 0.1596f, 0.1391f,
+                 0.1212f, 0.1056f, 0.0921f, 0.0802f, 0.0699f, 0.0609f, 0.0531f,
+                 0.0463f, 0.0403f, 0.0352f, 0.0306f, 0.0267f, 0.0233f, 0.0203f,
+                 0.0177f, 0.0154f, 0.0134f, 0.0117f});
+    ap.oscTable(params::amShapeSuffix,
+                {39.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f,
+                 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f,
+                 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f, 5.0f,
+                 5.0f, 5.0f});
+    ap.oscTable(params::amRateSuffix,
+                {0.602f, 0.6507f, 0.7044f, 0.7626f, 0.8255f, 0.8936f, 0.9674f,
+                 1.0472f, 1.1336f, 1.2272f, 1.3284f, 1.4381f, 1.5568f, 1.6852f,
+                 1.8243f, 1.9748f, 2.1378f, 2.3143f, 2.5052f, 2.712f, 2.9358f,
+                 3.1781f, 3.4403f, 3.7243f, 4.0316f, 4.3643f, 4.7245f, 5.1144f,
+                 5.5364f, 5.9934f, 6.4879f, 7.0165f});
+    ap.oscTable(params::amDepthSuffix,
+                {0.287f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                 1.0f, 1.0f});
+    ap.oscTable(params::velSuffix,
+                {0.1455f, 0.4156f, 0.4214f, 0.4271f, 0.4546f, 0.482f, 0.5095f,
+                 0.5369f, 0.5643f, 0.5918f, 0.6192f, 0.6467f, 0.6741f, 0.7016f,
+                 0.729f, 0.7564f, 0.7839f, 0.8113f, 0.8388f, 0.8662f, 0.8936f,
+                 0.9211f, 0.9485f, 0.976f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                 1.0f, 1.0f});
+    ap.oscTable(params::atSuffix,
+                {0.2014f, 0.1977f, 0.1938f, 0.1899f, 0.1861f, 0.1822f, 0.1783f,
+                 0.1744f, 0.1706f, 0.1667f, 0.1628f, 0.1589f, 0.1551f, 0.1512f,
+                 0.1473f, 0.1434f, 0.1396f, 0.1357f, 0.1318f, 0.1279f, 0.1241f,
+                 0.1202f, 0.1163f, 0.1124f, 0.1086f, 0.1047f, 0.1008f, 0.0969f,
+                 0.0931f, 0.0892f, 0.0853f, 0.0814f});
+    ap.oscTable(params::keySuffix,
+                {-0.5953f, -0.5829f, -0.5704f, -0.558f, -0.5456f, -0.5331f,
+                 -0.5207f, -0.5082f, -0.4958f, -0.4834f, -0.4709f, -0.4585f,
+                 -0.4461f, -0.4336f, -0.4212f, -0.4088f, -0.3963f, -0.3839f,
+                 -0.3714f, -0.359f, -0.3466f, -0.3341f, -0.3217f, -0.3093f,
+                 -0.2968f, -0.2844f, -0.2719f, -0.2595f, -0.2471f, -0.2346f,
+                 -0.2222f, -0.2101f});
+    ap.set("h01_volume", 0.9449f);
+    ap.set("h02_pan", -0.4977f);
+    ap.set("h02_volume", 0.1496f);
+    ap.set("h03_pan", 1.0f);
+    ap.set("h03_volume", 0.2168f);
+    ap.set("h04_pan", 0.5048f);
+    ap.set("h04_volume", 0.3142f);
+    ap.set("h05_pan", -1.0f);
+    ap.set("h05_volume", 0.2168f);
+    ap.set("h06_pan", -1.0f);
+    ap.set("h06_volume", 0.1496f);
+    ap.set("h07_pan", 0.9999f);
+    ap.set("h07_volume", 0.1032f);
+    ap.set("h08_pan", 0.9999f);
+    ap.set("h08_volume", 0.0712f);
+    ap.set("h09_pan", -1.0f);
+    ap.set("h09_volume", 0.0492f);
+    ap.set("h10_pan", -1.0f);
+    ap.set("h10_volume", 0.0339f);
+    ap.set("h11_pan", 0.9998f);
+    ap.set("h11_volume", 0.0234f);
+    ap.set("h12_pan", 0.9998f);
+    ap.set("h12_volume", 0.0162f);
+    ap.set("h13_pan", -1.0f);
+    ap.set("h13_volume", 0.0111f);
+    ap.set("h14_pan", -1.0f);
+    ap.set("h14_volume", 0.0077f);
+    ap.set("h15_pan", 0.9997f);
+    ap.set("h15_volume", 0.0053f);
+    ap.set("h16_pan", 0.9997f);
+    ap.set("h16_volume", 0.0037f);
+    ap.set("h17_pan", -1.0f);
+    ap.set("h17_volume", 0.0025f);
+    ap.set("h18_pan", -1.0f);
+    ap.set("h18_volume", 0.0017f);
+    ap.set("h19_pan", 0.9997f);
+    ap.set("h19_volume", 0.0012f);
+    ap.set("h20_pan", 0.9996f);
+    ap.set("h20_volume", 0.0008f);
+    ap.set("h21_pan", -1.0f);
+    ap.set("h21_volume", 0.0006f);
+    ap.set("h22_pan", -1.0f);
+    ap.set("h22_volume", 0.0004f);
+    ap.set("h23_pan", 0.9996f);
+    ap.set("h23_volume", 0.0003f);
+    ap.set("h24_pan", 0.9996f);
+    ap.set("h24_volume", 0.0002f);
+    ap.set("h25_pan", -1.0f);
+    ap.set("h25_volume", 0.0001f);
+    ap.set("h26_pan", -1.0f);
+    ap.set("h26_volume", 0.0001f);
+    ap.set("h27_pan", 0.9995f);
+    ap.set("h27_volume", 0.0001f);
+    ap.set("h28_pan", 0.9995f);
+    ap.set("h28_volume", 0.0f);
+    ap.set("h29_pan", -1.0f);
+    ap.set("h29_volume", 0.0f);
+    ap.set("h30_pan", -1.0f);
+    ap.set("h30_volume", 0.0f);
+    ap.set("h31_pan", 0.9994f);
+    ap.set("h31_volume", 0.0f);
+    ap.set("h32_pan", 0.9994f);
+    ap.set("amInPhase", 1.0f);
+    ap.set("character", 9.0f);
+    ap.set("clipType", 6.0f);
+    ap.set("echoAge", 0.2333f);
+    ap.set("echoFeedback", 0.6428f);
+    ap.set("echoMix", 0.3471f);
+    ap.set("echoOn", 1.0f);
+    ap.set("echoTime", 0.1912f);
+    ap.set("echoType", 2.0f);
+    ap.set("lofiBits", 3.0f);
+    ap.set("lofiRate", 3.0f);
+    ap.set("masterGain", -3.0f);
+    ap.set("noise_amDepth", 0.7684f);
+    ap.set("noise_amRate", 13.8907f);
+    ap.set("noise_amShape", 6.0f);
+    ap.set("noise_attack", 0.0006f);
+    ap.set("noise_colour", 0.2071f);
+    ap.set("noise_decay", 0.0553f);
+    ap.set("noise_keyboard", 0.3637f);
+    ap.set("noise_offLevel", 0.3182f);
+    ap.set("noise_release", 0.0167f);
+    ap.set("noise_string", 0.8726f);
+    ap.set("noise_stringDamp", 0.2788f);
+    ap.set("noise_stringDecay", 10.0f);
+    ap.set("noise_stringPoint", 0.7092f);
+    ap.set("noise_sustain", 0.0206f);
+    ap.set("noise_swell", 0.0033f);
+    ap.set("noise_vel", 0.5471f);
+    ap.set("noise_volume", 1.0f);
+    ap.set("reverbDamp", 0.1917f);
+    ap.set("reverbDecay", 3.3574f);
+    ap.set("reverbMix", 0.2288f);
+    ap.set("reverbOn", 1.0f);
+    ap.set("reverbPreDelay", 0.0264f);
+    ap.set("stretch", 9.7806f);
+    ap.set("track", 2.4f);
+    ap.set("wobble", 0.1948f);
+    return true;
+  }
+
   if (name == "Sparkle Pad") {
     ap.neutralBase();
 

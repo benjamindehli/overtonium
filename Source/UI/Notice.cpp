@@ -60,6 +60,9 @@ void Notice::show(const juce::String &title, const juce::String &text,
   toFront(false);
   resized();
   repaint();
+
+  if (onShown != nullptr)
+    onShown();
 }
 
 void Notice::answer(const std::function<void()> &action) {
@@ -68,7 +71,11 @@ void Notice::answer(const std::function<void()> &action) {
   const auto run = action;
 
   // Put away first, so an answer that opens something else shows on top.
+  const bool hadFocus = hasKeyboardFocus(true);
   setVisible(false);
+
+  if (onClosed != nullptr)
+    onClosed(hadFocus);
 
   if (run != nullptr)
     run();

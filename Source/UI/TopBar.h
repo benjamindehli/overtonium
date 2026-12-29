@@ -21,7 +21,9 @@ namespace ovt::ui {
 /// The bar along the top of the window: presets, the series knobs, the
 /// character, the resonator, the echo, the reverb, the output meter and the
 /// buttons that open the menus, the macro panel and the option bars.
-class TopBar : public juce::Component {
+class TopBar : public juce::Component,
+               public OpensMenuOnRightClick,
+               public ReadsByGroup {
 public:
   TopBar(juce::AudioProcessorValueTreeState &apvts,
          juce::Component &popupParent);
@@ -171,6 +173,16 @@ public:
   juce::Rectangle<int> resonatorBounds() const {
     return groupBounds[ResonatorGroup];
   }
+
+  /// The groups as laid out, for Tab: the buttons with the preset name, the
+  /// four effect groups, and the output.
+  std::vector<juce::Rectangle<int>> readingGroups() const override {
+    std::vector<juce::Rectangle<int>> out;
+    for (const auto &r : groupBounds)
+      if (!r.isEmpty())
+        out.push_back(r);
+    return out;
+  }
   void setOutputLevels(float l, float r) { meter.push(l, r); }
   void setZoomChoice(float zoom);
 
@@ -244,6 +256,10 @@ public:
   /// The version line the Settings menu shows. Public for the tests.
   static juce::String versionLine();
 
+  /// Applies what buildEchoMenu came back with. Zero means dismissed. Public
+  /// so a test can choose an item.
+  void chooseEcho(int id);
+
 private:
   /// Whether an effect's knobs show a lit ring, which they do only while the
   /// stage is in the signal.
@@ -252,9 +268,6 @@ private:
   /// The colour a group's rings light in, which is its button's.
   static void setRingColour(juce::Slider &, juce::Colour);
   static void setRingColour(std::vector<Control> &controls, juce::Colour);
-
-  /// Applies what buildEchoMenu came back with. Zero means dismissed.
-  void chooseEcho(int id);
 
   /// The same for the reverb.
   void chooseReverb(int id);
@@ -331,9 +344,9 @@ private:
   juce::AudioProcessorValueTreeState &apvts;
 
   /// The output level, a fader laid over the output meter as the channel
-  /// faders are over theirs.
-  juce::Slider masterFader{juce::Slider::LinearHorizontal,
-                           juce::Slider::NoTextBox};
+  /// faders are over theirs. The core's slider, which leaves a right-click to
+  /// the bar for its menu.
+  LinkableSlider masterFader;
 
   /// The knobs that shape the harmonic series itself.
   LabelledKnob stretch{"STRETCH"}, track{"TRACK"}, wobble{"WOBBLE"};

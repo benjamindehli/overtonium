@@ -1,6 +1,6 @@
 Page: Overtonium effects: character, echo, reverb, converter and CLIP
 URL: https://benjamindehli.github.io/overtonium/effects/
-Last changed: 2026-12-16
+Last changed: 2026-12-28
 
 # Overtonium effects
 
@@ -90,7 +90,7 @@ Each character is also a rack of thirty-two oscillators, one per partial. Units 
 
 The button lights in the character's own colour, so you can tell which one is chosen at a glance. FM, PD and 6581 light in a colour of the instrument they were measured from: FM in the green of the synthesizer's membrane buttons, PD in the colour of the model name printed on the synthesizer, and 6581 in the blue of the startup screen of the computer the chip was made for. The others are placed as far apart from each other and from those three as they can be. Pure stays unlit, because it is the plain sine.
 
-Character is part of the patch, so a preset can change it and saving a preset stores it. Forty-eight of the fifty-four [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
+Character is part of the patch, so a preset can change it and saving a preset stores it. Fifty-two of the fifty-eight [factory presets](https://benjamindehli.github.io/overtonium/presets/) use one, so most of what you load already uses a circuit or a recording.
 
 ## Wobble
 
@@ -130,6 +130,8 @@ AGE means something different on each machine. On the tape it is wear: the high 
 
 A bucket brigade chip in a delay, the kind of line BBD is modelled on.
 
+**Time follows tempo**, at the foot of the echo menu, sets the repeats to a note value timed by the host's tempo. The time knob's caption then reads BEAT, and the knob goes from 1/32 at the left end, through the dotted and triplet values, to 1/1 at the right end. Its reading names the value, such as 1/8 dotted. When the host changes tempo, the repeats slide to the new time the same way they do when you turn the knob. A host that sends no tempo leaves it at 120 BPM. The setting is part of the patch, so a preset saves it.
+
 ## Reverb
 
 Three machines again, on the same kind of button. **Room** is a feedback delay network whose room size follows its decay time, because a long tail in a small room sounds like a spring. **Modulated plate** is a plain sheet of steel, so a hit spreads across all of it at once and the tail is dense from the start, where a room builds up in stages. Its allpass filters move further than a real plate's would, which is why the menu calls it modulated. That movement lets a long decay wash out. A still plate would repeat its own pattern. **Spring** is a tray of coiled springs. A coil carries high frequencies faster than low ones, so a hit comes back as a chirp that starts high and falls. Every bounce adds another chirp, so as a spring decays it grows quieter and also less like what you played.
@@ -142,7 +144,9 @@ DECAY, DAMP and PRE mean the same on all three and are matched, so switching mac
 
 ## The converter
 
-Shown as two seven-segment readouts under the output meter. Turning the sample rate down lowers the rate the engine runs at. The whole voice pool renders at the lower rate, which costs a fifth as much at 8 kHz, and partials above the new ceiling fold back down below it, as aliases.
+Shown as two seven-segment readouts under the output meter. Turning the sample rate down lowers the rate the engine runs at. The whole voice pool renders at the lower rate, which costs a fifth as much at 8 kHz, and partials above the new ceiling fold back down below it, as aliases. The rate goes down to 1 kHz. Envelopes and modulation are worked out once every 32 samples of the lower rate and follow a straight line in between, so at 1 kHz nothing changes faster than about 32 ms, and a fast attack takes that long.
+
+Turning the bit depth down rounds the sound to fewer steps, down to 2 bits. At 1 bit only the sign is kept, as on a 1-bit converter. Every note plays at the same level whatever its volume, about as loud as a typical patch without the converter, and a tail stops once it falls 40 dB under that level.
 
 ## CLIP
 

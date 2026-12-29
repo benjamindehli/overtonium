@@ -10,9 +10,16 @@
 namespace ovt::ui {
 
 namespace {
-/// The height and font size of each string knob's caption, under the knob.
-constexpr int kStringCaptionHeight = 9;
-constexpr float kStringCaptionFont = 9.0f;
+/// The height and font size of the caption under each knob in the colour and
+/// string column, and how far it reaches up into the knob's square, whose ring
+/// leaves its foot open.
+constexpr int kCaptionHeight = 9;
+constexpr float kCaptionFont = 9.0f;
+constexpr int kCaptionTuck = 2;
+
+/// How far below the top of the tuning rows the column starts, which puts the
+/// colour knob's ring as far under the header as a TUNE knob's.
+constexpr int kColumnTop = 2;
 
 inline size_t rowIndex(Row r) { return (size_t)r; }
 
@@ -111,6 +118,10 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
             "which keeps every harmonic, to the middle, which loses the even "
             "ones.",
             "Noise string point");
+  setUpKnob(glide, params::glideSuffix, colour,
+            "How long the string and the KEYBOARD row take to reach a new "
+            "note. L and T beside the GLIDE caption set when every channel "
+            "glides and how its time is read.");
 
   // Over the knobs, as resized keeps it.
   headerCap.onPaint = [this](juce::Graphics &g) { paintHeaderBand(g); };
@@ -164,13 +175,6 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
   learn::tag(muteButton, params::noiseParamId(params::muteSuffix));
   learn::tag(soloButton, params::noiseParamId(params::soloSuffix));
 
-  colourReadout.setJustificationType(juce::Justification::centred);
-  colourReadout.setFont(makeFont(10.0f));
-  colourReadout.setColour(juce::Label::textColourId, captionText);
-  colourReadout.setInterceptsMouseClicks(false, false);
-  addAndMakeVisible(colourReadout);
-  colourReadout.setText("colour", juce::dontSendNotification);
-
   levelReadout.setInterceptsMouseClicks(false, false);
   addAndMakeVisible(levelReadout);
 
@@ -180,6 +184,11 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
   setTooltip("Noise channel. Same envelope, tremolo, velocity, keyboard and "
              "aftertouch as a partial, and a string it can strike, tuned to "
              "the note.");
+
+  // Last, after the reading STRIKE sets for itself.
+  for (int r = 0; r < kNumRoles; ++r)
+    if (auto *slider = sliderForRole((Role)r))
+      showMacroInReading(*slider);
 }
 
 void NoiseStrip::setUpKnob(juce::Slider &s, const char *suffix,
@@ -229,6 +238,11 @@ void NoiseStrip::mouseDown(const juce::MouseEvent &e) {
   if (e.mods.isPopupMenu()) {
     clearHover();
 
+    // A right-click on the mute or solo button opens that button's own menu
+    // only, as on a channel. See ChannelStrip::mouseDown.
+    if (dynamic_cast<const MuteSoloButton *>(e.originalComponent) != nullptr)
+      return;
+
     // The learn menu, with the MIDI Learn items alone.
     const auto id = learn::parameterIdAt(e.originalComponent);
 
@@ -265,6 +279,9 @@ void NoiseStrip::paint(juce::Graphics &g) {
   // The same ground every other channel stands on.
   paintChannelBackground(*this, g, bounds, colours::channel);
 
+  // The light the knobs and lamps give off. See ChannelStrip::paint.
+  paintControlLight(*this, g, &headerCap);
+
   const auto rows =
       layoutRows(bounds.reduced(kStripPadX, kStripPadY), collapsed, scroll);
 
@@ -273,17 +290,17 @@ void NoiseStrip::paint(juce::Graphics &g) {
       !ownRow(highlighted))
     paintRowHighlight(g, rows[rowIndex(highlighted)]);
 
-  // The rule is skipped across the pitch modulation block, which holds the
-  // string. The string's knobs carry their own names.
-  static const char *const names[] = {"string", "decay", "damp", "point"};
+  // The rule is skipped across the tuning and pitch modulation blocks, which
+  // hold the colour and the string. Their knobs carry their own names.
+  static const char *const names[] = {"colour", "string", "decay",
+                                      "damp",   "point",  "glide"};
 
   g.setColour(captionText);
-  g.setFont(makeFont(kStringCaptionFont));
+  g.setFont(makeFont(kCaptionFont));
 
-  for (size_t i = 0; i < stringCaptions.size(); ++i)
-    if (!stringCaptions[i].isEmpty())
-      g.drawText(names[i], stringCaptions[i], juce::Justification::centred,
-                 false);
+  for (size_t i = 0; i < captions.size(); ++i)
+    if (!captions[i].isEmpty())
+      g.drawText(names[i], captions[i], juce::Justification::centred, false);
 }
 
 void NoiseStrip::updateLevelReadout() {
@@ -322,6 +339,7 @@ void NoiseStrip::paintHeaderBand(juce::Graphics &g) {
   // column and clipped to the cap, so the two line up.
   const auto bounds = getLocalBounds();
   paintChannelBackground(*this, g, bounds, colours::channel);
+  paintControlLight(*this, g, &headerCap);
 
   const auto rows =
       layoutRows(bounds.reduced(kStripPadX, kStripPadY), collapsed, scroll);
@@ -371,9 +389,6 @@ void NoiseStrip::resized() {
     c.setBounds(rows[rowIndex(r)].reduced(shrink));
   };
 
-  colourKnob.setBounds(rows[rowIndex(Row::TuneKnob)]);
-  colourReadout.setBounds(rows[rowIndex(Row::TuneText)]);
-
   placeRow(strike, Row::Strike, 1);
   placeRow(delay, Row::Delay, 1);
   placeRow(attack, Row::Attack, 1);
@@ -390,34 +405,36 @@ void NoiseStrip::resized() {
   placeRow(aftertouch, Row::Aftertouch, 1);
   placeRow(pan, Row::Pan, 1);
 
-  // The string's four knobs share the pitch modulation block evenly, each with
-  // its name under it, on a grid of their own.
+  // The colour knob and the string's five share the tuning and pitch
+  // modulation blocks evenly, each the size of a knob in a row with its name
+  // close under it. With pitch modulation folded, the colour knob has the
+  // tuning rows to itself and the string's are hidden.
   {
-    juce::Slider *knobs[] = {&stringAmount, &stringDecay, &stringDamp,
-                             &stringPoint};
+    juce::Slider *knobs[] = {&colourKnob, &stringAmount, &stringDecay,
+                             &stringDamp, &stringPoint,  &glide};
 
-    const auto top = rows[rowIndex(Row::PitchModHeading)].getY();
+    const auto top = rows[rowIndex(Row::TuneKnob)].getY() + kColumnTop;
     const auto bottom = rows[rowIndex(Row::EnvHeading)].getY();
     const auto bandTop = rows[rowIndex(Row::Header)].getBottom();
     const bool folded = rowIsCollapsed(Row::PmRate, collapsed);
-    const auto cell = (bottom - top) / 4;
+    const size_t shown = folded ? 1 : std::size(knobs);
+    const auto cell = (bottom - top) / (int)shown;
+    const auto x = rows[rowIndex(Row::TuneKnob)].getX();
+    const auto width = rows[rowIndex(Row::TuneKnob)].getWidth();
 
-    for (size_t i = 0; i < 4; ++i) {
-      auto r = juce::Rectangle<int>(
-          rows[rowIndex(Row::PmRate)].getX(), top + (int)i * cell,
-          rows[rowIndex(Row::PmRate)].getWidth(), cell);
+    for (size_t i = 0; i < std::size(knobs); ++i) {
+      const juce::Rectangle<int> r(x, top + (int)i * cell, width, cell);
 
-      if (folded || r.getBottom() <= bandTop || r.getY() >= getHeight()) {
+      if (i >= shown || r.getBottom() <= bandTop || r.getY() >= getHeight()) {
         knobs[i]->setVisible(false);
-        stringCaptions[i] = {};
+        captions[i] = {};
         continue;
       }
 
-      // The size a knob in a row is, centred in its share of the block.
-      stringCaptions[i] = r.removeFromBottom(kStringCaptionHeight);
+      const auto knob = r.withHeight(rowHeight(Row::PmRate) - 2).reduced(1, 0);
       knobs[i]->setVisible(true);
-      knobs[i]->setBounds(r.withSizeKeepingCentre(r.getWidth() - 2,
-                                                  rowHeight(Row::PmRate) - 2));
+      knobs[i]->setBounds(knob);
+      captions[i] = {x, knob.getBottom() - kCaptionTuck, width, kCaptionHeight};
     }
   }
 
@@ -494,8 +511,10 @@ juce::Slider *NoiseStrip::sliderForRole(Role role) {
   case Role::Keyboard:
     return &keyboard;
 
-  case Role::Tune:
   case Role::Glide:
+    return &glide;
+
+  case Role::Tune:
   case Role::PmRate:
   case Role::PmDepth:
   case Role::Drift:
@@ -506,9 +525,10 @@ juce::Slider *NoiseStrip::sliderForRole(Role role) {
   return nullptr;
 }
 
-void NoiseStrip::setMacroTint(Role role, juce::Colour tint, float result) {
+void NoiseStrip::setMacroTint(Role role, juce::Colour tint, float result,
+                              int number) {
   if (auto *slider = sliderForRole(role))
-    applyMacroTint(*slider, tint, result);
+    applyMacroTint(*slider, tint, result, number);
 }
 
 } // namespace ovt::ui

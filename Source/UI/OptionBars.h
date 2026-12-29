@@ -21,7 +21,7 @@ namespace ovt::ui {
 /// A bar that opens between the top bar and the mixer, for settings a player
 /// changes while playing. Drawn the way the top bar is, and its height comes
 /// out of the mixer, which scrolls.
-class OptionBar : public juce::Component {
+class OptionBar : public juce::Component, public OpensMenuOnRightClick {
 public:
   /// One row of the top bar with the padding above and below it, which is how
   /// tall a bar is when everything in it fits across.
