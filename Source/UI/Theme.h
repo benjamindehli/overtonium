@@ -51,6 +51,7 @@ using dm::ui::paintGroupPocket;
 using dm::ui::paintGroupPocketFill;
 using dm::ui::paintGroupPocketShade;
 using dm::ui::paintPanelLight;
+using dm::ui::paintPanelTexture;
 using dm::ui::paintRecess;
 using dm::ui::paintRowHighlight;
 using dm::ui::ScreenSwitch;

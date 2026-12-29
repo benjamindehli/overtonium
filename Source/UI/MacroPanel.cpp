@@ -496,13 +496,16 @@ void MacroPanel::paint(juce::Graphics &g) {
   g.setColour(colours::panel);
   g.fillRoundedRectangle(card.toFloat(), 6.0f);
 
-  // The window's key light on the card, and the light its knobs and lamps
-  // give off, kept to the card.
+  // The grain and the brushed texture the channels have, its lines along the
+  // card, the window's key light on the card, and the light its knobs and
+  // lamps give off, kept to the card.
   {
     juce::Graphics::ScopedSaveState keep(g);
     juce::Path shape;
     shape.addRoundedRectangle(card.toFloat(), 6.0f);
     g.reduceClipRegion(shape);
+    paintGrain(g, card);
+    paintPanelTexture(*this, g, card, true);
     paintPanelLight(*this, g, card);
     paintControlLight(*this, g);
   }

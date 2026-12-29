@@ -1615,7 +1615,10 @@ void TopBar::paint(juce::Graphics &g) {
   g.setColour(colours::panel);
   g.fillRect(getLocalBounds());
 
-  // The window's key light runs across the bar too.
+  // The grain and the brushed texture the channels have, its lines along the
+  // bar, then the window's key light, which runs across the bar too.
+  paintGrain(g, getLocalBounds());
+  paintPanelTexture(*this, g, getLocalBounds(), true);
   paintPanelLight(*this, g, getLocalBounds());
 
   g.setColour(colours::outline);
