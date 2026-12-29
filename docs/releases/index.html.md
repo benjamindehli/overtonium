@@ -1,10 +1,18 @@
 Page: Overtonium releases: what changed in each version
 URL: https://benjamindehli.github.io/overtonium/releases/
-Last changed: 2026-12-28
+Last changed: 2026-12-29
 
 # Overtonium releases
 
 What changed in each version, newest first. Each one links to its full notes, which say more and carry the installing and upgrading detail as well.
+
+## 1.21.1, 30 December 2026
+
+**The light comes from the top left (#267).** The panel's light now falls from the same corner the knob shadows and lit edges are drawn for, and the lighter band across the lower middle of the window is gone.
+
+**Smooth resizing (#267).** The window is painted without the light while its corner is dragged, and with it again when the drag stops, so resizing is as smooth as in 1.20.0.
+
+**The texture on every panel (#269).** The top bar, the Playing, Tuning and keyboard bars and the macro panel have the channels' grain and brushed texture. The texture is remade as fainter brushed metal, and neighbouring channels each show their own lines. Nothing about the sound has changed.
 
 ## 1.21.0, 29 December 2026
 
