@@ -15,7 +15,7 @@ An additive synthesizer laid out like a 32-channel mixer. Every channel is one s
 
 **Version**
 
-1.20.0
+1.21.0
 
 **Downloads**
 

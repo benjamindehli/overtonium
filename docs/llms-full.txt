@@ -23,7 +23,7 @@ An additive synthesizer laid out like a 32-channel mixer. Every channel is one s
 
 **Version**
 
-1.20.0
+1.21.0
 
 **Downloads**
 
@@ -1615,11 +1615,25 @@ Logic and GarageBand look for new Audio Units only when they start, so quit and 
 
 Page: Overtonium releases: what changed in each version
 URL: https://benjamindehli.github.io/overtonium/releases/
-Last changed: 2026-12-16
+Last changed: 2026-12-28
 
 # Overtonium releases
 
 What changed in each version, newest first. Each one links to its full notes, which say more and carry the installing and upgrading detail as well.
+
+## 1.21.0, 29 December 2026
+
+**The whole panel from the keyboard (#239, #241, #243, #245).** Tab runs down a channel and on to the next, Left and Right cross the mixer row by row, Up and Down change the value, F6 moves between areas and Shift+F10 opens a control's menu. White corners show where the keyboard is, only while you use it.
+
+**Tempo, a lower converter and a string glide.** The modulators' rates and the echo can follow the host's tempo in note values (#235). The converter adds 2 kHz, 1 kHz and a true 1-bit setting (#262). The noise channel's string has a GLIDE knob of its own.
+
+**On the panel.** The panel is lit, with glowing knobs and lamps, soft shadows and a fine texture (#237), and the switches stand up from it while they are off (#248). A control's reading names the macro that drives it (#233).
+
+**Four new presets.** 1-bit Sync, Digital Bass, Distorted Reality and Space Koto make fifty-eight presets.
+
+**Fixes.** Notes let go during a bypass are released. MPE legato keeps the held finger's expression, and the MPE bend range follows BEND. Glide, drift and pressure keep their speed between MIDI events. All Sound Off silences the effect tails. A right-click on the noise channel's controls or the master fader only opens the menu (#247), and a click gives the computer keys back to the plugin (#253).
+
+**Before upgrading.** The Sample Rate and Bit Depth lists grow, so automation drawn on them before can land on a different entry. Every MIDI program change lands later. 922 parameters.
 
 ## 1.20.0, 17 December 2026
 

@@ -70,7 +70,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-16",
+                "dateModified": "2026-12-28",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/releases/#breadcrumb"
                 }
@@ -125,6 +125,7 @@
                             <a href="../releases/" aria-current="page">Releases</a>
                             <nav class="contents" aria-label="On this page">
                                 <ul>
+                                    <li><a href="#v1-21-0">1.21.0</a></li>
                                     <li><a href="#v1-20-0">1.20.0</a></li>
                                     <li><a href="#v1-19-0">1.19.0</a></li>
                                     <li><a href="#v1-18-0">1.18.0</a></li>
@@ -166,6 +167,41 @@
                     What changed in each version, newest first. Each one links to its full notes, which say more and carry the installing and
                     upgrading detail as well.
                 </p>
+
+                <section id="v1-21-0">
+                    <h2>1.21.0, 29 December 2026</h2>
+
+                    <p>
+                        <strong>The whole panel from the keyboard (#239, #241, #243, #245).</strong> Tab runs down a channel and on to the next, Left
+                        and Right cross the mixer row by row, Up and Down change the value, F6 moves between areas and Shift+F10 opens a control's
+                        menu. White corners show where the keyboard is, only while you use it.
+                    </p>
+
+                    <p>
+                        <strong>Tempo, a lower converter and a string glide.</strong> The modulators' rates and the echo can follow the host's tempo
+                        in note values (#235). The converter adds 2 kHz, 1 kHz and a true 1-bit setting (#262). The noise channel's string has a GLIDE
+                        knob of its own.
+                    </p>
+
+                    <p>
+                        <strong>On the panel.</strong> The panel is lit, with glowing knobs and lamps, soft shadows and a fine texture (#237), and the
+                        switches stand up from it while they are off (#248). A control's reading names the macro that drives it (#233).
+                    </p>
+
+                    <p><strong>Four new presets.</strong> 1-bit Sync, Digital Bass, Distorted Reality and Space Koto make fifty-eight presets.</p>
+
+                    <p>
+                        <strong>Fixes.</strong> Notes let go during a bypass are released. MPE legato keeps the held finger's expression, and the MPE
+                        bend range follows BEND. Glide, drift and pressure keep their speed between MIDI events. All Sound Off silences the effect
+                        tails. A right-click on the noise channel's controls or the master fader only opens the menu (#247), and a click gives the
+                        computer keys back to the plugin (#253).
+                    </p>
+
+                    <p>
+                        <strong>Before upgrading.</strong> The Sample Rate and Bit Depth lists grow, so automation drawn on them before can land on a
+                        different entry. Every MIDI program change lands later. 922 parameters.
+                    </p>
+                </section>
 
                 <section id="v1-20-0">
                     <h2>1.20.0, 17 December 2026</h2>
