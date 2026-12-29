@@ -270,11 +270,17 @@ void StripColumn::paintModulationMark(juce::Graphics &g,
   auto ground = backdropAt(juce::roundToInt(lamp.getCentreY()));
 
   if (!modulates && isPanelLit(*this)) {
+    // At the display's own scale, so the background comes from the same kept
+    // picture the column paints with.
     const auto area = lamp.getSmallestIntegerContainer();
-    juce::Image under(juce::Image::ARGB, area.getWidth(), area.getHeight(),
-                      true);
+    const auto scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    juce::Image under(
+        juce::Image::ARGB,
+        juce::jmax(1, juce::roundToInt((float)area.getWidth() * scale)),
+        juce::jmax(1, juce::roundToInt((float)area.getHeight() * scale)), true);
     {
       juce::Graphics behind(under);
+      behind.addTransform(juce::AffineTransform::scale(scale));
       behind.setOrigin(-area.getPosition());
       paintChannelBackground(*this, behind, getLocalBounds(), colours::channel);
     }
