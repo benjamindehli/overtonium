@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 
+#include "Exact.h"
 #include "Velocity.h"
 
 namespace ovt::resynthesis {
@@ -254,9 +255,18 @@ struct DecayFit {
   double error = 0.0; ///< mean square, in dB
 };
 
-/// The most the fitted peak may sit from the measured one.
+/// The most the fitted peak may sit from the measured one. It may sit well
+/// above, for a fast fall the window rounds off.
 constexpr double kLowestOffsetDb = -3.0;
-constexpr double kHighestOffsetDb = 1.0;
+constexpr double kHighestOffsetDb = 6.0;
+
+/// A decay fit's sustain when nothing is left, in place of minus infinity.
+/// Outside the function, since MSVC will not let a lambda that captures
+/// nothing read a local constant.
+constexpr double kNothing = -1000.0;
+
+/// What each square decibel of moving the peak costs a fit.
+constexpr double kOffsetCost = 0.02;
 
 /// The envelope model's level in dB at `t` seconds after the peak.
 double decayModelDb(double t, double decay, double sustain) noexcept {
@@ -277,8 +287,11 @@ double decayModelSlope(double t, double decay, double sustain) noexcept {
 /// @param t       seconds after the peak
 /// @param db      the envelope there, in dB under its peak
 /// @param fine    false for a quick, coarse fit
+///
+/// @param tracing  true when the peak lies before the points, behind the
+///                 onset, so moving it costs nothing
 DecayFit fitDecay(const std::vector<double> &t, const std::vector<double> &db,
-                  bool fine) {
+                  bool fine, bool tracing = false) {
   DecayFit fit;
 
   if (t.size() < 3)
@@ -315,7 +328,7 @@ DecayFit fitDecay(const std::vector<double> &t, const std::vector<double> &db,
   // few decibels. The fall for a decay is kept, since the sustain is tried
   // many times over each one.
   const auto errorFor = [&](double decay, double sustain) {
-    if (!(decay == fallDecay)) {
+    if (!exactly(decay, fallDecay)) {
       const double k = kWithinOnePercent / decay;
 
       for (size_t j = 0; j < at.size(); ++j)
@@ -342,14 +355,16 @@ DecayFit fitDecay(const std::vector<double> &t, const std::vector<double> &db,
     }
 
     lastOffset = offset;
-    return e / (double)at.size();
+
+    // A small cost on moving the peak, so where the fall fits as well either
+    // way, as a held level after a quick drop and a held level alone do, the
+    // peak stays where it was measured.
+    return e / (double)at.size() +
+           (tracing ? 0.0 : kOffsetCost * offset * offset);
   };
 
-  // Nothing left is a sustain of its own, written as minus infinity.
-  constexpr double kNothing = -1000.0;
-
-  const auto sustainFor = [](double db) {
-    return db <= kNothing ? 0.0 : std::pow(10.0, db / 20.0);
+  const auto sustainFor = [](double sustainDb) {
+    return sustainDb <= kNothing ? 0.0 : std::pow(10.0, sustainDb / 20.0);
   };
 
   double bestError = std::numeric_limits<double>::max();
@@ -376,17 +391,18 @@ DecayFit fitDecay(const std::vector<double> &t, const std::vector<double> &db,
       }
 
       for (int j = 0; j < sustains; ++j) {
-        const double db = std::min(0.0, sustainFrom + (double)j * sustainStep);
+        const double sustainDb =
+            std::min(0.0, sustainFrom + (double)j * sustainStep);
 
-        if (db < kFitFloorDb)
+        if (sustainDb < kFitFloorDb)
           continue;
 
-        const double e = errorFor(decay, sustainFor(db));
+        const double e = errorFor(decay, sustainFor(sustainDb));
 
         if (e < bestError) {
           bestError = e;
           bestDecay = decay;
-          bestSustainDb = db;
+          bestSustainDb = sustainDb;
         }
       }
     }
@@ -631,13 +647,86 @@ struct Measured {
   }
 };
 
+/// How far a centred Hann window `window` long brings down the peak of an
+/// envelope that rises linearly over `attack` to one, then decays to
+/// `sustain`, as a share of that peak. A fast fall loses most.
+double roundedPeak(double attack, double decay, double sustain,
+                   double window) noexcept {
+  const double k = kWithinOnePercent / decay;
+  const auto model = [&](double u) {
+    if (u <= 0.0)
+      return 0.0;
+
+    if (u < attack)
+      return u / attack;
+
+    return sustain + (1.0 - sustain) * std::exp(-k * (u - attack));
+  };
+
+  constexpr int slices = 64;
+  const double width = window / (double)slices;
+  double best = 0.0;
+
+  // Where the window sits over the peak, from its centre at the end of the
+  // attack to half a window either side.
+  for (int i = 0; i <= 40; ++i) {
+    const double centre = attack + window * ((double)i / 40.0 - 0.5);
+    double sum = 0.0;
+
+    for (int j = 0; j < slices; ++j) {
+      const double v = -0.5 * window + ((double)j + 0.5) * width;
+      sum += model(centre - v) * (1.0 + std::cos(kTwoPi * v / window)) /
+             window * width;
+    }
+
+    best = std::max(best, sum);
+  }
+
+  return std::clamp(best, 0.05, 1.0);
+}
+
+/// The times the attack crosses a tenth, a half and nine tenths of `level`,
+/// and the attack and start they give.
+void readAttack(const std::vector<double> &env, size_t peakAt, double level,
+                double hop, double smoothing, double startFallback,
+                Measured &m) {
+  // The attack is linear, so its middle sits halfway up, and a centred window
+  // spreads it evenly about that middle.
+  const double t10 = crossingBefore(env, peakAt, 0.1 * level, hop);
+  const double t50 = crossingBefore(env, peakAt, 0.5 * level, hop);
+  const double t90 = crossingBefore(env, peakAt, 0.9 * level, hop);
+
+  if (t10 >= 0.0 && t50 >= 0.0 && t90 >= 0.0) {
+    m.attack = attackFromRise(t90 - t10, smoothing);
+    m.rampStart = std::max(0.0, t50 - 0.5 * m.attack);
+  } else {
+    m.attack = kShortestAttack;
+    m.rampStart = startFallback;
+  }
+}
+
 /// Reads one envelope: its peak, the linear attack that reaches it, the
 /// decay and sustain after it and, given a key-off, the release.
 ///
-/// @param smoothing  the length of the window that made the envelope, in
-///                   seconds, which spreads a fast attack by as much
+/// The decay is fitted from where the window that made the envelope reads it
+/// cleanly, half a window after the attack ends, or from `fitFrom` when that
+/// is later, with time counted from the end of the attack. The level is the
+/// fit's at the end of the attack, so a peak the window has rounded off, or
+/// one hidden behind the onset, is read back from the fall after it.
+///
+/// @param smoothing      the length of the window that made the envelope, in
+///                       seconds, which spreads a fast attack by as much
+/// @param fitFrom        seconds into the recording before which the
+///                       envelope is not to be trusted
+/// @param startFallback  where the attack starts when it cannot be read
+/// @param traceBack      true to take the level from the fall traced back to
+///                       the end of the attack, for a peak the onset hides.
+///                       Otherwise it is the measured peak over what the
+///                       window takes off an envelope of the fitted shape,
+///                       which leaves the onset's timing out of it.
 Measured measure(const std::vector<double> &env, double hop, double smoothing,
-                 int keyOffFrame) {
+                 int keyOffFrame, double fitFrom = 0.0,
+                 double startFallback = 0.0, bool traceBack = false) {
   Measured m;
 
   if (env.empty())
@@ -661,17 +750,29 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
       break;
     }
 
-  // The fall from the peak to the key-off, or to the end.
-  if (end > peakAt + 3) {
+  readAttack(env, peakAt, peak, hop, smoothing, startFallback, m);
+
+  // Traced back, time runs from the end of the attack, and the fall is read
+  // from half a window on, where the window reads it cleanly. Otherwise it
+  // runs from the measured peak.
+  const double origin =
+      traceBack ? m.rampStart + m.attack : (double)peakAt * hop;
+  const auto first = std::max(
+      peakAt,
+      (size_t)std::ceil(
+          std::max(traceBack ? origin + 0.5 * smoothing : origin, fitFrom) /
+          hop));
+
+  if (end > first + 3) {
     std::vector<double> t, db;
 
-    for (size_t k = peakAt; k < end; ++k) {
-      t.push_back((double)(k - peakAt) * hop);
+    for (size_t k = first; k < end; ++k) {
+      t.push_back(std::max(0.0, (double)k * hop - origin));
       db.push_back(toDb(env[k] / peak));
     }
 
-    if (t.back() >= 0.02)
-      m.decay = fitDecay(t, db, true);
+    if (t.back() - t.front() >= 0.02)
+      m.decay = fitDecay(t, db, true, traceBack);
 
     // A level within a decibel of the peak is a held one, with the ripple a
     // little noise or a neighbour leaves on it.
@@ -681,22 +782,9 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
     }
   }
 
-  m.level = peak * std::pow(10.0, m.decay.offsetDb / 20.0);
-
-  // The attack is linear, so its middle sits halfway up, and a centred window
-  // spreads it evenly about that middle. The shares are of the fitted peak.
-  const double reference = std::min(m.level, peak);
-  const double t10 = crossingBefore(env, peakAt, 0.1 * reference, hop);
-  const double t50 = crossingBefore(env, peakAt, 0.5 * reference, hop);
-  const double t90 = crossingBefore(env, peakAt, 0.9 * reference, hop);
-
-  if (t10 >= 0.0 && t50 >= 0.0 && t90 >= 0.0) {
-    m.attack = attackFromRise(t90 - t10, smoothing);
-    m.rampStart = std::max(0.0, t50 - 0.5 * m.attack);
-  } else {
-    m.attack = kShortestAttack;
-    m.rampStart = 0.0;
-  }
+  m.level = traceBack ? peak * std::pow(10.0, m.decay.offsetDb / 20.0)
+                      : peak / roundedPeak(m.attack, m.decay.decay,
+                                           m.decay.sustain, smoothing);
 
   if (keyOffFrame >= 0 && (size_t)keyOffFrame + 3 < env.size()) {
     std::vector<double> t, db;
@@ -778,6 +866,8 @@ struct NoiseReading {
   /// The window's length, as the Hann window that spreads an attack as much.
   double smoothing = 0.0;
   double colour = 0.5;
+  /// Seconds into the recording from which the reading is clean.
+  double cleanFrom = 0.0;
 };
 
 /// Short spectra of the recording, each read at the points halfway between
@@ -890,6 +980,8 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
       (int)std::ceil((settledSeconds * sampleRate + 0.5 * length) / hop));
   const auto lastClean = std::max(
       firstClean, (int)std::floor(((double)last - 0.5 * length) / hop));
+
+  reading.cleanFrom = (double)firstClean * reading.hopSeconds;
 
   std::vector<double> loudness((size_t)frames, 0.0);
 
@@ -1358,8 +1450,8 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
                                               noiseReading.hopSeconds)
                            : -1;
 
-    noise =
-        measure(env, noiseReading.hopSeconds, noiseReading.smoothing, keyOff);
+    noise = measure(env, noiseReading.hopSeconds, noiseReading.smoothing,
+                    keyOff, noiseReading.cleanFrom, noteStart, true);
   }
 
   const auto place = [&](const Measured &m, Channel &c, double level,
@@ -1425,6 +1517,38 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
 
   result.outcome = Outcome::Made;
   return result;
+}
+
+void applyTo(const Result &result, SynthParams &p) {
+  for (int h = 0; h < kNumHarmonics; ++h) {
+    const auto &c = result.partials[(size_t)h];
+    auto &o = p.osc[(size_t)h];
+
+    o = OscParams{};
+    o.tuneBlend = 1.0f;
+    o.volume = c.level;
+    o.delay = c.delay;
+    o.attack = c.attack;
+    o.decay = c.decay;
+    o.sustain = c.sustain;
+    o.release = c.release;
+    o.offLevel = 0.0f;
+    o.audible = true;
+  }
+
+  const auto &c = result.noise;
+  p.noise = NoiseParams{};
+  p.noise.colour = result.noiseColour;
+  p.noise.volume = c.level;
+  p.noise.delay = c.delay;
+  p.noise.attack = c.attack;
+  p.noise.decay = c.decay;
+  p.noise.sustain = c.sustain;
+  p.noise.release = c.release;
+  p.noise.audible = true;
+
+  p.global.stretchCents = result.stretchCents;
+  p.global.character = Character::Pure;
 }
 
 } // namespace ovt::resynthesis

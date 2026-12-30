@@ -134,7 +134,8 @@ set(OVERTONIUM_DSP_SOURCES
     Source/dsp/Reverb.cpp
     Source/dsp/Wobble.cpp
     Source/dsp/KarplusString.cpp
-    Source/dsp/SympatheticStrings.cpp)
+    Source/dsp/SympatheticStrings.cpp
+    Source/dsp/Resynthesis.cpp)
 
 set(OVERTONIUM_SOURCES
     ${OVERTONIUM_DSP_SOURCES}

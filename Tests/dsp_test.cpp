@@ -34,6 +34,7 @@
 #include "dsp/Harmonics.h"
 #include "dsp/KarplusString.h"
 #include "dsp/PlateReverb.h"
+#include "dsp/Resynthesis.h"
 #include "dsp/Reverb.h"
 #include "dsp/SineTable.h"
 #include "dsp/SympatheticStrings.h"
@@ -16472,6 +16473,317 @@ void testRendersRepeatAfterReset() {
   }
 }
 
+// -----------------------------------------------------------------------------
+// Making a preset from a recording of one note. Each case renders a note from
+// known settings, reads it back and checks the settings come out again, and
+// the last renders what was read and holds it against the original over time.
+// -----------------------------------------------------------------------------
+namespace {
+
+/// Every channel off and plain, the noise off, nothing between the voices
+/// and the output, so a render is the channels alone.
+SynthParams resynthesisBase() {
+  SynthParams p;
+  resynthesis::Result nothing;
+  nothing.outcome = resynthesis::Outcome::Made;
+  resynthesis::applyTo(nothing, p);
+  p.global.masterGain = 0.25f;
+  p.global.safetyClip = false;
+  return p;
+}
+
+/// One note, held for `holdSeconds` and let go, `totalSeconds` in all. The
+/// left channel, which with every channel centred is the note.
+std::vector<float> renderNote(const SynthParams &p, int note, double sr,
+                              double holdSeconds, double totalSeconds) {
+  const auto engineOwner = std::make_unique<SynthEngine>();
+  auto &engine = *engineOwner;
+  engine.prepare(sr);
+  engine.setPolyphony(4);
+
+  const int total = (int)(totalSeconds * sr);
+  const int hold = (int)(holdSeconds * sr);
+  std::vector<float> l((size_t)total), r((size_t)total);
+
+  engine.noteOn(note, 1.0f, p);
+
+  for (int done = 0; done < total;) {
+    int len = std::min(512, total - done);
+
+    if (done < hold && done + len > hold)
+      len = hold - done;
+
+    if (done == hold)
+      engine.noteOff(note);
+
+    engine.render(l.data() + done, r.data() + done, len, p);
+    done += len;
+  }
+
+  return l;
+}
+
+double decibels(double gain) { return 20.0 * std::log10(std::max(gain, 1e-9)); }
+
+bool within(double got, double want, double tolerance) {
+  return std::abs(got - want) <= tolerance;
+}
+
+std::string channelName(int h) { return "partial " + std::to_string(h + 1); }
+
+} // namespace
+
+void testResynthesisHeldNote() {
+  section("Resynthesis: a held note, let go");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  // Twelve partials falling as 1/n. Every third holds at full level, the rest
+  // decay to a quarter, each a little more slowly than the one below, and
+  // each takes longer to arrive. The fifth waits 50 ms.
+  for (int h = 0; h < 12; ++h) {
+    auto &o = p.osc[(size_t)h];
+    o.volume = 1.0f / (float)(h + 1);
+    o.attack = 0.002f + 0.004f * (float)h;
+    o.decay = 0.2f + 0.1f * (float)h;
+    o.sustain = h % 3 == 0 ? 1.0f : 0.25f;
+    o.release = 0.3f;
+  }
+
+  p.osc[4].delay = 0.05f;
+
+  const auto x = renderNote(p, 57, sr, 1.5, 2.5);
+  const auto r = resynthesis::analyse(x, sr);
+
+  check(r.outcome == resynthesis::Outcome::Made, "a note is read");
+  check(within(1200.0 * std::log2(r.fundamentalHz / 220.0), 0.0, 0.1),
+        "the pitch is A3 (" + std::to_string(r.fundamentalHz) + " Hz)");
+  check(r.stretchCents == 0.0f, "the series is harmonic");
+  check(r.keyOffFound && within(r.keyOffSeconds, 1.5, 0.01),
+        "the key-off is found at 1.5 s (" + std::to_string(r.keyOffSeconds) +
+            ")");
+  check(r.noise.level == 0.0f, "no noise is read into a clean note");
+
+  for (int h = 0; h < 12; ++h) {
+    const auto &c = r.partials[(size_t)h];
+    const auto &o = p.osc[(size_t)h];
+    const auto name = channelName(h);
+
+    check(within(decibels(c.level), decibels(o.volume), 0.5),
+          name + " level (" + std::to_string(decibels(c.level)) + " dB)");
+    check(within(decibels(c.sustain), decibels(o.sustain), 0.5),
+          name + " sustain (" + std::to_string(decibels(c.sustain)) + " dB)");
+
+    if (o.sustain < 1.0f)
+      check(within(c.decay, o.decay, 0.1 * o.decay),
+            name + " decay (" + std::to_string(c.decay) + " s)");
+
+    check(within(c.release, o.release, 0.03),
+          name + " release (" + std::to_string(c.release) + " s)");
+    check(within(c.delay, o.delay, 0.003),
+          name + " delay (" + std::to_string(c.delay * 1000.0f) + " ms)");
+
+    // Partial 2 sits beside the louder, faster fundamental, whose onset
+    // leaks into it inside the window, so its attack is left out.
+    if (h != 1)
+      check(within(c.attack, o.attack, std::max(0.003, 0.15 * o.attack)),
+            name + " attack (" + std::to_string(c.attack * 1000.0f) + " ms)");
+  }
+
+  for (int h = 12; h < kNumHarmonics; ++h)
+    check(r.partials[(size_t)h].level == 0.0f, channelName(h) + " is left off");
+}
+
+void testResynthesisPluckedStretched() {
+  section("Resynthesis: a plucked, stretched note");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+  p.global.stretchCents = 30.0f;
+
+  // Twenty-four partials dying away, the higher ones sooner, as a string's
+  // do.
+  for (int h = 0; h < 24; ++h) {
+    auto &o = p.osc[(size_t)h];
+    o.volume = 1.0f / (float)(h + 1);
+    o.attack = 0.001f;
+    o.decay = 1.0f / (1.0f + 0.2f * (float)h);
+    o.sustain = 0.0f;
+  }
+
+  const auto x = renderNote(p, 45, sr, 3.0, 3.0);
+  const auto r = resynthesis::analyse(x, sr);
+
+  check(r.outcome == resynthesis::Outcome::Made, "a note is read");
+  check(within(r.stretchCents, 30.0, 0.5),
+        "STRETCH is 30 cents (" + std::to_string(r.stretchCents) + ")");
+  check(within(1200.0 * std::log2(r.fundamentalHz / 110.0), 0.0, 0.2),
+        "the pitch is A2 (" + std::to_string(r.fundamentalHz) + " Hz)");
+  check(!r.keyOffFound, "a note that dies away by itself has no key-off");
+  check(r.noise.level == 0.0f, "no noise is read into a clean note");
+
+  for (int h = 0; h < 24; ++h) {
+    const auto &c = r.partials[(size_t)h];
+    const auto &o = p.osc[(size_t)h];
+    const auto name = channelName(h);
+
+    // The fastest falls lose a little to the window, at most about a
+    // decibel on the top partial.
+    check(within(decibels(c.level), decibels(o.volume), 1.2),
+          name + " level (" + std::to_string(decibels(c.level)) + " dB)");
+    check(within(c.decay, o.decay, 0.1 * o.decay),
+          name + " decay (" + std::to_string(c.decay) + " s)");
+    check(decibels(c.sustain) < -60.0, name + " sustains nothing");
+
+    // A 1 ms attack is far inside a window of three periods at 110 Hz, so it
+    // only has to come out short, and the start of the note.
+    check(c.attack <= 0.015f, name + " attack is short (" +
+                                  std::to_string(c.attack * 1000.0f) + " ms)");
+    check(c.delay == 0.0f, name + " starts with the note");
+  }
+}
+
+void testResynthesisNoise() {
+  section("Resynthesis: noise under a note");
+
+  constexpr double sr = 48000.0;
+
+  for (const float colour : {0.0f, 0.3f, 0.5f, 0.8f, 1.0f}) {
+    auto p = resynthesisBase();
+
+    for (int h = 0; h < 8; ++h)
+      p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+
+    p.noise.volume = 0.1f;
+    p.noise.colour = colour;
+    p.noise.decay = 0.3f;
+    p.noise.sustain = 0.3f;
+
+    const auto x = renderNote(p, 60, sr, 1.0, 1.6);
+    const auto r = resynthesis::analyse(x, sr);
+    const auto name = "colour " + std::to_string(colour).substr(0, 3);
+
+    // The partials come out against the loudest at full level, so the noise
+    // does too: 0.1 against 0.5. The noise is read once the partials' onsets
+    // have passed, about 45 ms in at middle C, so a 5 ms attack's peak and
+    // the start of its fall are traced back from what follows, which comes
+    // within about 2 dB.
+    check(within(decibels(r.noise.level), decibels(0.2), 2.5),
+          name + ": noise level (" + std::to_string(decibels(r.noise.level)) +
+              " dB)");
+    // Below 1 kHz, where the colours differ most, middle C leaves only a
+    // few gaps between its partials to read.
+    check(within(r.noiseColour, colour, 0.15),
+          name + ": colour (" + std::to_string(r.noiseColour) + ")");
+    check(within(decibels(r.noise.sustain), decibels(0.3), 2.5),
+          name + ": noise sustain (" +
+              std::to_string(decibels(r.noise.sustain)) + " dB)");
+    check(within(r.noise.decay, 0.3, 0.15),
+          name + ": noise decay (" + std::to_string(r.noise.decay) + " s)");
+    check(within(decibels(r.partials[0].level), 0.0, 0.3),
+          name + ": the fundamental stays the loudest");
+  }
+}
+
+void testResynthesisRefusals() {
+  section("Resynthesis: what gives no settings");
+
+  constexpr double sr = 48000.0;
+
+  check(resynthesis::analyse(std::vector<float>(100, 0.1f), sr).outcome ==
+            resynthesis::Outcome::TooShort,
+        "a recording under 50 ms is too short");
+  check(resynthesis::analyse(std::vector<float>(48000, 0.0f), sr).outcome ==
+            resynthesis::Outcome::Silent,
+        "silence gives nothing");
+  check(resynthesis::analyse({}, sr).outcome == resynthesis::Outcome::TooShort,
+        "an empty recording is too short");
+}
+
+void testResynthesisRendersBack() {
+  section("Resynthesis: what is read sounds like what was played");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+  p.global.stretchCents = 12.0f;
+
+  for (int h = 0; h < 16; ++h) {
+    auto &o = p.osc[(size_t)h];
+    o.volume = 1.0f / std::sqrt((float)(h + 1));
+    o.attack = 0.01f + 0.002f * (float)h;
+    o.decay = 0.8f / (1.0f + 0.15f * (float)h);
+    o.sustain = h < 4 ? 0.5f : 0.1f;
+    o.release = 0.25f;
+  }
+
+  p.noise.volume = 0.05f;
+  p.noise.colour = 0.7f;
+  p.noise.sustain = 0.5f;
+
+  const auto original = renderNote(p, 52, sr, 1.0, 1.6);
+  const auto read = resynthesis::analyse(original, sr);
+
+  auto again = p;
+  resynthesis::applyTo(read, again);
+  const auto remade = renderNote(again, 52, sr, 1.0, 1.6);
+
+  // Each partial's level in 40 ms windows across the note, in each render,
+  // against each render's own loudest fundamental, so the overall level
+  // drops out. The levels are compared in dB wherever the original is within
+  // 50 dB of its loudest partial.
+  const double f0 = 440.0 * std::exp2((52.0 - 69.0) / 12.0);
+  const int window = (int)(0.04 * sr);
+  double worst = 0.0, sum = 0.0;
+  int counted = 0;
+
+  std::vector<std::vector<double>> a, b;
+
+  for (int from = 0; from + window <= (int)original.size(); from += window) {
+    const std::vector<float> wa(original.begin() + from,
+                                original.begin() + from + window);
+    const std::vector<float> wb(remade.begin() + from,
+                                remade.begin() + from + window);
+    a.emplace_back();
+    b.emplace_back();
+
+    for (int h = 0; h < 16; ++h) {
+      const double hz =
+          (h + 1) * f0 * std::exp2(inharmonicCents(h, 12.0) / 1200.0);
+      a.back().push_back(binMagnitude(wa, hz, sr));
+      b.back().push_back(binMagnitude(wb, hz, sr));
+    }
+  }
+
+  double topA = 0.0, topB = 0.0;
+
+  for (size_t f = 0; f < a.size(); ++f) {
+    topA = std::max(topA, *std::max_element(a[f].begin(), a[f].end()));
+    topB = std::max(topB, *std::max_element(b[f].begin(), b[f].end()));
+  }
+
+  for (size_t f = 0; f < a.size(); ++f)
+    for (size_t h = 0; h < a[f].size(); ++h) {
+      const double da = decibels(a[f][h] / topA);
+
+      if (da < -50.0)
+        continue;
+
+      const double diff = std::abs(da - decibels(b[f][h] / topB));
+      worst = std::max(worst, diff);
+      sum += diff;
+      ++counted;
+    }
+
+  const double mean = counted > 0 ? sum / counted : 99.0;
+
+  check(read.outcome == resynthesis::Outcome::Made, "a note is read");
+  check(mean < 1.0, "partials over time differ by under 1 dB on average (" +
+                        std::to_string(mean) + " dB)");
+  check(worst < 6.0, "and by under 6 dB at worst, the onset included (" +
+                         std::to_string(worst) + " dB)");
+}
+
 int main() {
   // Unbuffered, so a crash leaves behind everything printed up to it. ctest
   // reads the output through a pipe, which buffers it. _IOLBF would be full
@@ -16567,6 +16879,11 @@ int main() {
   testSpringReverb();
   testLofi();
   testRendersRepeatAfterReset();
+  testResynthesisHeldNote();
+  testResynthesisPluckedStretched();
+  testResynthesisNoise();
+  testResynthesisRefusals();
+  testResynthesisRendersBack();
   benchmark();
   benchmarkLofi();
 

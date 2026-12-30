@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Harmonics.h"
+#include "Params.h"
 
 namespace ovt::resynthesis {
 
@@ -71,5 +72,13 @@ inline constexpr double kQuietestNoiseDb = -40.0;
 /// @param samples  one channel, at `sampleRate`. A stereo file is mixed down
 ///                 first by the caller.
 Result analyse(const std::vector<float> &samples, double sampleRate);
+
+/// Writes what a recording set into the channels and STRETCH, and puts every
+/// other channel control at its plain value, so nothing left from the patch
+/// before colours the result: TUNE on just, no glide, vibrato, drift, sync,
+/// tremolo, strike, velocity, aftertouch or KEYBOARD row, the key-off level
+/// at nought, every channel centred and heard, and the noise string off. The
+/// character goes to Pure. Everything outside the channels stays as it is.
+void applyTo(const Result &, SynthParams &);
 
 } // namespace ovt::resynthesis
