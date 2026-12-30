@@ -1,0 +1,1400 @@
+#include "Resynthesis.h"
+
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <cstdint>
+#include <limits>
+
+#include "Velocity.h"
+
+namespace ovt::resynthesis {
+
+namespace {
+
+constexpr double kTwoPi = 6.283185307179586;
+
+/// ln(100), the "to within 1%" every envelope time is measured to. See
+/// Envelope.
+constexpr double kWithinOnePercent = 4.605170185988091;
+
+/// The decibels an envelope time covers, 1% of the way being -40 dB.
+constexpr double kTimeDecibels = 40.0;
+
+/// How often the envelopes are read, in seconds.
+constexpr double kHopSeconds = 0.00025;
+
+/// The noise channel's tilt corner, as Voice has it.
+constexpr double kNoiseTiltHz = 1000.0;
+
+/// How far below each envelope's own peak its fit stops looking. Below this
+/// a recording is mostly its own noise floor.
+constexpr double kFitFloorDb = -80.0;
+
+/// The ranges the controls reach. See PluginParameters.
+constexpr double kShortestDecay = 0.001;
+constexpr double kLongestDecay = 20.0;
+constexpr double kLongestDelay = 5.0;
+
+/// The silence put either side of a recording before it is read.
+constexpr double kPadSeconds = 0.05;
+
+/// How far a partial's peak must stand above the spectrum around it to count
+/// as there, rather than as the noise between the partials.
+constexpr double kProminenceDb = 12.0;
+
+using Complex = std::complex<double>;
+
+double toDb(double gain) noexcept {
+  return 20.0 * std::log10(std::max(gain, 1.0e-12));
+}
+
+/// In-place radix-2 FFT. The size must be a power of two.
+void fft(std::vector<Complex> &a) {
+  const size_t n = a.size();
+
+  for (size_t i = 1, j = 0; i < n; ++i) {
+    size_t bit = n >> 1;
+
+    for (; (j & bit) != 0; bit >>= 1)
+      j ^= bit;
+
+    j ^= bit;
+
+    if (i < j)
+      std::swap(a[i], a[j]);
+  }
+
+  for (size_t len = 2; len <= n; len <<= 1) {
+    const double angle = -kTwoPi / (double)len;
+    const Complex step(std::cos(angle), std::sin(angle));
+
+    for (size_t i = 0; i < n; i += len) {
+      Complex w(1.0, 0.0);
+
+      for (size_t k = 0; k < len / 2; ++k) {
+        const Complex u = a[i + k];
+        const Complex v = a[i + k + len / 2] * w;
+        a[i + k] = u + v;
+        a[i + k + len / 2] = u - v;
+        w *= step;
+      }
+    }
+  }
+}
+
+/// The fundamental by the YIN method, or zero when the stretch has no clear
+/// period.
+double findPitch(const float *x, int n, double sampleRate) {
+  const int minLag = std::max(2, (int)(sampleRate / kHighestHz));
+  int maxLag = (int)(sampleRate / kLowestHz);
+
+  // Two of the longest periods are compared against each other, so there has
+  // to be room for three.
+  maxLag = std::min(maxLag, n / 3);
+
+  if (maxLag <= minLag + 2)
+    return 0.0;
+
+  const int width = std::min(n - maxLag, 2 * maxLag);
+  std::vector<double> d((size_t)maxLag + 2, 0.0);
+
+  for (int lag = 1; lag <= maxLag + 1; ++lag) {
+    double sum = 0.0;
+
+    for (int j = 0; j < width; ++j) {
+      const double diff = (double)x[j] - (double)x[j + lag];
+      sum += diff * diff;
+    }
+
+    d[(size_t)lag] = sum;
+  }
+
+  // The cumulative mean normalised difference.
+  std::vector<double> cmnd(d.size(), 1.0);
+  double running = 0.0;
+
+  for (size_t lag = 1; lag < d.size(); ++lag) {
+    running += d[lag];
+    cmnd[lag] = running > 0.0 ? d[lag] * (double)lag / running : 1.0;
+  }
+
+  int best = -1;
+
+  for (int lag = minLag; lag <= maxLag; ++lag) {
+    if (cmnd[(size_t)lag] < 0.15) {
+      while (lag + 1 <= maxLag && cmnd[(size_t)lag + 1] < cmnd[(size_t)lag])
+        ++lag;
+
+      best = lag;
+      break;
+    }
+  }
+
+  if (best < 0) {
+    double lowest = 0.4;
+
+    for (int lag = minLag; lag <= maxLag; ++lag)
+      if (cmnd[(size_t)lag] < lowest) {
+        lowest = cmnd[(size_t)lag];
+        best = lag;
+      }
+  }
+
+  if (best < 0)
+    return 0.0;
+
+  // A parabola through the dip and its neighbours.
+  double lag = (double)best;
+  const double a = cmnd[(size_t)best - 1], b = cmnd[(size_t)best],
+               c = cmnd[(size_t)best + 1];
+  const double denominator = a - 2.0 * b + c;
+
+  if (std::abs(denominator) > 1.0e-12)
+    lag += std::clamp(0.5 * (a - c) / denominator, -0.5, 0.5);
+
+  return sampleRate / lag;
+}
+
+/// Where a partial was found, and how strong it was.
+struct Peak {
+  int number = 0; ///< 1 for the fundamental
+  double hz = 0.0;
+  double strength = 0.0;
+};
+
+/// The stiff-string fit through the partials found: the fundamental and the
+/// STRETCH that place them best.
+struct SeriesFit {
+  double fundamentalHz = 0.0;
+  double stretchCents = 0.0;
+};
+
+SeriesFit fitSeries(const std::vector<Peak> &peaks, bool withStretch) {
+  SeriesFit best;
+
+  if (peaks.empty())
+    return best;
+
+  // For a given stretch the best fundamental is the weighted mean of where
+  // each partial puts it, so only the stretch is searched.
+  const auto errorFor = [&peaks](double cents, double &log2Fundamental) {
+    const double b = stiffnessFor(cents);
+    double sumW = 0.0, sumU = 0.0;
+
+    for (const auto &p : peaks) {
+      const double n = (double)p.number;
+      const double u = std::log2(p.hz / n) -
+                       0.5 * std::log2(std::max(1.0e-9, 1.0 + b * n * n));
+      sumW += p.strength;
+      sumU += p.strength * u;
+    }
+
+    log2Fundamental = sumU / sumW;
+
+    double error = 0.0;
+
+    for (const auto &p : peaks) {
+      const double n = (double)p.number;
+      const double u = std::log2(p.hz / n) -
+                       0.5 * std::log2(std::max(1.0e-9, 1.0 + b * n * n));
+      error += p.strength * (u - log2Fundamental) * (u - log2Fundamental);
+    }
+
+    return error;
+  };
+
+  double log2Fundamental = 0.0;
+
+  if (!withStretch) {
+    errorFor(0.0, log2Fundamental);
+    best.fundamentalHz = std::exp2(log2Fundamental);
+    return best;
+  }
+
+  double bestCents = 0.0;
+  double bestError = std::numeric_limits<double>::max();
+
+  for (int c = -1200; c <= 1200; ++c) {
+    const double e = errorFor((double)c, log2Fundamental);
+
+    if (e < bestError) {
+      bestError = e;
+      bestCents = (double)c;
+    }
+  }
+
+  const double from = bestCents - 1.0;
+
+  for (int i = 0; i <= 200; ++i) {
+    const double cents = from + (double)i * 0.01;
+    const double e = errorFor(cents, log2Fundamental);
+
+    if (e < bestError) {
+      bestError = e;
+      bestCents = cents;
+    }
+  }
+
+  errorFor(bestCents, log2Fundamental);
+  best.fundamentalHz = std::exp2(log2Fundamental);
+  best.stretchCents = std::clamp(bestCents, -1200.0, 1200.0);
+  return best;
+}
+
+/// The decay and sustain that fit an envelope's fall from its peak best,
+/// compared in decibels, so the tail counts as much as the top.
+struct DecayFit {
+  double decay = 0.6;
+  double sustain = 1.0;
+  /// How far the fitted peak sits from the measured one, in dB. A single
+  /// frame above the rest, from the onset or from ripple, leaves the fit
+  /// where the body of the envelope is.
+  double offsetDb = 0.0;
+  double error = 0.0; ///< mean square, in dB
+};
+
+/// The most the fitted peak may sit from the measured one.
+constexpr double kLowestOffsetDb = -3.0;
+constexpr double kHighestOffsetDb = 1.0;
+
+/// The envelope model's level in dB at `t` seconds after the peak.
+double decayModelDb(double t, double decay, double sustain) noexcept {
+  const double k = kWithinOnePercent / decay;
+  return toDb(sustain + (1.0 - sustain) * std::exp(-k * t));
+}
+
+/// The slope of decayModelDb, in dB a second.
+double decayModelSlope(double t, double decay, double sustain) noexcept {
+  const double k = kWithinOnePercent / decay;
+  const double e = std::exp(-k * t);
+  const double m = std::max(1.0e-12, sustain + (1.0 - sustain) * e);
+  return 20.0 / std::log(10.0) * (-k * (1.0 - sustain) * e) / m;
+}
+
+/// Fits decayModelDb to the points.
+///
+/// @param t       seconds after the peak
+/// @param db      the envelope there, in dB under its peak
+/// @param fine    false for a quick, coarse fit
+DecayFit fitDecay(const std::vector<double> &t, const std::vector<double> &db,
+                  bool fine) {
+  DecayFit fit;
+
+  if (t.size() < 3)
+    return fit;
+
+  // Spaced more closely at the start, where a fast decay happens.
+  const size_t most = fine ? 200 : 80;
+  std::vector<size_t> at;
+
+  if (t.size() <= most) {
+    for (size_t i = 0; i < t.size(); ++i)
+      at.push_back(i);
+  } else {
+    for (size_t j = 0; j < most; ++j) {
+      const double share = (double)j / (double)(most - 1);
+      const auto i =
+          (size_t)std::lround(share * share * (double)(t.size() - 1));
+
+      if (at.empty() || i != at.back())
+        at.push_back(i);
+    }
+  }
+
+  std::vector<double> y(at.size());
+
+  for (size_t j = 0; j < at.size(); ++j)
+    y[j] = std::max(db[at[j]], kFitFloorDb);
+
+  std::vector<double> model(at.size());
+  double lastOffset = 0.0;
+
+  // With the offset that suits it best, the mean of what is left, held to a
+  // few decibels.
+  const auto errorFor = [&](double decay, double sustain) {
+    const double k = kWithinOnePercent / decay;
+    double sum = 0.0;
+
+    for (size_t j = 0; j < at.size(); ++j) {
+      model[j] =
+          std::max(toDb(sustain + (1.0 - sustain) * std::exp(-k * t[at[j]])),
+                   kFitFloorDb);
+      sum += y[j] - model[j];
+    }
+
+    const double offset =
+        std::clamp(sum / (double)at.size(), kLowestOffsetDb, kHighestOffsetDb);
+    double e = 0.0;
+
+    for (size_t j = 0; j < at.size(); ++j) {
+      const double d = y[j] - std::max(model[j] + offset, kFitFloorDb);
+      e += d * d;
+    }
+
+    lastOffset = offset;
+    return e / (double)at.size();
+  };
+
+  const int decays = fine ? 120 : 40;
+  const double sustainStepDb = fine ? 1.0 : 4.0;
+  const double ratio =
+      std::pow(kLongestDecay / kShortestDecay, 1.0 / (double)(decays - 1));
+
+  double bestError = std::numeric_limits<double>::max();
+  double bestDecay = 0.6, bestSustainDb = 0.0;
+  bool bestZero = false;
+
+  for (int i = 0; i < decays; ++i) {
+    const double decay = kShortestDecay * std::pow(ratio, (double)i);
+
+    // Nothing left, then every level from -80 dB to the peak.
+    const double e0 = errorFor(decay, 0.0);
+
+    if (e0 < bestError) {
+      bestError = e0;
+      bestDecay = decay;
+      bestZero = true;
+    }
+
+    for (double s = kFitFloorDb; s <= 0.0; s += sustainStepDb) {
+      const double e = errorFor(decay, std::pow(10.0, s / 20.0));
+
+      if (e < bestError) {
+        bestError = e;
+        bestDecay = decay;
+        bestSustainDb = s;
+        bestZero = false;
+      }
+    }
+  }
+
+  if (fine) {
+    // Around the best: the decay to a hundredth of a grid step's ratio, the
+    // sustain to a tenth of a decibel.
+    const double from = bestDecay / ratio;
+    const double centreDb = bestSustainDb;
+    const bool zero = bestZero;
+
+    for (int i = 0; i <= 40; ++i) {
+      const double decay = from * std::pow(ratio, (double)i / 20.0);
+
+      if (zero) {
+        const double e = errorFor(decay, 0.0);
+
+        if (e < bestError) {
+          bestError = e;
+          bestDecay = decay;
+        }
+
+        continue;
+      }
+
+      for (int j = -20; j <= 20; ++j) {
+        const double s = std::min(0.0, centreDb + (double)j * 0.1);
+        const double e = errorFor(decay, std::pow(10.0, s / 20.0));
+
+        if (e < bestError) {
+          bestError = e;
+          bestDecay = decay;
+          bestSustainDb = s;
+        }
+      }
+    }
+  }
+
+  fit.decay = std::clamp(bestDecay, kShortestDecay, kLongestDecay);
+  fit.sustain = bestZero ? 0.0 : std::pow(10.0, bestSustainDb / 20.0);
+  fit.error = errorFor(fit.decay, fit.sustain);
+  fit.offsetDb = lastOffset;
+  return fit;
+}
+
+/// The straight line in dB that runs from `startDb` at the first point and
+/// fits the rest best, as a release does. Stops at the floor, which would
+/// otherwise flatten it.
+///
+/// @returns the slope in dB a second, below zero for a fall
+double fitReleaseSlope(const std::vector<double> &t,
+                       const std::vector<double> &db, size_t from,
+                       double startDb, double *error = nullptr) {
+  double num = 0.0, den = 0.0;
+  size_t last = from;
+
+  for (size_t i = from; i < t.size(); ++i) {
+    if (db[i] < kFitFloorDb + 6.0)
+      break;
+
+    const double dt = t[i] - t[from];
+    num += (db[i] - startDb) * dt;
+    den += dt * dt;
+    last = i;
+  }
+
+  const double slope = den > 0.0 ? num / den : 0.0;
+
+  if (error != nullptr) {
+    double e = 0.0;
+
+    for (size_t i = from; i <= last; ++i) {
+      const double m = startDb + slope * (t[i] - t[from]);
+      e += (m - db[i]) * (m - db[i]);
+    }
+
+    *error = e;
+  }
+
+  return slope;
+}
+
+/// Where the key was let go: the point after which the sound falls faster
+/// than its decay explains and keeps falling.
+///
+/// @param t   seconds after the peak
+/// @param db  the whole note's level there, in dB under its peak
+/// @returns the index of the key-off, or -1 when the recording holds the
+/// note to its end or lets it die away by itself.
+int findKeyOff(const std::vector<double> &t, const std::vector<double> &db,
+               double hop) {
+  const auto n = (int)t.size();
+
+  if (n < 40)
+    return -1;
+
+  const auto whole = fitDecay(t, db, false);
+
+  // One envelope explains the lot.
+  if (whole.error < 1.0)
+    return -1;
+
+  const int least1 = (int)std::ceil(0.02 / hop);
+  const int least2 = (int)std::ceil(0.01 / hop);
+  const int step = std::max(1, (n - least1 - least2) / 150);
+
+  double bestError = std::numeric_limits<double>::max();
+  int best = -1;
+  double bestSlope = 0.0, bestModelSlope = 0.0, bestStart = 0.0;
+
+  for (int j = least1; j < n - least2; j += step) {
+    const std::vector<double> t1(t.begin(), t.begin() + j);
+    const std::vector<double> d1(db.begin(), db.begin() + j);
+    const auto before = fitDecay(t1, d1, false);
+    const double start =
+        decayModelDb(t[(size_t)j], before.decay, before.sustain);
+
+    double releaseError = 0.0;
+    const double slope =
+        fitReleaseSlope(t, db, (size_t)j, start, &releaseError);
+
+    const double total = (before.error * (double)j + releaseError) / (double)n;
+
+    if (total < bestError) {
+      bestError = total;
+      best = j;
+      bestSlope = slope;
+      bestStart = start;
+      bestModelSlope =
+          decayModelSlope(t[(size_t)j], before.decay, before.sustain);
+    }
+  }
+
+  if (best < 0)
+    return -1;
+
+  // How far it falls after it, before the floor.
+  double lowest = bestStart;
+
+  for (int i = best; i < n; ++i)
+    lowest = std::min(lowest, db[(size_t)i]);
+
+  const bool fitsBetter = bestError < 0.3 * whole.error;
+  const bool fallsFaster =
+      bestSlope < -20.0 && bestSlope < 3.0 * bestModelSlope;
+  const bool fallsFar = lowest < bestStart - 20.0;
+
+  return fitsBetter && fallsFaster && fallsFar ? best : -1;
+}
+
+/// The times an envelope rising to `peak` crosses a share of it, searched
+/// back from the peak, interpolated between frames.
+///
+/// @returns seconds, or -1 when it starts above that share
+double crossingBefore(const std::vector<double> &env, size_t peakAt,
+                      double level, double hop) {
+  for (size_t k = peakAt; k > 0; --k) {
+    if (env[k - 1] < level) {
+      const double a = env[k - 1], b = env[k];
+      const double share = b > a ? (level - a) / (b - a) : 0.0;
+      return ((double)(k - 1) + share) * hop;
+    }
+  }
+
+  return -1.0;
+}
+
+/// A linear ramp from nought to one over `attack`, starting at nought, as a
+/// centred Hann window `window` long reads it, at `t`.
+double smoothedRamp(double t, double attack, double window) noexcept {
+  const auto ramp = [attack](double u) {
+    return std::clamp(u / attack, 0.0, 1.0);
+  };
+
+  // Midpoint sums of the ramp under the window, which is smooth enough that
+  // a hundred and twenty slices are exact to far below what is measured.
+  constexpr int slices = 120;
+  const double width = window / (double)slices;
+  double sum = 0.0;
+
+  for (int i = 0; i < slices; ++i) {
+    const double u = -0.5 * window + ((double)i + 0.5) * width;
+    const double weight = (1.0 + std::cos(kTwoPi * u / window)) / window;
+    sum += ramp(t - u) * weight * width;
+  }
+
+  return sum;
+}
+
+/// When smoothedRamp first reaches `level`.
+double smoothedCrossing(double level, double attack, double window) noexcept {
+  double lo = -0.5 * window, hi = attack + 0.5 * window;
+
+  for (int i = 0; i < 60; ++i) {
+    const double mid = 0.5 * (lo + hi);
+    (smoothedRamp(mid, attack, window) < level ? lo : hi) = mid;
+  }
+
+  return 0.5 * (lo + hi);
+}
+
+/// The linear attack whose 10% to 90% rise, read through a centred Hann
+/// window `window` long, takes `rise` seconds. The window turns even an instant
+/// attack into a ramp of its own length, so a rise shorter than the
+/// shortest that leaves is the shortest attack.
+double attackFromRise(double rise, double window) noexcept {
+  const auto riseOf = [window](double attack) {
+    return smoothedCrossing(0.9, attack, window) -
+           smoothedCrossing(0.1, attack, window);
+  };
+
+  double lo = (double)kShortestAttack, hi = (double)kMaxAttackSeconds;
+
+  if (rise <= riseOf(lo))
+    return lo;
+
+  if (rise >= riseOf(hi))
+    return hi;
+
+  // Bisected in octaves, since the attacks span fifteen of them.
+  for (int i = 0; i < 60; ++i) {
+    const double mid = std::sqrt(lo * hi);
+    (riseOf(mid) < rise ? lo : hi) = mid;
+  }
+
+  return std::sqrt(lo * hi);
+}
+
+/// What a channel's envelope measured, before the times are put against the
+/// start of the note.
+struct Measured {
+  /// The level the envelope peaks at, from the fit rather than the highest
+  /// frame.
+  double level = 0.0;
+  double rampStart = 0.0; ///< seconds into the recording
+  double attack = kShortestAttack;
+  DecayFit decay{};
+  double release = 0.4;
+  bool hasRelease = false;
+
+  /// The level the envelope model gives at `t` seconds into the recording,
+  /// up to the end of the decay. The key-off is left out.
+  double levelAt(double t) const noexcept {
+    const double since = t - rampStart;
+
+    if (since <= 0.0)
+      return 0.0;
+
+    if (since < attack)
+      return level * since / attack;
+
+    const double k = kWithinOnePercent / decay.decay;
+    return level * (decay.sustain +
+                    (1.0 - decay.sustain) * std::exp(-k * (since - attack)));
+  }
+};
+
+/// Reads one envelope: its peak, the linear attack that reaches it, the
+/// decay and sustain after it and, given a key-off, the release.
+///
+/// @param smoothing  the length of the window that made the envelope, in
+///                   seconds, which spreads a fast attack by as much
+Measured measure(const std::vector<double> &env, double hop, double smoothing,
+                 int keyOffFrame) {
+  Measured m;
+
+  if (env.empty())
+    return m;
+
+  const size_t end = keyOffFrame >= 0 ? (size_t)keyOffFrame : env.size();
+  const auto top = std::max_element(
+      env.begin(), env.begin() + (long)std::max<size_t>(1, end));
+  const double peak = *top;
+
+  if (peak <= 0.0)
+    return m;
+
+  // The first frame near the peak, so a held level with a little ripple on it
+  // counts from where it arrived.
+  size_t peakAt = (size_t)(top - env.begin());
+
+  for (size_t k = 0; k <= peakAt; ++k)
+    if (env[k] >= 0.97 * peak) {
+      peakAt = k;
+      break;
+    }
+
+  // The fall from the peak to the key-off, or to the end.
+  if (end > peakAt + 3) {
+    std::vector<double> t, db;
+
+    for (size_t k = peakAt; k < end; ++k) {
+      t.push_back((double)(k - peakAt) * hop);
+      db.push_back(toDb(env[k] / peak));
+    }
+
+    if (t.back() >= 0.02)
+      m.decay = fitDecay(t, db, true);
+
+    // A level within a decibel of the peak is a held one, with the ripple a
+    // little noise or a neighbour leaves on it.
+    if (m.decay.sustain >= std::pow(10.0, -1.0 / 20.0)) {
+      m.decay.sustain = 1.0;
+      m.decay.decay = 0.6;
+    }
+  }
+
+  m.level = peak * std::pow(10.0, m.decay.offsetDb / 20.0);
+
+  // The attack is linear, so its middle sits halfway up, and a centred window
+  // spreads it evenly about that middle. The shares are of the fitted peak.
+  const double reference = std::min(m.level, peak);
+  const double t10 = crossingBefore(env, peakAt, 0.1 * reference, hop);
+  const double t50 = crossingBefore(env, peakAt, 0.5 * reference, hop);
+  const double t90 = crossingBefore(env, peakAt, 0.9 * reference, hop);
+
+  if (t10 >= 0.0 && t50 >= 0.0 && t90 >= 0.0) {
+    m.attack = attackFromRise(t90 - t10, smoothing);
+    m.rampStart = std::max(0.0, t50 - 0.5 * m.attack);
+  } else {
+    m.attack = kShortestAttack;
+    m.rampStart = 0.0;
+  }
+
+  if (keyOffFrame >= 0 && (size_t)keyOffFrame + 3 < env.size()) {
+    std::vector<double> t, db;
+
+    for (size_t k = (size_t)keyOffFrame; k < env.size(); ++k) {
+      t.push_back((double)(k - (size_t)keyOffFrame) * hop);
+      db.push_back(toDb(env[k] / m.level));
+    }
+
+    const double slope = fitReleaseSlope(t, db, 0, db.front());
+
+    if (slope < 0.0) {
+      m.release =
+          std::clamp(-kTimeDecibels / slope, kShortestDecay, kLongestDecay);
+      m.hasRelease = true;
+    }
+  }
+
+  return m;
+}
+
+/// The noise channel's two mixes for a colour. See Voice::renderNoise.
+void colourMixes(double colour, double &low, double &high) noexcept {
+  low = colour < 0.5 ? 1.0 : 1.0 - (colour - 0.5) * 2.0;
+  high = colour < 0.5 ? colour * 2.0 : 1.0;
+}
+
+/// The power the noise channel puts out at `hz` at full level, as a share of
+/// the power of each sample: uniform noise, -1 to 1, so a third, tilted by
+/// COLOUR between the two halves of a one-pole split at 1 kHz.
+double noisePower(double hz, double colour, double sampleRate) noexcept {
+  const double a = 1.0 - std::exp(-kTwoPi * kNoiseTiltHz / sampleRate);
+  const double w = kTwoPi * hz / sampleRate;
+  const Complex lowpass =
+      a / (1.0 - (1.0 - a) * Complex(std::cos(w), -std::sin(w)));
+
+  double low = 0.0, high = 0.0;
+  colourMixes(colour, low, high);
+
+  return std::norm(low * lowpass + high * (1.0 - lowpass)) / 3.0;
+}
+
+/// The noise channel's RMS at full level for a colour, across the band.
+double noiseRms(double colour, double sampleRate) noexcept {
+  constexpr int points = 2048;
+  double sum = 0.0;
+
+  for (int k = 0; k < points; ++k)
+    sum += noisePower(((double)k + 0.5) / (double)points * 0.5 * sampleRate,
+                      colour, sampleRate);
+
+  return std::sqrt(sum / (double)points);
+}
+
+/// The 4-term Blackman-Harris window, whose sidelobes sit below -92 dB, so a
+/// point between two partials reads the noise there and not their skirts.
+std::vector<double> blackmanHarris(int length) {
+  std::vector<double> w((size_t)length);
+
+  for (int i = 0; i < length; ++i) {
+    const double t = kTwoPi * (double)i / (double)(length - 1);
+    w[(size_t)i] = 0.35875 - 0.48829 * std::cos(t) +
+                   0.14128 * std::cos(2.0 * t) - 0.01168 * std::cos(3.0 * t);
+  }
+
+  return w;
+}
+
+/// The noise, read in the gaps between the partials.
+struct NoiseReading {
+  /// The noise's level over time, in the units of the recording, as the
+  /// channel's fader times its envelope.
+  std::vector<double> envelope;
+  double hopSeconds = 0.0;
+  /// The window's length, as the Hann window that spreads an attack as much.
+  double smoothing = 0.0;
+  double colour = 0.5;
+};
+
+/// Short spectra of the recording, each read at the points halfway between
+/// neighbouring partials and above the top one. The partials sit far down
+/// the window's sidelobes there, so what is read is the noise. Its colour is
+/// the one whose shape fits the body of the note best, and its level in each
+/// spectrum is the mean of what is read over what that colour puts out.
+///
+/// @param settled  the sample the onset has passed by
+/// @param last     the sample the recording ends at, before its padding
+NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
+                       const std::array<double, kNumHarmonics> &partialHz,
+                       double topHz, double settledSeconds, int last) {
+  NoiseReading reading;
+  const int n = (int)x.size();
+
+  // Twelve of the narrowest spacing, which leaves every gap point six bins
+  // from a partial, well clear of the window's main lobe.
+  double spacing = partialHz[0];
+
+  for (int h = 1; h < kNumHarmonics; ++h)
+    spacing =
+        std::min(spacing, partialHz[(size_t)h] - partialHz[(size_t)h - 1]);
+
+  spacing = std::max(spacing, 1.0);
+
+  const int length =
+      std::clamp((int)std::lround(12.0 * sampleRate / spacing), 64, 1 << 16);
+  size_t size = 1;
+
+  while (size < (size_t)length * 2)
+    size <<= 1;
+
+  const auto window = blackmanHarris(length);
+  double windowPower = 0.0;
+
+  for (const double w : window)
+    windowPower += w * w;
+
+  // The points: halfway between each pair of partials, then on above the top
+  // one at the same spacing.
+  std::vector<double> points;
+
+  for (int h = 1; h < kNumHarmonics; ++h) {
+    const double mid = 0.5 * (partialHz[(size_t)h - 1] + partialHz[(size_t)h]);
+
+    if (mid < topHz)
+      points.push_back(mid);
+  }
+
+  {
+    const double step =
+        partialHz[kNumHarmonics - 1] - partialHz[kNumHarmonics - 2];
+
+    for (double f = partialHz[kNumHarmonics - 1] + 0.5 * step; f < topHz;
+         f += std::max(step, 50.0))
+      points.push_back(f);
+  }
+
+  if (points.empty())
+    return reading;
+
+  const double binHz = sampleRate / (double)size;
+  const int hop = std::max(1, length / 4);
+  const int frames = n / hop + 1;
+
+  reading.hopSeconds = (double)hop / sampleRate;
+  reading.smoothing = 0.75 * (double)length / sampleRate;
+
+  // What each spectrum reads at each point, as a share of each sample's power.
+  std::vector<std::vector<double>> read((size_t)frames,
+                                        std::vector<double>(points.size()));
+  std::vector<Complex> spectrum(size);
+
+  for (int f = 0; f < frames; ++f) {
+    std::fill(spectrum.begin(), spectrum.end(), Complex(0.0, 0.0));
+    const int from = f * hop - length / 2;
+
+    for (int i = 0; i < length; ++i) {
+      const int at = from + i;
+
+      if (at >= 0 && at < n)
+        spectrum[(size_t)i] =
+            Complex((double)x[(size_t)at] * window[(size_t)i], 0.0);
+    }
+
+    fft(spectrum);
+
+    for (size_t j = 0; j < points.size(); ++j) {
+      const auto bin = (size_t)std::lround(points[j] / binHz);
+      double sum = 0.0;
+      int count = 0;
+
+      for (size_t k = bin > 0 ? bin - 1 : 0; k <= bin + 1 && k < size / 2;
+           ++k) {
+        sum += std::norm(spectrum[k]);
+        ++count;
+      }
+
+      read[(size_t)f][j] = sum / (double)std::max(1, count) / windowPower;
+    }
+  }
+
+  // Only spectra whose window lies wholly after the onset and before the end
+  // of the recording read the noise: one that takes in either reads the
+  // skirts of a partial starting or stopping. The rest are held to the
+  // nearest one that does.
+  const auto firstClean = std::min(
+      frames - 1,
+      (int)std::ceil((settledSeconds * sampleRate + 0.5 * length) / hop));
+  const auto lastClean = std::max(
+      firstClean, (int)std::floor(((double)last - 0.5 * length) / hop));
+
+  std::vector<double> loudness((size_t)frames, 0.0);
+
+  for (int f = firstClean; f <= std::min(lastClean, frames - 1); ++f)
+    for (const double v : read[(size_t)f])
+      loudness[(size_t)f] += v;
+
+  const double loudest = *std::max_element(loudness.begin(), loudness.end());
+
+  if (loudest <= 0.0)
+    return reading;
+
+  std::vector<double> body(points.size(), 0.0);
+  int bodyFrames = 0;
+
+  for (int f = firstClean; f <= std::min(lastClean, frames - 1); ++f)
+    if (loudness[(size_t)f] >= 0.1 * loudest) {
+      for (size_t j = 0; j < points.size(); ++j)
+        body[j] += read[(size_t)f][j];
+
+      ++bodyFrames;
+    }
+
+  for (auto &v : body)
+    v /= (double)std::max(1, bodyFrames);
+
+  // The colour: the shape that leaves the least spread in decibels.
+  double bestSpread = std::numeric_limits<double>::max();
+
+  for (int c = 0; c <= 100; ++c) {
+    const double colour = (double)c / 100.0;
+    double sum = 0.0, sumSquares = 0.0;
+
+    for (size_t j = 0; j < points.size(); ++j) {
+      const double d = std::log(std::max(body[j], 1.0e-30)) -
+                       std::log(noisePower(points[j], colour, sampleRate));
+      sum += d;
+      sumSquares += d * d;
+    }
+
+    const double mean = sum / (double)points.size();
+    const double spread = sumSquares / (double)points.size() - mean * mean;
+
+    if (spread < bestSpread) {
+      bestSpread = spread;
+      reading.colour = colour;
+    }
+  }
+
+  std::vector<double> shape(points.size());
+
+  for (size_t j = 0; j < points.size(); ++j)
+    shape[j] = noisePower(points[j], reading.colour, sampleRate);
+
+  reading.envelope.assign((size_t)frames, 0.0);
+
+  for (int f = 0; f < frames; ++f) {
+    double sum = 0.0;
+
+    for (size_t j = 0; j < points.size(); ++j)
+      sum += read[(size_t)f][j] / shape[j];
+
+    reading.envelope[(size_t)f] = std::sqrt(sum / (double)points.size());
+  }
+
+  const auto lastFrame = std::min(lastClean, frames - 1);
+
+  for (int f = 0; f < firstClean; ++f)
+    reading.envelope[(size_t)f] = std::min(
+        reading.envelope[(size_t)f], reading.envelope[(size_t)firstClean]);
+
+  for (int f = lastFrame + 1; f < frames; ++f)
+    reading.envelope[(size_t)f] = std::min(reading.envelope[(size_t)f],
+                                           reading.envelope[(size_t)lastFrame]);
+
+  return reading;
+}
+
+/// A recording tuned in on one frequency, read through a centred Hann window
+/// at any sample. A Hann window is a box less half of two boxes turned a
+/// cycle of the window either way, so it is three running sums, and any
+/// reading costs the same however long the window is.
+class TunedIn {
+public:
+  explicit TunedIn(const std::vector<float> &signal)
+      : x(signal), plain(signal.size() + 1), up(signal.size() + 1),
+        down(signal.size() + 1) {}
+
+  void tune(double omega, int windowLength) {
+    length = std::max(2, windowLength);
+    turn = kTwoPi / (double)length;
+
+    plain[0] = up[0] = down[0] = Complex(0.0, 0.0);
+
+    for (size_t i = 0; i < x.size(); ++i) {
+      const double phase = std::fmod(omega * (double)i, kTwoPi);
+      const Complex d =
+          (double)x[i] * Complex(std::cos(phase), -std::sin(phase));
+      const double a = std::fmod(turn * (double)i, kTwoPi);
+      const Complex rotation(std::cos(a), std::sin(a));
+
+      plain[i + 1] = plain[i] + d;
+      up[i + 1] = up[i] + d * rotation;
+      down[i + 1] = down[i] + d * std::conj(rotation);
+    }
+  }
+
+  /// The windowed mean around sample `i`, half the partial's amplitude.
+  Complex at(int i) const {
+    const int n = (int)x.size();
+    const int from = std::max(0, i - length / 2);
+    const int to = std::min(n, from + length);
+    const int start = std::max(0, to - length);
+
+    const double a = std::fmod(turn * (double)start, kTwoPi);
+    const Complex back(std::cos(a), -std::sin(a));
+    const Complex box = plain[(size_t)to] - plain[(size_t)start];
+    const Complex turned =
+        0.5 * (back * (up[(size_t)to] - up[(size_t)start]) +
+               std::conj(back) * (down[(size_t)to] - down[(size_t)start]));
+
+    // The window's weights are half the box less half the turned ones, and
+    // sum to half its length.
+    return (0.5 * box - 0.5 * turned) / (0.5 * (double)length);
+  }
+
+private:
+  const std::vector<float> &x;
+  std::vector<Complex> plain, up, down;
+  int length = 2;
+  double turn = 0.0;
+};
+
+} // namespace
+
+Result analyse(const std::vector<float> &input, double sampleRate) {
+  Result result;
+
+  if (sampleRate <= 0.0 || input.size() < (size_t)(0.05 * sampleRate)) {
+    result.outcome = Outcome::TooShort;
+    return result;
+  }
+
+  const auto count =
+      std::min(input.size(), (size_t)(kLongestSeconds * sampleRate));
+
+  // With silence either side, so the windows that read the envelopes stay
+  // centred on a note that starts at the very first sample. Any DC is left
+  // in: every window that reads a partial is a whole number of its cycles
+  // long, which cancels it, and the noise is read without it.
+  const auto pad = (size_t)(kPadSeconds * sampleRate);
+  const int n = (int)(count + 2 * pad);
+  std::vector<float> x((size_t)n, 0.0f);
+  double peakAbs = 0.0;
+
+  for (size_t i = 0; i < count; ++i) {
+    x[pad + i] = input[i];
+    peakAbs = std::max(peakAbs, std::abs((double)x[pad + i]));
+  }
+
+  if (peakAbs < 1.0e-4) {
+    result.outcome = Outcome::Silent;
+    return result;
+  }
+
+  // Where the sound is loudest, over 10 ms windows, so the pitch is read from
+  // the body of the note.
+  const int hop = std::max(1, (int)std::lround(kHopSeconds * sampleRate));
+  const double hopSeconds = (double)hop / sampleRate;
+  const int frames = n / hop;
+
+  int loudestAt = 0;
+  {
+    const int window = std::max(hop, (int)(0.01 * sampleRate));
+    double bestPower = -1.0;
+
+    for (int f = 0; f < frames; ++f) {
+      const int from = f * hop;
+      const int to = std::min(n, from + window);
+      double power = 0.0;
+
+      for (int i = from; i < to; ++i)
+        power += (double)x[(size_t)i] * (double)x[(size_t)i];
+
+      if (power > bestPower) {
+        bestPower = power;
+        loudestAt = from;
+      }
+    }
+  }
+
+  // The steady part: from just after the loudest point, or from earlier when
+  // that leaves too little.
+  const int wantedPitchLength = (int)(3.0 * sampleRate / kLowestHz);
+  int steadyFrom = std::min(loudestAt + (int)(0.02 * sampleRate), n - 1);
+
+  if (n - steadyFrom < wantedPitchLength)
+    steadyFrom = std::max(0, n - wantedPitchLength);
+
+  const double guess =
+      findPitch(x.data() + steadyFrom, n - steadyFrom, sampleRate);
+
+  if (guess <= 0.0) {
+    result.outcome = Outcome::NoPitch;
+    return result;
+  }
+
+  // ---- where the partials sit ---------------------------------------------
+  // A Hann-windowed spectrum of up to a second of the steady part, padded four
+  // times over, read peak by peak from the bottom up. Each one is looked for
+  // where the series so far puts it.
+  const int steadyLength =
+      std::min(n - steadyFrom, (int)std::lround(1.0 * sampleRate));
+
+  size_t size = 1;
+
+  while (size < (size_t)steadyLength * 4)
+    size <<= 1;
+
+  std::vector<Complex> spectrum(size, Complex(0.0, 0.0));
+
+  for (int i = 0; i < steadyLength; ++i) {
+    const double w =
+        0.5 - 0.5 * std::cos(kTwoPi * (double)i / (double)(steadyLength - 1));
+    spectrum[(size_t)i] = Complex((double)x[(size_t)(steadyFrom + i)] * w, 0.0);
+  }
+
+  fft(spectrum);
+
+  const double binHz = sampleRate / (double)size;
+  std::vector<double> magnitude(size / 2);
+
+  for (size_t k = 0; k < size / 2; ++k)
+    magnitude[k] = std::abs(spectrum[k]);
+
+  const double topHz = 0.45 * sampleRate;
+  std::vector<Peak> peaks;
+  std::array<double, kNumHarmonics> partialHz{};
+  std::array<bool, kNumHarmonics> found{};
+
+  SeriesFit series;
+  series.fundamentalHz = guess;
+
+  double strongest = 0.0;
+
+  for (int h = 1; h <= kNumHarmonics; ++h) {
+    const double nh = (double)h;
+    const double expected =
+        nh * series.fundamentalHz *
+        std::sqrt(std::max(1.0e-9,
+                           1.0 + stiffnessFor(series.stretchCents) * nh * nh));
+
+    partialHz[(size_t)h - 1] = expected;
+
+    if (expected >= topHz)
+      continue;
+
+    const double reach = 0.25 * series.fundamentalHz;
+    const auto lo = (size_t)std::max(1.0, (expected - reach) / binHz);
+    const auto hi =
+        std::min(magnitude.size() - 2, (size_t)((expected + reach) / binHz));
+
+    if (hi <= lo + 2)
+      continue;
+
+    size_t at = lo;
+
+    for (size_t k = lo; k <= hi; ++k)
+      if (magnitude[k] > magnitude[at])
+        at = k;
+
+    // A peak at either end of the range is the slope of a neighbour.
+    if (at == lo || at == hi || magnitude[at] <= 0.0)
+      continue;
+
+    // And one that hardly stands above the median around it is noise.
+    {
+      std::vector<double> around(magnitude.begin() + (long)lo,
+                                 magnitude.begin() + (long)hi + 1);
+      std::nth_element(around.begin(), around.begin() + (long)around.size() / 2,
+                       around.end());
+
+      if (toDb(magnitude[at] / std::max(1.0e-300, around[around.size() / 2])) <
+          kProminenceDb)
+        continue;
+    }
+
+    const double a = std::log(std::max(1.0e-300, magnitude[at - 1]));
+    const double b = std::log(magnitude[at]);
+    const double c = std::log(std::max(1.0e-300, magnitude[at + 1]));
+    const double denominator = a - 2.0 * b + c;
+    const double offset =
+        std::abs(denominator) > 1.0e-12
+            ? std::clamp(0.5 * (a - c) / denominator, -0.5, 0.5)
+            : 0.0;
+
+    const double hz = ((double)at + offset) * binHz;
+    const double strength = magnitude[at];
+
+    strongest = std::max(strongest, strength);
+
+    if (strength < strongest * std::pow(10.0, kQuietestPartialDb / 20.0))
+      continue;
+
+    peaks.push_back({h, hz, strength});
+    partialHz[(size_t)h - 1] = hz;
+    found[(size_t)h - 1] = true;
+
+    series = fitSeries(peaks, peaks.size() >= 4);
+  }
+
+  if (peaks.empty()) {
+    result.outcome = Outcome::NoPitch;
+    return result;
+  }
+
+  result.fundamentalHz = series.fundamentalHz;
+
+  // Half a cent on the top partial is the plain harmonic series.
+  result.stretchCents =
+      std::abs(series.stretchCents) < 0.5
+          ? 0.0f
+          : (float)(std::round(series.stretchCents * 10.0) / 10.0);
+
+  // The partials not found sit where the fit puts them.
+  for (int h = 1; h <= kNumHarmonics; ++h)
+    if (!found[(size_t)h - 1]) {
+      const double nh = (double)h;
+      partialHz[(size_t)h - 1] =
+          nh * series.fundamentalHz *
+          std::sqrt(std::max(1.0e-9, 1.0 + stiffnessFor(series.stretchCents) *
+                                               nh * nh));
+    }
+
+  // ---- each partial over time ---------------------------------------------
+  // Tuned in on its own frequency and read through a Hann window three of its
+  // spacings long. That puts the neighbours in the window's sidelobes, where
+  // they stay far down even while they ramp, and even on a stretched series,
+  // whose spacing grows up the series.
+  std::array<std::vector<double>, kNumHarmonics> envelopes{};
+  std::array<double, kNumHarmonics> smoothing{};
+  std::array<int, kNumHarmonics> lengths{};
+  TunedIn tuned(x);
+
+  for (int h = 1; h <= kNumHarmonics; ++h) {
+    const double hz = partialHz[(size_t)h - 1];
+
+    if (hz >= topHz)
+      continue;
+
+    const double below = h > 1 ? partialHz[(size_t)h - 2] : 0.0;
+    const double above =
+        h < kNumHarmonics ? partialHz[(size_t)h] : 2.0 * hz - below;
+    const double spacing =
+        h > 1 ? 0.5 * (above - below) : std::max(above - hz, hz);
+    const int length = std::max(
+        8, (int)std::lround(3.0 * sampleRate / std::max(1.0, spacing)));
+    lengths[(size_t)h - 1] = length;
+    smoothing[(size_t)h - 1] = (double)length / sampleRate;
+
+    tuned.tune(kTwoPi * hz / sampleRate, length);
+
+    auto &env = envelopes[(size_t)h - 1];
+    env.assign((size_t)frames, 0.0);
+
+    for (int f = 0; f < frames; ++f)
+      env[(size_t)f] = 2.0 * std::abs(tuned.at(f * hop));
+  }
+
+  // ---- the key-off ----------------------------------------------------------
+  // From the whole note: the sum of the partials' power.
+  std::vector<double> total((size_t)frames, 0.0);
+
+  for (int h = 0; h < kNumHarmonics; ++h)
+    if (found[(size_t)h])
+      for (size_t f = 0; f < envelopes[(size_t)h].size(); ++f)
+        total[f] += envelopes[(size_t)h][f] * envelopes[(size_t)h][f];
+
+  for (auto &v : total)
+    v = std::sqrt(v);
+
+  int keyOffFrame = -1;
+  {
+    const auto top = std::max_element(total.begin(), total.end());
+    const auto peakAt = (size_t)(top - total.begin());
+
+    if (*top > 0.0) {
+      std::vector<double> t, db;
+
+      for (size_t f = peakAt; f < total.size(); ++f) {
+        t.push_back((double)(f - peakAt) * hopSeconds);
+        db.push_back(toDb(total[f] / *top));
+      }
+
+      const int at = findKeyOff(t, db, hopSeconds);
+
+      if (at >= 0)
+        keyOffFrame = (int)peakAt + at;
+    }
+  }
+
+  // ---- the envelopes --------------------------------------------------------
+  std::array<Measured, kNumHarmonics> measured{};
+  double loudest = 0.0;
+
+  for (int h = 0; h < kNumHarmonics; ++h) {
+    if (envelopes[(size_t)h].empty())
+      continue;
+
+    measured[(size_t)h] = measure(envelopes[(size_t)h], hopSeconds,
+                                  smoothing[(size_t)h], keyOffFrame);
+
+    if (found[(size_t)h])
+      loudest = std::max(loudest, measured[(size_t)h].level);
+  }
+
+  if (loudest <= 0.0) {
+    result.outcome = Outcome::Silent;
+    return result;
+  }
+
+  // The start of the note is the earliest ramp among the partials that carry
+  // it, within 30 dB of the loudest, so a faint one read early from the floor
+  // does not move it.
+  double noteStart = std::numeric_limits<double>::max();
+  double longestAttack = 0.0;
+
+  for (int h = 0; h < kNumHarmonics; ++h)
+    if (found[(size_t)h] &&
+        measured[(size_t)h].level >= loudest * std::pow(10.0, -30.0 / 20.0)) {
+      noteStart = std::min(noteStart, measured[(size_t)h].rampStart);
+      longestAttack = std::max(longestAttack, measured[(size_t)h].attack);
+    }
+
+  // ---- the noise
+  // ------------------------------------------------------------- Through the
+  // onset the gaps between the partials catch the skirts of their onsets, which
+  // the channels make again, so the noise is read once the partials have
+  // arrived. Noise that is only a burst at the very start is lost with it.
+  auto noiseReading = readNoise(x, sampleRate, partialHz, topHz,
+                                noteStart + longestAttack, (int)(pad + count));
+  Measured noise;
+
+  if (!noiseReading.envelope.empty()) {
+    auto &env = noiseReading.envelope;
+
+    const int keyOff = keyOffFrame >= 0
+                           ? (int)std::lround((double)keyOffFrame * hopSeconds /
+                                              noiseReading.hopSeconds)
+                           : -1;
+
+    noise =
+        measure(env, noiseReading.hopSeconds, noiseReading.smoothing, keyOff);
+  }
+
+  const auto place = [&](const Measured &m, Channel &c, double level,
+                         double window) {
+    c.level = (float)level;
+    c.delay = (float)std::clamp(m.rampStart - noteStart, 0.0, kLongestDelay);
+
+    // Inside half a window the onsets of the partials run into each other,
+    // so a delay that short cannot be told from the start of the note.
+    if (c.delay < 0.5f * (float)window)
+      c.delay = 0.0f;
+
+    c.attack = (float)m.attack;
+    c.decay = (float)m.decay.decay;
+    c.sustain = (float)std::clamp(m.decay.sustain, 0.0, 1.0);
+
+    if (m.hasRelease)
+      c.release = (float)m.release;
+  };
+
+  for (int h = 0; h < kNumHarmonics; ++h) {
+    const auto &m = measured[(size_t)h];
+
+    // Only a partial the spectrum shows. Any other envelope is what the
+    // onset and the noise leave at that frequency.
+    if (!found[(size_t)h] ||
+        m.level < loudest * std::pow(10.0, kQuietestPartialDb / 20.0))
+      continue;
+
+    place(m, result.partials[(size_t)h], m.level / loudest,
+          smoothing[(size_t)h]);
+  }
+
+  // The noise in the units the partials are in: the fader is what the
+  // reading gives at the envelope's peak, over the loudest partial. It is
+  // left off unless its RMS comes within kQuietestNoiseDb of that partial's.
+  if (noise.level > 0.0) {
+    const double rms = noise.level * noiseRms(noiseReading.colour, sampleRate);
+    const double againstPartials = rms / (loudest / std::sqrt(2.0));
+
+    if (toDb(againstPartials) >= kQuietestNoiseDb) {
+      place(noise, result.noise, noise.level / loudest, noiseReading.smoothing);
+      result.noiseColour = (float)noiseReading.colour;
+    }
+  }
+
+  // A fader stops at one, so noise louder than that takes everything down
+  // with it.
+  if (result.noise.level > 1.0f) {
+    const float scale = 1.0f / result.noise.level;
+
+    for (auto &p : result.partials)
+      p.level *= scale;
+
+    result.noise.level = 1.0f;
+  }
+
+  result.keyOffFound = keyOffFrame >= 0;
+
+  if (result.keyOffFound)
+    result.keyOffSeconds =
+        std::max(0.0, (double)keyOffFrame * hopSeconds - noteStart);
+
+  result.outcome = Outcome::Made;
+  return result;
+}
+
+} // namespace ovt::resynthesis
