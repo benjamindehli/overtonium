@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "Presets.h"
 #include "Scala.h"
@@ -646,6 +647,7 @@ OvertoniumEditor::OvertoniumEditor(OvertoniumProcessor &p)
   topBar.scaleName = [this] { return plugin().scaleName(); };
   tuningBar.scaleName = [this] { return plugin().scaleName(); };
   tuningBar.scaleTable = [this] { return plugin().scaleTable(); };
+  topBar.onMakeFromRecording = [this] { chooseRecording(); };
   topBar.onLoadScale = [this] { chooseScaleFile(); };
   tuningBar.onLoadScale = [this] { chooseScaleFile(); };
   topBar.mtsStatus = [this] { return mtsStatus(); };
@@ -1528,6 +1530,69 @@ void OvertoniumEditor::chooseScaleFile() {
                                 self->complain("Could not load that Scala file",
                                                error);
                             });
+}
+
+void OvertoniumEditor::chooseRecording() {
+  // One at a time. A second pick while the first is measured would only be
+  // overwritten by it.
+  if (recordingMeasurement.isBusy())
+    return;
+
+  recordingChooser = std::make_unique<juce::FileChooser>(
+      "Make a preset from a recording", juce::File(),
+      ovt::recording::kFilePatterns);
+
+  // A SafePointer, since the window can close while the chooser is open, or
+  // before the measurement comes back.
+  juce::Component::SafePointer<OvertoniumEditor> self(this);
+
+  recordingChooser->launchAsync(
+      juce::FileBrowserComponent::openMode |
+          juce::FileBrowserComponent::canSelectFiles,
+      [self](const juce::FileChooser &chooser) {
+        if (self == nullptr)
+          return;
+
+        const auto file = chooser.getResult();
+
+        if (file == juce::File())
+          return;
+
+        std::vector<float> samples;
+        double sampleRate = 0.0;
+        const auto error = ovt::recording::read(file, samples, sampleRate);
+
+        if (error.isNotEmpty())
+          return self->complain("Could not make a preset from that recording",
+                                error);
+
+        const auto name = file.getFileNameWithoutExtension();
+        const auto fileName = file.getFileName();
+
+        self->recordingMeasurement.start(
+            std::move(samples), sampleRate,
+            [self, name, fileName](const ovt::resynthesis::Result &result) {
+              if (self == nullptr)
+                return;
+
+              if (result.outcome != ovt::resynthesis::Outcome::Made)
+                return self->complain(
+                    "Could not make a preset from that recording",
+                    ovt::recording::explain(result.outcome, fileName));
+
+              self->useRecording(result, name);
+            });
+      });
+}
+
+void OvertoniumEditor::useRecording(const ovt::resynthesis::Result &result,
+                                    const juce::String &name) {
+  plugin().recordEdit("Make a preset from a recording", [this, &result] {
+    presets::fromRecording(plugin().apvts, result);
+  });
+
+  // Shown by the file's name until it is saved under one of its own.
+  setPresetName(presets::sanitiseName(name));
 }
 
 ovt::ui::settings::MtsStatus OvertoniumEditor::mtsStatus() const {

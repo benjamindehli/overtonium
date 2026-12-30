@@ -74,6 +74,9 @@ public:
   std::function<void(int)> onPresetChosen;
   std::function<void(juce::File)> onUserPresetChosen;
   std::function<void(juce::String)> onSaveUserPreset;
+  /// "Make a preset from a recording...", which the editor answers with a
+  /// file chooser.
+  std::function<void()> onMakeFromRecording;
   std::function<void()> onCopyFactoryCode;
   std::function<void(float)> onZoomChanged;
 

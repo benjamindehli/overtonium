@@ -819,6 +819,7 @@ juce::PopupMenu TopBar::buildPresetMenu() {
 
   m.addSeparator();
   m.addItem(1, "Save preset...");
+  m.addItem(4, "Make a preset from a recording...");
   m.addItem(2, "Open the preset folder");
   // Puts C++ on the clipboard for pasting into Presets.cpp. Only in builds
   // with OVERTONIUM_PRESET_AUTHORING. See CMakeLists.
@@ -849,6 +850,13 @@ void TopBar::showPresetMenu() {
                     if (result == 3) {
                       if (onCopyFactoryCode)
                         onCopyFactoryCode();
+
+                      return;
+                    }
+
+                    if (result == 4) {
+                      if (onMakeFromRecording)
+                        onMakeFromRecording();
 
                       return;
                     }

@@ -10,6 +10,7 @@
 #include "ChannelCopy.h"
 #include "ComputerKeys.h"
 #include "PluginProcessor.h"
+#include "Recording.h"
 #include "UI/ChannelStrip.h"
 #include "UI/KeyboardBar.h"
 #include "UI/KeyboardFocus.h"
@@ -425,6 +426,21 @@ private:
   /// Kept while it is open, since an asynchronous chooser closes when it is
   /// deleted.
   std::unique_ptr<juce::FileChooser> scaleChooser;
+
+  /// Opens the file chooser for "Make a preset from a recording...", reads
+  /// what is picked and measures it.
+  void chooseRecording();
+
+  /// Sets the channels from what a recording measured, as one undo step, or
+  /// says why it gave nothing.
+  void useRecording(const ovt::resynthesis::Result &, const juce::String &name);
+
+  std::unique_ptr<juce::FileChooser> recordingChooser;
+
+  /// Measures the recording off the message thread. Its thread reads only its
+  /// own copy of the samples, and what it makes comes back through the
+  /// message thread, so nothing else here is touched from it.
+  ovt::recording::Measurement recordingMeasurement;
 
   /// Which strips a drag from this one would reach, and by how much. Zero marks
   /// a strip the scope leaves out.

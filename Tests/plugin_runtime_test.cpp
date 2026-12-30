@@ -31,6 +31,7 @@
 #include "PluginParameters.h"
 #include "PluginProcessor.h"
 #include "Presets.h"
+#include "Recording.h"
 #include "Scala.h"
 #include "UI/ChannelMenu.h"
 #include "UI/ChannelStrip.h"
@@ -6933,9 +6934,12 @@ void testPresetMenuGroups(OvertoniumProcessor &p) {
         saved = *item.subMenu;
     }
 
-    // Factory, Saved, and the two actions. The authoring build adds a third,
-    // which is why this is a ceiling.
-    check(top.size() <= 5, "the top level stays short (" +
+    // Factory, Saved, and the three actions. The authoring build adds a
+    // fourth, which is why this is a ceiling.
+    check(std::find(top.begin(), top.end(),
+                    "Make a preset from a recording...") != top.end(),
+          "the menu offers to make a preset from a recording");
+    check(top.size() <= 6, "the top level stays short (" +
                                std::to_string(top.size()) + " entries)");
     check(!top.empty() && top[0] == "Factory",
           "the factory list is one entry, not twenty-six");
@@ -19117,6 +19121,149 @@ void testANoticeCanReplaceItself() {
   check(said == "aaaaa second ", "and its own answer runs (" + said + ")");
 }
 
+// -----------------------------------------------------------------------------
+// "Make a preset from a recording...": a file on disk, read, measured and set
+// as one undo step, with what it leaves alone left alone.
+// -----------------------------------------------------------------------------
+void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
+  section("Making a preset from a recording");
+
+  const auto plain = [&p](const juce::String &id) {
+    auto *param = p.apvts.getParameter(id);
+    return param->convertFrom0to1(param->getValue());
+  };
+
+  const auto set = [&p](const juce::String &id, float value) {
+    auto *param = p.apvts.getParameter(id);
+    param->setValueNotifyingHost(param->convertTo0to1(value));
+  };
+
+  const auto decibels = [](float gain) {
+    return 20.0f * std::log10(std::max(gain, 1.0e-9f));
+  };
+
+  // A held G3 in stereo, six harmonics each half the one below, faded in
+  // over 10 ms, written as a 24-bit WAV.
+  constexpr double sr = 44100.0;
+  constexpr int length = (int)(1.5 * sr);
+  const double f0 = 196.0;
+  juce::AudioBuffer<float> sound(2, length);
+
+  for (int i = 0; i < length; ++i) {
+    const double t = (double)i / sr;
+    double v = 0.0;
+
+    for (int h = 1; h <= 6; ++h)
+      v +=
+          0.4 * std::pow(0.5, h - 1) * std::sin(6.283185307179586 * f0 * h * t);
+
+    v *= std::min(1.0, t / 0.01);
+    sound.setSample(0, i, (float)v);
+    sound.setSample(1, i, (float)v);
+  }
+
+  const auto file =
+      juce::File::getSpecialLocation(juce::File::tempDirectory)
+          .getNonexistentChildFile("Overtonium test note", ".wav");
+  {
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> stream(file.createOutputStream());
+    auto writer = wav.createWriterFor(stream, juce::AudioFormatWriterOptions{}
+                                                  .withSampleRate(sr)
+                                                  .withNumChannels(2)
+                                                  .withBitsPerSample(24));
+    check(writer != nullptr, "the test note is written");
+
+    if (writer != nullptr)
+      writer->writeFromAudioSampleBuffer(sound, 0, length);
+  }
+
+  std::vector<float> samples;
+  double rate = 0.0;
+  const auto error = ovt::recording::read(file, samples, rate);
+
+  check(error.isEmpty(), "a WAV file is read (" + error.toStdString() + ")");
+  check(ovt::exactly(rate, sr) && (int)samples.size() == length,
+        "at its own rate, to its end, as one channel");
+
+  const auto result = ovt::resynthesis::analyse(samples, rate);
+  check(result.outcome == ovt::resynthesis::Outcome::Made,
+        "the note is measured");
+
+  // A patch with things the recording must replace, and one it must not.
+  p.applyFactoryPreset(presetIndex("Init"));
+  set(ovt::params::characterId, (float)(int)ovt::Character::Fm);
+  set(ovt::params::oscParamId(ovt::params::velSuffix, 2), 0.7f);
+  set(ovt::params::oscParamId(ovt::params::volumeSuffix, 19), 1.0f);
+  set(ovt::params::stretchId, 40.0f);
+  set(ovt::params::echoOnId, 1.0f);
+  p.undo().clearUndoHistory();
+
+  p.recordEdit("Make a preset from a recording",
+               [&p, &result] { ovt::presets::fromRecording(p.apvts, result); });
+
+  const auto level = [&](int h) {
+    return decibels(
+        plain(ovt::params::oscParamId(ovt::params::volumeSuffix, h)));
+  };
+
+  check(std::abs(level(0)) < 0.5f, "the fundamental is the loudest channel");
+  check(std::abs(level(1) + 6.02f) < 0.5f,
+        "the second harmonic sits 6 dB under it (" + std::to_string(level(1)) +
+            " dB)");
+  check(std::abs(level(5) + 30.1f) < 1.0f,
+        "and the sixth 30 dB under it (" + std::to_string(level(5)) + " dB)");
+  check(
+      ovt::exactly(
+          plain(ovt::params::oscParamId(ovt::params::volumeSuffix, 19)), 0.0f),
+      "a channel the recording has nothing on goes off");
+  check(juce::roundToInt(plain(ovt::params::characterId)) ==
+            (int)ovt::Character::Pure,
+        "the character goes to Pure");
+  check(ovt::exactly(plain(ovt::params::oscParamId(ovt::params::velSuffix, 2)),
+                     0.0f),
+        "a channel's velocity row goes to nought");
+  check(std::abs(plain(ovt::params::stretchId)) < 1.0f,
+        "STRETCH is measured, harmonic here");
+  check(plain(ovt::params::echoOnId) > 0.5f, "the echo is left as it was");
+  check(plain(ovt::params::oscParamId(ovt::params::sustainSuffix, 0)) > 0.99f,
+        "a held note holds");
+
+  check(p.undo().canUndo() && p.undo().undo(), "it is one step to undo");
+  check(juce::roundToInt(plain(ovt::params::characterId)) ==
+                (int)ovt::Character::Fm &&
+            plain(ovt::params::oscParamId(ovt::params::volumeSuffix, 19)) >
+                0.99f &&
+            std::abs(plain(ovt::params::oscParamId(ovt::params::velSuffix, 2)) -
+                     0.7f) < 0.01f &&
+            std::abs(plain(ovt::params::stretchId) - 40.0f) < 0.5f,
+        "and undoing it puts the patch back");
+  check(!p.undo().canUndo(), "in that one step");
+
+  // What cannot be read says why.
+  check(
+      ovt::recording::read(file.getSiblingFile("Not there.wav"), samples, rate)
+          .contains("cannot be found"),
+      "a missing file says so");
+
+  const auto text = file.getSiblingFile("Overtonium test note.txt");
+  text.replaceWithText("not a sound");
+  check(ovt::recording::read(text, samples, rate).contains("is not a WAV"),
+        "a file of another kind says so");
+
+  check(ovt::recording::explain(ovt::resynthesis::Outcome::NoPitch, "x.wav")
+            .contains("x.wav"),
+        "a recording with no pitch says so, by its name");
+  check(ovt::recording::explain(ovt::resynthesis::Outcome::Made, "x.wav")
+            .isEmpty(),
+        "and one that made settings says nothing");
+
+  file.deleteFile();
+  text.deleteFile();
+  p.applyFactoryPreset(presetIndex("Init"));
+  p.undo().clearUndoHistory();
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -19229,6 +19376,7 @@ int main(int argc, char **argv) {
   testSettingsNamesTheVersion(processor);
   testMachineMenusFollowTheirParameters(processor);
   testPresetMenuGroups(processor);
+  testMakingAPresetFromARecording(processor);
   testPresetsTellTheHostOnlyWhatChanged(processor);
   testShapeButtonFollowsTheParameter(processor);
   testSetEveryChannelTo(processor);

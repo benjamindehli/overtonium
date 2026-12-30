@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginParameters.h"
+#include "dsp/Resynthesis.h"
 
 namespace ovt::presets {
 
@@ -66,6 +67,13 @@ bool load(juce::AudioProcessorValueTreeState &, const juce::File &,
 /// where the defaults are a 1/n spectrum, so a preset states the spectrum it
 /// wants.
 void neutralBase(juce::AudioProcessorValueTreeState &);
+
+/// Sets the channels from what a recording of one note measured, as
+/// resynthesis::applyTo sets the engine: the levels, envelopes, STRETCH and
+/// noise it measured, every other channel control at its plain value, and
+/// the character on Pure. Everything outside the channels stays as it is.
+void fromRecording(juce::AudioProcessorValueTreeState &,
+                   const resynthesis::Result &);
 
 /// The current state written out as the C++ that would add it to Presets.cpp
 /// as a factory preset.
