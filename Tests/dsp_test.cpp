@@ -16910,9 +16910,6 @@ void testResynthesisThumpAndClack() {
             std::to_string(n.swell) + " s, release " +
             std::to_string(n.release) + " s)");
 
-  check(r.noiseString == 0.0f, "plain bursts stay plain noise (string " +
-                                   std::to_string(r.noiseString) + ")");
-
   auto again = resynthesisBase();
   resynthesis::applyTo(r, again);
   check(exactly(again.noise.offLevel, n.offLevel) &&
@@ -17055,11 +17052,11 @@ void testResynthesisVibratoTremolo() {
   }
 }
 
-void testResynthesisStruckClack() {
-  section("Resynthesis: a clack struck through the noise string");
+void testResynthesisPartialKeyOff() {
+  section("Resynthesis: a key-off sound in the partials");
 
-  // A fading note whose key-on knock and key-off clack are the noise channel
-  // struck through its string, as the engine plays it.
+  // A fading note whose lower partials jump back up as the key comes up, as
+  // a damper meeting a string makes them, as the engine plays it.
   constexpr double sr = 48000.0;
   auto p = resynthesisBase();
 
@@ -17068,41 +17065,43 @@ void testResynthesisStruckClack() {
     o.volume = 0.5f / (float)(h + 1);
     o.decay = 3.0f;
     o.sustain = 0.0f;
-    o.release = 0.02f;
-  }
+    o.release = 0.05f;
 
-  p.noise.volume = 0.5f;
-  p.noise.delay = 0.0f;
-  p.noise.attack = 0.0002f;
-  p.noise.decay = 0.004f;
-  p.noise.sustain = 0.0f;
-  p.noise.offLevel = 1.0f;
-  p.noise.swell = 0.002f;
-  p.noise.release = 0.06f;
-  p.noise.stringAmount = 1.0f;
-  p.noise.stringDecay = 0.3f;
-  p.noise.stringDamp = 0.7f;
+    if (h < 4) {
+      o.offLevel = 0.3f;
+      o.swell = 0.01f;
+      o.release = 0.25f;
+    }
+  }
 
   const auto r = resynthesis::analyse(renderNote(p, 52, sr, 2.0, 2.5), sr);
 
   check(r.keyOffFound && within(r.keyOffSeconds, 2.0, 0.02),
         "the key-off is found (" + std::to_string(r.keyOffSeconds) + " s)");
-  check(r.noise.offLevel > 0.0f && r.noise.delay < 0.01f &&
-            r.noise.sustain < 0.01f,
-        "the knock is at the onset and the clack is the key-off stage "
-        "(key-off level " +
-            std::to_string(r.noise.offLevel) + ", delay " +
-            std::to_string(r.noise.delay) + " s, sustain " +
-            std::to_string(r.noise.sustain) + ")");
-  check(r.noiseString > 0.0f, "it is struck through the string (" +
-                                  std::to_string(r.noiseString) + ")");
+
+  for (int h = 0; h < 4; ++h) {
+    const auto &c = r.partials[(size_t)h];
+    check(c.offLevel > 0.0f &&
+              within(decibels(c.offLevel), decibels(0.3), 6.0) &&
+              c.swell < 0.05f,
+          "partial " + std::to_string(h + 1) +
+              " swells at the key-off (key-off level " +
+              std::to_string(decibels(c.offLevel)) + " dB, swell " +
+              std::to_string(c.swell) + " s)");
+  }
+
+  check(r.partials[5].offLevel <= 0.0f,
+        "a partial that only fades has none (" +
+            std::to_string(r.partials[5].offLevel) + ")");
+  check(r.noise.offLevel <= 0.0f,
+        "the noise takes nothing the partials make (key-off level " +
+            std::to_string(r.noise.offLevel) + ")");
 
   auto again = resynthesisBase();
   resynthesis::applyTo(r, again);
-  check(exactly(again.noise.stringAmount, r.noiseString) &&
-            exactly(again.noise.stringDamp, r.noiseStringDamp) &&
-            exactly(again.noise.stringDecay, r.noiseStringDecay),
-        "applyTo sets the string");
+  check(exactly(again.osc[0].offLevel, r.partials[0].offLevel) &&
+            exactly(again.osc[0].swell, r.partials[0].swell),
+        "applyTo sets the key-off stage");
 }
 
 void testResynthesisRendersBack() {
@@ -17293,7 +17292,7 @@ int main() {
   testResynthesisMovingPartial();
   testResynthesisVibratoTremolo();
   testResynthesisThumpAndClack();
-  testResynthesisStruckClack();
+  testResynthesisPartialKeyOff();
   benchmark();
   benchmarkLofi();
 

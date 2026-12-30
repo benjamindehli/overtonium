@@ -74,6 +74,9 @@ constexpr double kClackJump = 3.16;
 constexpr double kThumpSeconds = 0.1;
 constexpr double kThumpPeakSeconds = 0.03;
 constexpr double kKeyOffSoundSeconds = 0.3;
+/// The least a partial's key-off swell reaches, as a share of its peak, to
+/// be read: 40 dB under it.
+constexpr double kLeastPartialSwell = 0.01;
 constexpr double kAlignSeconds = 0.01;
 constexpr double kLeastBurstDb = -20.0;
 
@@ -92,12 +95,6 @@ constexpr double kMostClickOverOnset = 10.0;
 /// The longest a burst takes to fall 20 dB. Anything slower is the note, or
 /// a room, not a key. See readBursts.
 constexpr double kLongestBurstSeconds = 0.15;
-
-/// How far under the fader the hiss must sit for the bursts to be struck
-/// through the noise string, and how much closer in shape, in decibels
-/// squared, the string must bring them. See strikeString.
-constexpr double kMostHissForString = 0.1;
-constexpr double kStringMarginDb2 = 2.0;
 
 /// How far past a window's length after an envelope first comes near its
 /// held level the top of its rise is looked for, in seconds. See measure.
@@ -821,6 +818,11 @@ struct Measured {
   DecayFit decay{};
   double release = 0.4;
   bool hasRelease = false;
+  /// A sound at the key-off within the partial's own band, such as a damper
+  /// meeting a string, as the level the key-off swells to, a share of
+  /// `level`, and the seconds it takes. Zero when there is none.
+  double offLevel = 0.0;
+  double swell = 0.005;
 
   /// The level the envelope model gives at `t` seconds into the recording,
   /// up to the end of the decay. The key-off is left out.
@@ -1017,10 +1019,39 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
                                            m.decay.sustain, smoothing);
 
   if (keyOffFrame >= 0 && (size_t)keyOffFrame + 3 < env.size()) {
+    // A jump of kClackJump within kKeyOffSoundSeconds of the key-off, over
+    // the median of the 50 ms that end half a window before it, which the
+    // window has not yet spread the jump back to, is the key-off stage
+    // swelling to it, when it reaches kLeastPartialSwell of the peak. The
+    // release then runs from its top.
+    const auto k0 = (size_t)keyOffFrame;
+    const auto halfWindow = (size_t)std::lround(0.5 * smoothing / hop);
+    const size_t beforeEnd = k0 > halfWindow ? k0 - halfWindow : 0;
+    const size_t beforeStart =
+        beforeEnd - std::min(beforeEnd, (size_t)std::lround(0.05 / hop));
+    std::vector<double> held(env.begin() + (long)beforeStart,
+                             env.begin() + (long)beforeEnd + 1);
+    std::nth_element(held.begin(), held.begin() + (long)held.size() / 2,
+                     held.end());
+    const double before = held[held.size() / 2];
+    const size_t soundEnd = std::min(
+        env.size(),
+        k0 + 1 + (size_t)std::lround((kKeyOffSoundSeconds + smoothing) / hop));
+    const auto jumpTop =
+        std::max_element(env.begin() + (long)k0, env.begin() + (long)soundEnd);
+    size_t releaseFrom = k0;
+
+    if (*jumpTop > kClackJump * before &&
+        *jumpTop >= kLeastPartialSwell * m.level) {
+      releaseFrom = (size_t)(jumpTop - env.begin());
+      m.offLevel = std::min(1.0, *jumpTop / m.level);
+      m.swell = std::max(0.001, (double)(releaseFrom - k0) * hop);
+    }
+
     std::vector<double> t, db;
 
-    for (size_t k = (size_t)keyOffFrame; k < env.size(); ++k) {
-      t.push_back((double)(k - (size_t)keyOffFrame) * hop);
+    for (size_t k = releaseFrom; k < env.size(); ++k) {
+      t.push_back((double)(k - releaseFrom) * hop);
       db.push_back(toDb(env[k] / m.level));
     }
 
@@ -1087,6 +1118,17 @@ std::vector<double> blackmanHarris(int length) {
   return w;
 }
 
+/// The median of what noise reads at a gap point, as a share of its mean,
+/// through the window and the three bins read there.
+constexpr double kMedianShare = 0.70;
+
+/// The lowest the noise is read below the first partial.
+constexpr double kLowestNoisePointHz = 150.0;
+
+/// An attack at least this long rises too slowly to reach the gaps between
+/// the partials, so the noise is read through it.
+constexpr double kSlowAttackSeconds = 0.15;
+
 /// The noise, read in the gaps between the partials.
 struct NoiseReading {
   /// The noise's level over time, in the units of the recording, as the
@@ -1142,8 +1184,13 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
     windowPower += w * w;
 
   // The points: halfway between each pair of partials, the ones above the
-  // 32nd included.
+  // 32nd included, and below the first, so the colour is not guessed where
+  // no point reads it, which on a high note is everything under it.
   std::vector<double> points;
+
+  for (double below = 0.5 * partialHz[0]; below >= kLowestNoisePointHz;
+       below *= 0.5)
+    points.insert(points.begin(), below);
 
   for (int h = 1; h < kNumHarmonics; ++h) {
     const double mid = 0.5 * (partialHz[(size_t)h - 1] + partialHz[(size_t)h]);
@@ -1278,27 +1325,52 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   for (size_t j = 0; j < points.size(); ++j)
     lowpass[j] = noiseLowpass(points[j], sampleRate);
 
-  // The colour: the shape that leaves the least spread in decibels.
-  double bestSpread = std::numeric_limits<double>::max();
+  // The colour: the shape that leaves the least spread in decibels. Then
+  // again without the points more than 6 dB over that shape, which hold a
+  // partial off the series rather than noise.
+  std::vector<bool> used(points.size(), true);
 
-  for (int c = 0; c <= 100; ++c) {
-    const double colour = (double)c / 100.0;
-    double sum = 0.0, sumSquares = 0.0;
+  for (int pass = 0; pass < 2; ++pass) {
+    double bestSpread = std::numeric_limits<double>::max();
 
-    for (size_t j = 0; j < points.size(); ++j) {
-      const double d = std::log(std::max(body[j], 1.0e-30)) -
-                       std::log(noisePower(lowpass[j], colour));
-      sum += d;
-      sumSquares += d * d;
+    for (int c = 0; c <= 100; ++c) {
+      const double colour = (double)c / 100.0;
+      double sum = 0.0, sumSquares = 0.0;
+      int count = 0;
+
+      for (size_t j = 0; j < points.size(); ++j)
+        if (used[j]) {
+          const double d = std::log(std::max(body[j], 1.0e-30)) -
+                           std::log(noisePower(lowpass[j], colour));
+          sum += d;
+          sumSquares += d * d;
+          ++count;
+        }
+
+      if (count == 0)
+        continue;
+
+      const double mean = sum / (double)count;
+      const double spread = sumSquares / (double)count - mean * mean;
+
+      if (spread < bestSpread) {
+        bestSpread = spread;
+        reading.colour = colour;
+      }
     }
 
-    const double mean = sum / (double)points.size();
-    const double spread = sumSquares / (double)points.size() - mean * mean;
+    std::vector<double> offsets(points.size());
 
-    if (spread < bestSpread) {
-      bestSpread = spread;
-      reading.colour = colour;
-    }
+    for (size_t j = 0; j < points.size(); ++j)
+      offsets[j] = std::log(std::max(body[j], 1.0e-30)) -
+                   std::log(noisePower(lowpass[j], reading.colour));
+
+    std::vector<double> sorted(offsets);
+    const auto middle = sorted.begin() + (long)sorted.size() / 2;
+    std::nth_element(sorted.begin(), middle, sorted.end());
+
+    for (size_t j = 0; j < points.size(); ++j)
+      used[j] = offsets[j] <= *middle + std::log(4.0);
   }
 
   std::vector<double> shape(points.size());
@@ -1306,15 +1378,20 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   for (size_t j = 0; j < points.size(); ++j)
     shape[j] = noisePower(lowpass[j], reading.colour);
 
+  // Each spectrum's level is the median over the points, so a point that
+  // lands on a partial off the harmonic series, such as a bar's or a bell's,
+  // or on a partial's sidebands, does not set it. Noise read at a point
+  // varies about its mean, and its median is kMedianShare of the mean.
   reading.envelope.assign((size_t)frames, 0.0);
+  std::vector<double> ratios(points.size());
 
   for (int f = 0; f < frames; ++f) {
-    double sum = 0.0;
-
     for (size_t j = 0; j < points.size(); ++j)
-      sum += read[(size_t)f][j] / shape[j];
+      ratios[j] = read[(size_t)f][j] / shape[j];
 
-    reading.envelope[(size_t)f] = std::sqrt(sum / (double)points.size());
+    const auto middle = ratios.begin() + (long)ratios.size() / 2;
+    std::nth_element(ratios.begin(), middle, ratios.end());
+    reading.envelope[(size_t)f] = std::sqrt(*middle / kMedianShare);
   }
 
   const auto lastFrame = std::min(lastClean, frames - 1);
@@ -1826,190 +1903,6 @@ Burst findBurst(const std::vector<double> &excess, int from, int to) {
   return b;
 }
 
-/// The power in each third of an octave from 50 Hz, through a Hann window
-/// `length` long from `from`.
-std::vector<double> bandPowers(const std::vector<float> &x, int from,
-                               int length, double sampleRate) {
-  size_t size = 1;
-
-  while (size < (size_t)length)
-    size <<= 1;
-
-  std::vector<Complex> spectrum(size, Complex(0.0, 0.0));
-
-  for (int i = 0; i < length; ++i) {
-    const int at = from + i;
-
-    if (at >= 0 && at < (int)x.size())
-      spectrum[(size_t)i] = Complex(
-          (double)x[(size_t)at] *
-              (0.5 - 0.5 * std::cos(kTwoPi * (double)i / (double)length)),
-          0.0);
-  }
-
-  fft(spectrum);
-
-  std::vector<double> bands;
-  const double binHz = sampleRate / (double)size;
-  const double top = std::min(kHighestComparedHz, 0.45 * sampleRate);
-
-  for (double low = 50.0; low < top; low *= std::exp2(1.0 / 3.0)) {
-    const double high = low * std::exp2(1.0 / 3.0);
-    double sum = 0.0;
-
-    for (auto k = (size_t)std::ceil(low / binHz);
-         k < (size_t)std::ceil(high / binHz) && k < size / 2; ++k)
-      sum += std::norm(spectrum[k]);
-
-    bands.push_back(sum);
-  }
-
-  return bands;
-}
-
-/// How far apart two spectra are in shape, as the mean squared difference in
-/// decibels over the bands, each against its own total, with anything 50 dB
-/// under its loudest band taken as there.
-double shapeMismatch(const std::vector<double> &a,
-                     const std::vector<double> &b) {
-  const auto shape = [](const std::vector<double> &v) {
-    double total = 0.0, top = 0.0;
-
-    for (const double p : v) {
-      total += p;
-      top = std::max(top, p);
-    }
-
-    std::vector<double> db(v.size(), 0.0);
-
-    for (size_t i = 0; i < v.size() && total > 0.0; ++i)
-      db[i] = toDb(std::sqrt(std::max(v[i], top * 1.0e-5) / total));
-
-    return db;
-  };
-
-  const auto da = shape(a), db = shape(b);
-  double sum = 0.0;
-
-  for (size_t i = 0; i < da.size(); ++i)
-    sum += (da[i] - db[i]) * (da[i] - db[i]);
-
-  return da.empty() ? 0.0 : sum / (double)da.size();
-}
-
-/// Whether the noise channel's thump and click sound closer struck through
-/// its string, and with which damping and ring. Each burst is rendered on its
-/// own, plain and through a few strings, and compared in shape across the
-/// band with what the recording has over its partials there. A string that
-/// matches clearly better is set, and the fader moves by what it changes in
-/// level.
-///
-/// @param partials  the partials rendered alone, lined up with `x` and at
-///                  its level
-void strikeString(Result &result, const std::vector<float> &x,
-                  const std::vector<float> &partials, const Burst &thump,
-                  const Burst &click, int noteStart, int keyOff, int period,
-                  double sampleRate) {
-  struct Window {
-    int from = 0, length = 0, renderFrom = 0;
-    bool released = false;
-    std::vector<double> wanted;
-  };
-
-  // The click is rendered from a key-off this far in, where a thump has
-  // long gone and anything held has settled.
-  const int renderKeyOff = (int)std::lround(0.25 * sampleRate);
-  std::vector<Window> windows;
-
-  for (const auto *b : {&thump, &click}) {
-    if (b->at < 0)
-      continue;
-
-    Window w;
-    w.from = b->at - b->rise - period;
-    w.length = b->rise + b->fall + 2 * period;
-    w.released = b == &click;
-    w.renderFrom =
-        w.released ? w.from - keyOff + renderKeyOff : w.from - noteStart;
-
-    const auto recorded = bandPowers(x, w.from, w.length, sampleRate);
-    const auto made = bandPowers(partials, w.from, w.length, sampleRate);
-    w.wanted.resize(recorded.size());
-
-    for (size_t i = 0; i < recorded.size(); ++i)
-      w.wanted[i] = std::max(0.0, recorded[i] - made[i]);
-
-    windows.push_back(std::move(w));
-  }
-
-  if (windows.empty())
-    return;
-
-  // Mismatch and power summed over the windows, for one string.
-  const auto tryString = [&](float amount, float decay, float damp,
-                             double &power) {
-    SynthParams p;
-    applyTo(result, p);
-
-    for (auto &o : p.osc)
-      o.volume = 0.0f;
-
-    p.noise.stringAmount = amount;
-    p.noise.stringDecay = decay;
-    p.noise.stringDamp = damp;
-    p.global.safetyClip = false;
-
-    double mismatch = 0.0;
-    power = 0.0;
-
-    for (const auto &w : windows) {
-      const int length = std::max(0, w.renderFrom) + w.length;
-      const auto y = renderNote(p, sampleRate, result.fundamentalHz,
-                                std::max(length, renderKeyOff + 1),
-                                w.released ? renderKeyOff : -1);
-      const auto got = bandPowers(y, w.renderFrom, w.length, sampleRate);
-      mismatch += shapeMismatch(w.wanted, got);
-
-      for (const double v : got)
-        power += v;
-    }
-
-    return mismatch;
-  };
-
-  double plainPower = 0.0;
-  const double plain = tryString(0.0f, 1.5f, 0.4f, plainPower);
-  double best = plain, bestPower = plainPower;
-  float bestAmount = 0.0f, bestDecay = 1.5f, bestDamp = 0.4f;
-
-  const float ring = std::max(0.02f, thump.at >= 0 ? result.noise.decay
-                                                   : result.noise.release);
-
-  for (const float amount : {0.5f, 1.0f})
-    for (const float decay : {ring, 4.0f * ring})
-      for (const float damp : {0.1f, 0.4f, 0.7f, 0.95f}) {
-        double power = 0.0;
-        const double mismatch = tryString(amount, decay, damp, power);
-
-        if (mismatch < best) {
-          best = mismatch;
-          bestPower = power;
-          bestAmount = amount;
-          bestDecay = decay;
-          bestDamp = damp;
-        }
-      }
-
-  if (bestAmount <= 0.0f || best > plain - kStringMarginDb2 || bestPower <= 0.0)
-    return;
-
-  result.noiseString = bestAmount;
-  result.noiseStringDecay = bestDecay;
-  result.noiseStringDamp = bestDamp;
-  result.noise.level =
-      (float)((double)result.noise.level * std::sqrt(plainPower / bestPower));
-}
-
 /// A thump as the key goes down and a click as it comes up, read into the
 /// noise channel's envelope and its key-off stage, over the hiss already
 /// read in the gaps.
@@ -2382,18 +2275,6 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
   }
 
   c.level = (float)fader;
-
-  // A hiss would ring the string all the time, so only bursts are struck
-  // through it.
-  if (hissLevel < kMostHissForString * fader) {
-    std::vector<float> partials(z);
-
-    for (auto &v : partials)
-      v *= (float)std::sqrt(gain2);
-
-    strikeString(result, x, partials, thump, click, noteStart, keyOff, period,
-                 sampleRate);
-  }
 }
 
 /// How the pitch and loudness of a note move, read on the way through
@@ -2890,13 +2771,19 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   // it, within 30 dB of the loudest, so a faint one read early from the floor
   // does not move it.
   double noteStart = std::numeric_limits<double>::max();
-  double longestAttack = 0.0;
+  double longestAttack = 0.0, longestFastAttack = 0.0;
 
   for (int h = 0; h < kNumHarmonics; ++h)
     if (found[(size_t)h] &&
         measured[(size_t)h].level >= loudest * std::pow(10.0, -30.0 / 20.0)) {
       noteStart = std::min(noteStart, measured[(size_t)h].rampStart);
       longestAttack = std::max(longestAttack, measured[(size_t)h].attack);
+
+      // A rise slower than kSlowAttackSeconds spreads too little to reach
+      // the gaps, so the noise can be read through it.
+      if (measured[(size_t)h].attack <= kSlowAttackSeconds)
+        longestFastAttack =
+            std::max(longestFastAttack, measured[(size_t)h].attack);
     }
 
   // ---- the noise
@@ -2905,7 +2792,7 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   // the channels make again, so the noise is read once the partials have
   // arrived. Noise that is only a burst at the very start is lost with it.
   auto noiseReading = readNoise(
-      x, sampleRate, partialHz, upperHz, topHz, noteStart + longestAttack,
+      x, sampleRate, partialHz, upperHz, topHz, noteStart + longestFastAttack,
       keyOffFrame >= 0 ? keyOffFrame * hop : -1, (int)(pad + count));
   Measured noise;
 
@@ -2937,6 +2824,11 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
 
     if (m.hasRelease)
       c.release = (float)m.release;
+
+    if (m.offLevel > 0.0) {
+      c.offLevel = (float)m.offLevel;
+      c.swell = (float)m.swell;
+    }
   };
 
   for (int h = 0; h < kNumHarmonics; ++h) {
@@ -3332,7 +3224,8 @@ void applyTo(const Result &result, SynthParams &p) {
     o.decay = c.decay;
     o.sustain = c.sustain;
     o.release = c.release;
-    o.offLevel = 0.0f;
+    o.swell = c.swell;
+    o.offLevel = c.offLevel;
     o.audible = true;
 
     if (result.vibratoCents > 0.0f) {
@@ -3357,9 +3250,6 @@ void applyTo(const Result &result, SynthParams &p) {
   p.noise.release = c.release;
   p.noise.swell = c.swell;
   p.noise.offLevel = c.offLevel;
-  p.noise.stringAmount = result.noiseString;
-  p.noise.stringDecay = result.noiseStringDecay;
-  p.noise.stringDamp = result.noiseStringDamp;
   p.noise.audible = true;
 
   if (result.tremoloDepth > 0.0f) {

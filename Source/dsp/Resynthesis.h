@@ -53,14 +53,6 @@ struct Result {
   Channel noise{};
   float noiseColour = 0.5f;
 
-  /// The string the noise strikes, as NoiseParams::stringAmount,
-  /// stringDecay and stringDamp. Set when the noise channel carries only a
-  /// thump or a click and they sound closer struck through it, as a key's
-  /// sound often has the note's own pitch in it.
-  float noiseString = 0.0f;
-  float noiseStringDecay = 1.5f;
-  float noiseStringDamp = 0.4f;
-
   /// The oscillator every partial is. Pure unless another character's own
   /// harmonics bring the render clearly closer to the recording, above the
   /// 32nd partial especially, where only a character reaches.
@@ -89,19 +81,21 @@ inline constexpr double kHighestHz = 2100.0;
 /// How far under the loudest partial a partial or the noise must sit to be
 /// left off.
 inline constexpr double kQuietestPartialDb = -70.0;
-inline constexpr double kQuietestNoiseDb = -40.0;
+inline constexpr double kQuietestNoiseDb = -60.0;
 
 /// Measures a recording of one note and works out the channel settings that
 /// come closest to it.
 ///
 /// A first reading finds any steady vibrato in the pitch and tremolo in the
 /// level, and both are taken out of the recording before the rest is read.
-/// The partials are measured as plain sines. Then the result is rendered on
+/// The partials are measured as plain sines, and a jump in a partial just
+/// after the key-off, such as a damper meeting a string, goes into its
+/// key-off stage. Then the result is rendered on
 /// every character, with the levels refit to the recording each time, and a
 /// character that matches its spectrum clearly better than Pure is chosen,
 /// with the levels moved by what its harmonics add. Last, a thump at the
-/// onset and a click at the key-off are read into the noise channel, struck
-/// through its string when that sounds closer. That
+/// onset and a click at the key-off, beyond what the partials make, are read
+/// into the noise channel. That
 /// takes two to six seconds, so it belongs off the message thread.
 ///
 /// The loudest channel comes out at full level, the rest in proportion, and
