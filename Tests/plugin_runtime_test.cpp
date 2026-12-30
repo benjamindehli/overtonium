@@ -19240,6 +19240,16 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
         "and undoing it puts the patch back");
   check(!p.undo().canUndo(), "in that one step");
 
+  // The character comes from the measurement, whichever it chose.
+  {
+    auto onCombo = result;
+    onCombo.character = ovt::Character::Combo;
+    ovt::presets::fromRecording(p.apvts, onCombo);
+    check(juce::roundToInt(plain(ovt::params::characterId)) ==
+              (int)ovt::Character::Combo,
+          "the character set is the one the measurement chose");
+  }
+
   // What cannot be read says why.
   check(
       ovt::recording::read(file.getSiblingFile("Not there.wav"), samples, rate)

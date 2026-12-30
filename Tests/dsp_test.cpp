@@ -16701,6 +16701,73 @@ void testResynthesisRefusals() {
         "an empty recording is too short");
 }
 
+// Notes rendered on a character carry its harmonics above the 32nd partial,
+// where only it reaches, so each is read back as that character. One whose
+// harmonics the partials can make alone stays Pure.
+void testResynthesisCharacter() {
+  section("Resynthesis: the character");
+
+  constexpr double sr = 48000.0;
+
+  struct Case {
+    Character character;
+    int note;
+    bool odd;
+    Character expected;
+  };
+
+  const Case cases[] = {
+      {Character::Pure, 45, false, Character::Pure},
+      {Character::Pd, 45, false, Character::Pure},
+      {Character::Combo, 45, false, Character::Combo},
+      {Character::Combo, 69, false, Character::Combo},
+      {Character::Motor, 45, false, Character::Motor},
+      {Character::Vco, 45, false, Character::Vco},
+      {Character::Sid, 45, true, Character::Sid},
+      {Character::Diode, 57, false, Character::Diode},
+  };
+
+  for (const auto &c : cases) {
+    auto p = resynthesisBase();
+    p.global.character = c.character;
+    p.global.busDrive = (float)BusDrive::amountFor(c.character);
+
+    // All 32 partials falling as 1/n, or the odd ones alone.
+    for (int h = 0; h < kNumHarmonics; ++h) {
+      auto &o = p.osc[(size_t)h];
+      o.volume = c.odd && h % 2 == 1 ? 0.0f : 1.0f / (float)(h + 1);
+      o.decay = 2.0f;
+      o.sustain = 0.6f;
+    }
+
+    const auto x = renderNote(p, c.note, sr, 1.2, 1.7);
+    const auto r = resynthesis::analyse(x, sr);
+    const std::string name = std::string(characterName(c.character)) +
+                             " at note " + std::to_string(c.note);
+
+    check(r.outcome == resynthesis::Outcome::Made && r.character == c.expected,
+          name + " reads as " + characterName(c.expected) + " (read as " +
+              characterName(r.character) + ")");
+
+    // The levels are moved by what the character adds, so the fundamental
+    // stays the loudest and the others stay near where they were made.
+    double worst = 0.0;
+
+    for (int h = 0; h < 8; ++h)
+      if (p.osc[(size_t)h].volume > 0.0f)
+        worst = std::max(worst, std::abs(decibels(r.partials[(size_t)h].level) -
+                                         decibels(p.osc[(size_t)h].volume)));
+
+    check(worst < 3.0, name + " keeps the first eight levels within 3 dB (" +
+                           std::to_string(worst) + " dB)");
+
+    SynthParams applied = resynthesisBase();
+    resynthesis::applyTo(r, applied);
+    check(applied.global.character == r.character,
+          name + " applies the character it read");
+  }
+}
+
 void testResynthesisRendersBack() {
   section("Resynthesis: what is read sounds like what was played");
 
@@ -16884,6 +16951,7 @@ int main() {
   testResynthesisNoise();
   testResynthesisRefusals();
   testResynthesisRendersBack();
+  testResynthesisCharacter();
   benchmark();
   benchmarkLofi();
 

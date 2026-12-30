@@ -6,7 +6,12 @@
 #include <cstdint>
 #include <limits>
 
+#include <memory>
+
+#include "BusDrive.h"
+#include "Character.h"
 #include "Exact.h"
+#include "SynthEngine.h"
 #include "Velocity.h"
 
 namespace ovt::resynthesis {
@@ -1132,6 +1137,289 @@ private:
   double turn = 0.0;
 };
 
+// ---- the character ----------------------------------------------------------
+
+/// How much of the steady part the characters are compared over.
+constexpr double kCompareSeconds = 0.5;
+
+/// How many renders refit the levels before the one that scores, while
+/// searching and then for the character chosen, whose levels are kept.
+constexpr int kRefits = 2;
+constexpr int kFinalRefits = 6;
+
+/// How far under the loudest slot the comparison looks. Anything quieter is
+/// taken as at this floor in both.
+constexpr double kCompareRangeDb = 60.0;
+
+/// The highest harmonic slot compared, in hertz, short of Nyquist.
+constexpr double kHighestComparedHz = 16000.0;
+
+/// How much better than Pure a character must match to be chosen: by this
+/// many dB squared, and by this share of Pure's mismatch, so a character that
+/// only ties with it leaves the partials plain.
+constexpr double kCharacterMarginDb2 = 1.0;
+constexpr double kCharacterShare = 0.8;
+
+/// The power in each harmonic's slot, from halfway down to the one below to
+/// halfway up to the one above, where the stiff-string law puts them. A slot
+/// holds the partial and the noise around it, so the comparison sees both.
+std::vector<double> slotPowers(const std::vector<float> &x, int from,
+                               int length, double sampleRate,
+                               double fundamentalHz, double stretchCents,
+                               int count) {
+  size_t size = 1;
+
+  while (size < (size_t)length * 2)
+    size <<= 1;
+
+  std::vector<Complex> spectrum(size, Complex(0.0, 0.0));
+
+  for (int i = 0; i < length; ++i) {
+    const int at = from + i;
+
+    if (at < 0 || at >= (int)x.size())
+      continue;
+
+    const double w =
+        0.5 - 0.5 * std::cos(kTwoPi * (double)i / (double)(length - 1));
+    spectrum[(size_t)i] = Complex((double)x[(size_t)at] * w, 0.0);
+  }
+
+  fft(spectrum);
+
+  const double binHz = sampleRate / (double)size;
+  const double stiffness = stiffnessFor(stretchCents);
+  const auto place = [fundamentalHz, stiffness](int k) {
+    const double nk = (double)k;
+    return nk * fundamentalHz *
+           std::sqrt(std::max(1.0e-9, 1.0 + stiffness * nk * nk));
+  };
+
+  std::vector<double> power((size_t)count, 0.0);
+
+  for (int k = 1; k <= count; ++k) {
+    const double lo = k == 1 ? 0.5 * place(1) : 0.5 * (place(k - 1) + place(k));
+    const double hi = 0.5 * (place(k) + place(k + 1));
+
+    for (auto b = (size_t)std::ceil(lo / binHz);
+         b < size / 2 && (double)b * binHz < hi; ++b)
+      power[(size_t)k - 1] += std::norm(spectrum[b]);
+  }
+
+  return power;
+}
+
+/// One note of a patch through the engine, from its start, mixed to one
+/// channel. The key goes up at `keyOff` samples, or never when that is
+/// negative.
+std::vector<float> renderNote(SynthParams p, double sampleRate, double hz,
+                              int length, int keyOff) {
+  const int note =
+      std::clamp((int)std::lround(69.0 + 12.0 * std::log2(hz / 440.0)), 0, 127);
+
+  // Where A has to sit for that key to play the recording's own pitch.
+  p.global.temperament = Temperament::Equal;
+  p.global.referenceHz = hz / std::exp2((double)(note - 69) / 12.0);
+  p.global.busDrive = (float)BusDrive::amountFor(p.global.character);
+
+  const auto engine = std::make_unique<SynthEngine>();
+  engine->prepare(sampleRate);
+  engine->setPolyphony(1);
+  engine->noteOn(note, 1.0f, p);
+
+  constexpr int kBlock = 256;
+  std::vector<float> left((size_t)length), right((size_t)length);
+
+  for (int done = 0; done < length;) {
+    int block = std::min(kBlock, length - done);
+
+    if (done < keyOff && done + block > keyOff)
+      block = keyOff - done;
+
+    if (done == keyOff)
+      engine->noteOff(note);
+
+    engine->render(left.data() + done, right.data() + done, block, p);
+    done += block;
+  }
+
+  for (size_t i = 0; i < left.size(); ++i)
+    left[i] = 0.5f * (left[i] + right[i]);
+
+  return left;
+}
+
+/// What a character's render of the result comes to against the recording.
+struct Match {
+  double mismatch = 0.0; ///< mean squared dB over the slots
+  std::array<float, kNumHarmonics> levels{};
+};
+
+/// Renders the result on one character, refitting the 32 levels to the
+/// recording's slots, and scores the last render over every slot.
+Match matchOn(Character character, const Result &result,
+              const std::vector<double> &wanted, int from, int length,
+              int noteStart, double sampleRate, int refits = kRefits) {
+  SynthParams p;
+  applyTo(result, p);
+  p.global.character = character;
+  p.global.safetyClip = false;
+
+  const int count = (int)wanted.size();
+  const double top = *std::max_element(wanted.begin(), wanted.end());
+  const double floorDb =
+      10.0 * std::log10(std::max(top, 1.0e-30)) - kCompareRangeDb;
+  const auto asDb = [floorDb](double power) {
+    return std::max(10.0 * std::log10(std::max(power, 1.0e-30)), floorDb);
+  };
+
+  const int keyOff = result.keyOffFound
+                         ? (int)std::lround(result.keyOffSeconds * sampleRate)
+                         : -1;
+  const int offset = std::max(0, from - noteStart);
+  Match match;
+
+  for (int pass = 0; pass <= refits; ++pass) {
+    const auto y = renderNote(p, sampleRate, result.fundamentalHz,
+                              offset + length, keyOff);
+    const auto got =
+        slotPowers(y, offset, length, sampleRate, result.fundamentalHz,
+                   result.stretchCents, count);
+
+    // The render's level against the recording's, from the channels that
+    // are on.
+    double wantedSum = 0.0, gotSum = 0.0;
+
+    for (int h = 0; h < std::min(count, kNumHarmonics); ++h)
+      if (p.osc[(size_t)h].volume > 0.0f) {
+        wantedSum += wanted[(size_t)h];
+        gotSum += got[(size_t)h];
+      }
+
+    const double gain = gotSum > 0.0 ? wantedSum / gotSum : 1.0;
+
+    if (pass == refits) {
+      double sum = 0.0;
+
+      for (int k = 0; k < count; ++k) {
+        const double d = asDb(wanted[(size_t)k]) - asDb(got[(size_t)k] * gain);
+        sum += d * d;
+      }
+
+      match.mismatch = sum / (double)count;
+      break;
+    }
+
+    for (int h = 0; h < std::min(count, kNumHarmonics); ++h) {
+      auto &volume = p.osc[(size_t)h].volume;
+
+      if (volume <= 0.0f)
+        continue;
+
+      const double ratio = std::sqrt(wanted[(size_t)h] /
+                                     std::max(1.0e-30, got[(size_t)h] * gain));
+      volume = (float)((double)volume * std::clamp(ratio, 0.03, 10.0));
+    }
+  }
+
+  for (int h = 0; h < kNumHarmonics; ++h)
+    match.levels[(size_t)h] = p.osc[(size_t)h].volume;
+
+  return match;
+}
+
+/// Picks the character whose render comes closest to the recording, and moves
+/// the levels by what it adds to each harmonic. Pure stays unless another
+/// matches clearly better.
+void chooseCharacter(Result &result, const std::vector<float> &x, int from,
+                     int length, int noteStart, double sampleRate) {
+  const int count =
+      std::min(240, (int)(std::min(kHighestComparedHz, 0.45 * sampleRate) /
+                          result.fundamentalHz));
+
+  if (count < 2 || length < 16)
+    return;
+
+  // Held for the whole search, so each render does not build them again.
+  const auto tables = CharacterTables::shared();
+
+  const auto wanted =
+      slotPowers(x, from, length, sampleRate, result.fundamentalHz,
+                 result.stretchCents, count);
+
+  const auto pure = matchOn(Character::Pure, result, wanted, from, length,
+                            noteStart, sampleRate);
+  Character best = Character::Pure;
+  Match bestMatch = pure;
+
+  for (int c = 1; c < (int)Character::NumCharacters; ++c) {
+    const auto match = matchOn((Character)c, result, wanted, from, length,
+                               noteStart, sampleRate);
+
+    if (match.mismatch < bestMatch.mismatch) {
+      best = (Character)c;
+      bestMatch = match;
+    }
+  }
+
+  if (best == Character::Pure ||
+      bestMatch.mismatch > pure.mismatch - kCharacterMarginDb2 ||
+      bestMatch.mismatch > kCharacterShare * pure.mismatch)
+    return;
+
+  // The levels kept come from a longer refit, on Pure as well, so the two
+  // are compared alike.
+  const auto pureLevels = matchOn(Character::Pure, result, wanted, from, length,
+                                  noteStart, sampleRate, kFinalRefits)
+                              .levels;
+  bestMatch = matchOn(best, result, wanted, from, length, noteStart, sampleRate,
+                      kFinalRefits);
+
+  // What the character adds to each harmonic, as Pure's refit against its
+  // own, applied to the levels the envelopes gave, so only the character's
+  // part moves them.
+  int loudest = 0;
+
+  for (int h = 0; h < kNumHarmonics; ++h)
+    if (result.partials[(size_t)h].level >
+        result.partials[(size_t)loudest].level)
+      loudest = h;
+
+  std::array<double, kNumHarmonics> moved{};
+
+  for (int h = 0; h < kNumHarmonics; ++h) {
+    const double before = pureLevels[(size_t)h];
+    const double after = bestMatch.levels[(size_t)h];
+    moved[(size_t)h] =
+        before > 0.0 ? (double)result.partials[(size_t)h].level * after / before
+                     : 0.0;
+  }
+
+  // The loudest keeps its level, so the noise stays where it was against it.
+  const double keep = moved[(size_t)loudest] > 0.0
+                          ? (double)result.partials[(size_t)loudest].level /
+                                moved[(size_t)loudest]
+                          : 1.0;
+  double highest = 0.0;
+
+  for (int h = 0; h < kNumHarmonics; ++h) {
+    moved[(size_t)h] *= keep;
+    highest = std::max(highest, moved[(size_t)h]);
+  }
+
+  // A fader stops at one.
+  const double scale = highest > 1.0 ? 1.0 / highest : 1.0;
+  const auto quietest = std::pow(10.0, kQuietestPartialDb / 20.0);
+
+  for (int h = 0; h < kNumHarmonics; ++h) {
+    const double level = moved[(size_t)h] * scale;
+    result.partials[(size_t)h].level = level >= quietest ? (float)level : 0.0f;
+  }
+
+  result.noise.level = (float)((double)result.noise.level * scale);
+  result.character = best;
+}
+
 } // namespace
 
 Result analyse(const std::vector<float> &input, double sampleRate) {
@@ -1498,6 +1786,25 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
     }
   }
 
+  result.keyOffFound = keyOffFrame >= 0;
+
+  if (result.keyOffFound)
+    result.keyOffSeconds =
+        std::max(0.0, (double)keyOffFrame * hopSeconds - noteStart);
+
+  // Which oscillator the partials are: whichever renders closest over the
+  // steady part, measured from where the note starts.
+  {
+    const int noteStartSample =
+        (int)std::lround(std::max(0.0, noteStart) * sampleRate);
+    const int compareFrom = std::max(steadyFrom, noteStartSample);
+    const int compareLength = std::min(
+        n - compareFrom, (int)std::lround(kCompareSeconds * sampleRate));
+
+    chooseCharacter(result, x, compareFrom, compareLength, noteStartSample,
+                    sampleRate);
+  }
+
   // A fader stops at one, so noise louder than that takes everything down
   // with it.
   if (result.noise.level > 1.0f) {
@@ -1508,12 +1815,6 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
 
     result.noise.level = 1.0f;
   }
-
-  result.keyOffFound = keyOffFrame >= 0;
-
-  if (result.keyOffFound)
-    result.keyOffSeconds =
-        std::max(0.0, (double)keyOffFrame * hopSeconds - noteStart);
 
   result.outcome = Outcome::Made;
   return result;
@@ -1548,7 +1849,7 @@ void applyTo(const Result &result, SynthParams &p) {
   p.noise.audible = true;
 
   p.global.stretchCents = result.stretchCents;
-  p.global.character = Character::Pure;
+  p.global.character = result.character;
 }
 
 } // namespace ovt::resynthesis

@@ -47,6 +47,11 @@ struct Result {
   /// NoiseParams::colour.
   Channel noise{};
   float noiseColour = 0.5f;
+
+  /// The oscillator every partial is. Pure unless another character's own
+  /// harmonics bring the render clearly closer to the recording, above the
+  /// 32nd partial especially, where only a character reaches.
+  Character character = Character::Pure;
 };
 
 /// The longest stretch of a recording that is read. Anything after it is
@@ -63,7 +68,13 @@ inline constexpr double kQuietestPartialDb = -70.0;
 inline constexpr double kQuietestNoiseDb = -40.0;
 
 /// Measures a recording of one note and works out the channel settings that
-/// come closest to it with every partial a plain sine.
+/// come closest to it.
+///
+/// The partials are measured as plain sines. Then the result is rendered on
+/// every character, with the levels refit to the recording each time, and a
+/// character that matches its spectrum clearly better than Pure is chosen,
+/// with the levels moved by what its harmonics add. That takes about two
+/// seconds, so it belongs off the message thread.
 ///
 /// The loudest channel comes out at full level, the rest in proportion, and
 /// the noise in the same units, so the balance matches the recording whatever
@@ -78,7 +89,8 @@ Result analyse(const std::vector<float> &samples, double sampleRate);
 /// before colours the result: TUNE on just, no glide, vibrato, drift, sync,
 /// tremolo, strike, velocity, aftertouch or KEYBOARD row, the key-off level
 /// at nought, every channel centred and heard, and the noise string off. The
-/// character goes to Pure. Everything outside the channels stays as it is.
+/// character is the one measured. Everything outside the channels stays as
+/// it is.
 void applyTo(const Result &, SynthParams &);
 
 } // namespace ovt::resynthesis

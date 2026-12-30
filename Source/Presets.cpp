@@ -593,7 +593,7 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
   noise(params::glideSuffix, 0.0f);
 
   ap.set(params::stretchId, result.stretchCents);
-  ap.character(Character::Pure);
+  ap.character(result.character);
 
   ap.flush();
 }

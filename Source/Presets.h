@@ -70,8 +70,9 @@ void neutralBase(juce::AudioProcessorValueTreeState &);
 
 /// Sets the channels from what a recording of one note measured, as
 /// resynthesis::applyTo sets the engine: the levels, envelopes, STRETCH and
-/// noise it measured, every other channel control at its plain value, and
-/// the character on Pure. Everything outside the channels stays as it is.
+/// noise it measured, the character it chose, and every other channel
+/// control at its plain value. Everything outside the channels stays as it
+/// is.
 void fromRecording(juce::AudioProcessorValueTreeState &,
                    const resynthesis::Result &);
 
