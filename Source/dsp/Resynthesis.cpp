@@ -85,8 +85,8 @@ constexpr double kLeastClickDb = -40.0;
 /// least it is taken at, in dB of the partials' peak power.
 constexpr double kLowestKnockHz = 1000.0;
 constexpr double kLeastKnockDb = -60.0;
-/// How far over the onset, in power, a key-off sound may be: 10 dB, since a
-/// knock shorter than a period reads low through the period's average.
+/// How far over the onset, in power, a key-off sound is let go: 10 dB, since
+/// a knock shorter than a period reads low through the period's average.
 constexpr double kMostClickOverOnset = 10.0;
 
 /// The longest a burst takes to fall 20 dB. Anything slower is the note, or
@@ -2024,7 +2024,8 @@ void strikeString(Result &result, const std::vector<float> &x,
 /// since the note may have died away by the time the key comes up. With a
 /// click, the thump is looked for down to the click's floor and then above
 /// the partials, where a key's knock stands alone. The channel sounds at the
-/// onset, so a click with nothing there to match it is left out. Each
+/// onset, so a click with nothing there to match it is left out, and one
+/// much louder than the onset is brought down to what it can be. Each
 /// burst's colour comes from how it splits either side of 1 kHz.
 ///
 /// @param keyOff        the key-off, in samples into `x`, or -1
@@ -2314,19 +2315,20 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
                       2.0)
            : 0.0;
 
-  // The channel peaks at its onset, so a key-off sound over the onset brings
-  // the onset up with it. One more than kMostClickOverOnset over the thump or
-  // the hiss is left out, and a thump kept only for it goes with it.
-  if (click.at >= 0 &&
-      click.power > kMostClickOverOnset * std::max(thump.power, hissPower)) {
-    click = Burst{};
+  // The channel peaks at its onset and its key-off level stops at 100%, so a
+  // key-off sound can be no louder than the onset. One louder than that by
+  // more than kMostClickOverOnset is played as loud as it can be, and one
+  // with nothing at the onset is left out.
+  const double onsetPower = std::max(thump.power, hissPower);
 
-    if (thump.power < least)
-      thump = Burst{};
+  if (click.at >= 0 && onsetPower <= 0.0) {
+    click = Burst{};
 
     if (thump.at < 0 && !hiss)
       return;
   }
+
+  click.power = std::min(click.power, kMostClickOverOnset * onsetPower);
 
   const double colour = std::max(thump.power, click.power) > hissPower
                             ? burstColour
