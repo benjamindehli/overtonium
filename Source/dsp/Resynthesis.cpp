@@ -64,11 +64,14 @@ constexpr double kKeyOffFallSeconds = 0.1;
 /// amplitude. See refineKeyOff.
 constexpr double kClackJump = 3.16;
 
-/// How long after the onset a thump, and after the key-off a click, is
-/// looked for, how far the render is moved either way to line up with the
-/// recording, and how far under the partials' peak power a burst may sit and
-/// still be set. See readBursts.
+/// How long after the onset a thump may last, and peak, and how long after
+/// the key-off a click is looked for, how far the render is moved either way
+/// to line up with the recording, and how far under the partials' peak power
+/// a burst may sit and still be set. See readBursts. A thump peaks within
+/// the first few periods: later, it is the partials themselves swelling, as
+/// a piano's do when the hammer leaves the string.
 constexpr double kThumpSeconds = 0.1;
+constexpr double kThumpPeakSeconds = 0.03;
 constexpr double kKeyOffSoundSeconds = 0.3;
 constexpr double kAlignSeconds = 0.01;
 constexpr double kLeastBurstDb = -20.0;
@@ -1745,6 +1748,8 @@ struct Burst {
   double power = 0.0;
   int at = -1;
   int fall = 0;
+  /// How long it takes to rise to its peak from 20 dB under it.
+  int rise = 0;
 };
 
 /// The loudest burst between `from` and `to` in an envelope of power.
@@ -1767,6 +1772,13 @@ Burst findBurst(const std::vector<double> &excess, int from, int to) {
     ++i;
 
   b.fall = i - b.at;
+
+  int j = b.at;
+
+  while (j > 0 && excess[(size_t)j - 1] > 0.01 * b.power)
+    --j;
+
+  b.rise = b.at - j;
   return b;
 }
 
@@ -1908,7 +1920,7 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
 
   auto thump =
       findBurst(excess, noteStart - reach,
-                noteStart + (int)std::lround(kThumpSeconds * sampleRate));
+                noteStart + (int)std::lround(kThumpPeakSeconds * sampleRate));
   auto click = keyOff >= 0
                    ? findBurst(excess, keyOff - reach,
                                keyOff + (int)std::lround(kKeyOffSoundSeconds *
@@ -1925,7 +1937,8 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
            b.fall <= (int)std::lround(kLongestBurstSeconds * sampleRate);
   };
 
-  const int thumpEnd = noteStart + (int)std::lround(kThumpSeconds * sampleRate);
+  const int thumpEnd =
+      noteStart + (int)std::lround(kThumpPeakSeconds * sampleRate);
   const int clickEnd =
       keyOff + (int)std::lround(kKeyOffSoundSeconds * sampleRate);
 
@@ -2044,14 +2057,25 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
   result.noiseColour = (float)colour;
 
   if (thumpLevel > hissLevel) {
-    c.delay = 0.0f;
-    c.attack =
-        (float)std::max((double)kShortestAttack,
-                        (double)std::max(0, thump.at - noteStart) / sampleRate);
+    // It starts where it rises from 20 dB under its peak, and rises in what
+    // that takes less the half period the period's average spreads it by.
+    const double rise =
+        std::max(0.0, (double)thump.rise - 0.5 * (double)period) / sampleRate;
+    c.delay = (float)std::clamp(
+        (double)(thump.at - noteStart) / sampleRate - rise, 0.0, kLongestDelay);
+    c.attack = (float)std::max((double)kShortestAttack, rise);
     c.decay = (float)toWithinOnePercent(thump.fall);
     c.sustain = (float)std::clamp(heldLevel / fader, 0.0, 1.0);
-  } else {
+  } else if (hiss) {
     c.sustain = (float)std::clamp(heldLevel / fader, 0.0, 1.0);
+  } else {
+    // Only the click: silent until the key comes up. The key-off swells from
+    // wherever the envelope is, the delay included, and a note held past the
+    // longest delay only ticks.
+    c.delay = (float)kLongestDelay;
+    c.attack = kShortestAttack;
+    c.decay = (float)kShortestDecay;
+    c.sustain = 0.0f;
   }
 
   if (click.at >= 0) {
