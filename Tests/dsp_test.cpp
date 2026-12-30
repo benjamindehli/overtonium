@@ -16808,12 +16808,86 @@ void testResynthesisReleaseClick() {
   check(std::abs(r.stretchCents) < 1.0f, "the series stays harmonic (" +
                                              std::to_string(r.stretchCents) +
                                              " cents)");
-  check(r.noise.level == 0.0f, "the click is not read as noise (" +
-                                   std::to_string(decibels(r.noise.level)) +
-                                   " dB)");
-  check(within(decibels(r.partials[1].level), decibels(0.5), 0.5),
-        "the levels are the note's (" +
-            std::to_string(decibels(r.partials[1].level)) + " dB)");
+  check(r.noise.offLevel > 0.0f && r.noise.sustain < 0.01f,
+        "the click is the key-off sound, with nothing held (key-off level " +
+            std::to_string(r.noise.offLevel) + ", sustain " +
+            std::to_string(r.noise.sustain) + ")");
+  check(r.noise.swell < 0.01f && r.noise.release < 0.05f,
+        "it is as short as the click (swell " + std::to_string(r.noise.swell) +
+            " s, release " + std::to_string(r.noise.release) + " s)");
+  check(
+      within(decibels(r.partials[1].level / r.partials[0].level), decibels(0.5),
+             0.5),
+      "the balance is the note's (" +
+          std::to_string(decibels(r.partials[1].level / r.partials[0].level)) +
+          " dB)");
+}
+
+void testResynthesisThumpAndClack() {
+  section("Resynthesis: a thump at the onset and a clack at the key-off");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h) {
+    auto &o = p.osc[(size_t)h];
+    o.volume = 0.5f / (float)(h + 1);
+    o.decay = 3.0f;
+    o.sustain = 0.0f;
+    o.release = 0.02f;
+  }
+
+  // Held 2 s, by when the note has faded by about 27 dB, then let go.
+  auto x = renderNote(p, 52, sr, 2.0, 2.5);
+  float peak = 0.0f;
+
+  for (const float v : x)
+    peak = std::max(peak, std::abs(v));
+
+  // As the key goes down, a bright burst louder than the note that falls
+  // away within 30 ms, mostly above the partials, which take in a burst
+  // within their own bands. As it comes up, a burst 17 dB over what is left.
+  int start = 0;
+
+  while (start < (int)x.size() && std::abs(x[(size_t)start]) < 1.0e-4f)
+    ++start;
+
+  Xorshift noise(11);
+  float last = 0.0f;
+
+  for (int i = 0; i < (int)(0.04 * sr); ++i) {
+    const auto fall = std::exp(-(float)i / (float)(0.006 * sr));
+    const float white = noise.bipolar();
+    x[(size_t)(start + i)] += 1.5f * peak * (white - last) * fall;
+    last = white;
+    x[(size_t)(start + (int)(2.0 * sr) + i)] +=
+        0.3f * peak * noise.bipolar() * fall;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  const auto &n = r.noise;
+
+  check(r.outcome == resynthesis::Outcome::Made && n.level > 0.0f,
+        "the noise channel is on");
+  check(n.attack < 0.01f && n.decay < 0.06f && n.sustain < 0.01f,
+        "the thump is a short burst at the start (attack " +
+            std::to_string(n.attack) + " s, decay " + std::to_string(n.decay) +
+            " s, sustain " + std::to_string(n.sustain) + ")");
+  check(r.keyOffFound && within(r.keyOffSeconds, 2.0, 0.02),
+        "the key-off is where the clack starts (" +
+            std::to_string(r.keyOffSeconds) + " s)");
+  check(n.offLevel > 0.0f && n.offLevel < 1.0f && n.swell < 0.02f &&
+            n.release < 0.06f,
+        "the clack is the key-off stage (key-off level " +
+            std::to_string(decibels(n.offLevel)) + " dB, swell " +
+            std::to_string(n.swell) + " s, release " +
+            std::to_string(n.release) + " s)");
+
+  auto again = resynthesisBase();
+  resynthesis::applyTo(r, again);
+  check(exactly(again.noise.offLevel, n.offLevel) &&
+            exactly(again.noise.swell, n.swell),
+        "applyTo sets the key-off stage");
 }
 
 void testResynthesisMovingPartial() {
@@ -17138,6 +17212,7 @@ int main() {
   testResynthesisReleaseClick();
   testResynthesisMovingPartial();
   testResynthesisVibratoTremolo();
+  testResynthesisThumpAndClack();
   benchmark();
   benchmarkLofi();
 

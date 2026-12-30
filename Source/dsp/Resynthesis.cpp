@@ -60,6 +60,28 @@ constexpr double kClickSeconds = 0.04;
 constexpr double kKeyOffReachSeconds = 0.3;
 constexpr double kKeyOffFallSeconds = 0.1;
 
+/// How far over the level before it a clack at the key-off jumps, as an
+/// amplitude. See refineKeyOff.
+constexpr double kClackJump = 3.16;
+
+/// How long after the onset a thump, and after the key-off a click, is
+/// looked for, how far the render is moved either way to line up with the
+/// recording, and how far under the partials' peak power a burst may sit and
+/// still be set. See readBursts.
+constexpr double kThumpSeconds = 0.1;
+constexpr double kKeyOffSoundSeconds = 0.3;
+constexpr double kAlignSeconds = 0.01;
+constexpr double kLeastBurstDb = -20.0;
+
+/// How far under the partials' peak power a click at the key-off may sit and
+/// still be set. The note may have died away by then, and the click be all
+/// that is heard. See readBursts.
+constexpr double kLeastClickDb = -40.0;
+
+/// The longest a burst takes to fall 20 dB. Anything slower is the note, or
+/// a room, not a key. See readBursts.
+constexpr double kLongestBurstSeconds = 0.15;
+
 /// How far past a window's length after an envelope first comes near its
 /// held level the top of its rise is looked for, in seconds. See measure.
 constexpr double kRiseSearchSeconds = 0.05;
@@ -598,7 +620,8 @@ int findKeyOff(const std::vector<double> &t, const std::vector<double> &db,
 /// fitted key-off still within 6 dB of the level held just before it, when
 /// the envelope comes 20 dB below that level within kKeyOffFallSeconds
 /// after it. A level held more than 20 dB below the peak is the tail, not
-/// the note. Otherwise the fitted key-off stands.
+/// the note. Otherwise the fitted key-off stands. A clack just before the
+/// fall moves it back to where the clack starts.
 ///
 /// @param total    the whole note's envelope, through the running median
 /// @param peakAt   the frame the fit started from, the envelope's peak
@@ -639,7 +662,26 @@ int refineKeyOff(const std::vector<double> &total, int peakAt, int fitted,
       best = f;
   }
 
-  return best >= 0 ? best : fitted;
+  const int found = best >= 0 ? best : fitted;
+
+  // A key that clacks as it comes up, on a note that has died away by then,
+  // jumps before it falls, and the fall is the end of the clack. The key-off
+  // is where it jumps: the first frame within reach before the fall that
+  // stands 10 dB over the median of the 50 ms before it, 10 ms back.
+  const int gap = (int)std::lround(0.01 / hop);
+  const int span = (int)std::lround(0.05 / hop);
+  std::vector<double> before;
+
+  for (int f = std::max(peakAt + gap + span, found - reach); f < found; ++f) {
+    before.assign(total.begin() + (f - gap - span), total.begin() + (f - gap));
+    const auto middle = before.begin() + (long)before.size() / 2;
+    std::nth_element(before.begin(), middle, before.end());
+
+    if (*middle > 0.0 && total[(size_t)f] >= kClackJump * *middle)
+      return f;
+  }
+
+  return found;
 }
 
 /// The times an envelope rising to `peak` crosses a share of it, searched
@@ -1697,6 +1739,331 @@ void chooseCharacter(Result &result, const std::vector<float> &x, int from,
   }
 }
 
+/// A burst in a power envelope: its peak, where it peaks, and how long it
+/// takes to fall 20 dB from there.
+struct Burst {
+  double power = 0.0;
+  int at = -1;
+  int fall = 0;
+};
+
+/// The loudest burst between `from` and `to` in an envelope of power.
+Burst findBurst(const std::vector<double> &excess, int from, int to) {
+  Burst b;
+  const int n = (int)excess.size();
+
+  for (int i = std::max(0, from); i < std::min(n, to); ++i)
+    if (excess[(size_t)i] > b.power) {
+      b.power = excess[(size_t)i];
+      b.at = i;
+    }
+
+  if (b.at < 0)
+    return b;
+
+  int i = b.at;
+
+  while (i + 1 < n && excess[(size_t)i] > 0.01 * b.power)
+    ++i;
+
+  b.fall = i - b.at;
+  return b;
+}
+
+/// A thump as the key goes down and a click as it comes up, read into the
+/// noise channel's envelope and its key-off stage, over the hiss already
+/// read in the gaps.
+///
+/// The partials are rendered on their own, at the recording's level and
+/// lined up with its onset, and the recording's power is compared with the
+/// render's, each averaged over exactly one period of the note, which
+/// cancels the beating between harmonics whatever their phases. Where the
+/// recording comes more than 3 dB above the partials, near the onset or the
+/// key-off, what is over them is the burst. A thump must come within
+/// kLeastBurstDb of the partials' peak, and a click within kLeastClickDb,
+/// since the note may have died away by the time the key comes up. Each
+/// burst's colour comes from how it splits either side of 1 kHz.
+///
+/// @param keyOff        the key-off, in samples into `x`, or -1
+/// @param noteStart     where the note starts, in samples into `x`
+/// @param from, length  the steady part, which sets the render's level
+/// @param loudest       the loudest partial's amplitude in the recording,
+///                      whose channel the levels were measured against
+/// @param loudestIndex  which partial that is
+void readBursts(Result &result, const std::vector<float> &x, int keyOff,
+                int noteStart, int from, int length, double loudest,
+                int loudestIndex, double sampleRate) {
+  const int n = (int)x.size();
+  const int count = std::min(
+      kNumHarmonics, (int)(std::min(kHighestComparedHz, 0.45 * sampleRate) /
+                           result.fundamentalHz));
+
+  if (count < 1 || length < 16 || noteStart >= n || loudest <= 0.0)
+    return;
+
+  SynthParams p;
+  applyTo(result, p);
+  p.noise.volume = 0.0f;
+  p.global.safetyClip = false;
+
+  const auto y = renderNote(p, sampleRate, result.fundamentalHz, n - noteStart,
+                            keyOff >= 0 ? keyOff - noteStart : -1);
+  std::vector<float> z((size_t)n, 0.0f);
+  std::copy(y.begin(), y.end(), z.begin() + noteStart);
+
+  const auto wanted =
+      slotPowers(x, from, length, sampleRate, result.fundamentalHz,
+                 result.stretchCents, count);
+  const auto got = slotPowers(z, from, length, sampleRate, result.fundamentalHz,
+                              result.stretchCents, count);
+  double wantedSum = 0.0, gotSum = 0.0;
+
+  for (int h = 0; h < count; ++h)
+    if (p.osc[(size_t)h].volume > 0.0f) {
+      wantedSum += wanted[(size_t)h];
+      gotSum += got[(size_t)h];
+    }
+
+  if (gotSum <= 0.0 || wantedSum <= 0.0)
+    return;
+
+  const double gain2 = wantedSum / gotSum;
+
+  // Power over one period, centred.
+  const int period =
+      std::max(1, (int)std::lround(sampleRate / result.fundamentalHz));
+  const auto powerOf = [&](const std::vector<float> &s0, double scale) {
+    std::vector<double> sum((size_t)n + 1, 0.0);
+
+    for (int i = 0; i < n; ++i)
+      sum[(size_t)i + 1] = sum[(size_t)i] + (double)s0[(size_t)i] *
+                                                (double)s0[(size_t)i] * scale;
+
+    std::vector<double> e((size_t)n, 0.0);
+
+    for (int i = 0; i < n; ++i) {
+      const int a = std::clamp(i - period / 2, 0, n);
+      const int b = std::clamp(a + period, 0, n);
+      e[(size_t)i] = (sum[(size_t)b] - sum[(size_t)a]) / (double)period;
+    }
+
+    return e;
+  };
+
+  const auto ex = powerOf(x, 1.0);
+  auto ez = powerOf(z, gain2);
+  int bestLag = 0;
+
+  // Lined up on the onset. The note start is read from the attacks to
+  // within a few milliseconds, which moves the render's onset against the
+  // recording's by more than a short thump lasts.
+  {
+    const int reach = (int)std::lround(kAlignSeconds * sampleRate);
+    const int a = std::max(0, noteStart - 2 * reach);
+    const int b = std::min(n, noteStart + 6 * reach);
+    double bestError = std::numeric_limits<double>::max();
+
+    for (int lag = -reach; lag <= reach; ++lag) {
+      double error = 0.0;
+
+      for (int i = a; i < b; ++i) {
+        const int j = i - lag;
+        const double d =
+            ex[(size_t)i] - (j >= 0 && j < n ? ez[(size_t)j] : 0.0);
+        error += d * d;
+      }
+
+      if (error < bestError) {
+        bestError = error;
+        bestLag = lag;
+      }
+    }
+
+    std::vector<float> moved((size_t)n, 0.0f);
+
+    for (int i = 0; i < n; ++i) {
+      const int j = i - bestLag;
+
+      if (j >= 0 && j < n)
+        moved[(size_t)i] = z[(size_t)j];
+    }
+
+    z = std::move(moved);
+    ez = powerOf(z, gain2);
+  }
+
+  const double partialsPeak = *std::max_element(ez.begin(), ez.end());
+
+  if (partialsPeak <= 0.0)
+    return;
+
+  std::vector<double> excess((size_t)n, 0.0);
+
+  for (int i = 0; i < n; ++i)
+    if (ex[(size_t)i] > 2.0 * ez[(size_t)i])
+      excess[(size_t)i] = ex[(size_t)i] - ez[(size_t)i];
+
+  const int reach = (int)std::lround(kAlignSeconds * sampleRate);
+  const double least = partialsPeak * std::pow(10.0, kLeastBurstDb / 10.0);
+
+  auto thump =
+      findBurst(excess, noteStart - reach,
+                noteStart + (int)std::lround(kThumpSeconds * sampleRate));
+  auto click = keyOff >= 0
+                   ? findBurst(excess, keyOff - reach,
+                               keyOff + (int)std::lround(kKeyOffSoundSeconds *
+                                                         sampleRate))
+                   : Burst{};
+
+  // A burst lasts at least a quarter of a period through the period's
+  // average, which spreads it over a whole one, and falls within
+  // kLongestBurstSeconds. One that peaks in the last tenth of where it is
+  // looked for is still rising, which a slow mismatch does.
+  const auto real = [&](const Burst &b, int start, int end, double floor) {
+    return b.at >= 0 && b.power >= floor && b.at < end - (end - start) / 10 &&
+           4 * b.fall >= period &&
+           b.fall <= (int)std::lround(kLongestBurstSeconds * sampleRate);
+  };
+
+  const int thumpEnd = noteStart + (int)std::lround(kThumpSeconds * sampleRate);
+  const int clickEnd =
+      keyOff + (int)std::lround(kKeyOffSoundSeconds * sampleRate);
+
+  if (!real(thump, noteStart - reach, std::min(n, thumpEnd), least))
+    thump = Burst{};
+
+  if (!real(click, keyOff - reach, std::min(n, clickEnd),
+            partialsPeak * std::pow(10.0, kLeastClickDb / 10.0)))
+    click = Burst{};
+
+  if (thump.at < 0 && click.at < 0)
+    return;
+
+  // In the faders' units: the noise channel at a reading of one puts out
+  // noiseRms of the colour, and the loudest partial's channel was one before
+  // the character moved it.
+  auto &c = result.noise;
+  const bool hiss = c.level > 0.0f;
+
+  // The bursts' colour, from how their power splits either side of the
+  // noise channel's own split, against how each colour splits there.
+  double burstColour = 0.5;
+  {
+    const double a = 1.0 - std::exp(-kTwoPi * kNoiseTiltHz / sampleRate);
+    const auto split = [&](const std::vector<float> &s0,
+                           std::vector<float> &low, std::vector<float> &high) {
+      low.assign(s0.size(), 0.0f);
+      high.assign(s0.size(), 0.0f);
+      double state = 0.0;
+
+      for (size_t i = 0; i < s0.size(); ++i) {
+        state += a * ((double)s0[i] - state);
+        low[i] = (float)state;
+        high[i] = (float)((double)s0[i] - state);
+      }
+    };
+
+    std::vector<float> xl, xh, zl, zh;
+    split(x, xl, xh);
+    split(z, zl, zh);
+    const auto exl = powerOf(xl, 1.0), exh = powerOf(xh, 1.0);
+    const auto ezl = powerOf(zl, gain2), ezh = powerOf(zh, gain2);
+    double low = 0.0, high = 0.0;
+
+    for (const auto *b : {&thump, &click})
+      if (b->at >= 0)
+        for (int i = std::max(0, b->at - period);
+             i < std::min(n, b->at + b->fall); ++i) {
+          low += std::max(0.0, exl[(size_t)i] - ezl[(size_t)i]);
+          high += std::max(0.0, exh[(size_t)i] - ezh[(size_t)i]);
+        }
+
+    if (low > 0.0 && high > 0.0) {
+      double bestMiss = std::numeric_limits<double>::max();
+
+      for (int k = 0; k <= 100; ++k) {
+        const double colour = (double)k / 100.0;
+        double modelLow = 0.0, modelHigh = 0.0;
+
+        for (int j = 0; j < 256; ++j) {
+          const double hz = ((double)j + 0.5) / 256.0 * 0.5 * sampleRate;
+          const auto lp = noiseLowpass(hz, sampleRate);
+          const double power = noisePower(lp, colour);
+          modelLow += power * std::norm(lp);
+          modelHigh += power * std::norm(1.0 - lp);
+        }
+
+        const double miss =
+            std::abs(std::log(low / high) - std::log(modelLow / modelHigh));
+
+        if (miss < bestMiss) {
+          bestMiss = miss;
+          burstColour = colour;
+        }
+      }
+    }
+  }
+
+  // The channel takes the colour of whichever is louder, the bursts or the
+  // hiss.
+  const double burstPower = std::max(thump.power, click.power);
+  const double hissPower =
+      hiss ? std::pow((double)c.level /
+                          (double)result.partials[(size_t)loudestIndex].level *
+                          loudest *
+                          noiseRms((double)result.noiseColour, sampleRate),
+                      2.0)
+           : 0.0;
+  const double colour =
+      burstPower > hissPower ? burstColour : (double)result.noiseColour;
+  const double perAmplitude =
+      (double)result.partials[(size_t)loudestIndex].level / loudest /
+      noiseRms(colour, sampleRate);
+  const double thumpLevel = std::sqrt(thump.power) * perAmplitude;
+  const double clickLevel = std::sqrt(click.power) * perAmplitude;
+
+  // A fall of 20 dB in power is half the 40 dB a time to within 1% covers.
+  const auto toWithinOnePercent = [&](int fall) {
+    return std::clamp(2.0 * (double)fall / sampleRate, kShortestDecay,
+                      kLongestDecay);
+  };
+
+  // The hiss at its peak and while the key is held, as levels in the
+  // colour the channel now has, which the thump decays to.
+  const double hissLevel =
+      hiss
+          ? (double)c.level * noiseRms((double)result.noiseColour, sampleRate) /
+                noiseRms(colour, sampleRate)
+          : 0.0;
+  const double heldLevel = hissLevel * (double)c.sustain;
+  const double fader = std::max({hissLevel, thumpLevel, clickLevel});
+
+  if (!hiss)
+    c = Channel{};
+
+  result.noiseColour = (float)colour;
+
+  if (thumpLevel > hissLevel) {
+    c.delay = 0.0f;
+    c.attack =
+        (float)std::max((double)kShortestAttack,
+                        (double)std::max(0, thump.at - noteStart) / sampleRate);
+    c.decay = (float)toWithinOnePercent(thump.fall);
+    c.sustain = (float)std::clamp(heldLevel / fader, 0.0, 1.0);
+  } else {
+    c.sustain = (float)std::clamp(heldLevel / fader, 0.0, 1.0);
+  }
+
+  if (click.at >= 0) {
+    c.offLevel = (float)std::clamp(clickLevel / fader, 0.0, 1.0);
+    c.swell = (float)std::max(0.001, (double)std::max(0, click.at - keyOff) /
+                                         sampleRate);
+    c.release = (float)toWithinOnePercent(click.fall);
+  }
+
+  c.level = (float)fader;
+}
+
 /// How the pitch and loudness of a note move, read on the way through
 /// analyseOnce for the vibrato and tremolo. Times are seconds into the
 /// recording as given, one reading every kMotionStride frames.
@@ -2118,10 +2485,21 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
 
   int keyOffFrame = -1;
   {
-    const auto top = std::max_element(total.begin(), total.end());
-    const auto peakAt = (size_t)(top - total.begin());
+    // From the loudest point. When that finds the key-off within
+    // kThumpSeconds of the onset, it has taken the fall of a thump for it,
+    // and it looks again from there on.
+    const auto thumpEnd = std::min(
+        total.size() - 1,
+        (size_t)std::lround((onsetSeconds + kThumpSeconds) / hopSeconds));
 
-    if (*top > 0.0) {
+    for (const size_t searchFrom : {size_t{0}, thumpEnd}) {
+      const auto top =
+          std::max_element(total.begin() + (long)searchFrom, total.end());
+      const auto peakAt = (size_t)(top - total.begin());
+
+      if (*top <= 0.0)
+        break;
+
       std::vector<double> t, db;
 
       for (size_t f = peakAt; f < total.size(); ++f) {
@@ -2130,10 +2508,12 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
       }
 
       const int at = findKeyOff(t, db, hopSeconds);
+      keyOffFrame = at >= 0 ? refineKeyOff(total, (int)peakAt, (int)peakAt + at,
+                                           hopSeconds)
+                            : -1;
 
-      if (at >= 0)
-        keyOffFrame =
-            refineKeyOff(total, (int)peakAt, (int)peakAt + at, hopSeconds);
+      if (keyOffFrame < 0 || (size_t)keyOffFrame > thumpEnd)
+        break;
     }
   }
 
@@ -2269,9 +2649,20 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     const int compareLength = std::min(
         n - compareFrom, (int)std::lround(kCompareSeconds * sampleRate));
 
-    if (withCharacter)
+    if (withCharacter) {
+      int loudestIndex = 0;
+
+      for (int h = 0; h < kNumHarmonics; ++h)
+        if (result.partials[(size_t)h].level >
+            result.partials[(size_t)loudestIndex].level)
+          loudestIndex = h;
+
       chooseCharacter(result, x, compareFrom, compareLength, noteStartSample,
                       sampleRate);
+      readBursts(result, x, keyOffFrame >= 0 ? keyOffFrame * hop : -1,
+                 noteStartSample, compareFrom, compareLength, loudest,
+                 loudestIndex, sampleRate);
+    }
   }
 
   if (motion != nullptr) {
@@ -2629,6 +3020,8 @@ void applyTo(const Result &result, SynthParams &p) {
   p.noise.decay = c.decay;
   p.noise.sustain = c.sustain;
   p.noise.release = c.release;
+  p.noise.swell = c.swell;
+  p.noise.offLevel = c.offLevel;
   p.noise.audible = true;
 
   if (result.tremoloDepth > 0.0f) {

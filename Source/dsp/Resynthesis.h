@@ -18,6 +18,11 @@ struct Channel {
   float decay = 0.6f;    ///< seconds, to within 1% of the sustain
   float sustain = 1.0f;  ///< 0..1
   float release = 0.4f;  ///< seconds, to within 1% of silence
+  /// The key-off stage: the level, as a share of the fader, the channel
+  /// swells to when the key comes up, and the seconds it takes. Zero skips
+  /// it. See OscParams::offLevel.
+  float swell = 0.005f;
+  float offLevel = 0.0f;
 };
 
 /// Why a recording gave no settings.
@@ -86,8 +91,9 @@ inline constexpr double kQuietestNoiseDb = -40.0;
 /// The partials are measured as plain sines. Then the result is rendered on
 /// every character, with the levels refit to the recording each time, and a
 /// character that matches its spectrum clearly better than Pure is chosen,
-/// with the levels moved by what its harmonics add. That takes two to five
-/// seconds, so it belongs off the message thread.
+/// with the levels moved by what its harmonics add. Last, a thump at the
+/// onset and a click at the key-off are read into the noise channel. That
+/// takes two to six seconds, so it belongs off the message thread.
 ///
 /// The loudest channel comes out at full level, the rest in proportion, and
 /// the noise in the same units, so the balance matches the recording whatever
