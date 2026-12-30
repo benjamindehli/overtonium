@@ -53,6 +53,14 @@ struct Result {
   Channel noise{};
   float noiseColour = 0.5f;
 
+  /// The string the noise strikes, as NoiseParams::stringAmount,
+  /// stringDecay and stringDamp. Set when the noise channel carries only a
+  /// thump or a click and they sound closer struck through it, as a key's
+  /// sound often has the note's own pitch in it.
+  float noiseString = 0.0f;
+  float noiseStringDecay = 1.5f;
+  float noiseStringDamp = 0.4f;
+
   /// The oscillator every partial is. Pure unless another character's own
   /// harmonics bring the render clearly closer to the recording, above the
   /// 32nd partial especially, where only a character reaches.
@@ -72,7 +80,7 @@ struct Result {
 
 /// The longest stretch of a recording that is read. Anything after it is
 /// left out.
-inline constexpr double kLongestSeconds = 10.0;
+inline constexpr double kLongestSeconds = 20.0;
 
 /// The lowest and highest fundamental it looks for.
 inline constexpr double kLowestHz = 27.0;
@@ -92,7 +100,8 @@ inline constexpr double kQuietestNoiseDb = -40.0;
 /// every character, with the levels refit to the recording each time, and a
 /// character that matches its spectrum clearly better than Pure is chosen,
 /// with the levels moved by what its harmonics add. Last, a thump at the
-/// onset and a click at the key-off are read into the noise channel. That
+/// onset and a click at the key-off are read into the noise channel, struck
+/// through its string when that sounds closer. That
 /// takes two to six seconds, so it belongs off the message thread.
 ///
 /// The loudest channel comes out at full level, the rest in proportion, and

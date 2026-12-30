@@ -16883,6 +16883,9 @@ void testResynthesisThumpAndClack() {
             std::to_string(n.swell) + " s, release " +
             std::to_string(n.release) + " s)");
 
+  check(r.noiseString == 0.0f, "plain bursts stay plain noise (string " +
+                                   std::to_string(r.noiseString) + ")");
+
   auto again = resynthesisBase();
   resynthesis::applyTo(r, again);
   check(exactly(again.noise.offLevel, n.offLevel) &&
@@ -17023,6 +17026,53 @@ void testResynthesisVibratoTremolo() {
                         exactly(again.noise.amDepth, r.tremoloDepth),
           what + ": applyTo sets it on the channels");
   }
+}
+
+void testResynthesisStruckClack() {
+  section("Resynthesis: a clack struck through the noise string");
+
+  // A fading note whose key-off clack is the noise channel struck through
+  // its string, as the engine plays it, silent until the key comes up.
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h) {
+    auto &o = p.osc[(size_t)h];
+    o.volume = 0.5f / (float)(h + 1);
+    o.decay = 3.0f;
+    o.sustain = 0.0f;
+    o.release = 0.02f;
+  }
+
+  p.noise.volume = 0.5f;
+  p.noise.delay = 5.0f;
+  p.noise.attack = 0.0002f;
+  p.noise.decay = 0.001f;
+  p.noise.sustain = 0.0f;
+  p.noise.offLevel = 1.0f;
+  p.noise.swell = 0.002f;
+  p.noise.release = 0.06f;
+  p.noise.stringAmount = 1.0f;
+  p.noise.stringDecay = 0.3f;
+  p.noise.stringDamp = 0.7f;
+
+  const auto r = resynthesis::analyse(renderNote(p, 52, sr, 2.0, 2.5), sr);
+
+  check(r.keyOffFound && within(r.keyOffSeconds, 2.0, 0.02),
+        "the key-off is found (" + std::to_string(r.keyOffSeconds) + " s)");
+  check(r.noise.offLevel > 0.0f && r.noise.delay > 2.0f,
+        "the clack is the key-off stage, silent before it (key-off level " +
+            std::to_string(r.noise.offLevel) + ", delay " +
+            std::to_string(r.noise.delay) + " s)");
+  check(r.noiseString > 0.0f, "it is struck through the string (" +
+                                  std::to_string(r.noiseString) + ")");
+
+  auto again = resynthesisBase();
+  resynthesis::applyTo(r, again);
+  check(exactly(again.noise.stringAmount, r.noiseString) &&
+            exactly(again.noise.stringDamp, r.noiseStringDamp) &&
+            exactly(again.noise.stringDecay, r.noiseStringDecay),
+        "applyTo sets the string");
 }
 
 void testResynthesisRendersBack() {
@@ -17213,6 +17263,7 @@ int main() {
   testResynthesisMovingPartial();
   testResynthesisVibratoTremolo();
   testResynthesisThumpAndClack();
+  testResynthesisStruckClack();
   benchmark();
   benchmarkLofi();
 

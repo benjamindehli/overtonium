@@ -85,6 +85,12 @@ constexpr double kLeastClickDb = -40.0;
 /// a room, not a key. See readBursts.
 constexpr double kLongestBurstSeconds = 0.15;
 
+/// How far under the fader the hiss must sit for the bursts to be struck
+/// through the noise string, and how much closer in shape, in decibels
+/// squared, the string must bring them. See strikeString.
+constexpr double kMostHissForString = 0.1;
+constexpr double kStringMarginDb2 = 2.0;
+
 /// How far past a window's length after an envelope first comes near its
 /// held level the top of its rise is looked for, in seconds. See measure.
 constexpr double kRiseSearchSeconds = 0.05;
@@ -685,6 +691,36 @@ int refineKeyOff(const std::vector<double> &total, int peakAt, int fitted,
   }
 
   return found;
+}
+
+/// A key that is let go after the note has died away has no fall to find,
+/// only the sound of the key, such as a damper landing on a reed. The
+/// key-off is then where that sound starts: the first frame from `from` on
+/// that stands kClackJump over the median of the 50 ms before it, 10 ms
+/// back, and comes within 60 dB of the note's peak.
+///
+/// @returns the frame, or -1 when there is none
+int findLateKeyOff(const std::vector<double> &total, size_t from, double hop) {
+  const auto peak = *std::max_element(total.begin(), total.end());
+  const auto gap = (size_t)std::lround(0.01 / hop);
+  const auto span = (size_t)std::lround(0.05 / hop);
+  const double floor = peak * std::pow(10.0, -80.0 / 20.0);
+  std::vector<double> before;
+
+  for (size_t f = std::max(from, gap + span); f < total.size(); ++f) {
+    if (total[f] < peak * std::pow(10.0, -60.0 / 20.0))
+      continue;
+
+    before.assign(total.begin() + (long)(f - gap - span),
+                  total.begin() + (long)(f - gap));
+    const auto middle = before.begin() + (long)before.size() / 2;
+    std::nth_element(before.begin(), middle, before.end());
+
+    if (total[f] >= kClackJump * std::max(*middle, floor))
+      return (int)f;
+  }
+
+  return -1;
 }
 
 /// The times an envelope rising to `peak` crosses a share of it, searched
@@ -1782,6 +1818,190 @@ Burst findBurst(const std::vector<double> &excess, int from, int to) {
   return b;
 }
 
+/// The power in each third of an octave from 50 Hz, through a Hann window
+/// `length` long from `from`.
+std::vector<double> bandPowers(const std::vector<float> &x, int from,
+                               int length, double sampleRate) {
+  size_t size = 1;
+
+  while (size < (size_t)length)
+    size <<= 1;
+
+  std::vector<Complex> spectrum(size, Complex(0.0, 0.0));
+
+  for (int i = 0; i < length; ++i) {
+    const int at = from + i;
+
+    if (at >= 0 && at < (int)x.size())
+      spectrum[(size_t)i] = Complex(
+          (double)x[(size_t)at] *
+              (0.5 - 0.5 * std::cos(kTwoPi * (double)i / (double)length)),
+          0.0);
+  }
+
+  fft(spectrum);
+
+  std::vector<double> bands;
+  const double binHz = sampleRate / (double)size;
+  const double top = std::min(kHighestComparedHz, 0.45 * sampleRate);
+
+  for (double low = 50.0; low < top; low *= std::exp2(1.0 / 3.0)) {
+    const double high = low * std::exp2(1.0 / 3.0);
+    double sum = 0.0;
+
+    for (auto k = (size_t)std::ceil(low / binHz);
+         k < (size_t)std::ceil(high / binHz) && k < size / 2; ++k)
+      sum += std::norm(spectrum[k]);
+
+    bands.push_back(sum);
+  }
+
+  return bands;
+}
+
+/// How far apart two spectra are in shape, as the mean squared difference in
+/// decibels over the bands, each against its own total, with anything 50 dB
+/// under its loudest band taken as there.
+double shapeMismatch(const std::vector<double> &a,
+                     const std::vector<double> &b) {
+  const auto shape = [](const std::vector<double> &v) {
+    double total = 0.0, top = 0.0;
+
+    for (const double p : v) {
+      total += p;
+      top = std::max(top, p);
+    }
+
+    std::vector<double> db(v.size(), 0.0);
+
+    for (size_t i = 0; i < v.size() && total > 0.0; ++i)
+      db[i] = toDb(std::sqrt(std::max(v[i], top * 1.0e-5) / total));
+
+    return db;
+  };
+
+  const auto da = shape(a), db = shape(b);
+  double sum = 0.0;
+
+  for (size_t i = 0; i < da.size(); ++i)
+    sum += (da[i] - db[i]) * (da[i] - db[i]);
+
+  return da.empty() ? 0.0 : sum / (double)da.size();
+}
+
+/// Whether the noise channel's thump and click sound closer struck through
+/// its string, and with which damping and ring. Each burst is rendered on its
+/// own, plain and through a few strings, and compared in shape across the
+/// band with what the recording has over its partials there. A string that
+/// matches clearly better is set, and the fader moves by what it changes in
+/// level.
+///
+/// @param partials  the partials rendered alone, lined up with `x` and at
+///                  its level
+void strikeString(Result &result, const std::vector<float> &x,
+                  const std::vector<float> &partials, const Burst &thump,
+                  const Burst &click, int noteStart, int keyOff, int period,
+                  double sampleRate) {
+  struct Window {
+    int from = 0, length = 0, renderFrom = 0;
+    bool released = false;
+    std::vector<double> wanted;
+  };
+
+  // The click is rendered from a key-off this far in, where a thump has
+  // long gone and anything held has settled.
+  const int renderKeyOff = (int)std::lround(0.25 * sampleRate);
+  std::vector<Window> windows;
+
+  for (const auto *b : {&thump, &click}) {
+    if (b->at < 0)
+      continue;
+
+    Window w;
+    w.from = b->at - b->rise - period;
+    w.length = b->rise + b->fall + 2 * period;
+    w.released = b == &click;
+    w.renderFrom =
+        w.released ? w.from - keyOff + renderKeyOff : w.from - noteStart;
+
+    const auto recorded = bandPowers(x, w.from, w.length, sampleRate);
+    const auto made = bandPowers(partials, w.from, w.length, sampleRate);
+    w.wanted.resize(recorded.size());
+
+    for (size_t i = 0; i < recorded.size(); ++i)
+      w.wanted[i] = std::max(0.0, recorded[i] - made[i]);
+
+    windows.push_back(std::move(w));
+  }
+
+  if (windows.empty())
+    return;
+
+  // Mismatch and power summed over the windows, for one string.
+  const auto tryString = [&](float amount, float decay, float damp,
+                             double &power) {
+    SynthParams p;
+    applyTo(result, p);
+
+    for (auto &o : p.osc)
+      o.volume = 0.0f;
+
+    p.noise.stringAmount = amount;
+    p.noise.stringDecay = decay;
+    p.noise.stringDamp = damp;
+    p.global.safetyClip = false;
+
+    double mismatch = 0.0;
+    power = 0.0;
+
+    for (const auto &w : windows) {
+      const int length = std::max(0, w.renderFrom) + w.length;
+      const auto y = renderNote(p, sampleRate, result.fundamentalHz,
+                                std::max(length, renderKeyOff + 1),
+                                w.released ? renderKeyOff : -1);
+      const auto got = bandPowers(y, w.renderFrom, w.length, sampleRate);
+      mismatch += shapeMismatch(w.wanted, got);
+
+      for (const double v : got)
+        power += v;
+    }
+
+    return mismatch;
+  };
+
+  double plainPower = 0.0;
+  const double plain = tryString(0.0f, 1.5f, 0.4f, plainPower);
+  double best = plain, bestPower = plainPower;
+  float bestAmount = 0.0f, bestDecay = 1.5f, bestDamp = 0.4f;
+
+  const float ring = std::max(0.02f, thump.at >= 0 ? result.noise.decay
+                                                   : result.noise.release);
+
+  for (const float amount : {0.5f, 1.0f})
+    for (const float decay : {ring, 4.0f * ring})
+      for (const float damp : {0.1f, 0.4f, 0.7f, 0.95f}) {
+        double power = 0.0;
+        const double mismatch = tryString(amount, decay, damp, power);
+
+        if (mismatch < best) {
+          best = mismatch;
+          bestPower = power;
+          bestAmount = amount;
+          bestDecay = decay;
+          bestDamp = damp;
+        }
+      }
+
+  if (bestAmount <= 0.0f || best > plain - kStringMarginDb2 || bestPower <= 0.0)
+    return;
+
+  result.noiseString = bestAmount;
+  result.noiseStringDecay = bestDecay;
+  result.noiseStringDamp = bestDamp;
+  result.noise.level =
+      (float)((double)result.noise.level * std::sqrt(plainPower / bestPower));
+}
+
 /// A thump as the key goes down and a click as it comes up, read into the
 /// noise channel's envelope and its key-off stage, over the hiss already
 /// read in the gaps.
@@ -2086,6 +2306,18 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
   }
 
   c.level = (float)fader;
+
+  // A hiss would ring the string all the time, so only bursts are struck
+  // through it.
+  if (hissLevel < kMostHissForString * fader) {
+    std::vector<float> partials(z);
+
+    for (auto &v : partials)
+      v *= (float)std::sqrt(gain2);
+
+    strikeString(result, x, partials, thump, click, noteStart, keyOff, period,
+                 sampleRate);
+  }
 }
 
 /// How the pitch and loudness of a note move, read on the way through
@@ -2539,6 +2771,9 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
       if (keyOffFrame < 0 || (size_t)keyOffFrame > thumpEnd)
         break;
     }
+
+    if (keyOffFrame < 0)
+      keyOffFrame = findLateKeyOff(total, thumpEnd, hopSeconds);
   }
 
   // ---- the envelopes --------------------------------------------------------
@@ -3046,6 +3281,9 @@ void applyTo(const Result &result, SynthParams &p) {
   p.noise.release = c.release;
   p.noise.swell = c.swell;
   p.noise.offLevel = c.offLevel;
+  p.noise.stringAmount = result.noiseString;
+  p.noise.stringDecay = result.noiseStringDecay;
+  p.noise.stringDamp = result.noiseStringDamp;
   p.noise.audible = true;
 
   if (result.tremoloDepth > 0.0f) {
