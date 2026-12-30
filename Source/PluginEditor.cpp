@@ -1116,6 +1116,10 @@ void OvertoniumEditor::paint(juce::Graphics &g) {
 }
 
 void OvertoniumEditor::resized() {
+  // A drag of the window's corner is painted unlit, since every step repaints
+  // the whole window and the light makes that about three times as slow.
+  lookAndFeel.windowResized(*this);
+
   const int logicalWidth = juce::roundToInt((float)getWidth() / zoom);
   const int logicalHeight = juce::roundToInt((float)getHeight() / zoom);
 

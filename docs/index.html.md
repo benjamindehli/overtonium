@@ -1,6 +1,6 @@
 Page: Overtonium, a free additive synthesizer VST3, AU and CLAP plugin
 URL: https://benjamindehli.github.io/overtonium/
-Last changed: 2026-12-28
+Last changed: 2026-12-29
 
 # Overtonium, a 32-partial additive overtone synthesizer
 
@@ -15,7 +15,7 @@ An additive synthesizer laid out like a 32-channel mixer. Every channel is one s
 
 **Version**
 
-1.21.0
+1.21.1
 
 **Downloads**
 

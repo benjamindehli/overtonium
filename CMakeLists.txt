@@ -15,7 +15,7 @@ if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build architectures")
 endif()
 
-project(Overtonium VERSION 1.21.0 LANGUAGES C CXX)
+project(Overtonium VERSION 1.21.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -61,8 +61,8 @@ endif()
 # ------------------------------------------------------------------------------------------
 include(FetchContent)
 FetchContent_Declare(dm_plugin_core
-    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/6f4adbc0051858d5c4356ac69a4e4c572d64a743.tar.gz
-    URL_HASH SHA256=7e5a3ee58d921469f5ccb1c1bcec322e5f22ea069434137e6c399e329160295e)
+    URL      https://github.com/benjamindehli/dehli-musikk-plugin-core/archive/2beeb18a511c3b28ed7c7e105f0afb8d7c66325c.tar.gz
+    URL_HASH SHA256=22786798948f27d051ee9b61bfacda902da4d99f1c07e4c221556dc44f77d4ca)
 FetchContent_MakeAvailable(dm_plugin_core)
 
 # ------------------------------------------------------------------------------------------
