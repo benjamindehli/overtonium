@@ -18,6 +18,7 @@ namespace ovt::resynthesis {
 
 namespace {
 
+constexpr double kPi = 3.141592653589793;
 constexpr double kTwoPi = 6.283185307179586;
 
 /// ln(100), the "to within 1%" every envelope time is measured to. See
@@ -65,6 +66,22 @@ constexpr double kRiseSearchSeconds = 0.05;
 
 /// The share of the loudest RMS the first sample of the note reaches.
 constexpr double kOnsetShare = 1.0 / 30.0;
+
+/// How often the pitch and loudness are read for the vibrato and tremolo, in
+/// frames, and how far inside the held part they are read.
+constexpr int kMotionStride = 8;
+constexpr double kMotionMarginSeconds = 0.05;
+
+/// The rates a vibrato or tremolo is looked for at, in hertz.
+constexpr double kSlowestWobbleHz = 1.5;
+constexpr double kFastestWobbleHz = 15.0;
+
+/// How deep a vibrato, in cents, and a tremolo, in decibels each way, must be
+/// to be set, and how much of the pitch's or loudness's movement it must
+/// explain, so a chorus or a beat between partials is not taken for one.
+constexpr double kLeastVibratoCents = 3.0;
+constexpr double kLeastTremoloDb = 0.5;
+constexpr double kLeastWobbleShare = 0.5;
 
 /// How often the pitch is read, and how many times, from the loudest point.
 constexpr double kPitchStepSeconds = 0.1;
@@ -1680,9 +1697,29 @@ void chooseCharacter(Result &result, const std::vector<float> &x, int from,
   }
 }
 
-} // namespace
+/// How the pitch and loudness of a note move, read on the way through
+/// analyseOnce for the vibrato and tremolo. Times are seconds into the
+/// recording as given, one reading every kMotionStride frames.
+struct Motion {
+  std::vector<double> seconds;
+  /// The pitch, in cents from the partials' own frequencies, as the mean over
+  /// the partials weighted by their power.
+  std::vector<double> cents;
+  /// The partials' summed power, as an amplitude.
+  std::vector<double> total;
+  /// The part of the note that is held: after the attacks and before the
+  /// key-off, while it stays within 20 dB of its peak.
+  double heldFrom = 0.0, heldTo = 0.0;
+};
 
-Result analyse(const std::vector<float> &input, double sampleRate) {
+/// The analysis itself. analyse runs it more than once: first to read the
+/// motion, then on the recording with the vibrato and tremolo taken out.
+///
+/// @param withCharacter  false to leave the character Pure and skip the
+///                       search, which is most of the time it takes
+/// @param motion         filled in when not null
+Result analyseOnce(const std::vector<float> &input, double sampleRate,
+                   bool withCharacter, Motion *motion) {
   Result result;
 
   if (sampleRate <= 0.0 || input.size() < (size_t)(0.05 * sampleRate)) {
@@ -1999,6 +2036,9 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
   std::array<double, kNumHarmonics> smoothing{};
   std::array<int, kNumHarmonics> lengths{};
   TunedIn tuned(x);
+  const auto readings = (size_t)((frames + kMotionStride - 1) / kMotionStride);
+  std::vector<double> centsSum(motion != nullptr ? readings : 0, 0.0);
+  std::vector<double> centsWeight(centsSum.size(), 0.0);
 
   for (int h = 1; h <= kNumHarmonics; ++h) {
     const double hz = partialHz[(size_t)h - 1];
@@ -2023,6 +2063,28 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
 
     for (int f = 0; f < frames; ++f)
       env[(size_t)f] = 2.0 * std::abs(tuned.at(f * hop));
+
+    // Where the partial is, from how far its phase turns across an eighth of
+    // the window. An eighth keeps the turn under half a cycle for anything
+    // the window lets through.
+    if (motion != nullptr && found[(size_t)h - 1]) {
+      const int delta = std::max(1, length / 8);
+      const double omega = kTwoPi * hz / sampleRate;
+
+      for (int f = 0; f < frames; f += kMotionStride) {
+        const int i = f * hop;
+        const double turned =
+            std::arg(tuned.at(i + delta) * std::conj(tuned.at(i - delta)));
+        const double ratio = 1.0 + turned / (2.0 * (double)delta) / omega;
+        const double power = env[(size_t)f] * env[(size_t)f];
+
+        if (ratio > 0.0) {
+          centsSum[(size_t)(f / kMotionStride)] +=
+              power * 1200.0 * std::log2(ratio);
+          centsWeight[(size_t)(f / kMotionStride)] += power;
+        }
+      }
+    }
   }
 
   // ---- the key-off ----------------------------------------------------------
@@ -2207,8 +2269,50 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
     const int compareLength = std::min(
         n - compareFrom, (int)std::lround(kCompareSeconds * sampleRate));
 
-    chooseCharacter(result, x, compareFrom, compareLength, noteStartSample,
-                    sampleRate);
+    if (withCharacter)
+      chooseCharacter(result, x, compareFrom, compareLength, noteStartSample,
+                      sampleRate);
+  }
+
+  if (motion != nullptr) {
+    const double padSeconds = (double)pad / sampleRate;
+    double peak = 0.0;
+
+    motion->seconds.resize(readings);
+    motion->cents.resize(readings);
+    motion->total.resize(readings);
+
+    for (size_t r = 0; r < readings; ++r) {
+      const auto f = r * (size_t)kMotionStride;
+      double power = 0.0;
+
+      for (int h = 0; h < kNumHarmonics; ++h)
+        if (found[(size_t)h] && f < envelopes[(size_t)h].size())
+          power += envelopes[(size_t)h][f] * envelopes[(size_t)h][f];
+
+      motion->seconds[r] = (double)f * hopSeconds - padSeconds;
+      motion->cents[r] =
+          centsWeight[r] > 0.0 ? centsSum[r] / centsWeight[r] : 0.0;
+      motion->total[r] = std::sqrt(power);
+      peak = std::max(peak, motion->total[r]);
+    }
+
+    const double heldFrom = noteStart + longestAttack + kMotionMarginSeconds;
+    double heldTo = keyOffFrame >= 0 ? (double)keyOffFrame * hopSeconds -
+                                           kMotionMarginSeconds
+                                     : (double)frames * hopSeconds;
+    double lastLoud = heldFrom;
+
+    for (size_t r = 0; r < readings; ++r) {
+      const double at = motion->seconds[r] + padSeconds;
+
+      if (at >= heldFrom && at <= heldTo && motion->total[r] >= 0.1 * peak)
+        lastLoud = at;
+    }
+
+    heldTo = std::min(heldTo, lastLoud);
+    motion->heldFrom = heldFrom - padSeconds;
+    motion->heldTo = heldTo - padSeconds;
   }
 
   // A fader stops at one, so noise louder than that takes everything down
@@ -2223,6 +2327,269 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
   }
 
   result.outcome = Outcome::Made;
+  return result;
+}
+
+/// A steady wobble found in a reading: y = amplitude * cos(2 pi hz t + phase),
+/// t in seconds into the recording.
+struct Wave {
+  double hz = 0.0, amplitude = 0.0, phase = 0.0;
+  /// The share of what is left once the trend is taken out that the wave
+  /// explains, 0 to 1.
+  double explains = 0.0;
+};
+
+/// The wave that best explains a reading over the held part, once a trend of
+/// the given order is taken out, searched from kSlowestWobbleHz to
+/// kFastestWobbleHz and no slower than two cycles across what is held.
+Wave findWave(const std::vector<double> &seconds, const std::vector<double> &y,
+              double from, double to, int trendOrder) {
+  std::vector<double> t, v;
+
+  for (size_t i = 0; i < seconds.size(); ++i)
+    if (seconds[i] >= from && seconds[i] <= to) {
+      t.push_back(seconds[i]);
+      v.push_back(y[i]);
+    }
+
+  Wave best;
+
+  if (t.size() < 32 || to - from < 2.0 / kFastestWobbleHz)
+    return best;
+
+  // The trend, by least squares on powers of the time from the middle.
+  const double middle = 0.5 * (t.front() + t.back());
+  const auto terms = (size_t)trendOrder + 1;
+  std::vector<double> normal(terms * terms, 0.0), right(terms, 0.0);
+
+  for (size_t i = 0; i < t.size(); ++i) {
+    double pi = 1.0;
+
+    for (size_t a = 0; a < terms; ++a) {
+      double pj = 1.0;
+
+      for (size_t b = 0; b < terms; ++b) {
+        normal[a * terms + b] += pi * pj;
+        pj *= t[i] - middle;
+      }
+
+      right[a] += pi * v[i];
+      pi *= t[i] - middle;
+    }
+  }
+
+  // Gaussian elimination, the system being small and well conditioned.
+  for (size_t c = 0; c < terms; ++c) {
+    const double pivot = normal[c * terms + c];
+
+    if (std::abs(pivot) < 1.0e-12)
+      return best;
+
+    for (size_t r = c + 1; r < terms; ++r) {
+      const double k = normal[r * terms + c] / pivot;
+
+      for (size_t b = c; b < terms; ++b)
+        normal[r * terms + b] -= k * normal[c * terms + b];
+
+      right[r] -= k * right[c];
+    }
+  }
+
+  std::vector<double> trend(terms, 0.0);
+
+  for (size_t c = terms; c-- > 0;) {
+    double sum = right[c];
+
+    for (size_t b = c + 1; b < terms; ++b)
+      sum -= normal[c * terms + b] * trend[b];
+
+    trend[c] = sum / normal[c * terms + c];
+  }
+
+  double variance = 0.0;
+
+  for (size_t i = 0; i < t.size(); ++i) {
+    double fit = 0.0, power = 1.0;
+
+    for (size_t a = 0; a < terms; ++a) {
+      fit += trend[a] * power;
+      power *= t[i] - middle;
+    }
+
+    v[i] -= fit;
+    variance += v[i] * v[i];
+  }
+
+  if (variance <= 0.0)
+    return best;
+
+  const auto fitAt = [&](double hz) {
+    double cc = 0.0, ss = 0.0, cs = 0.0, cy = 0.0, sy = 0.0;
+
+    for (size_t i = 0; i < t.size(); ++i) {
+      const double w = kTwoPi * hz * t[i];
+      const double c = std::cos(w), s = std::sin(w);
+      cc += c * c;
+      ss += s * s;
+      cs += c * s;
+      cy += c * v[i];
+      sy += s * v[i];
+    }
+
+    const double det = cc * ss - cs * cs;
+    Wave w;
+
+    if (std::abs(det) < 1.0e-12)
+      return w;
+
+    const double a = (cy * ss - sy * cs) / det;
+    const double b = (sy * cc - cy * cs) / det;
+
+    w.hz = hz;
+    w.amplitude = std::hypot(a, b);
+    w.phase = std::atan2(-b, a);
+    w.explains = (a * cy + b * sy) / variance;
+    return w;
+  };
+
+  const double slowest = std::max(kSlowestWobbleHz, 2.0 / (to - from));
+
+  for (double hz = slowest; hz <= kFastestWobbleHz; hz += 0.02) {
+    const auto w = fitAt(hz);
+
+    if (w.explains > best.explains)
+      best = w;
+  }
+
+  for (double hz = best.hz - 0.02; hz <= best.hz + 0.02; hz += 0.001) {
+    const auto w = fitAt(hz);
+
+    if (w.explains > best.explains)
+      best = w;
+  }
+
+  return best;
+}
+
+/// The recording read faster where the vibrato takes it flat and slower
+/// where it takes it sharp, so the pitch holds still. Through a windowed
+/// sinc, so nothing up to the top of the band is dulled.
+std::vector<float> holdPitch(const std::vector<float> &x, double sampleRate,
+                             const Wave &vibrato) {
+  const auto n = x.size();
+  std::vector<double> place(n + 1, 0.0);
+
+  for (size_t i = 0; i < n; ++i) {
+    const double t = (double)i / sampleRate;
+    const double cents =
+        vibrato.amplitude * std::cos(kTwoPi * vibrato.hz * t + vibrato.phase);
+    place[i + 1] = place[i] + std::exp2(cents / 1200.0);
+  }
+
+  constexpr int kHalf = 16;
+  std::vector<float> y((size_t)std::floor(place[n]), 0.0f);
+  size_t i = 0;
+
+  for (size_t k = 0; k < y.size(); ++k) {
+    while (i + 1 < n && place[i + 1] <= (double)k)
+      ++i;
+
+    const double from =
+        (double)i +
+        ((double)k - place[i]) / std::max(1.0e-9, place[i + 1] - place[i]);
+    const auto centre = (long)std::floor(from);
+    double sum = 0.0;
+
+    for (long j = centre - kHalf + 1; j <= centre + kHalf; ++j) {
+      if (j < 0 || j >= (long)n)
+        continue;
+
+      const double d = from - (double)j;
+      const double sinc =
+          std::abs(d) < 1.0e-9 ? 1.0 : std::sin(kPi * d) / (kPi * d);
+      const double window = 0.5 + 0.5 * std::cos(kPi * d / (double)kHalf);
+      sum += (double)x[(size_t)j] * sinc * window;
+    }
+
+    y[k] = (float)sum;
+  }
+
+  return y;
+}
+
+/// The recording with a tremolo of `tremolo` decibels taken back out.
+std::vector<float> holdLevel(std::vector<float> x, double sampleRate,
+                             const Wave &tremolo) {
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sampleRate;
+    const double db =
+        tremolo.amplitude * std::cos(kTwoPi * tremolo.hz * t + tremolo.phase);
+    x[i] = (float)((double)x[i] * std::pow(10.0, -db / 20.0));
+  }
+
+  return x;
+}
+
+} // namespace
+
+Result analyse(const std::vector<float> &input, double sampleRate) {
+  Motion motion;
+  const auto first = analyseOnce(input, sampleRate, false, &motion);
+
+  if (first.outcome != Outcome::Made)
+    return first;
+
+  std::vector<float> steady(
+      input.begin(),
+      input.begin() +
+          (long)std::min(input.size(), (size_t)(kLongestSeconds * sampleRate)));
+
+  // The vibrato, from the pitch. Taken out before anything else is read, so
+  // the partials stand still in their windows and leave the gaps between
+  // them to the noise.
+  const auto vibrato =
+      findWave(motion.seconds, motion.cents, motion.heldFrom, motion.heldTo, 1);
+  const bool hasVibrato = vibrato.amplitude >= kLeastVibratoCents &&
+                          vibrato.explains >= kLeastWobbleShare;
+
+  if (hasVibrato) {
+    steady = holdPitch(steady, sampleRate, vibrato);
+    analyseOnce(steady, sampleRate, false, &motion);
+  }
+
+  // The tremolo, from the loudness in decibels, with the decay taken out as
+  // a curve.
+  std::vector<double> db(motion.total.size());
+
+  for (size_t i = 0; i < db.size(); ++i)
+    db[i] = toDb(motion.total[i]);
+
+  const auto tremolo =
+      findWave(motion.seconds, db, motion.heldFrom, motion.heldTo, 2);
+  const bool hasTremolo = tremolo.amplitude >= kLeastTremoloDb &&
+                          tremolo.explains >= kLeastWobbleShare;
+
+  if (hasTremolo)
+    steady = holdLevel(std::move(steady), sampleRate, tremolo);
+
+  auto result = analyseOnce(steady, sampleRate, true, nullptr);
+
+  if (result.outcome != Outcome::Made)
+    return first;
+
+  if (hasVibrato) {
+    result.vibratoHz = (float)vibrato.hz;
+    result.vibratoCents = (float)vibrato.amplitude;
+  }
+
+  // The tremolo takes away from the fader: full at the top of its swing and
+  // 1 - depth at the bottom, which is twice its swing in decibels below.
+  if (hasTremolo) {
+    result.tremoloHz = (float)tremolo.hz;
+    result.tremoloDepth =
+        (float)(1.0 - std::pow(10.0, -2.0 * tremolo.amplitude / 20.0));
+  }
+
   return result;
 }
 
@@ -2241,6 +2608,16 @@ void applyTo(const Result &result, SynthParams &p) {
     o.release = c.release;
     o.offLevel = 0.0f;
     o.audible = true;
+
+    if (result.vibratoCents > 0.0f) {
+      o.pmRateHz = result.vibratoHz;
+      o.pmDepthCents = result.vibratoCents;
+    }
+
+    if (result.tremoloDepth > 0.0f) {
+      o.amRateHz = result.tremoloHz;
+      o.amDepth = result.tremoloDepth;
+    }
   }
 
   const auto &c = result.noise;
@@ -2253,6 +2630,11 @@ void applyTo(const Result &result, SynthParams &p) {
   p.noise.sustain = c.sustain;
   p.noise.release = c.release;
   p.noise.audible = true;
+
+  if (result.tremoloDepth > 0.0f) {
+    p.noise.amRateHz = result.tremoloHz;
+    p.noise.amDepth = result.tremoloDepth;
+  }
 
   p.global.stretchCents = result.stretchCents;
   p.global.character = result.character;

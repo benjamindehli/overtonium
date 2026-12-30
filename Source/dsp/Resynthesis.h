@@ -52,6 +52,17 @@ struct Result {
   /// harmonics bring the render clearly closer to the recording, above the
   /// 32nd partial especially, where only a character reaches.
   Character character = Character::Pure;
+
+  /// The vibrato every partial gets: its rate and how far it swings either
+  /// way, in cents, as OscParams::pmRateHz and pmDepthCents. Zero depth when
+  /// the pitch holds still.
+  float vibratoHz = 0.0f;
+  float vibratoCents = 0.0f;
+
+  /// The tremolo every channel gets, the noise too: its rate and depth, as
+  /// OscParams::amRateHz and amDepth. Zero depth when the level holds still.
+  float tremoloHz = 0.0f;
+  float tremoloDepth = 0.0f;
 };
 
 /// The longest stretch of a recording that is read. Anything after it is
@@ -70,10 +81,12 @@ inline constexpr double kQuietestNoiseDb = -40.0;
 /// Measures a recording of one note and works out the channel settings that
 /// come closest to it.
 ///
+/// A first reading finds any steady vibrato in the pitch and tremolo in the
+/// level, and both are taken out of the recording before the rest is read.
 /// The partials are measured as plain sines. Then the result is rendered on
 /// every character, with the levels refit to the recording each time, and a
 /// character that matches its spectrum clearly better than Pure is chosen,
-/// with the levels moved by what its harmonics add. That takes about two
+/// with the levels moved by what its harmonics add. That takes two to five
 /// seconds, so it belongs off the message thread.
 ///
 /// The loudest channel comes out at full level, the rest in proportion, and
@@ -86,11 +99,11 @@ Result analyse(const std::vector<float> &samples, double sampleRate);
 
 /// Writes what a recording set into the channels and STRETCH, and puts every
 /// other channel control at its plain value, so nothing left from the patch
-/// before colours the result: TUNE on just, no glide, vibrato, drift, sync,
-/// tremolo, strike, velocity, aftertouch or KEYBOARD row, the key-off level
-/// at nought, every channel centred and heard, and the noise string off. The
-/// character is the one measured. Everything outside the channels stays as
-/// it is.
+/// before colours the result: TUNE on just, no glide, drift, sync, strike,
+/// velocity, aftertouch or KEYBOARD row, the key-off level at nought, every
+/// channel centred and heard, and the noise string off. The vibrato, the
+/// tremolo and the character are the ones measured, each a sine when there
+/// is one and off otherwise. Everything outside the channels stays as it is.
 void applyTo(const Result &, SynthParams &);
 
 } // namespace ovt::resynthesis

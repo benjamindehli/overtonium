@@ -16869,6 +16869,88 @@ void testResynthesisMovingPartial() {
             std::to_string(r.partials[0].release) + " s)");
 }
 
+void testResynthesisVibratoTremolo() {
+  section("Resynthesis: vibrato and tremolo");
+
+  constexpr double sr = 48000.0;
+
+  // A plain held note reads neither.
+  {
+    auto p = resynthesisBase();
+
+    for (int h = 0; h < 8; ++h)
+      p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+
+    const auto r = resynthesis::analyse(renderNote(p, 60, sr, 2.0, 2.4), sr);
+
+    check(r.vibratoCents == 0.0f && r.tremoloDepth == 0.0f,
+          "a still note reads no vibrato or tremolo (" +
+              std::to_string(r.vibratoCents) + " cents, " +
+              std::to_string(r.tremoloDepth) + ")");
+  }
+
+  // Sixteen partials with a 5.5 Hz vibrato of 25 cents, and separately a
+  // 4 Hz tremolo of 40%, as the engine plays them.
+  for (const bool vibrato : {true, false}) {
+    auto p = resynthesisBase();
+
+    for (int h = 0; h < 16; ++h) {
+      auto &o = p.osc[(size_t)h];
+      o.volume = 0.5f / (float)(h + 1);
+
+      if (vibrato) {
+        o.pmRateHz = 5.5f;
+        o.pmDepthCents = 25.0f;
+      } else {
+        o.amRateHz = 4.0f;
+        o.amDepth = 0.4f;
+      }
+    }
+
+    const auto r = resynthesis::analyse(renderNote(p, 57, sr, 2.5, 2.9), sr);
+    const std::string what = vibrato ? "vibrato" : "tremolo";
+
+    check(r.outcome == resynthesis::Outcome::Made &&
+              within(1200.0 * std::log2(r.fundamentalHz / 220.0), 0.0, 1.0),
+          what + ": the pitch is the note's (" +
+              std::to_string(r.fundamentalHz) + " Hz)");
+    check(std::abs(r.stretchCents) < 2.0f,
+          what + ": the series stays harmonic (" +
+              std::to_string(r.stretchCents) + " cents)");
+    check(r.noise.level == 0.0f, what + ": nothing is read as noise (" +
+                                     std::to_string(decibels(r.noise.level)) +
+                                     " dB)");
+
+    if (vibrato) {
+      check(within(r.vibratoHz, 5.5, 0.05) && within(r.vibratoCents, 25.0, 2.0),
+            "the vibrato is read (" + std::to_string(r.vibratoHz) + " Hz, " +
+                std::to_string(r.vibratoCents) + " cents)");
+      check(r.tremoloDepth == 0.0f,
+            "and no tremolo with it (" + std::to_string(r.tremoloDepth) + ")");
+    } else {
+      check(within(r.tremoloHz, 4.0, 0.05) && within(r.tremoloDepth, 0.4, 0.04),
+            "the tremolo is read (" + std::to_string(r.tremoloHz) + " Hz, " +
+                std::to_string(r.tremoloDepth) + ")");
+      check(r.vibratoCents == 0.0f, "and no vibrato with it (" +
+                                        std::to_string(r.vibratoCents) +
+                                        " cents)");
+    }
+
+    check(within(decibels(r.partials[1].level), decibels(0.5), 1.0),
+          what + ": the levels are the note's (" +
+              std::to_string(decibels(r.partials[1].level)) + " dB)");
+
+    auto again = resynthesisBase();
+    resynthesis::applyTo(r, again);
+    check(vibrato ? exactly(again.osc[5].pmRateHz, r.vibratoHz) &&
+                        exactly(again.osc[5].pmDepthCents, r.vibratoCents)
+                  : exactly(again.osc[5].amRateHz, r.tremoloHz) &&
+                        exactly(again.osc[5].amDepth, r.tremoloDepth) &&
+                        exactly(again.noise.amDepth, r.tremoloDepth),
+          what + ": applyTo sets it on the channels");
+  }
+}
+
 void testResynthesisRendersBack() {
   section("Resynthesis: what is read sounds like what was played");
 
@@ -17055,6 +17137,7 @@ int main() {
   testResynthesisCharacter();
   testResynthesisReleaseClick();
   testResynthesisMovingPartial();
+  testResynthesisVibratoTremolo();
   benchmark();
   benchmarkLofi();
 
