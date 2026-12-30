@@ -13,6 +13,7 @@
 #include "Exact.h"
 #include "SynthEngine.h"
 #include "Velocity.h"
+#include "dm/dsp/Filters.h"
 
 namespace ovt::resynthesis {
 
@@ -80,6 +81,13 @@ constexpr double kLeastBurstDb = -20.0;
 /// still be set. The note may have died away by then, and the click be all
 /// that is heard. See readBursts.
 constexpr double kLeastClickDb = -40.0;
+/// The lowest a key's knock at the onset is looked for above, and the
+/// least it is taken at, in dB of the partials' peak power.
+constexpr double kLowestKnockHz = 1000.0;
+constexpr double kLeastKnockDb = -60.0;
+/// How far over the onset, in power, a key-off sound may be: 10 dB, since a
+/// knock shorter than a period reads low through the period's average.
+constexpr double kMostClickOverOnset = 10.0;
 
 /// The longest a burst takes to fall 20 dB. Anything slower is the note, or
 /// a room, not a key. See readBursts.
@@ -2013,7 +2021,10 @@ void strikeString(Result &result, const std::vector<float> &x,
 /// recording comes more than 3 dB above the partials, near the onset or the
 /// key-off, what is over them is the burst. A thump must come within
 /// kLeastBurstDb of the partials' peak, and a click within kLeastClickDb,
-/// since the note may have died away by the time the key comes up. Each
+/// since the note may have died away by the time the key comes up. With a
+/// click, the thump is looked for down to the click's floor and then above
+/// the partials, where a key's knock stands alone. The channel sounds at the
+/// onset, so a click with nothing there to match it is left out. Each
 /// burst's colour comes from how it splits either side of 1 kHz.
 ///
 /// @param keyOff        the key-off, in samples into `x`, or -1
@@ -2162,12 +2173,68 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
   const int clickEnd =
       keyOff + (int)std::lround(kKeyOffSoundSeconds * sampleRate);
 
-  if (!real(thump, noteStart - reach, std::min(n, thumpEnd), least))
+  const double leastClick = partialsPeak * std::pow(10.0, kLeastClickDb / 10.0);
+
+  if (!real(click, keyOff - reach, std::min(n, clickEnd), leastClick))
+    click = Burst{};
+
+  // An instrument whose key sounds as it comes up sounds as it goes down
+  // too, so with a click the thump is looked for down to the click's floor.
+  // A click with no thump and no hiss is left out, since the channel would
+  // sound at the onset too.
+  if (!real(thump, noteStart - reach, std::min(n, thumpEnd),
+            click.at >= 0 ? leastClick : least))
     thump = Burst{};
 
-  if (!real(click, keyOff - reach, std::min(n, clickEnd),
-            partialsPeak * std::pow(10.0, kLeastClickDb / 10.0)))
-    click = Burst{};
+  // A key's knock at the onset is mostly above the partials, where they
+  // rise with it and hide it in the whole band. Above the highest partial
+  // within 40 dB of the loudest, the knock stands alone.
+  if (click.at >= 0 && thump.at < 0) {
+    int top = 0;
+
+    for (int h = 0; h < count; ++h)
+      if (result.partials[(size_t)h].level >= 0.01 * loudest)
+        top = h;
+
+    const double cutoff = std::clamp(result.fundamentalHz * ((double)top + 1.5),
+                                     kLowestKnockHz, 0.4 * sampleRate);
+    const auto highOf = [&](const std::vector<float> &s0) {
+      std::vector<float> out(s0);
+
+      // Fourth-order Butterworth, as two sections.
+      for (const double q : {0.5412, 1.3066}) {
+        dm::filters::Biquad f;
+        dm::filters::highPass(f, cutoff, q, sampleRate);
+
+        for (auto &v : out)
+          v = (float)f.run((double)v);
+      }
+
+      return out;
+    };
+
+    const double leastKnock =
+        partialsPeak * std::pow(10.0, kLeastKnockDb / 10.0);
+    const auto hx = powerOf(highOf(x), 1.0);
+    const auto hz = powerOf(highOf(z), gain2);
+    std::vector<double> high((size_t)n, 0.0);
+
+    for (int i = 0; i < n; ++i)
+      if (hx[(size_t)i] > 2.0 * hz[(size_t)i])
+        high[(size_t)i] = hx[(size_t)i] - hz[(size_t)i];
+
+    thump = findBurst(high, noteStart - reach, thumpEnd);
+
+    // The partials take nothing from it here, so its level is what the
+    // recording has, however quiet, and its rise counts towards its length.
+    const int end = std::min(n, thumpEnd);
+
+    if (!(thump.at >= 0 && thump.power >= leastKnock &&
+          thump.at < end - (end - (noteStart - reach)) / 10 &&
+          4 * (thump.rise + thump.fall) >= period &&
+          thump.fall <= (int)std::lround(kLongestBurstSeconds * sampleRate)))
+      thump = Burst{};
+  }
 
   if (thump.at < 0 && click.at < 0)
     return;
@@ -2239,7 +2306,6 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
 
   // The channel takes the colour of whichever is louder, the bursts or the
   // hiss.
-  const double burstPower = std::max(thump.power, click.power);
   const double hissPower =
       hiss ? std::pow((double)c.level /
                           (double)result.partials[(size_t)loudestIndex].level *
@@ -2247,8 +2313,24 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
                           noiseRms((double)result.noiseColour, sampleRate),
                       2.0)
            : 0.0;
-  const double colour =
-      burstPower > hissPower ? burstColour : (double)result.noiseColour;
+
+  // The channel peaks at its onset, so a key-off sound over the onset brings
+  // the onset up with it. One more than kMostClickOverOnset over the thump or
+  // the hiss is left out, and a thump kept only for it goes with it.
+  if (click.at >= 0 &&
+      click.power > kMostClickOverOnset * std::max(thump.power, hissPower)) {
+    click = Burst{};
+
+    if (thump.power < least)
+      thump = Burst{};
+
+    if (thump.at < 0 && !hiss)
+      return;
+  }
+
+  const double colour = std::max(thump.power, click.power) > hissPower
+                            ? burstColour
+                            : (double)result.noiseColour;
   const double perAmplitude =
       (double)result.partials[(size_t)loudestIndex].level / loudest /
       noiseRms(colour, sampleRate);
@@ -2286,16 +2368,8 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
     c.attack = (float)std::max((double)kShortestAttack, rise);
     c.decay = (float)toWithinOnePercent(thump.fall);
     c.sustain = (float)std::clamp(heldLevel / fader, 0.0, 1.0);
-  } else if (hiss) {
-    c.sustain = (float)std::clamp(heldLevel / fader, 0.0, 1.0);
   } else {
-    // Only the click: silent until the key comes up. The key-off swells from
-    // wherever the envelope is, the delay included, and a note held past the
-    // longest delay only ticks.
-    c.delay = (float)kLongestDelay;
-    c.attack = kShortestAttack;
-    c.decay = (float)kShortestDecay;
-    c.sustain = 0.0f;
+    c.sustain = (float)std::clamp(heldLevel / fader, 0.0, 1.0);
   }
 
   if (click.at >= 0) {

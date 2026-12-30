@@ -16799,6 +16799,30 @@ void testResynthesisReleaseClick() {
     x[(size_t)(at + i)] += 3.0f * peak * noise.bipolar() *
                            std::exp(-(float)i / (float)(0.002 * sr));
 
+  // A key that sounds only as it comes up would have the noise channel sound
+  // at the onset too, so the click alone is left out.
+  const auto alone = resynthesis::analyse(x, sr);
+  check(alone.noise.level <= 0.0f && alone.noise.offLevel <= 0.0f,
+        "a click with nothing at the onset is left out (level " +
+            std::to_string(alone.noise.level) + ", key-off level " +
+            std::to_string(alone.noise.offLevel) + ")");
+
+  // With a bright burst as the key goes down, as loud as the note's peak,
+  // the click is kept.
+  int start = 0;
+
+  while (start < (int)x.size() && std::abs(x[(size_t)start]) < 1.0e-4f)
+    ++start;
+
+  float last = 0.0f;
+
+  for (int i = 0; i < (int)(0.04 * sr); ++i) {
+    const float white = noise.bipolar();
+    x[(size_t)(start + i)] +=
+        peak * (white - last) * std::exp(-(float)i / (float)(0.006 * sr));
+    last = white;
+  }
+
   const auto r = resynthesis::analyse(x, sr);
   const double e4 = 440.0 * std::exp2(-5.0 / 12.0);
 
@@ -16815,6 +16839,9 @@ void testResynthesisReleaseClick() {
   check(r.noise.swell < 0.01f && r.noise.release < 0.05f,
         "it is as short as the click (swell " + std::to_string(r.noise.swell) +
             " s, release " + std::to_string(r.noise.release) + " s)");
+  check(r.noise.delay < 0.01f,
+        "the key-down burst sounds at the onset (delay " +
+            std::to_string(r.noise.delay) + " s)");
   check(
       within(decibels(r.partials[1].level / r.partials[0].level), decibels(0.5),
              0.5),
@@ -17031,8 +17058,8 @@ void testResynthesisVibratoTremolo() {
 void testResynthesisStruckClack() {
   section("Resynthesis: a clack struck through the noise string");
 
-  // A fading note whose key-off clack is the noise channel struck through
-  // its string, as the engine plays it, silent until the key comes up.
+  // A fading note whose key-on knock and key-off clack are the noise channel
+  // struck through its string, as the engine plays it.
   constexpr double sr = 48000.0;
   auto p = resynthesisBase();
 
@@ -17045,9 +17072,9 @@ void testResynthesisStruckClack() {
   }
 
   p.noise.volume = 0.5f;
-  p.noise.delay = 5.0f;
+  p.noise.delay = 0.0f;
   p.noise.attack = 0.0002f;
-  p.noise.decay = 0.001f;
+  p.noise.decay = 0.004f;
   p.noise.sustain = 0.0f;
   p.noise.offLevel = 1.0f;
   p.noise.swell = 0.002f;
@@ -17060,10 +17087,13 @@ void testResynthesisStruckClack() {
 
   check(r.keyOffFound && within(r.keyOffSeconds, 2.0, 0.02),
         "the key-off is found (" + std::to_string(r.keyOffSeconds) + " s)");
-  check(r.noise.offLevel > 0.0f && r.noise.delay > 2.0f,
-        "the clack is the key-off stage, silent before it (key-off level " +
+  check(r.noise.offLevel > 0.0f && r.noise.delay < 0.01f &&
+            r.noise.sustain < 0.01f,
+        "the knock is at the onset and the clack is the key-off stage "
+        "(key-off level " +
             std::to_string(r.noise.offLevel) + ", delay " +
-            std::to_string(r.noise.delay) + " s)");
+            std::to_string(r.noise.delay) + " s, sustain " +
+            std::to_string(r.noise.sustain) + ")");
   check(r.noiseString > 0.0f, "it is struck through the string (" +
                                   std::to_string(r.noiseString) + ")");
 
