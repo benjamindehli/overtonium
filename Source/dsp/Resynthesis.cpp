@@ -53,6 +53,19 @@ constexpr double kProminenceDb = 12.0;
 /// running median in analyse.
 constexpr double kClickSeconds = 0.04;
 
+/// How far either side of the fitted key-off the start of the fall is looked
+/// for, and how soon after its start a fall must reach 20 dB down to count.
+/// See refineKeyOff.
+constexpr double kKeyOffReachSeconds = 0.3;
+constexpr double kKeyOffFallSeconds = 0.1;
+
+/// How far past a window's length after an envelope first comes near its
+/// held level the top of its rise is looked for, in seconds. See measure.
+constexpr double kRiseSearchSeconds = 0.05;
+
+/// The share of the loudest RMS the first sample of the note reaches.
+constexpr double kOnsetShare = 1.0 / 30.0;
+
 /// How often the pitch is read, and how many times, from the loudest point.
 constexpr double kPitchStepSeconds = 0.1;
 constexpr int kPitchReadings = 20;
@@ -559,6 +572,59 @@ int findKeyOff(const std::vector<double> &t, const std::vector<double> &db,
   return fitsBetter && fallsFaster && fallsFar ? best : -1;
 }
 
+/// Moves a key-off found by the fit to where the fall starts. The fit lays a
+/// straight line over the release, and a release that drops to a floor in
+/// a few milliseconds is a corner that line cannot follow, so the fit can
+/// place it a few hundred milliseconds either side.
+///
+/// The fall starts at the last frame within kKeyOffReachSeconds of the
+/// fitted key-off still within 6 dB of the level held just before it, when
+/// the envelope comes 20 dB below that level within kKeyOffFallSeconds
+/// after it. A level held more than 20 dB below the peak is the tail, not
+/// the note. Otherwise the fitted key-off stands.
+///
+/// @param total    the whole note's envelope, through the running median
+/// @param peakAt   the frame the fit started from, the envelope's peak
+/// @param fitted   the frame the fit placed the key-off at
+int refineKeyOff(const std::vector<double> &total, int peakAt, int fitted,
+                 double hop) {
+  const auto frames = (int)total.size();
+  const int reach = (int)std::lround(kKeyOffReachSeconds / hop);
+  const int fall = (int)std::lround(kKeyOffFallSeconds / hop);
+  const int heldLength = (int)std::lround(0.2 / hop);
+  const double top = total[(size_t)peakAt];
+
+  int best = -1;
+
+  for (int f = std::max(peakAt + 1, fitted - reach);
+       f <= std::min(frames - 2, fitted + reach); ++f) {
+    // The level held over the 200 ms before this frame, as its median.
+    const int from = std::max(peakAt, f - heldLength);
+    std::vector<double> before(total.begin() + from, total.begin() + f);
+
+    if (before.size() < 4)
+      continue;
+
+    const auto middle = before.begin() + (long)before.size() / 2;
+    std::nth_element(before.begin(), middle, before.end());
+    const double held = *middle;
+
+    if (held < 0.1 * top || total[(size_t)f] < 0.5 * held)
+      continue;
+
+    const int last = std::min(frames - 1, f + fall);
+    bool falls = false;
+
+    for (int k = f + 1; k <= last && !falls; ++k)
+      falls = total[(size_t)k] < 0.1 * held;
+
+    if (falls)
+      best = f;
+  }
+
+  return best >= 0 ? best : fitted;
+}
+
 /// The times an envelope rising to `peak` crosses a share of it, searched
 /// back from the peak, interpolated between frames.
 ///
@@ -760,16 +826,47 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
   const auto reach = (size_t)std::lround((smoothing + 0.01) / hop);
   const size_t searchEnd =
       keyOffFrame >= 0 && end > reach + 1 ? end - reach : end;
-  const auto top = std::max_element(
-      env.begin(), env.begin() + (long)std::max<size_t>(1, searchEnd));
-  const double peak = *top;
+  const size_t searched = std::max<size_t>(1, searchEnd);
+  const auto top = std::max_element(env.begin(), env.begin() + (long)searched);
 
-  if (peak <= 0.0)
+  if (*top <= 0.0)
     return m;
 
-  // The first frame near the peak, so a held level with a little ripple on it
-  // counts from where it arrived.
-  size_t peakAt = (size_t)(top - env.begin());
+  // The attack ends where the envelope first comes near its peak, or near
+  // the level it holds for most of the note when that is lower. A held sound
+  // whose tone moves, by a pulse width sweep or a slow beat, reaches its
+  // loudest seconds in, and that is not where its attack ends. The peak is
+  // then the highest point within a window and 50 ms of where the envelope
+  // crosses that mark.
+  std::vector<double> rest;
+
+  for (size_t k = 0; k < searched; ++k)
+    if (env[k] >= 0.1 * *top)
+      rest.push_back(env[k]);
+
+  std::nth_element(rest.begin(), rest.begin() + (long)(rest.size() / 2),
+                   rest.end());
+  const double mark = std::min(0.97 * *top, 0.9 * rest[rest.size() / 2]);
+
+  size_t reached = (size_t)(top - env.begin());
+
+  for (size_t k = 0; k < reached; ++k)
+    if (env[k] >= mark) {
+      reached = k;
+      break;
+    }
+
+  const size_t riseEnd =
+      std::min(searched,
+               reached + 1 +
+                   (size_t)std::lround((smoothing + kRiseSearchSeconds) / hop));
+  const auto riseTop = std::max_element(env.begin() + (long)reached,
+                                        env.begin() + (long)riseEnd);
+  const double peak = *riseTop;
+
+  // The first frame near that peak, so a held level with a little ripple on
+  // it counts from where it arrived.
+  size_t peakAt = (size_t)(riseTop - env.begin());
 
   for (size_t k = 0; k <= peakAt; ++k)
     if (env[k] >= 0.97 * peak) {
@@ -1624,6 +1721,7 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
   const int frames = n / hop;
 
   int loudestAt = 0;
+  double onsetSeconds = 0.0;
   {
     const int piece = std::max(1, (int)(0.01 * sampleRate));
     const int pieces = n / piece;
@@ -1648,6 +1746,22 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
         loudestAt = k * piece;
       }
     }
+
+    // The onset: the first sample above a thirtieth of the loudest RMS, in
+    // the first piece that comes within 30 dB of the loudest power.
+    const double rms = std::sqrt(bestPower / (double)piece);
+
+    for (int k = 0; k < pieces; ++k)
+      if (power[(size_t)k] >= 1.0e-3 * bestPower) {
+        int i = std::max(0, k - 1) * piece;
+
+        while (i < (k + 1) * piece &&
+               std::abs((double)x[(size_t)i]) < kOnsetShare * rms)
+          ++i;
+
+        onsetSeconds = (double)i / sampleRate;
+        break;
+      }
   }
 
   // The steady part: from just after the loudest point, or from earlier when
@@ -1956,7 +2070,8 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
       const int at = findKeyOff(t, db, hopSeconds);
 
       if (at >= 0)
-        keyOffFrame = (int)peakAt + at;
+        keyOffFrame =
+            refineKeyOff(total, (int)peakAt, (int)peakAt + at, hopSeconds);
     }
   }
 
@@ -1978,6 +2093,20 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
   if (loudest <= 0.0) {
     result.outcome = Outcome::Silent;
     return result;
+  }
+
+  // No partial starts before the recording does. A partial whose level
+  // wavers, from a vibrato or a beat, reads a slow rise, and a slow rise
+  // traced back from its middle starts in the silence before the note. Its
+  // attack keeps its end and starts at the onset.
+  for (int h = 0; h < kNumHarmonics; ++h) {
+    auto &m = measured[(size_t)h];
+
+    if (found[(size_t)h] && m.rampStart < onsetSeconds) {
+      m.attack = std::max((double)kShortestAttack,
+                          m.rampStart + m.attack - onsetSeconds);
+      m.rampStart = onsetSeconds;
+    }
   }
 
   // The start of the note is the earliest ramp among the partials that carry

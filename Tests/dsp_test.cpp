@@ -16816,6 +16816,59 @@ void testResynthesisReleaseClick() {
             std::to_string(decibels(r.partials[1].level)) + " dB)");
 }
 
+void testResynthesisMovingPartial() {
+  section("Resynthesis: a held note whose tone moves");
+
+  // Eight partials of A3 that start and stop within 5 ms, held 3 s. The
+  // fourth dips 12 dB at 1.2 s and is back a little louder by 2.4 s, as a
+  // pulse width sweep moves it, so its loudest moment is seconds in.
+  constexpr double sr = 48000.0, twoPi = 6.283185307179586;
+  constexpr double hz = 220.0, held = 3.0, ramp = 0.005, lead = 0.1;
+  std::vector<float> x((size_t)((lead + held + 0.5) * sr), 0.0f);
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr - lead;
+
+    if (t < 0.0 || t > held + ramp)
+      continue;
+
+    const double edge =
+        std::min({1.0, t / ramp, std::max(0.0, (held + ramp - t) / ramp)});
+    double v = 0.0;
+
+    for (int h = 1; h <= 8; ++h) {
+      double a = 0.3 / (double)h;
+
+      if (h == 4)
+        a *= (0.625 + 0.375 * std::cos(twoPi * t / 2.4)) * (1.0 + 0.04 * t);
+
+      v += a * std::sin(twoPi * hz * (double)h * t);
+    }
+
+    x[i] = (float)(edge * v);
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  const auto &fourth = r.partials[3];
+
+  check(r.outcome == resynthesis::Outcome::Made, "a preset is made");
+  check(fourth.delay < 0.005f && fourth.attack < 0.01f,
+        "the moving partial starts with the note (delay " +
+            std::to_string(fourth.delay) + " s, attack " +
+            std::to_string(fourth.attack) + " s)");
+  check(
+      within(decibels(fourth.level / r.partials[0].level), decibels(0.25), 1.5),
+      "it is read at the level it starts at (" +
+          std::to_string(decibels(fourth.level / r.partials[0].level)) +
+          " dB)");
+  check(r.keyOffFound && within(r.keyOffSeconds, held, 0.01),
+        "the key-off is where the fall starts (" +
+            std::to_string(r.keyOffSeconds) + " s)");
+  check(r.partials[0].release < 0.03f,
+        "the release is as quick as the fall (" +
+            std::to_string(r.partials[0].release) + " s)");
+}
+
 void testResynthesisRendersBack() {
   section("Resynthesis: what is read sounds like what was played");
 
@@ -17001,6 +17054,7 @@ int main() {
   testResynthesisRendersBack();
   testResynthesisCharacter();
   testResynthesisReleaseClick();
+  testResynthesisMovingPartial();
   benchmark();
   benchmarkLofi();
 
