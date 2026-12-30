@@ -307,19 +307,28 @@ DecayFit fitDecay(const std::vector<double> &t, const std::vector<double> &db,
   for (size_t j = 0; j < at.size(); ++j)
     y[j] = std::max(db[at[j]], kFitFloorDb);
 
-  std::vector<double> model(at.size());
+  std::vector<double> fall(at.size()), model(at.size());
   double lastOffset = 0.0;
+  double fallDecay = -1.0;
 
   // With the offset that suits it best, the mean of what is left, held to a
-  // few decibels.
+  // few decibels. The fall for a decay is kept, since the sustain is tried
+  // many times over each one.
   const auto errorFor = [&](double decay, double sustain) {
-    const double k = kWithinOnePercent / decay;
+    if (!(decay == fallDecay)) {
+      const double k = kWithinOnePercent / decay;
+
+      for (size_t j = 0; j < at.size(); ++j)
+        fall[j] = std::exp(-k * t[at[j]]);
+
+      fallDecay = decay;
+    }
+
     double sum = 0.0;
 
     for (size_t j = 0; j < at.size(); ++j) {
       model[j] =
-          std::max(toDb(sustain + (1.0 - sustain) * std::exp(-k * t[at[j]])),
-                   kFitFloorDb);
+          std::max(toDb(sustain + (1.0 - sustain) * fall[j]), kFitFloorDb);
       sum += y[j] - model[j];
     }
 
@@ -336,75 +345,74 @@ DecayFit fitDecay(const std::vector<double> &t, const std::vector<double> &db,
     return e / (double)at.size();
   };
 
-  const int decays = fine ? 120 : 40;
-  const double sustainStepDb = fine ? 1.0 : 4.0;
-  const double ratio =
-      std::pow(kLongestDecay / kShortestDecay, 1.0 / (double)(decays - 1));
+  // Nothing left is a sustain of its own, written as minus infinity.
+  constexpr double kNothing = -1000.0;
+
+  const auto sustainFor = [](double db) {
+    return db <= kNothing ? 0.0 : std::pow(10.0, db / 20.0);
+  };
 
   double bestError = std::numeric_limits<double>::max();
   double bestDecay = 0.6, bestSustainDb = 0.0;
-  bool bestZero = false;
 
-  for (int i = 0; i < decays; ++i) {
-    const double decay = kShortestDecay * std::pow(ratio, (double)i);
+  // Searched coarse to fine: the error changes smoothly with both, so each
+  // finer grid only has to look around the best of the last.
+  const auto search = [&](double decayFrom, double decayRatio, int decays,
+                          double sustainFrom, double sustainStep, int sustains,
+                          bool withNothing) {
+    for (int i = 0; i < decays; ++i) {
+      const double decay =
+          std::clamp(decayFrom * std::pow(decayRatio, (double)i),
+                     kShortestDecay, kLongestDecay);
 
-    // Nothing left, then every level from -80 dB to the peak.
-    const double e0 = errorFor(decay, 0.0);
-
-    if (e0 < bestError) {
-      bestError = e0;
-      bestDecay = decay;
-      bestZero = true;
-    }
-
-    for (double s = kFitFloorDb; s <= 0.0; s += sustainStepDb) {
-      const double e = errorFor(decay, std::pow(10.0, s / 20.0));
-
-      if (e < bestError) {
-        bestError = e;
-        bestDecay = decay;
-        bestSustainDb = s;
-        bestZero = false;
-      }
-    }
-  }
-
-  if (fine) {
-    // Around the best: the decay to a hundredth of a grid step's ratio, the
-    // sustain to a tenth of a decibel.
-    const double from = bestDecay / ratio;
-    const double centreDb = bestSustainDb;
-    const bool zero = bestZero;
-
-    for (int i = 0; i <= 40; ++i) {
-      const double decay = from * std::pow(ratio, (double)i / 20.0);
-
-      if (zero) {
+      if (withNothing) {
         const double e = errorFor(decay, 0.0);
 
         if (e < bestError) {
           bestError = e;
           bestDecay = decay;
+          bestSustainDb = kNothing;
         }
-
-        continue;
       }
 
-      for (int j = -20; j <= 20; ++j) {
-        const double s = std::min(0.0, centreDb + (double)j * 0.1);
-        const double e = errorFor(decay, std::pow(10.0, s / 20.0));
+      for (int j = 0; j < sustains; ++j) {
+        const double db = std::min(0.0, sustainFrom + (double)j * sustainStep);
+
+        if (db < kFitFloorDb)
+          continue;
+
+        const double e = errorFor(decay, sustainFor(db));
 
         if (e < bestError) {
           bestError = e;
           bestDecay = decay;
-          bestSustainDb = s;
+          bestSustainDb = db;
         }
       }
     }
+  };
+
+  // Forty decays from a millisecond to twenty seconds, and the sustain every
+  // 4 dB from -80 dB, or nothing.
+  const double ratio = std::pow(kLongestDecay / kShortestDecay, 1.0 / 39.0);
+  search(kShortestDecay, ratio, 40, kFitFloorDb, 4.0, 21, true);
+
+  if (fine) {
+    const bool nothing = bestSustainDb <= kNothing;
+    const double centre = nothing ? kFitFloorDb : bestSustainDb;
+
+    // A tenth of a coarse step in the decay, half a decibel in the sustain,
+    // then a hundredth and a tenth.
+    search(bestDecay / ratio, std::pow(ratio, 0.1), 21, centre - 4.0, 0.5, 17,
+           nothing);
+
+    const double next = bestSustainDb <= kNothing ? kFitFloorDb : bestSustainDb;
+    search(bestDecay / std::pow(ratio, 0.1), std::pow(ratio, 0.01), 21,
+           next - 0.5, 0.1, 11, bestSustainDb <= kNothing);
   }
 
   fit.decay = std::clamp(bestDecay, kShortestDecay, kLongestDecay);
-  fit.sustain = bestZero ? 0.0 : std::pow(10.0, bestSustainDb / 20.0);
+  fit.sustain = sustainFor(bestSustainDb);
   fit.error = errorFor(fit.decay, fit.sustain);
   fit.offsetDb = lastOffset;
   return fit;
@@ -540,8 +548,8 @@ double smoothedRamp(double t, double attack, double window) noexcept {
   };
 
   // Midpoint sums of the ramp under the window, which is smooth enough that
-  // a hundred and twenty slices are exact to far below what is measured.
-  constexpr int slices = 120;
+  // forty-eight slices are exact to far below what is measured.
+  constexpr int slices = 48;
   const double width = window / (double)slices;
   double sum = 0.0;
 
@@ -558,7 +566,7 @@ double smoothedRamp(double t, double attack, double window) noexcept {
 double smoothedCrossing(double level, double attack, double window) noexcept {
   double lo = -0.5 * window, hi = attack + 0.5 * window;
 
-  for (int i = 0; i < 60; ++i) {
+  for (int i = 0; i < 30; ++i) {
     const double mid = 0.5 * (lo + hi);
     (smoothedRamp(mid, attack, window) < level ? lo : hi) = mid;
   }
@@ -584,8 +592,9 @@ double attackFromRise(double rise, double window) noexcept {
   if (rise >= riseOf(hi))
     return hi;
 
-  // Bisected in octaves, since the attacks span fifteen of them.
-  for (int i = 0; i < 60; ++i) {
+  // Bisected in octaves, since the attacks span fifteen of them, to a
+  // hundredth of a percent.
+  for (int i = 0; i < 24; ++i) {
     const double mid = std::sqrt(lo * hi);
     (riseOf(mid) < rise ? lo : hi) = mid;
   }
@@ -715,15 +724,17 @@ void colourMixes(double colour, double &low, double &high) noexcept {
   high = colour < 0.5 ? colour * 2.0 : 1.0;
 }
 
-/// The power the noise channel puts out at `hz` at full level, as a share of
-/// the power of each sample: uniform noise, -1 to 1, so a third, tilted by
-/// COLOUR between the two halves of a one-pole split at 1 kHz.
-double noisePower(double hz, double colour, double sampleRate) noexcept {
+/// The one-pole lowpass the noise channel splits its colour with, at `hz`.
+Complex noiseLowpass(double hz, double sampleRate) noexcept {
   const double a = 1.0 - std::exp(-kTwoPi * kNoiseTiltHz / sampleRate);
   const double w = kTwoPi * hz / sampleRate;
-  const Complex lowpass =
-      a / (1.0 - (1.0 - a) * Complex(std::cos(w), -std::sin(w)));
+  return a / (1.0 - (1.0 - a) * Complex(std::cos(w), -std::sin(w)));
+}
 
+/// The power the noise channel puts out at full level where its lowpass is
+/// `lowpass`, as a share of the power of each sample: uniform noise, -1 to 1,
+/// so a third, tilted by COLOUR between the two halves of the split.
+double noisePower(Complex lowpass, double colour) noexcept {
   double low = 0.0, high = 0.0;
   colourMixes(colour, low, high);
 
@@ -736,8 +747,10 @@ double noiseRms(double colour, double sampleRate) noexcept {
   double sum = 0.0;
 
   for (int k = 0; k < points; ++k)
-    sum += noisePower(((double)k + 0.5) / (double)points * 0.5 * sampleRate,
-                      colour, sampleRate);
+    sum += noisePower(
+        noiseLowpass(((double)k + 0.5) / (double)points * 0.5 * sampleRate,
+                     sampleRate),
+        colour);
 
   return std::sqrt(sum / (double)points);
 }
@@ -903,6 +916,11 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   for (auto &v : body)
     v /= (double)std::max(1, bodyFrames);
 
+  std::vector<Complex> lowpass(points.size());
+
+  for (size_t j = 0; j < points.size(); ++j)
+    lowpass[j] = noiseLowpass(points[j], sampleRate);
+
   // The colour: the shape that leaves the least spread in decibels.
   double bestSpread = std::numeric_limits<double>::max();
 
@@ -912,7 +930,7 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
 
     for (size_t j = 0; j < points.size(); ++j) {
       const double d = std::log(std::max(body[j], 1.0e-30)) -
-                       std::log(noisePower(points[j], colour, sampleRate));
+                       std::log(noisePower(lowpass[j], colour));
       sum += d;
       sumSquares += d * d;
     }
@@ -929,7 +947,7 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   std::vector<double> shape(points.size());
 
   for (size_t j = 0; j < points.size(); ++j)
-    shape[j] = noisePower(points[j], reading.colour, sampleRate);
+    shape[j] = noisePower(lowpass[j], reading.colour);
 
   reading.envelope.assign((size_t)frames, 0.0);
 
@@ -971,16 +989,28 @@ public:
 
     plain[0] = up[0] = down[0] = Complex(0.0, 0.0);
 
+    // Both rotations are stepped by a multiply each sample and set again
+    // from the exact angle every 1024, before rounding can build up.
+    const Complex phaseStep(std::cos(omega), -std::sin(omega));
+    const Complex turnStep(std::cos(turn), std::sin(turn));
+    Complex phase, rotation;
+
     for (size_t i = 0; i < x.size(); ++i) {
-      const double phase = std::fmod(omega * (double)i, kTwoPi);
-      const Complex d =
-          (double)x[i] * Complex(std::cos(phase), -std::sin(phase));
-      const double a = std::fmod(turn * (double)i, kTwoPi);
-      const Complex rotation(std::cos(a), std::sin(a));
+      if ((i & 1023) == 0) {
+        const double p = std::fmod(omega * (double)i, kTwoPi);
+        const double a = std::fmod(turn * (double)i, kTwoPi);
+        phase = Complex(std::cos(p), -std::sin(p));
+        rotation = Complex(std::cos(a), std::sin(a));
+      }
+
+      const Complex d = (double)x[i] * phase;
 
       plain[i + 1] = plain[i] + d;
       up[i + 1] = up[i] + d * rotation;
       down[i + 1] = down[i] + d * std::conj(rotation);
+
+      phase *= phaseStep;
+      rotation *= turnStep;
     }
   }
 
@@ -1283,7 +1313,7 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
   double loudest = 0.0;
 
   for (int h = 0; h < kNumHarmonics; ++h) {
-    if (envelopes[(size_t)h].empty())
+    if (!found[(size_t)h] || envelopes[(size_t)h].empty())
       continue;
 
     measured[(size_t)h] = measure(envelopes[(size_t)h], hopSeconds,
