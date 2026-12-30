@@ -16768,6 +16768,54 @@ void testResynthesisCharacter() {
   }
 }
 
+// A held note whose key goes up with a click louder than the note, as a
+// damper or a key does, read from a real recording's shape: the pitch comes
+// from the note, not from the click, and the click is not taken for noise.
+void testResynthesisReleaseClick() {
+  section("Resynthesis: a click at the key-off");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h) {
+    auto &o = p.osc[(size_t)h];
+    o.volume = 0.5f / (float)(h + 1);
+    o.release = 0.05f;
+  }
+
+  auto x = renderNote(p, 64, sr, 2.0, 2.4);
+
+  // Ten milliseconds of a decaying broadband burst, three times the note's
+  // peak, just as the key goes up.
+  float peak = 0.0f;
+
+  for (const float v : x)
+    peak = std::max(peak, std::abs(v));
+
+  Xorshift noise(7);
+  const int at = (int)(2.0 * sr);
+
+  for (int i = 0; i < (int)(0.01 * sr); ++i)
+    x[(size_t)(at + i)] += 3.0f * peak * noise.bipolar() *
+                           std::exp(-(float)i / (float)(0.002 * sr));
+
+  const auto r = resynthesis::analyse(x, sr);
+  const double e4 = 440.0 * std::exp2(-5.0 / 12.0);
+
+  check(r.outcome == resynthesis::Outcome::Made &&
+            within(1200.0 * std::log2(r.fundamentalHz / e4), 0.0, 1.0),
+        "the pitch is the note's (" + std::to_string(r.fundamentalHz) + " Hz)");
+  check(std::abs(r.stretchCents) < 1.0f, "the series stays harmonic (" +
+                                             std::to_string(r.stretchCents) +
+                                             " cents)");
+  check(r.noise.level == 0.0f, "the click is not read as noise (" +
+                                   std::to_string(decibels(r.noise.level)) +
+                                   " dB)");
+  check(within(decibels(r.partials[1].level), decibels(0.5), 0.5),
+        "the levels are the note's (" +
+            std::to_string(decibels(r.partials[1].level)) + " dB)");
+}
+
 void testResynthesisRendersBack() {
   section("Resynthesis: what is read sounds like what was played");
 
@@ -16952,6 +17000,7 @@ int main() {
   testResynthesisRefusals();
   testResynthesisRendersBack();
   testResynthesisCharacter();
+  testResynthesisReleaseClick();
   benchmark();
   benchmarkLofi();
 

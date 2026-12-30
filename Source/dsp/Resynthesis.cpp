@@ -49,6 +49,21 @@ constexpr double kPadSeconds = 0.05;
 /// as there, rather than as the noise between the partials.
 constexpr double kProminenceDb = 12.0;
 
+/// The longest click the key-off is found through, in seconds. See the
+/// running median in analyse.
+constexpr double kClickSeconds = 0.04;
+
+/// How often the pitch is read, and how many times, from the loudest point.
+constexpr double kPitchStepSeconds = 0.1;
+constexpr int kPitchReadings = 20;
+
+/// How long before the key-off the noise stops being read.
+constexpr double kReleaseMarginSeconds = 0.15;
+
+/// The most partials above the 32nd that are looked for, to place the noise
+/// readings between them.
+constexpr int kMostUpperPartials = 480;
+
 using Complex = std::complex<double>;
 
 double toDb(double gain) noexcept {
@@ -738,8 +753,15 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
     return m;
 
   const size_t end = keyOffFrame >= 0 ? (size_t)keyOffFrame : env.size();
+
+  // The peak is looked for up to a window and 10 ms before the key-off, so a
+  // click at the key-off, which the window spreads back by half its length
+  // and which may come a little before the key-off is found, is left out.
+  const auto reach = (size_t)std::lround((smoothing + 0.01) / hop);
+  const size_t searchEnd =
+      keyOffFrame >= 0 && end > reach + 1 ? end - reach : end;
   const auto top = std::max_element(
-      env.begin(), env.begin() + (long)std::max<size_t>(1, end));
+      env.begin(), env.begin() + (long)std::max<size_t>(1, searchEnd));
   const double peak = *top;
 
   if (peak <= 0.0)
@@ -881,11 +903,15 @@ struct NoiseReading {
 /// the one whose shape fits the body of the note best, and its level in each
 /// spectrum is the mean of what is read over what that colour puts out.
 ///
+/// @param upperHz  where the partials above the 32nd sit, found or placed,
+///                 so the points miss those as well
 /// @param settled  the sample the onset has passed by
+/// @param keyOff   the sample the key goes up at, or -1
 /// @param last     the sample the recording ends at, before its padding
 NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
                        const std::array<double, kNumHarmonics> &partialHz,
-                       double topHz, double settledSeconds, int last) {
+                       const std::vector<double> &upperHz, double topHz,
+                       double settledSeconds, int keyOff, int last) {
   NoiseReading reading;
   const int n = (int)x.size();
 
@@ -912,8 +938,8 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   for (const double w : window)
     windowPower += w * w;
 
-  // The points: halfway between each pair of partials, then on above the top
-  // one at the same spacing.
+  // The points: halfway between each pair of partials, the ones above the
+  // 32nd included.
   std::vector<double> points;
 
   for (int h = 1; h < kNumHarmonics; ++h) {
@@ -924,12 +950,17 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   }
 
   {
-    const double step =
-        partialHz[kNumHarmonics - 1] - partialHz[kNumHarmonics - 2];
+    double below = partialHz[kNumHarmonics - 1];
 
-    for (double f = partialHz[kNumHarmonics - 1] + 0.5 * step; f < topHz;
-         f += std::max(step, 50.0))
-      points.push_back(f);
+    for (const double at : upperHz) {
+      const double mid = 0.5 * (below + at);
+
+      if (mid >= topHz)
+        break;
+
+      points.push_back(mid);
+      below = at;
+    }
   }
 
   if (points.empty())
@@ -986,32 +1017,58 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   const auto lastClean = std::max(
       firstClean, (int)std::floor(((double)last - 0.5 * length) / hop));
 
+  // The colour and the body are read while the key is held, so a release
+  // sound, such as a damper falling, is left out of them.
+  // The key-off is found to within a few hops, and a damper can be heard a
+  // little before it, so the reading stops short.
+  const auto lastHeld =
+      keyOff >= 0
+          ? std::clamp((int)std::floor(((double)keyOff - 0.5 * length -
+                                        kReleaseMarginSeconds * sampleRate) /
+                                       hop),
+                       firstClean, lastClean)
+          : lastClean;
+
   reading.cleanFrom = (double)firstClean * reading.hopSeconds;
 
   std::vector<double> loudness((size_t)frames, 0.0);
 
-  for (int f = firstClean; f <= std::min(lastClean, frames - 1); ++f)
+  for (int f = firstClean; f <= std::min(lastHeld, frames - 1); ++f)
     for (const double v : read[(size_t)f])
       loudness[(size_t)f] += v;
 
-  const double loudest = *std::max_element(loudness.begin(), loudness.end());
+  // The body is the frames within 20 dB of the loud ones, taken as the tenth
+  // loudest in a hundred so a burst among them does not set it, and the
+  // shape is each point's median over them, which a burst does not move.
+  const int firstHeld = std::min(firstClean, frames - 1);
+  const int heldEnd = std::min(lastHeld, frames - 1);
+  std::vector<double> heldLoudness(loudness.begin() + firstHeld,
+                                   loudness.begin() + heldEnd + 1);
+  const auto tenth =
+      heldLoudness.begin() + (long)((double)(heldLoudness.size() - 1) * 0.9);
+  std::nth_element(heldLoudness.begin(), tenth, heldLoudness.end());
+  const double loud = *tenth;
 
-  if (loudest <= 0.0)
+  if (loud <= 0.0)
     return reading;
 
+  std::vector<int> bodyFrames;
+
+  for (int f = firstHeld; f <= heldEnd; ++f)
+    if (loudness[(size_t)f] >= 0.01 * loud)
+      bodyFrames.push_back(f);
+
   std::vector<double> body(points.size(), 0.0);
-  int bodyFrames = 0;
+  std::vector<double> values(bodyFrames.size());
 
-  for (int f = firstClean; f <= std::min(lastClean, frames - 1); ++f)
-    if (loudness[(size_t)f] >= 0.1 * loudest) {
-      for (size_t j = 0; j < points.size(); ++j)
-        body[j] += read[(size_t)f][j];
+  for (size_t j = 0; j < points.size(); ++j) {
+    for (size_t i = 0; i < bodyFrames.size(); ++i)
+      values[i] = read[(size_t)bodyFrames[i]][j];
 
-      ++bodyFrames;
-    }
-
-  for (auto &v : body)
-    v /= (double)std::max(1, bodyFrames);
+    const auto middle = values.begin() + (long)values.size() / 2;
+    std::nth_element(values.begin(), middle, values.end());
+    body[j] = *middle;
+  }
 
   std::vector<Complex> lowpass(points.size());
 
@@ -1066,6 +1123,16 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   for (int f = lastFrame + 1; f < frames; ++f)
     reading.envelope[(size_t)f] = std::min(reading.envelope[(size_t)f],
                                            reading.envelope[(size_t)lastFrame]);
+
+  // After the key-off the channel can only fall away, so a release sound
+  // louder than the noise held is not read as it.
+  if (keyOff >= 0) {
+    const int held = std::clamp(lastHeld, 0, frames - 1);
+
+    for (int f = held + 1; f < frames; ++f)
+      reading.envelope[(size_t)f] =
+          std::min(reading.envelope[(size_t)f], reading.envelope[(size_t)held]);
+  }
 
   return reading;
 }
@@ -1139,8 +1206,10 @@ private:
 
 // ---- the character ----------------------------------------------------------
 
-/// How much of the steady part the characters are compared over.
+/// How much of the steady part the characters are compared over, and the
+/// latest after the start of the note that it starts.
 constexpr double kCompareSeconds = 0.5;
+constexpr double kLatestCompareSeconds = 0.5;
 
 /// How many renders refit the levels before the one that scores, while
 /// searching and then for the character chosen, whose levels are kept.
@@ -1247,6 +1316,54 @@ std::vector<float> renderNote(SynthParams p, double sampleRate, double hz,
     left[i] = 0.5f * (left[i] + right[i]);
 
   return left;
+}
+
+/// The mean power halfway between neighbouring harmonics, through a
+/// Blackman-Harris window, whose sidelobes leave the partials out of it, up
+/// to the `count`th.
+double gapPower(const std::vector<float> &x, int from, int length,
+                double sampleRate, double fundamentalHz, double stretchCents,
+                int count) {
+  size_t size = 1;
+
+  while (size < (size_t)length * 2)
+    size <<= 1;
+
+  const auto window = blackmanHarris(length);
+  std::vector<Complex> spectrum(size, Complex(0.0, 0.0));
+
+  for (int i = 0; i < length; ++i) {
+    const int at = from + i;
+
+    if (at >= 0 && at < (int)x.size())
+      spectrum[(size_t)i] =
+          Complex((double)x[(size_t)at] * window[(size_t)i], 0.0);
+  }
+
+  fft(spectrum);
+
+  const double binHz = sampleRate / (double)size;
+  const double stiffness = stiffnessFor(stretchCents);
+  const auto place = [fundamentalHz, stiffness](int k) {
+    const double nk = (double)k;
+    return nk * fundamentalHz *
+           std::sqrt(std::max(1.0e-9, 1.0 + stiffness * nk * nk));
+  };
+
+  double sum = 0.0;
+  int points = 0;
+
+  for (int k = 1; k < count; ++k) {
+    const auto bin =
+        (size_t)std::lround(0.5 * (place(k) + place(k + 1)) / binHz);
+
+    for (size_t b = bin > 0 ? bin - 1 : 0; b <= bin + 1 && b < size / 2; ++b) {
+      sum += std::norm(spectrum[b]);
+      ++points;
+    }
+  }
+
+  return points > 0 ? sum / (double)points : 0.0;
 }
 
 /// What a character's render of the result comes to against the recording.
@@ -1418,6 +1535,52 @@ void chooseCharacter(Result &result, const std::vector<float> &x, int from,
 
   result.noise.level = (float)((double)result.noise.level * scale);
   result.character = best;
+
+  // Some characters make sound between the harmonics of their own, a hiss or
+  // Motor's thirds, which the noise was read as. Rendered with the noise
+  // channel off, at the recording's level, the share of what lies between
+  // the harmonics that the character makes comes off the noise.
+  if (result.noise.level > 0.0f) {
+    SynthParams p;
+    applyTo(result, p);
+    p.noise.volume = 0.0f;
+    p.global.safetyClip = false;
+
+    const int keyOff = result.keyOffFound
+                           ? (int)std::lround(result.keyOffSeconds * sampleRate)
+                           : -1;
+    const int offset = std::max(0, from - noteStart);
+    const auto y = renderNote(p, sampleRate, result.fundamentalHz,
+                              offset + length, keyOff);
+    const auto got =
+        slotPowers(y, offset, length, sampleRate, result.fundamentalHz,
+                   result.stretchCents, count);
+
+    double wantedSum = 0.0, gotSum = 0.0;
+
+    for (int h = 0; h < std::min(count, kNumHarmonics); ++h)
+      if (p.osc[(size_t)h].volume > 0.0f) {
+        wantedSum += wanted[(size_t)h];
+        gotSum += got[(size_t)h];
+      }
+
+    const double recorded =
+        gapPower(x, from, length, sampleRate, result.fundamentalHz,
+                 result.stretchCents, count);
+    const double made =
+        gapPower(y, offset, length, sampleRate, result.fundamentalHz,
+                 result.stretchCents, count) *
+        (gotSum > 0.0 ? wantedSum / gotSum : 1.0);
+
+    if (recorded > 0.0)
+      result.noise.level =
+          (float)((double)result.noise.level *
+                  std::sqrt(std::max(0.0, 1.0 - made / recorded)));
+
+    // All but nothing left is the character's alone.
+    if (toDb(result.noise.level) < kQuietestPartialDb)
+      result.noise.level = 0.0f;
+  }
 }
 
 } // namespace
@@ -1452,28 +1615,37 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
     return result;
   }
 
-  // Where the sound is loudest, over 10 ms windows, so the pitch is read from
-  // the body of the note.
+  // Where the sound is loudest, as the median power of the 10 ms pieces in
+  // each 110 ms, so the pitch is read from the body of the note. A click
+  // shorter than half of that, such as a key going up, cannot move a median
+  // however loud it is.
   const int hop = std::max(1, (int)std::lround(kHopSeconds * sampleRate));
   const double hopSeconds = (double)hop / sampleRate;
   const int frames = n / hop;
 
   int loudestAt = 0;
   {
-    const int window = std::max(hop, (int)(0.01 * sampleRate));
+    const int piece = std::max(1, (int)(0.01 * sampleRate));
+    const int pieces = n / piece;
+    std::vector<double> power((size_t)pieces, 0.0);
+
+    for (int k = 0; k < pieces; ++k)
+      for (int i = k * piece; i < (k + 1) * piece; ++i)
+        power[(size_t)k] += (double)x[(size_t)i] * (double)x[(size_t)i];
+
+    constexpr int kSpan = 5;
     double bestPower = -1.0;
+    std::vector<double> around;
 
-    for (int f = 0; f < frames; ++f) {
-      const int from = f * hop;
-      const int to = std::min(n, from + window);
-      double power = 0.0;
+    for (int k = 0; k < pieces; ++k) {
+      around.assign(power.begin() + std::max(0, k - kSpan),
+                    power.begin() + std::min(pieces, k + kSpan + 1));
+      const auto middle = around.begin() + (long)around.size() / 2;
+      std::nth_element(around.begin(), middle, around.end());
 
-      for (int i = from; i < to; ++i)
-        power += (double)x[(size_t)i] * (double)x[(size_t)i];
-
-      if (power > bestPower) {
-        bestPower = power;
-        loudestAt = from;
+      if (*middle > bestPower) {
+        bestPower = *middle;
+        loudestAt = k * piece;
       }
     }
   }
@@ -1486,8 +1658,43 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
   if (n - steadyFrom < wantedPitchLength)
     steadyFrom = std::max(0, n - wantedPitchLength);
 
-  const double guess =
-      findPitch(x.data() + steadyFrom, n - steadyFrom, sampleRate);
+  // Read every tenth of a second over the next two, so a reading lost in the
+  // onset or a breath, or one at the top of a vibrato, does not decide it.
+  double guess = 0.0;
+  {
+    std::vector<double> readings;
+    const int step = (int)std::lround(kPitchStepSeconds * sampleRate);
+
+    for (int k = 0; k < kPitchReadings; ++k) {
+      const int from = steadyFrom + k * step;
+
+      if (n - from < wantedPitchLength && k > 0)
+        break;
+
+      const double hz = findPitch(x.data() + from, n - from, sampleRate);
+
+      if (hz > 0.0)
+        readings.push_back(hz);
+    }
+
+    // The mean of those within a semitone of the median, which sits in the
+    // middle of a vibrato that dwells at its ends.
+    if (!readings.empty()) {
+      const auto middle = readings.begin() + (long)readings.size() / 2;
+      std::nth_element(readings.begin(), middle, readings.end());
+      const double median = *middle;
+      double sum = 0.0;
+      int near = 0;
+
+      for (const double hz : readings)
+        if (std::abs(std::log2(hz / median)) < 1.0 / 12.0) {
+          sum += std::log2(hz);
+          ++near;
+        }
+
+      guess = std::exp2(sum / (double)near);
+    }
+  }
 
   if (guess <= 0.0) {
     result.outcome = Outcome::NoPitch;
@@ -1621,6 +1828,54 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
                                                nh * nh));
     }
 
+  // ---- the partials above the 32nd -----------------------------------------
+  // No channel plays them, but a recording may go on with them, and the noise
+  // is read between them. Each is looked for one spacing on from the last,
+  // as the spacing grows with the stretch, and placed there if not found.
+  std::vector<double> upperHz;
+  {
+    double below = partialHz[kNumHarmonics - 2];
+    double at = partialHz[kNumHarmonics - 1];
+
+    for (int h = kNumHarmonics + 1; h <= kNumHarmonics + kMostUpperPartials;
+         ++h) {
+      const double spacing = std::max(at - below, 0.5 * series.fundamentalHz);
+      double next = at + spacing;
+
+      if (next >= topHz)
+        break;
+
+      const double reach = 0.25 * series.fundamentalHz;
+      const auto lo = (size_t)std::max(1.0, (next - reach) / binHz);
+      const auto hi =
+          std::min(magnitude.size() - 2, (size_t)((next + reach) / binHz));
+
+      if (hi > lo + 2) {
+        size_t peak = lo;
+
+        for (size_t k = lo; k <= hi; ++k)
+          if (magnitude[k] > magnitude[peak])
+            peak = k;
+
+        std::vector<double> around(magnitude.begin() + (long)lo,
+                                   magnitude.begin() + (long)hi + 1);
+        std::nth_element(around.begin(),
+                         around.begin() + (long)around.size() / 2,
+                         around.end());
+
+        if (peak != lo && peak != hi &&
+            toDb(magnitude[peak] /
+                 std::max(1.0e-300, around[around.size() / 2])) >=
+                kProminenceDb)
+          next = (double)peak * binHz;
+      }
+
+      upperHz.push_back(next);
+      below = at;
+      at = next;
+    }
+  }
+
   // ---- each partial over time ---------------------------------------------
   // Tuned in on its own frequency and read through a Hann window three of its
   // spacings long. That puts the neighbours in the window's sidelobes, where
@@ -1667,6 +1922,23 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
 
   for (auto &v : total)
     v = std::sqrt(v);
+
+  // Through a running median, so a click shorter than half of it, such as a
+  // key or a damper, leaves neither a peak nor a step for the fit to take.
+  {
+    const int half =
+        std::max(1, (int)std::lround(0.5 * kClickSeconds / hopSeconds));
+    const auto raw = total;
+    std::vector<double> around;
+
+    for (int f = 0; f < (int)total.size(); ++f) {
+      around.assign(raw.begin() + std::max(0, f - half),
+                    raw.begin() + std::min((int)raw.size(), f + half + 1));
+      const auto middle = around.begin() + (long)around.size() / 2;
+      std::nth_element(around.begin(), middle, around.end());
+      total[(size_t)f] = *middle;
+    }
+  }
 
   int keyOffFrame = -1;
   {
@@ -1726,8 +1998,9 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
   // onset the gaps between the partials catch the skirts of their onsets, which
   // the channels make again, so the noise is read once the partials have
   // arrived. Noise that is only a burst at the very start is lost with it.
-  auto noiseReading = readNoise(x, sampleRate, partialHz, topHz,
-                                noteStart + longestAttack, (int)(pad + count));
+  auto noiseReading = readNoise(
+      x, sampleRate, partialHz, upperHz, topHz, noteStart + longestAttack,
+      keyOffFrame >= 0 ? keyOffFrame * hop : -1, (int)(pad + count));
   Measured noise;
 
   if (!noiseReading.envelope.empty()) {
@@ -1793,11 +2066,15 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
         std::max(0.0, (double)keyOffFrame * hopSeconds - noteStart);
 
   // Which oscillator the partials are: whichever renders closest over the
-  // steady part, measured from where the note starts.
+  // steady part, measured from where the note starts. Every render runs from
+  // the start of the note, so on a slow swell the comparison starts no later
+  // than kLatestCompareSeconds into it.
   {
     const int noteStartSample =
         (int)std::lround(std::max(0.0, noteStart) * sampleRate);
-    const int compareFrom = std::max(steadyFrom, noteStartSample);
+    const int compareFrom = std::clamp(
+        steadyFrom, noteStartSample,
+        noteStartSample + (int)std::lround(kLatestCompareSeconds * sampleRate));
     const int compareLength = std::min(
         n - compareFrom, (int)std::lround(kCompareSeconds * sampleRate));
 
