@@ -17052,6 +17052,57 @@ void testResynthesisVibratoTremolo() {
   }
 }
 
+void testResynthesisKeyClick() {
+  section("Resynthesis: a key click above the partials");
+
+  // A held organ note with a short bright click 15 ms in, once the partials
+  // are up, too quiet and too short to show against them across the whole
+  // band.
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h)
+    p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+
+  auto x = renderNote(p, 48, sr, 1.0, 1.2);
+  float peak = 0.0f;
+
+  for (const float v : x)
+    peak = std::max(peak, std::abs(v));
+
+  int start = 0;
+
+  while (start < (int)x.size() && std::abs(x[(size_t)start]) < 1.0e-4f)
+    ++start;
+
+  Xorshift noise(5);
+  float last = 0.0f;
+
+  for (int i = 0; i < (int)(0.02 * sr); ++i) {
+    const float white = noise.bipolar();
+    x[(size_t)(start + (int)(0.015 * sr) + i)] +=
+        0.3f * peak * (white - last) *
+        std::exp(-(float)i / (float)(0.003 * sr));
+    last = white;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+
+  check(r.noise.level > 0.0f && within(r.noise.delay, 0.015, 0.005) &&
+            r.noise.decay < 0.03f && r.noise.sustain < 0.01f,
+        "the click is the noise channel's onset (level " +
+            std::to_string(r.noise.level) + ", delay " +
+            std::to_string(r.noise.delay) + " s, decay " +
+            std::to_string(r.noise.decay) + " s, sustain " +
+            std::to_string(r.noise.sustain) + ")");
+  check(
+      within(decibels(r.partials[1].level / r.partials[0].level), decibels(0.5),
+             0.5),
+      "the balance is the note's (" +
+          std::to_string(decibels(r.partials[1].level / r.partials[0].level)) +
+          " dB)");
+}
+
 void testResynthesisPartialKeyOff() {
   section("Resynthesis: a key-off sound in the partials");
 
@@ -17292,6 +17343,7 @@ int main() {
   testResynthesisMovingPartial();
   testResynthesisVibratoTremolo();
   testResynthesisThumpAndClack();
+  testResynthesisKeyClick();
   testResynthesisPartialKeyOff();
   benchmark();
   benchmarkLofi();

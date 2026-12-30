@@ -77,6 +77,9 @@ constexpr double kKeyOffSoundSeconds = 0.3;
 /// The least a partial's key-off swell reaches, as a share of its peak, to
 /// be read: 40 dB under it.
 constexpr double kLeastPartialSwell = 0.01;
+/// How many of the spacing long the window that reads the noise between two
+/// partials is.
+constexpr double kGapSpacings = 8.0;
 constexpr double kAlignSeconds = 0.01;
 constexpr double kLeastBurstDb = -20.0;
 
@@ -88,6 +91,7 @@ constexpr double kLeastClickDb = -40.0;
 /// least it is taken at, in dB of the partials' peak power.
 constexpr double kLowestKnockHz = 1000.0;
 constexpr double kLeastKnockDb = -60.0;
+constexpr double kLeastHighThumpDb = -40.0;
 /// How far over the onset, in power, a key-off sound is let go: 10 dB, since
 /// a knock shorter than a period reads low through the period's average.
 constexpr double kMostClickOverOnset = 10.0;
@@ -823,6 +827,12 @@ struct Measured {
   /// `level`, and the seconds it takes. Zero when there is none.
   double offLevel = 0.0;
   double swell = 0.005;
+  /// The top of that jump, what noise read beside the partial around it,
+  /// and the release as it would be with no jump.
+  double swellTop = 0.0;
+  double gapAtTop = 0.0;
+  double plainRelease = 0.4;
+  bool plainHasRelease = false;
 
   /// The level the envelope model gives at `t` seconds into the recording,
   /// up to the end of the decay. The key-off is left out.
@@ -920,7 +930,8 @@ void readAttack(const std::vector<double> &env, size_t peakAt, double level,
 ///                       which leaves the onset's timing out of it.
 Measured measure(const std::vector<double> &env, double hop, double smoothing,
                  int keyOffFrame, double fitFrom = 0.0,
-                 double startFallback = 0.0, bool traceBack = false) {
+                 double startFallback = 0.0, bool traceBack = false,
+                 const std::vector<double> *gap = nullptr) {
   Measured m;
 
   if (env.empty())
@@ -1023,7 +1034,8 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
     // the median of the 50 ms that end half a window before it, which the
     // window has not yet spread the jump back to, is the key-off stage
     // swelling to it, when it reaches kLeastPartialSwell of the peak. The
-    // release then runs from its top.
+    // release then runs from its top. Whether the jump has the note's pitch
+    // is decided over every partial, by the caller.
     const auto k0 = (size_t)keyOffFrame;
     const auto halfWindow = (size_t)std::lround(0.5 * smoothing / hop);
     const size_t beforeEnd = k0 > halfWindow ? k0 - halfWindow : 0;
@@ -1039,28 +1051,46 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
         k0 + 1 + (size_t)std::lround((kKeyOffSoundSeconds + smoothing) / hop));
     const auto jumpTop =
         std::max_element(env.begin() + (long)k0, env.begin() + (long)soundEnd);
-    size_t releaseFrom = k0;
+    // The release from the key-off, and again from the top of a jump.
+    const auto releaseFrom = [&](size_t from, double &release, bool &found) {
+      std::vector<double> t, db;
+
+      for (size_t k = from; k < env.size(); ++k) {
+        t.push_back((double)(k - from) * hop);
+        db.push_back(toDb(env[k] / m.level));
+      }
+
+      const double slope = fitReleaseSlope(t, db, 0, db.front());
+
+      if (slope < 0.0) {
+        release =
+            std::clamp(-kTimeDecibels / slope, kShortestDecay, kLongestDecay);
+        found = true;
+      }
+    };
+
+    releaseFrom(k0, m.release, m.hasRelease);
+    m.plainRelease = m.release;
+    m.plainHasRelease = m.hasRelease;
 
     if (*jumpTop > kClackJump * before &&
         *jumpTop >= kLeastPartialSwell * m.level) {
-      releaseFrom = (size_t)(jumpTop - env.begin());
+      const auto jumpAt = (size_t)(jumpTop - env.begin());
       m.offLevel = std::min(1.0, *jumpTop / m.level);
-      m.swell = std::max(0.001, (double)(releaseFrom - k0) * hop);
-    }
+      m.swell = std::max(0.001, (double)(jumpAt - k0) * hop);
+      m.swellTop = *jumpTop;
+      releaseFrom(jumpAt, m.release, m.hasRelease);
 
-    std::vector<double> t, db;
+      // What the window between this partial and the next reads around the
+      // top, to tell a sound with the note's pitch from noise.
+      if (gap != nullptr) {
+        const size_t from = jumpAt > halfWindow ? jumpAt - halfWindow : 0;
+        const size_t to = std::min(gap->size(), jumpAt + halfWindow + 1);
 
-    for (size_t k = releaseFrom; k < env.size(); ++k) {
-      t.push_back((double)(k - releaseFrom) * hop);
-      db.push_back(toDb(env[k] / m.level));
-    }
-
-    const double slope = fitReleaseSlope(t, db, 0, db.front());
-
-    if (slope < 0.0) {
-      m.release =
-          std::clamp(-kTimeDecibels / slope, kShortestDecay, kLongestDecay);
-      m.hasRelease = true;
+        if (from < to)
+          m.gapAtTop = *std::max_element(gap->begin() + (long)from,
+                                         gap->begin() + (long)to);
+      }
     }
   }
 
@@ -1118,9 +1148,11 @@ std::vector<double> blackmanHarris(int length) {
   return w;
 }
 
-/// The median of what noise reads at a gap point, as a share of its mean,
-/// through the window and the three bins read there.
-constexpr double kMedianShare = 0.70;
+/// How far a gap point's power may stand over the median of the
+/// kToneNeighbours points either side of it and still be read as noise: 6
+/// dB. See noisePoints.
+constexpr double kToneOverNoise = 4.0;
+constexpr size_t kToneNeighbours = 3;
 
 /// The lowest the noise is read below the first partial.
 constexpr double kLowestNoisePointHz = 150.0;
@@ -1141,6 +1173,35 @@ struct NoiseReading {
   /// Seconds into the recording from which the reading is clean.
   double cleanFrom = 0.0;
 };
+
+/// Which of a row of readings across the gap points are noise: each one no
+/// more than kToneOverNoise over the median of the kToneNeighbours either
+/// side of it. One that stands over its neighbours has a tone on it, a
+/// partial off the harmonic series, such as a bar's or a bell's, or a
+/// partial's sidebands.
+std::vector<bool> noisePoints(const std::vector<double> &values) {
+  const auto count = values.size();
+  std::vector<bool> noise(count, true);
+  std::vector<double> around;
+
+  for (size_t j = 0; j < count; ++j) {
+    around.clear();
+
+    for (size_t k = j > kToneNeighbours ? j - kToneNeighbours : 0;
+         k <= std::min(count - 1, j + kToneNeighbours); ++k)
+      if (k != j)
+        around.push_back(values[k]);
+
+    if (around.empty())
+      continue;
+
+    const auto middle = around.begin() + (long)around.size() / 2;
+    std::nth_element(around.begin(), middle, around.end());
+    noise[j] = values[j] <= kToneOverNoise * *middle;
+  }
+
+  return noise;
+}
 
 /// Short spectra of the recording, each read at the points halfway between
 /// neighbouring partials and above the top one. The partials sit far down
@@ -1325,52 +1386,35 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   for (size_t j = 0; j < points.size(); ++j)
     lowpass[j] = noiseLowpass(points[j], sampleRate);
 
-  // The colour: the shape that leaves the least spread in decibels. Then
-  // again without the points more than 6 dB over that shape, which hold a
-  // partial off the series rather than noise.
-  std::vector<bool> used(points.size(), true);
+  // The colour: the shape that leaves the least spread in decibels, over the
+  // points that hold noise.
+  const auto used = noisePoints(body);
+  double bestSpread = std::numeric_limits<double>::max();
 
-  for (int pass = 0; pass < 2; ++pass) {
-    double bestSpread = std::numeric_limits<double>::max();
+  for (int c = 0; c <= 100; ++c) {
+    const double colour = (double)c / 100.0;
+    double sum = 0.0, sumSquares = 0.0;
+    int count = 0;
 
-    for (int c = 0; c <= 100; ++c) {
-      const double colour = (double)c / 100.0;
-      double sum = 0.0, sumSquares = 0.0;
-      int count = 0;
-
-      for (size_t j = 0; j < points.size(); ++j)
-        if (used[j]) {
-          const double d = std::log(std::max(body[j], 1.0e-30)) -
-                           std::log(noisePower(lowpass[j], colour));
-          sum += d;
-          sumSquares += d * d;
-          ++count;
-        }
-
-      if (count == 0)
-        continue;
-
-      const double mean = sum / (double)count;
-      const double spread = sumSquares / (double)count - mean * mean;
-
-      if (spread < bestSpread) {
-        bestSpread = spread;
-        reading.colour = colour;
+    for (size_t j = 0; j < points.size(); ++j)
+      if (used[j]) {
+        const double d = std::log(std::max(body[j], 1.0e-30)) -
+                         std::log(noisePower(lowpass[j], colour));
+        sum += d;
+        sumSquares += d * d;
+        ++count;
       }
+
+    if (count == 0)
+      continue;
+
+    const double mean = sum / (double)count;
+    const double spread = sumSquares / (double)count - mean * mean;
+
+    if (spread < bestSpread) {
+      bestSpread = spread;
+      reading.colour = colour;
     }
-
-    std::vector<double> offsets(points.size());
-
-    for (size_t j = 0; j < points.size(); ++j)
-      offsets[j] = std::log(std::max(body[j], 1.0e-30)) -
-                   std::log(noisePower(lowpass[j], reading.colour));
-
-    std::vector<double> sorted(offsets);
-    const auto middle = sorted.begin() + (long)sorted.size() / 2;
-    std::nth_element(sorted.begin(), middle, sorted.end());
-
-    for (size_t j = 0; j < points.size(); ++j)
-      used[j] = offsets[j] <= *middle + std::log(4.0);
   }
 
   std::vector<double> shape(points.size());
@@ -1378,10 +1422,8 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   for (size_t j = 0; j < points.size(); ++j)
     shape[j] = noisePower(lowpass[j], reading.colour);
 
-  // Each spectrum's level is the median over the points, so a point that
-  // lands on a partial off the harmonic series, such as a bar's or a bell's,
-  // or on a partial's sidebands, does not set it. Noise read at a point
-  // varies about its mean, and its median is kMedianShare of the mean.
+  // Each spectrum's level is the mean over the points that hold noise in
+  // it, so a tone on some of them does not set it.
   reading.envelope.assign((size_t)frames, 0.0);
   std::vector<double> ratios(points.size());
 
@@ -1389,9 +1431,17 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
     for (size_t j = 0; j < points.size(); ++j)
       ratios[j] = read[(size_t)f][j] / shape[j];
 
-    const auto middle = ratios.begin() + (long)ratios.size() / 2;
-    std::nth_element(ratios.begin(), middle, ratios.end());
-    reading.envelope[(size_t)f] = std::sqrt(*middle / kMedianShare);
+    const auto noise = noisePoints(ratios);
+    double sum = 0.0;
+    int count = 0;
+
+    for (size_t j = 0; j < points.size(); ++j)
+      if (noise[j]) {
+        sum += ratios[j];
+        ++count;
+      }
+
+    reading.envelope[(size_t)f] = std::sqrt(sum / (double)std::max(1, count));
   }
 
   const auto lastFrame = std::min(lastClean, frames - 1);
@@ -2080,10 +2130,12 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
             click.at >= 0 ? leastClick : least))
     thump = Burst{};
 
-  // A key's knock at the onset is mostly above the partials, where they
-  // rise with it and hide it in the whole band. Above the highest partial
-  // within 40 dB of the loudest, the knock stands alone.
-  if (click.at >= 0 && thump.at < 0) {
+  // A key's knock or click at the onset is mostly above the partials, where
+  // they rise with it and hide it in the whole band. Above the highest
+  // partial within 40 dB of the loudest, it stands alone. It is taken down
+  // to kLeastKnockDb with a click at the key-off to match, and to
+  // kLeastHighThumpDb without.
+  if (thump.at < 0) {
     int top = 0;
 
     for (int h = 0; h < count; ++h)
@@ -2108,7 +2160,9 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
     };
 
     const double leastKnock =
-        partialsPeak * std::pow(10.0, kLeastKnockDb / 10.0);
+        partialsPeak *
+        std::pow(10.0,
+                 (click.at >= 0 ? kLeastKnockDb : kLeastHighThumpDb) / 10.0);
     const auto hx = powerOf(highOf(x), 1.0);
     const auto hz = powerOf(highOf(z), gain2);
     std::vector<double> high((size_t)n, 0.0);
@@ -2123,7 +2177,25 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
     // recording has, however quiet, and its rise counts towards its length.
     const int end = std::min(n, thumpEnd);
 
+    // Its power stands kClackJump over what the recording holds in the band
+    // over the 100 ms after it, so a hiss there, which rises with the note,
+    // is not taken for it.
+    double after = 0.0;
+    {
+      const int heldFrom = std::min(n, thumpEnd);
+      const int heldTo =
+          std::min(n, heldFrom + (int)std::lround(0.1 * sampleRate));
+
+      if (heldTo > heldFrom) {
+        std::vector<double> held(hx.begin() + heldFrom, hx.begin() + heldTo);
+        const auto middle = held.begin() + (long)held.size() / 2;
+        std::nth_element(held.begin(), middle, held.end());
+        after = *middle;
+      }
+    }
+
     if (!(thump.at >= 0 && thump.power >= leastKnock &&
+          thump.power >= kClackJump * after &&
           thump.at < end - (end - (noteStart - reach)) / 10 &&
           4 * (thump.rise + thump.fall) >= period &&
           thump.fall <= (int)std::lround(kLongestBurstSeconds * sampleRate)))
@@ -2741,8 +2813,33 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     if (!found[(size_t)h] || envelopes[(size_t)h].empty())
       continue;
 
-    measured[(size_t)h] = measure(envelopes[(size_t)h], hopSeconds,
-                                  smoothing[(size_t)h], keyOffFrame);
+    // With a key-off, the noise halfway to the next partial, to tell a
+    // sound at the key-off with the note's pitch from noise. The window is
+    // kGapSpacings of the spacing long, so the partials either side sit in
+    // its sidelobes, and its readings are scaled to what the partial's own
+    // window reads from the same noise.
+    std::vector<double> gap;
+
+    if (keyOffFrame >= 0) {
+      const double hz = partialHz[(size_t)h];
+      const double above =
+          h + 1 < kNumHarmonics
+              ? partialHz[(size_t)h + 1]
+              : 2.0 * hz - (h > 0 ? partialHz[(size_t)h - 1] : 0.0);
+      const int length =
+          (int)std::lround(kGapSpacings / 3.0 * (double)lengths[(size_t)h]);
+      const double toPartial =
+          std::sqrt((double)length / (double)lengths[(size_t)h]);
+      tuned.tune(kTwoPi * 0.5 * (hz + above) / sampleRate, length);
+      gap.assign((size_t)frames, 0.0);
+
+      for (int f = 0; f < frames; ++f)
+        gap[(size_t)f] = 2.0 * std::abs(tuned.at(f * hop)) * toPartial;
+    }
+
+    measured[(size_t)h] =
+        measure(envelopes[(size_t)h], hopSeconds, smoothing[(size_t)h],
+                keyOffFrame, 0.0, 0.0, false, gap.empty() ? nullptr : &gap);
 
     if (found[(size_t)h])
       loudest = std::max(loudest, measured[(size_t)h].level);
@@ -2751,6 +2848,30 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   if (loudest <= 0.0) {
     result.outcome = Outcome::Silent;
     return result;
+  }
+
+  // A sound at the key-off with the note's pitch, such as a damper meeting a
+  // string, stands over the noise between the partials, and the partials
+  // that jump make it. One that comes no more than kClackJump over the noise
+  // beside them, taken together, is noise, such as a damper landing on a
+  // reed, and the noise channel makes it instead.
+  {
+    double tops = 0.0, gaps = 0.0;
+
+    for (const auto &m : measured)
+      if (m.offLevel > 0.0) {
+        tops += m.swellTop * m.swellTop;
+        gaps += m.gapAtTop * m.gapAtTop;
+      }
+
+    if (tops <= kClackJump * kClackJump * gaps)
+      for (auto &m : measured)
+        if (m.offLevel > 0.0) {
+          m.offLevel = 0.0;
+          m.swell = Measured{}.swell;
+          m.release = m.plainRelease;
+          m.hasRelease = m.plainHasRelease;
+        }
   }
 
   // No partial starts before the recording does. A partial whose level
