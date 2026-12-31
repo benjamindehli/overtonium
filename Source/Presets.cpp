@@ -551,6 +551,9 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
                                 params::kPitchShapes.end(), LfoShape::Random) -
                       params::kPitchShapes.begin();
   const auto pmShape = wander ? (float)random : 0.0f;
+  const auto ampRandom = std::find(params::kAmpShapes.begin(),
+                                   params::kAmpShapes.end(), LfoShape::Random) -
+                         params::kAmpShapes.begin();
   const float amRate = tremolo ? result.tremoloHz : 4.0f;
   const float amDepth = tremolo ? result.tremoloDepth : 0.0f;
 
@@ -571,9 +574,12 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
     ap.osc(params::swellSuffix, i, c.swell);
     ap.osc(params::offLevelSuffix, i, c.offLevel);
     ap.osc(params::releaseSuffix, i, c.release);
-    ap.osc(params::amRateSuffix, i, amRate);
-    ap.osc(params::amShapeSuffix, i, 0.0f);
-    ap.osc(params::amDepthSuffix, i, amDepth);
+    // A partial whose level moves on its own takes the Random tremolo when
+    // there is no steady one.
+    const bool flutter = !tremolo && c.flutter > 0.0f;
+    ap.osc(params::amRateSuffix, i, flutter ? c.flutterHz : amRate);
+    ap.osc(params::amShapeSuffix, i, flutter ? (float)ampRandom : 0.0f);
+    ap.osc(params::amDepthSuffix, i, flutter ? c.flutter : amDepth);
     ap.osc(params::velSuffix, i, 0.0f);
     ap.osc(params::atSuffix, i, 0.0f);
     ap.osc(params::keySuffix, i, 0.0f);

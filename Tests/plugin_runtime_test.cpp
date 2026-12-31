@@ -19309,6 +19309,23 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
               near(oscParamId(pmRateSuffix, 1), engine.osc[1].pmRateHz) &&
               near(oscParamId(pmDepthSuffix, 1), engine.osc[1].pmDepthCents),
           "a wander reaches the channels as the Random pitch shape");
+
+    // A partial's own level movement takes the Random tremolo.
+    auto fluttering = result;
+    fluttering.partials[1].flutterHz = 6.0f;
+    fluttering.partials[1].flutter = 0.5f;
+    ovt::presets::fromRecording(p.apvts, fluttering);
+    ovt::resynthesis::applyTo(fluttering, engine);
+    const auto ampRandom =
+        std::find(kAmpShapes.begin(), kAmpShapes.end(), ovt::LfoShape::Random) -
+        kAmpShapes.begin();
+
+    check(engine.osc[1].amShape == ovt::LfoShape::Random &&
+              near(oscParamId(amShapeSuffix, 1), (float)ampRandom) &&
+              near(oscParamId(amRateSuffix, 1), engine.osc[1].amRateHz) &&
+              near(oscParamId(amDepthSuffix, 1), engine.osc[1].amDepth) &&
+              near(oscParamId(amDepthSuffix, 0), 0.0f),
+          "a partial's own level movement reaches it as the Random tremolo");
   }
 
   // What cannot be read says why.

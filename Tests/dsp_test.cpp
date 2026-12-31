@@ -17134,6 +17134,60 @@ void testResynthesisSwellingHold() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads each partial's own level movement back as the Random
+// tremolo, partial by partial, and leaves the partials that hold still.
+// -----------------------------------------------------------------------------
+void testResynthesisFlutter() {
+  section("Resynthesis: each partial's own level movement");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h) {
+    p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+    p.osc[(size_t)h].sustain = 1.0f;
+  }
+
+  // Two partials moving deep, one slow and one fast, the rest still.
+  for (const auto [h, hz] : {std::pair{3, 3.0f}, std::pair{7, 10.0f}}) {
+    auto &o = p.osc[(size_t)h];
+    o.amShape = LfoShape::Random;
+    o.amRateHz = hz;
+    o.amDepth = 0.8f;
+  }
+
+  const auto r = resynthesis::analyse(renderNote(p, 57, sr, 3.5, 3.9), sr);
+  check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+
+  for (const int h : {0, 2, 4, 6})
+    check(exactly(r.partials[(size_t)h].flutter, 0.0f),
+          channelName(h) + " holds still (" +
+              std::to_string(r.partials[(size_t)h].flutter) + ")");
+
+  for (const auto [h, hz] : {std::pair{3, 3.0f}, std::pair{7, 10.0f}}) {
+    const auto &c = r.partials[(size_t)h];
+    const double level =
+        decibels(c.level / r.partials[0].level) - decibels(1.0 / (h + 1));
+
+    check(within(c.flutter, 0.8, 0.25) && c.flutterHz > hz / 2.5f &&
+              c.flutterHz < hz * 2.5f,
+          channelName(h) + " moves as it was made (" +
+              std::to_string(c.flutter) + " deep at " +
+              std::to_string(c.flutterHz) + " Hz)");
+    check(std::abs(level) < 2.0, channelName(h) + " keeps its level (" +
+                                     std::to_string(level) + " dB)");
+  }
+
+  auto again = resynthesisBase();
+  resynthesis::applyTo(r, again);
+  check(again.osc[3].amShape == LfoShape::Random &&
+            exactly(again.osc[3].amDepth, r.partials[3].flutter) &&
+            exactly(again.osc[3].amRateHz, r.partials[3].flutterHz) &&
+            exactly(again.osc[0].amDepth, 0.0f),
+        "applyTo sets the Random tremolo on the partials that move");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads the partials' own pitch wander back as the Random pitch
 // shape, and a note whose partials hold still reads none.
 // -----------------------------------------------------------------------------
@@ -17562,6 +17616,7 @@ int main() {
   testResynthesisPartialKeyOff();
   testResynthesisWander();
   testResynthesisSwellingHold();
+  testResynthesisFlutter();
   benchmark();
   benchmarkLofi();
 

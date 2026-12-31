@@ -108,6 +108,20 @@ constexpr int kWanderTrials = 64;
 constexpr double kWanderBand = 0.25;
 constexpr double kLeastWanderTurns = 4.0;
 constexpr double kMostWanderCents = 50.0;
+
+/// The partials' own level movement, read like the wander, in decibels about
+/// each partial's own curve, through a running mean kFlutterSmoothSeconds
+/// each way: set for a partial from kLeastFlutterDb RMS, as the Random
+/// tremolo shape no deeper than kMostFlutterDepth, at the one of
+/// kFlutterRates up to kFastestFlutterHz whose halfPowerHz matches, below
+/// kFlutterTopHz, its depth looked up among kFlutterDepths.
+constexpr double kLeastFlutterDb = 0.5;
+constexpr double kMostFlutterDepth = 0.9;
+constexpr double kFlutterSmoothSeconds = 0.01;
+constexpr double kFastestFlutterHz = 30.0;
+constexpr int kFlutterRates = 25;
+constexpr int kFlutterDepths = 19;
+constexpr double kFlutterTopHz = 40.0;
 constexpr double kAlignSeconds = 0.01;
 constexpr double kLeastBurstDb = -20.0;
 
@@ -1755,6 +1769,131 @@ Wander wanderOf(const std::vector<double> &t, const std::vector<double> &y,
 
   const double span = t.back() - t.front();
   return {rms, span > 0.0 ? crossings / span : 0.0};
+}
+
+/// `y` less the parabola that fits it best over `t`, which takes a note's
+/// decay out of its level in decibels and leaves what moves about it.
+std::vector<double> withoutCurve(const std::vector<double> &t,
+                                 const std::vector<double> &y) {
+  const auto n = (double)t.size();
+  const double mid = 0.5 * (t.front() + t.back());
+  double s[5] = {}, r[3] = {};
+
+  for (size_t i = 0; i < t.size(); ++i) {
+    const double u = t[i] - mid;
+    double power = 1.0;
+
+    for (int k = 0; k < 5; ++k) {
+      s[k] += power;
+
+      if (k < 3)
+        r[k] += power * y[i];
+
+      power *= u;
+    }
+  }
+
+  // The normal equations, three by three, by Cramer's rule.
+  const auto det3 = [](double a, double b, double c, double d, double e,
+                       double f, double g, double h, double k) {
+    return a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g);
+  };
+  const double det = det3(s[0], s[1], s[2], s[1], s[2], s[3], s[2], s[3], s[4]);
+  std::vector<double> out(y);
+
+  if (std::abs(det) < 1.0e-30 || n < 3.0)
+    return out;
+
+  const double c0 =
+      det3(r[0], s[1], s[2], r[1], s[2], s[3], r[2], s[3], s[4]) / det;
+  const double c1 =
+      det3(s[0], r[0], s[2], s[1], r[1], s[3], s[2], r[2], s[4]) / det;
+  const double c2 =
+      det3(s[0], s[1], r[0], s[1], s[2], r[1], s[2], s[3], r[2]) / det;
+
+  for (size_t i = 0; i < t.size(); ++i) {
+    const double u = t[i] - mid;
+    out[i] -= c0 + c1 * u + c2 * u * u;
+  }
+
+  return out;
+}
+
+/// The frequency below which half of a movement's power lies, read over
+/// `t` with a Hann window, up to kFlutterTopHz. The large slow swings set it,
+/// where a count of crossings would follow every small ripple on them.
+double halfPowerHz(const std::vector<double> &t, const std::vector<double> &y) {
+  const auto n = y.size();
+
+  if (n < 8)
+    return 0.0;
+
+  const double step = (t.back() - t.front()) / (double)(n - 1);
+  size_t size = 1;
+
+  while (size < 2 * n)
+    size <<= 1;
+
+  std::vector<Complex> spectrum(size, Complex(0.0, 0.0));
+
+  for (size_t i = 0; i < n; ++i) {
+    const double w = 0.5 - 0.5 * std::cos(kTwoPi * (double)i / (double)(n - 1));
+    spectrum[i] = Complex(y[i] * w, 0.0);
+  }
+
+  fft(spectrum);
+  const double binHz = 1.0 / (step * (double)size);
+  const auto top = std::min(size / 2, (size_t)(kFlutterTopHz / binHz));
+  double total = 0.0;
+
+  for (size_t b = 1; b < top; ++b)
+    total += std::norm(spectrum[b]);
+
+  double sum = 0.0;
+
+  for (size_t b = 1; b < top; ++b) {
+    sum += std::norm(spectrum[b]);
+
+    if (sum >= 0.5 * total)
+      return (double)b * binHz;
+  }
+
+  return 0.0;
+}
+
+/// What the Random tremolo shape at `hz` and `depth` reads as through
+/// withoutCurve and wanderOf over the times `t`, in decibels, with its
+/// halfPowerHz in place of the crossings, the mean over kWanderTrials
+/// partials.
+Wander flutterReading(const std::vector<double> &t, size_t smooth, double hz,
+                      double depth, bool withRate = true) {
+  Xorshift rng(1u);
+  std::vector<double> y(t.size());
+  Wander mean;
+
+  for (int trial = 0; trial < kWanderTrials; ++trial) {
+    Lfo lfo;
+    lfo.restart(rng);
+    double shape = (double)lfo.value(LfoShape::Random);
+
+    for (size_t i = 0; i < t.size(); ++i) {
+      if (i > 0)
+        shape =
+            (double)lfo.advance(rng, hz * (t[i] - t[i - 1]), LfoShape::Random);
+
+      // As the voice's tremolo gain.
+      const double gain =
+          std::clamp(1.0 - depth * 0.5 * (1.0 - shape), 1.0e-3, 1.0);
+      y[i] = 20.0 * std::log10(gain);
+    }
+
+    const auto flat = withoutCurve(t, y);
+    mean.rms += wanderOf(t, flat, smooth).rms / kWanderTrials;
+    if (withRate)
+      mean.crossings += halfPowerHz(t, flat) / kWanderTrials;
+  }
+
+  return mean;
 }
 
 /// What the Random pitch shape at `hz` and one cent deep reads as through
@@ -3407,6 +3546,133 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
             (float)std::min(kMostWanderCents, heardWander.rms / best.rms);
       }
     }
+
+    // The same for each partial's level in decibels, about its own curve:
+    // two strings or a chorus beating, or a phaser's sweep, move each
+    // partial on its own. A steady tremolo was taken out before this
+    // reading and the curve takes out the decay, so nothing is shared to
+    // take out first, and a sweep through some partials leaves the others
+    // still. The level reads steadier than the pitch, so it is smoothed
+    // less, and each partial takes its own rate and depth, since one can
+    // beat while the next holds still.
+    const auto flutterSmooth =
+        std::max<size_t>(1, (size_t)std::lround(kFlutterSmoothSeconds /
+                                                (kMotionStride * hopSeconds)));
+    std::array<Wander, kNumHarmonics> own{};
+    std::vector<double> flutterTimes;
+
+    for (int h = 0; h < kNumHarmonics; ++h) {
+      if (!read[(size_t)h])
+        continue;
+
+      std::vector<double> t, y;
+
+      for (size_t r = 0; r < readings; ++r)
+        if (steady(h, r)) {
+          const auto f = r * (size_t)kMotionStride;
+          t.push_back((double)f * hopSeconds);
+          y.push_back(20.0 *
+                      std::log10(std::max(envelopes[(size_t)h][f], 1.0e-12)));
+        }
+
+      if (!held(t))
+        continue;
+
+      y = withoutCurve(t, y);
+      own[(size_t)h] = wanderOf(t, y, flutterSmooth);
+      own[(size_t)h].crossings = halfPowerHz(t, y);
+
+      if (own[(size_t)h].rms >= kLeastFlutterDb &&
+          t.size() > flutterTimes.size())
+        flutterTimes = std::move(t);
+    }
+
+    if (!flutterTimes.empty()) {
+      // What the Random shape at each rate reads as, at half depth, since
+      // how fast the level moves hardly depends on how deep. A rate with
+      // fewer than kLeastWanderTurns over the note is left out.
+      const double span = flutterTimes.back() - flutterTimes.front();
+      std::array<double, kFlutterRates> rateHz{}, rateReads{};
+
+      for (int i = 0; i < kFlutterRates; ++i) {
+        rateHz[(size_t)i] =
+            kSlowestWanderHz * std::pow(kFastestFlutterHz / kSlowestWanderHz,
+                                        (double)i / (kFlutterRates - 1));
+
+        if (rateHz[(size_t)i] * span >= kLeastWanderTurns)
+          rateReads[(size_t)i] = flutterReading(flutterTimes, flutterSmooth,
+                                                rateHz[(size_t)i], 0.5)
+                                     .crossings;
+      }
+
+      // What each depth reads as at a rate, from none to the deepest, made
+      // once for each rate a partial takes.
+      std::array<std::array<double, kFlutterDepths>, kFlutterRates> readsAs{};
+      std::array<bool, kFlutterRates> made{};
+
+      for (int h = 0; h < kNumHarmonics; ++h) {
+        const auto &w = own[(size_t)h];
+
+        if (w.rms < kLeastFlutterDb || w.crossings <= 0.0)
+          continue;
+
+        // Its own rate, the one whose Random shape moves as fast, since two
+        // strings or reeds a little apart beat faster on each partial up.
+        int best = -1;
+        double bestMiss = 0.0;
+
+        for (int i = 0; i < kFlutterRates; ++i)
+          if (rateReads[(size_t)i] > 0.0) {
+            const double miss =
+                std::abs(std::log(rateReads[(size_t)i] / w.crossings));
+
+            if (best < 0 || miss < bestMiss) {
+              best = i;
+              bestMiss = miss;
+            }
+          }
+
+        // Moving faster than the fastest rate does is the reading's own
+        // jitter, and slower than the slowest that has kLeastWanderTurns is
+        // a slow drift that the fastest would wobble.
+        int slowest = 0;
+
+        while (slowest < kFlutterRates && rateReads[(size_t)slowest] <= 0.0)
+          ++slowest;
+
+        if (best < 0 ||
+            (best == kFlutterRates - 1 &&
+             w.crossings > rateReads[(size_t)best]) ||
+            (best == slowest && w.crossings < rateReads[(size_t)best]))
+          continue;
+
+        if (!made[(size_t)best]) {
+          for (int k = 0; k < kFlutterDepths; ++k)
+            readsAs[(size_t)best][(size_t)k] =
+                flutterReading(
+                    flutterTimes, flutterSmooth, rateHz[(size_t)best],
+                    kMostFlutterDepth * k / (kFlutterDepths - 1), false)
+                    .rms;
+
+          made[(size_t)best] = true;
+        }
+
+        const auto &reads = readsAs[(size_t)best];
+        int k = 1;
+
+        while (k < kFlutterDepths - 1 && reads[(size_t)k] < w.rms)
+          ++k;
+
+        const double share = std::clamp(
+            (w.rms - reads[(size_t)k - 1]) /
+                std::max(1.0e-9, reads[(size_t)k] - reads[(size_t)k - 1]),
+            0.0, 1.0);
+        auto &c = result.partials[(size_t)h];
+        c.flutterHz = (float)rateHz[(size_t)best];
+        c.flutter =
+            (float)(kMostFlutterDepth * (k - 1 + share) / (kFlutterDepths - 1));
+      }
+    }
   }
 
   // A fader stops at one, so noise louder than that takes everything down
@@ -3728,6 +3994,12 @@ Result analyse(const std::vector<float> &input, double sampleRate,
     result.wanderCents = 0.0f;
   }
 
+  // The tremolo and the partials' own level movement share the tremolo,
+  // and the steady tremolo comes first.
+  if (hasTremolo)
+    for (auto &c : result.partials)
+      c.flutter = 0.0f;
+
   // The tremolo takes away from the fader: full at the top of its swing and
   // 1 - depth at the bottom, which is twice its swing in decibels below.
   if (hasTremolo) {
@@ -3788,6 +4060,10 @@ void applyTo(const Result &result, SynthParams &p) {
     if (result.tremoloDepth > 0.0f) {
       o.amRateHz = result.tremoloHz;
       o.amDepth = result.tremoloDepth;
+    } else if (c.flutter > 0.0f) {
+      o.amShape = LfoShape::Random;
+      o.amRateHz = c.flutterHz;
+      o.amDepth = c.flutter;
     }
   }
 

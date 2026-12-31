@@ -25,6 +25,11 @@ struct Channel {
   float offLevel = 0.0f;
   /// Where it sits, -1 hard left to 1 hard right. See OscParams::pan.
   float pan = 0.0f;
+  /// How its level moves on its own, as two strings or a chorus beating
+  /// make it, when there is no tremolo: the rate and depth of the Random
+  /// tremolo shape. Zero depth when it follows its curve.
+  float flutterHz = 4.0f;
+  float flutter = 0.0f;
 };
 
 /// Why a recording gave no settings.
