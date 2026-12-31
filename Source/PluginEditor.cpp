@@ -1558,9 +1558,10 @@ void OvertoniumEditor::chooseRecording() {
         if (file == juce::File())
           return;
 
-        std::vector<float> samples;
+        std::vector<float> samples, side;
         double sampleRate = 0.0;
-        const auto error = ovt::recording::read(file, samples, sampleRate);
+        const auto error =
+            ovt::recording::read(file, samples, side, sampleRate);
 
         if (error.isNotEmpty())
           return self->complain("Could not make a preset from that recording",
@@ -1570,7 +1571,7 @@ void OvertoniumEditor::chooseRecording() {
         const auto fileName = file.getFileName();
 
         self->recordingMeasurement.start(
-            std::move(samples), sampleRate,
+            std::move(samples), std::move(side), sampleRate,
             [self, name, fileName](const ovt::resynthesis::Result &result) {
               if (self == nullptr)
                 return;

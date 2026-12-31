@@ -80,6 +80,9 @@ constexpr double kLeastPartialSwell = 0.01;
 /// How many of the spacing long the window that reads the noise between two
 /// partials is.
 constexpr double kGapSpacings = 8.0;
+
+/// How often each side is read for the width.
+constexpr double kWidthHopSeconds = 0.005;
 constexpr double kAlignSeconds = 0.01;
 constexpr double kLeastBurstDb = -20.0;
 
@@ -3269,9 +3272,73 @@ std::vector<float> holdLevel(std::vector<float> x, double sampleRate,
   return x;
 }
 
+/// Where each partial sits between the two sides of a stereo recording, as
+/// its pan. Each side is tuned in on the partial through the window its
+/// level was read with, every kWidthHopSeconds, and summed over the whole
+/// recording by power, so the loud part counts most.
+///
+/// A partial louder on one side is panned there by equal power, the way the
+/// engine pans it. One the same on both sides but not in step on them, from
+/// a stereo chorus or two microphones apart, has width without a side, which
+/// a channel can only give by its place: those partials are spread
+/// alternately left and right by how far out of step the sides are, so the
+/// spread of the whole note matches.
+void readWidth(Result &result, const std::vector<float> &left,
+               const std::vector<float> &right, double sampleRate) {
+  const double b = stiffnessFor((double)result.stretchCents);
+  const auto place = [&](int k) {
+    const double nk = (double)k;
+    return nk * (double)result.fundamentalHz *
+           std::sqrt(std::max(1.0e-9, 1.0 + b * nk * nk));
+  };
+
+  const int hop = std::max(1, (int)std::lround(kWidthHopSeconds * sampleRate));
+  const int n = (int)std::min(left.size(), right.size());
+  TunedIn onLeft(left), onRight(right);
+
+  for (int h = 1; h <= kNumHarmonics; ++h) {
+    auto &c = result.partials[(size_t)h - 1];
+
+    if (c.level <= 0.0f || place(h) >= 0.45 * sampleRate)
+      continue;
+
+    const double spacing = 0.5 * (place(h + 1) - place(h - 1));
+    const int length = std::max(
+        8, (int)std::lround(3.0 * sampleRate / std::max(1.0, spacing)));
+    const double omega = kTwoPi * place(h) / sampleRate;
+
+    onLeft.tune(omega, length);
+    onRight.tune(omega, length);
+
+    double powerLeft = 0.0, powerRight = 0.0, together = 0.0;
+
+    for (int i = 0; i < n; i += hop) {
+      const auto l = onLeft.at(i), r = onRight.at(i);
+      powerLeft += std::norm(l);
+      powerRight += std::norm(r);
+      together += std::real(l * std::conj(r));
+    }
+
+    const double sum = powerLeft + powerRight;
+
+    if (sum <= 0.0)
+      continue;
+
+    const double side = (powerRight - powerLeft) / sum;
+    const double inStep =
+        together / std::max(1.0e-30, std::sqrt(powerLeft * powerRight));
+    const double spread =
+        std::clamp(1.0 - inStep, 0.0, 1.0) * (1.0 - std::abs(side));
+    const double sign = h % 2 == 1 ? -1.0 : 1.0;
+
+    c.pan = (float)std::clamp(side + sign * spread, -1.0, 1.0);
+  }
+}
+
 } // namespace
 
-Result analyse(const std::vector<float> &input, double sampleRate) {
+Result analyse(const std::vector<float> &input, double sampleRate,
+               const std::vector<float> &side) {
   Motion motion;
   const auto first = analyseOnce(input, sampleRate, false, &motion);
 
@@ -3329,6 +3396,25 @@ Result analyse(const std::vector<float> &input, double sampleRate) {
         (float)(1.0 - std::pow(10.0, -2.0 * tremolo.amplitude / 20.0));
   }
 
+  // The two sides, from the middle and the side, with the vibrato taken out
+  // of both the way it was out of the middle.
+  if (!side.empty()) {
+    const auto length = std::min(input.size(), side.size());
+    std::vector<float> left(length), right(length);
+
+    for (size_t i = 0; i < length; ++i) {
+      left[i] = input[i] + side[i];
+      right[i] = input[i] - side[i];
+    }
+
+    if (hasVibrato) {
+      left = holdPitch(left, sampleRate, vibrato);
+      right = holdPitch(right, sampleRate, vibrato);
+    }
+
+    readWidth(result, left, right, sampleRate);
+  }
+
   return result;
 }
 
@@ -3347,6 +3433,7 @@ void applyTo(const Result &result, SynthParams &p) {
     o.release = c.release;
     o.swell = c.swell;
     o.offLevel = c.offLevel;
+    o.pan = c.pan;
     o.audible = true;
 
     if (result.vibratoCents > 0.0f) {

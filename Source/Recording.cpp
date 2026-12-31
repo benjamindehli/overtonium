@@ -7,8 +7,9 @@
 namespace ovt::recording {
 
 juce::String read(const juce::File &file, std::vector<float> &samples,
-                  double &sampleRate) {
+                  std::vector<float> &side, double &sampleRate) {
   samples.clear();
+  side.clear();
   sampleRate = 0.0;
 
   if (!file.existsAsFile())
@@ -48,6 +49,15 @@ juce::String read(const juce::File &file, std::vector<float> &samples,
       samples[(size_t)i] += from[i] / (float)channels;
   }
 
+  if (channels == 2) {
+    const auto *left = buffer.getReadPointer(0);
+    const auto *right = buffer.getReadPointer(1);
+    side.assign((size_t)length, 0.0f);
+
+    for (int i = 0; i < length; ++i)
+      side[(size_t)i] = 0.5f * (left[i] - right[i]);
+  }
+
   sampleRate = reader->sampleRate;
   return {};
 }
@@ -79,12 +89,14 @@ Measurement::~Measurement() {
   stopThread(-1);
 }
 
-bool Measurement::start(std::vector<float> newSamples, double newSampleRate,
+bool Measurement::start(std::vector<float> newSamples,
+                        std::vector<float> newSide, double newSampleRate,
                         Done newDone) {
   if (isThreadRunning())
     return false;
 
   samples = std::move(newSamples);
+  side = std::move(newSide);
   sampleRate = newSampleRate;
   done = std::move(newDone);
 
@@ -92,10 +104,12 @@ bool Measurement::start(std::vector<float> newSamples, double newSampleRate,
 }
 
 void Measurement::run() {
-  const auto result = resynthesis::analyse(samples, sampleRate);
+  const auto result = resynthesis::analyse(samples, sampleRate, side);
 
   samples.clear();
   samples.shrink_to_fit();
+  side.clear();
+  side.shrink_to_fit();
 
   juce::MessageManager::callAsync(
       [handOver = done, result] { handOver(result); });

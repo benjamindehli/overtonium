@@ -23,6 +23,8 @@ struct Channel {
   /// it. See OscParams::offLevel.
   float swell = 0.005f;
   float offLevel = 0.0f;
+  /// Where it sits, -1 hard left to 1 hard right. See OscParams::pan.
+  float pan = 0.0f;
 };
 
 /// Why a recording gave no settings.
@@ -102,17 +104,23 @@ inline constexpr double kQuietestNoiseDb = -60.0;
 /// the noise in the same units, so the balance matches the recording whatever
 /// its level.
 ///
-/// @param samples  one channel, at `sampleRate`. A stereo file is mixed down
-///                 first by the caller.
-Result analyse(const std::vector<float> &samples, double sampleRate);
+/// A stereo recording also sets where each partial sits: on the side it is
+/// louder on, or spread left and right when its two sides are out of step.
+///
+/// @param samples  the middle of the recording, at `sampleRate`: one channel,
+///                 or the mean of a stereo file's two
+/// @param side     half the left less the right, for a stereo file, or empty
+Result analyse(const std::vector<float> &samples, double sampleRate,
+               const std::vector<float> &side = {});
 
 /// Writes what a recording set into the channels and STRETCH, and puts every
 /// other channel control at its plain value, so nothing left from the patch
 /// before colours the result: TUNE on just, no glide, drift, sync, strike,
-/// velocity, aftertouch or KEYBOARD row, the key-off level at nought, every
-/// channel centred and heard, and the noise string off. The vibrato, the
-/// tremolo and the character are the ones measured, each a sine when there
-/// is one and off otherwise. Everything outside the channels stays as it is.
+/// velocity, aftertouch or KEYBOARD row, every channel heard, the noise
+/// centred, and the noise string off. The key-off stages, the partials'
+/// places, the vibrato, the tremolo and the character are the ones measured,
+/// each a sine when there is one and off otherwise. Everything outside the
+/// channels stays as it is.
 void applyTo(const Result &, SynthParams &);
 
 } // namespace ovt::resynthesis

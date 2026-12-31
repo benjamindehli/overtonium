@@ -69,10 +69,10 @@ bool load(juce::AudioProcessorValueTreeState &, const juce::File &,
 void neutralBase(juce::AudioProcessorValueTreeState &);
 
 /// Sets the channels from what a recording of one note measured, as
-/// resynthesis::applyTo sets the engine: the levels, envelopes, STRETCH and
-/// noise it measured, the character it chose, and every other channel
-/// control at its plain value. Everything outside the channels stays as it
-/// is.
+/// resynthesis::applyTo sets the engine: the levels, envelopes, key-off
+/// stages, places, vibrato, tremolo, STRETCH and noise it measured, the
+/// character it chose, and every other channel control at its plain value.
+/// Everything outside the channels stays as it is.
 void fromRecording(juce::AudioProcessorValueTreeState &,
                    const resynthesis::Result &);
 

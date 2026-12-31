@@ -19178,15 +19178,22 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
       writer->writeFromAudioSampleBuffer(sound, 0, length);
   }
 
-  std::vector<float> samples;
+  std::vector<float> samples, side;
   double rate = 0.0;
-  const auto error = ovt::recording::read(file, samples, rate);
+  const auto error = ovt::recording::read(file, samples, side, rate);
 
   check(error.isEmpty(), "a WAV file is read (" + error.toStdString() + ")");
   check(ovt::exactly(rate, sr) && (int)samples.size() == length,
         "at its own rate, to its end, as one channel");
+  check((int)side.size() == length &&
+            std::all_of(side.begin(), side.end(),
+                        [](float v) { return std::abs(v) < 1.0e-6f; }),
+        "with its side, which a note the same on both sides leaves silent");
 
-  const auto result = ovt::resynthesis::analyse(samples, rate);
+  const auto result = ovt::resynthesis::analyse(samples, rate, side);
+  check(std::abs(result.partials[0].pan) < 0.05f &&
+            std::abs(result.partials[2].pan) < 0.05f,
+        "a note the same on both sides stays in the middle");
   check(result.outcome == ovt::resynthesis::Outcome::Made,
         "the note is measured");
 
@@ -19250,16 +19257,55 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
           "the character set is the one the measurement chose");
   }
 
+  // Everything the engine gets from a measurement reaches the parameters.
+  {
+    auto moving = result;
+    moving.vibratoHz = 5.5f;
+    moving.vibratoCents = 20.0f;
+    moving.tremoloHz = 4.5f;
+    moving.tremoloDepth = 0.3f;
+    moving.partials[1].pan = -0.4f;
+    moving.partials[1].offLevel = 0.2f;
+    moving.partials[1].swell = 0.01f;
+    moving.noise.level = 0.1f;
+    moving.noise.offLevel = 0.6f;
+    moving.noise.swell = 0.008f;
+    ovt::presets::fromRecording(p.apvts, moving);
+
+    ovt::SynthParams engine;
+    ovt::resynthesis::applyTo(moving, engine);
+
+    const auto near = [&](const juce::String &id, float want) {
+      return std::abs(plain(id) - want) < 1.0e-3f;
+    };
+    using namespace ovt::params;
+
+    check(near(oscParamId(pmRateSuffix, 1), engine.osc[1].pmRateHz) &&
+              near(oscParamId(pmDepthSuffix, 1), engine.osc[1].pmDepthCents) &&
+              near(oscParamId(amRateSuffix, 1), engine.osc[1].amRateHz) &&
+              near(oscParamId(amDepthSuffix, 1), engine.osc[1].amDepth),
+          "the vibrato and tremolo reach the channels");
+    check(near(oscParamId(panSuffix, 1), engine.osc[1].pan) &&
+              near(oscParamId(offLevelSuffix, 1), engine.osc[1].offLevel) &&
+              near(oscParamId(swellSuffix, 1), engine.osc[1].swell),
+          "a partial's place and key-off stage reach it");
+    check(near(noiseParamId(offLevelSuffix), engine.noise.offLevel) &&
+              near(noiseParamId(swellSuffix), engine.noise.swell) &&
+              near(noiseParamId(amDepthSuffix), engine.noise.amDepth),
+          "the noise's key-off stage and tremolo reach it");
+  }
+
   // What cannot be read says why.
-  check(
-      ovt::recording::read(file.getSiblingFile("Not there.wav"), samples, rate)
-          .contains("cannot be found"),
-      "a missing file says so");
+  check(ovt::recording::read(file.getSiblingFile("Not there.wav"), samples,
+                             side, rate)
+            .contains("cannot be found"),
+        "a missing file says so");
 
   const auto text = file.getSiblingFile("Overtonium test note.txt");
   text.replaceWithText("not a sound");
-  check(ovt::recording::read(text, samples, rate).contains("is not a WAV"),
-        "a file of another kind says so");
+  check(
+      ovt::recording::read(text, samples, side, rate).contains("is not a WAV"),
+      "a file of another kind says so");
 
   check(ovt::recording::explain(ovt::resynthesis::Outcome::NoPitch, "x.wav")
             .contains("x.wav"),

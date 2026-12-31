@@ -535,32 +535,41 @@ void neutralBase(APVTS &apvts) {
 void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
   const Applier ap{apvts};
 
+  // The vibrato and tremolo, a sine on every channel when the recording has
+  // one, and off otherwise.
+  const bool vibrato = result.vibratoCents > 0.0f;
+  const bool tremolo = result.tremoloDepth > 0.0f;
+  const float pmRate = vibrato ? result.vibratoHz : 4.0f;
+  const float pmDepth = vibrato ? result.vibratoCents : 0.0f;
+  const float amRate = tremolo ? result.tremoloHz : 4.0f;
+  const float amDepth = tremolo ? result.tremoloDepth : 0.0f;
+
   for (int i = 0; i < kNumHarmonics; ++i) {
     const auto &c = result.partials[(size_t)i];
 
     ap.osc(params::tuneSuffix, i, 1.0f);
     ap.osc(params::glideSuffix, i, 0.0f);
-    ap.osc(params::pmRateSuffix, i, 4.0f);
+    ap.osc(params::pmRateSuffix, i, pmRate);
     ap.osc(params::pmShapeSuffix, i, 0.0f);
-    ap.osc(params::pmDepthSuffix, i, 0.0f);
+    ap.osc(params::pmDepthSuffix, i, pmDepth);
     ap.osc(params::driftSuffix, i, 0.0f);
     ap.osc(params::strikeSuffix, i, 0.0f);
     ap.osc(params::delaySuffix, i, c.delay);
     ap.osc(params::attackSuffix, i, c.attack);
     ap.osc(params::decaySuffix, i, c.decay);
     ap.osc(params::sustainSuffix, i, c.sustain);
-    ap.osc(params::swellSuffix, i, 0.005f);
-    ap.osc(params::offLevelSuffix, i, 0.0f);
+    ap.osc(params::swellSuffix, i, c.swell);
+    ap.osc(params::offLevelSuffix, i, c.offLevel);
     ap.osc(params::releaseSuffix, i, c.release);
-    ap.osc(params::amRateSuffix, i, 4.0f);
+    ap.osc(params::amRateSuffix, i, amRate);
     ap.osc(params::amShapeSuffix, i, 0.0f);
-    ap.osc(params::amDepthSuffix, i, 0.0f);
+    ap.osc(params::amDepthSuffix, i, amDepth);
     ap.osc(params::velSuffix, i, 0.0f);
     ap.osc(params::atSuffix, i, 0.0f);
     ap.osc(params::keySuffix, i, 0.0f);
     ap.osc(params::muteSuffix, i, 0.0f);
     ap.osc(params::soloSuffix, i, 0.0f);
-    ap.osc(params::panSuffix, i, 0.0f);
+    ap.osc(params::panSuffix, i, c.pan);
     ap.osc(params::syncSuffix, i, 0.0f);
     ap.osc(params::volumeSuffix, i, c.level);
   }
@@ -577,12 +586,12 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
   noise(params::attackSuffix, n.attack);
   noise(params::decaySuffix, n.decay);
   noise(params::sustainSuffix, n.sustain);
-  noise(params::swellSuffix, 0.005f);
-  noise(params::offLevelSuffix, 0.0f);
+  noise(params::swellSuffix, n.swell);
+  noise(params::offLevelSuffix, n.offLevel);
   noise(params::releaseSuffix, n.release);
-  noise(params::amRateSuffix, 4.0f);
+  noise(params::amRateSuffix, amRate);
   noise(params::amShapeSuffix, 0.0f);
-  noise(params::amDepthSuffix, 0.0f);
+  noise(params::amDepthSuffix, amDepth);
   noise(params::velSuffix, 0.0f);
   noise(params::atSuffix, 0.0f);
   noise(params::keySuffix, 0.0f);

@@ -16495,7 +16495,8 @@ SynthParams resynthesisBase() {
 /// One note, held for `holdSeconds` and let go, `totalSeconds` in all. The
 /// left channel, which with every channel centred is the note.
 std::vector<float> renderNote(const SynthParams &p, int note, double sr,
-                              double holdSeconds, double totalSeconds) {
+                              double holdSeconds, double totalSeconds,
+                              std::vector<float> *right = nullptr) {
   const auto engineOwner = std::make_unique<SynthEngine>();
   auto &engine = *engineOwner;
   engine.prepare(sr);
@@ -16519,6 +16520,9 @@ std::vector<float> renderNote(const SynthParams &p, int note, double sr,
     engine.render(l.data() + done, r.data() + done, len, p);
     done += len;
   }
+
+  if (right != nullptr)
+    *right = r;
 
   return l;
 }
@@ -17052,6 +17056,93 @@ void testResynthesisVibratoTremolo() {
   }
 }
 
+void testResynthesisWidth() {
+  section("Resynthesis: where each partial sits in a stereo recording");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+  const std::array<float, 6> pans{0.0f, -0.6f, 0.6f, -1.0f, 0.3f, 0.0f};
+
+  for (int h = 0; h < 6; ++h) {
+    p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+    p.osc[(size_t)h].pan = pans[(size_t)h];
+  }
+
+  std::vector<float> right;
+  const auto left = renderNote(p, 52, sr, 1.0, 1.4, &right);
+  std::vector<float> middle(left.size()), side(left.size());
+
+  for (size_t i = 0; i < left.size(); ++i) {
+    middle[i] = 0.5f * (left[i] + right[i]);
+    side[i] = 0.5f * (left[i] - right[i]);
+  }
+
+  const auto r = resynthesis::analyse(middle, sr, side);
+
+  for (int h = 0; h < 6; ++h)
+    check(within(r.partials[(size_t)h].pan, pans[(size_t)h], 0.05),
+          channelName(h) + " sits where it was panned (" +
+              std::to_string(r.partials[(size_t)h].pan) + " for " +
+              std::to_string(pans[(size_t)h]) + ")");
+
+  check(
+      within(decibels(r.partials[1].level / r.partials[0].level), decibels(0.5),
+             0.5),
+      "the balance is the note's, from the middle (" +
+          std::to_string(decibels(r.partials[1].level / r.partials[0].level)) +
+          " dB)");
+
+  auto again = resynthesisBase();
+  resynthesis::applyTo(r, again);
+  check(exactly(again.osc[1].pan, r.partials[1].pan), "applyTo sets the pan");
+
+  // The same level on both sides, but the third partial a quarter of a
+  // cycle apart on them, as two microphones apart or a chorus leave it:
+  // wide, with no side to it, so spread out, and the rest in the middle.
+  constexpr double twoPi = 6.283185307179586;
+  const int length = (int)(1.0 * sr);
+  const double f0 = 220.0;
+  std::vector<float> l((size_t)length), rr((size_t)length);
+
+  for (int i = 0; i < length; ++i) {
+    const double t = (double)i / sr;
+    const double fade = std::min(1.0, t / 0.01);
+    double a = 0.0, b = 0.0;
+
+    for (int h = 1; h <= 4; ++h) {
+      const double w = twoPi * f0 * h * t;
+      const double level = 0.4 / h;
+      a += level * std::sin(w);
+      b += level * std::sin(w + (h == 3 ? 0.25 * twoPi : 0.0));
+    }
+
+    l[(size_t)i] = (float)(a * fade);
+    rr[(size_t)i] = (float)(b * fade);
+  }
+
+  for (int i = 0; i < length; ++i) {
+    middle[(size_t)i] = 0.5f * (l[(size_t)i] + rr[(size_t)i]);
+    side[(size_t)i] = 0.5f * (l[(size_t)i] - rr[(size_t)i]);
+  }
+
+  middle.resize((size_t)length);
+  side.resize((size_t)length);
+  const auto wide = resynthesis::analyse(middle, sr, side);
+
+  check(std::abs(wide.partials[2].pan) > 0.9f,
+        "a partial out of step on the two sides is spread out (" +
+            std::to_string(wide.partials[2].pan) + ")");
+  check(std::abs(wide.partials[0].pan) < 0.05f &&
+            std::abs(wide.partials[1].pan) < 0.05f,
+        "the partials in step stay in the middle (" +
+            std::to_string(wide.partials[0].pan) + ", " +
+            std::to_string(wide.partials[1].pan) + ")");
+
+  // A recording with no side leaves every partial in the middle.
+  const auto mono = resynthesis::analyse(middle, sr);
+  check(exactly(mono.partials[2].pan, 0.0f), "one channel stays in the middle");
+}
+
 void testResynthesisKeyClick() {
   section("Resynthesis: a key click above the partials");
 
@@ -17344,6 +17435,7 @@ int main() {
   testResynthesisVibratoTremolo();
   testResynthesisThumpAndClack();
   testResynthesisKeyClick();
+  testResynthesisWidth();
   testResynthesisPartialKeyOff();
   benchmark();
   benchmarkLofi();

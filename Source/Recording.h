@@ -14,12 +14,13 @@ namespace ovt::recording {
 inline constexpr const char *kFilePatterns = "*.wav;*.wave;*.aif;*.aiff;*.flac";
 
 /// Reads the start of a recording, up to resynthesis::kLongestSeconds, with
-/// its channels mixed to one.
+/// its channels mixed to one, and for a stereo file half the left less the
+/// right in `side`, which is left empty otherwise.
 ///
 /// @returns why the file is unusable, in words for a message, or an empty
 /// string when it was read.
 juce::String read(const juce::File &, std::vector<float> &samples,
-                  double &sampleRate);
+                  std::vector<float> &side, double &sampleRate);
 
 /// What to tell someone when a recording gave no settings, in words for a
 /// message. Empty for one that did.
@@ -40,14 +41,15 @@ public:
   ~Measurement() override;
 
   /// False while one is still being measured, when this one is left alone.
-  bool start(std::vector<float> samples, double sampleRate, Done done);
+  bool start(std::vector<float> samples, std::vector<float> side,
+             double sampleRate, Done done);
 
   bool isBusy() const { return isThreadRunning(); }
 
 private:
   void run() override;
 
-  std::vector<float> samples;
+  std::vector<float> samples, side;
   double sampleRate = 0.0;
   Done done;
 };
