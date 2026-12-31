@@ -63,6 +63,13 @@ constexpr double kClickSeconds = 0.04;
 constexpr double kKeyOffReachSeconds = 0.3;
 constexpr double kKeyOffFallSeconds = 0.1;
 
+/// A partial may let go before the key-off, as some voices of an ensemble
+/// do: a fall of 20 dB within kOwnFallSeconds that starts within
+/// kOwnFallReachSeconds before the key-off and stays down. Its decay is
+/// fitted up to where that fall starts. See ownFall.
+constexpr double kOwnFallSeconds = 0.3;
+constexpr double kOwnFallReachSeconds = 0.8;
+
 /// How far over the level before it a clack at the key-off jumps, as an
 /// amplitude. See refineKeyOff.
 constexpr double kClackJump = 3.16;
@@ -161,6 +168,13 @@ constexpr double kLongestBurstSeconds = 0.15;
 /// How far past a window's length after an envelope first comes near its
 /// held level the top of its rise is looked for, in seconds. See measure.
 constexpr double kRiseSearchSeconds = 0.05;
+
+/// A rise from a tenth of the peak to the peak that takes longer than this
+/// is read again through a running mean of the power a quarter of it each
+/// way. A slow rise keeps its shape through that, and a level that flutters
+/// on the way, as an ensemble's does, stops moving where the attack seems
+/// to end and stops putting the peak on a flutter.
+constexpr double kSlowRiseSeconds = 0.1;
 
 /// The share of the loudest RMS the first sample of the note reaches.
 constexpr double kOnsetShare = 1.0 / 30.0;
@@ -891,6 +905,9 @@ struct Measured {
   double gapAtTop = 0.0;
   double plainRelease = 0.4;
   bool plainHasRelease = false;
+  /// The seconds from where the envelope first reaches a tenth of its peak
+  /// to the peak.
+  double rise = 0.0;
 
   /// The level the envelope model gives at `t` seconds into the recording,
   /// up to the end of the decay. The key-off is left out.
@@ -947,6 +964,62 @@ double roundedPeak(double attack, double decay, double sustain,
   return std::clamp(best, 0.05, 1.0);
 }
 
+/// Where an envelope's own fall starts before `end`, the key-off or the end
+/// of the recording, or `end` when it holds until then: the latest frame at
+/// least 200 ms after `peakAt` and within kOwnFallReachSeconds of `end` that
+/// stands within 6 dB of the median of the 200 ms before it, which holds
+/// within 6 dB from its first half to its second and is at least a tenth of
+/// `top`,
+/// after which the envelope falls 20 dB under that median within
+/// kOwnFallSeconds and stays there until `end`.
+size_t ownFall(const std::vector<double> &env, size_t peakAt, size_t end,
+               double top, double hop) {
+  const auto reach = (size_t)std::lround(kOwnFallReachSeconds / hop);
+  const auto fall = (size_t)std::lround(kOwnFallSeconds / hop);
+  const auto heldLength = (size_t)std::lround(0.2 / hop);
+  const size_t from =
+      std::max(peakAt + heldLength, end > reach ? end - reach : 0);
+
+  if (heldLength < 4)
+    return end;
+
+  const auto medianOf = [&](size_t a, size_t b) {
+    std::vector<double> v(env.begin() + (long)a, env.begin() + (long)b);
+    const auto middle = v.begin() + (long)v.size() / 2;
+    std::nth_element(v.begin(), middle, v.end());
+    return *middle;
+  };
+
+  for (size_t f = end; f-- > from;) {
+    const size_t heldFrom = f - heldLength;
+    const size_t half = heldFrom + heldLength / 2;
+    const double held = medianOf(heldFrom, f);
+
+    if (held < 0.1 * top || env[f] < 0.5 * held ||
+        medianOf(heldFrom, half) > 2.0 * medianOf(half, f))
+      continue;
+
+    // Down 20 dB within kOwnFallSeconds, and never back up until the end.
+    size_t down = f + 1;
+
+    while (down < std::min(end, f + 1 + fall) && env[down] >= 0.1 * held)
+      ++down;
+
+    if (down >= std::min(end, f + 1 + fall))
+      continue;
+
+    bool stays = true;
+
+    for (size_t k = down; k < end && stays; ++k)
+      stays = env[k] < 0.316 * held;
+
+    if (stays)
+      return f;
+  }
+
+  return end;
+}
+
 /// The times the attack crosses a tenth, a half and nine tenths of `level`,
 /// and the attack and start they give.
 void readAttack(const std::vector<double> &env, size_t peakAt, double level,
@@ -986,10 +1059,10 @@ void readAttack(const std::vector<double> &env, size_t peakAt, double level,
 ///                       Otherwise it is the measured peak over what the
 ///                       window takes off an envelope of the fitted shape,
 ///                       which leaves the onset's timing out of it.
-Measured measure(const std::vector<double> &env, double hop, double smoothing,
-                 int keyOffFrame, double fitFrom = 0.0,
-                 double startFallback = 0.0, bool traceBack = false,
-                 const std::vector<double> *gap = nullptr) {
+Measured measureOnce(const std::vector<double> &env, double hop,
+                     double smoothing, int keyOffFrame, double fitFrom,
+                     double startFallback, bool traceBack,
+                     const std::vector<double> *gap) {
   Measured m;
 
   if (env.empty())
@@ -1053,6 +1126,12 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
 
   readAttack(env, peakAt, peak, hop, smoothing, startFallback, m);
 
+  for (size_t k = 0; k <= peakAt; ++k)
+    if (env[k] >= 0.1 * peak) {
+      m.rise = (double)(peakAt - k) * hop;
+      break;
+    }
+
   // Traced back, time runs from the end of the attack, and the fall is read
   // from half a window on, where the window reads it cleanly. Otherwise it
   // runs from the measured peak.
@@ -1064,10 +1143,12 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
           std::max(traceBack ? origin + 0.5 * smoothing : origin, fitFrom) /
           hop));
 
-  if (end > first + 3) {
+  const size_t fitEnd = ownFall(env, peakAt, end, peak, hop);
+
+  if (fitEnd > first + 3) {
     std::vector<double> t, db;
 
-    for (size_t k = first; k < end; ++k) {
+    for (size_t k = first; k < fitEnd; ++k) {
       t.push_back(std::max(0.0, (double)k * hop - origin));
       db.push_back(toDb(env[k] / peak));
     }
@@ -1152,6 +1233,78 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
     }
   }
 
+  return m;
+}
+
+/// The envelope's power through a running mean `half` frames each way, as
+/// an amplitude.
+std::vector<double> smoothPower(const std::vector<double> &env, size_t half) {
+  std::vector<double> sums(env.size() + 1, 0.0), out(env.size());
+
+  for (size_t k = 0; k < env.size(); ++k)
+    sums[k + 1] = sums[k] + env[k] * env[k];
+
+  for (size_t k = 0; k < env.size(); ++k) {
+    const size_t from = k > half ? k - half : 0;
+    const size_t to = std::min(env.size(), k + half + 1);
+    out[k] = std::sqrt((sums[to] - sums[from]) / (double)(to - from));
+  }
+
+  return out;
+}
+
+/// measureOnce, with a slow rise read again through smoothPower: the level,
+/// attack and decay from there, the key-off from the envelope as it is.
+Measured measure(const std::vector<double> &env, double hop, double smoothing,
+                 int keyOffFrame, double fitFrom = 0.0,
+                 double startFallback = 0.0, bool traceBack = false,
+                 const std::vector<double> *gap = nullptr) {
+  auto m = measureOnce(env, hop, smoothing, keyOffFrame, fitFrom, startFallback,
+                       traceBack, gap);
+
+  if (m.rise <= kSlowRiseSeconds || m.level <= 0.0)
+    return m;
+
+  // A running mean W long spreads an edge as much as a Hann window about
+  // 1.6 W long does, so the two windows add as that.
+  const auto half = (size_t)std::lround(0.25 * m.rise / hop);
+  const double box = (double)(2 * half + 1) * hop;
+  const auto smooth =
+      measureOnce(smoothPower(env, half), hop,
+                  std::sqrt(smoothing * smoothing + 2.55 * box * box),
+                  keyOffFrame, fitFrom, startFallback, traceBack, nullptr);
+
+  if (smooth.level <= 0.0)
+    return m;
+
+  // The reading whose attack runs closer to the envelope in decibels, from
+  // where either starts to a rise after where either ends. A beat that
+  // peaks after the attack has ended reads as a longer attack through the
+  // mean, and is left out this way.
+  const double from = std::min(m.rampStart, smooth.rampStart);
+  const double to =
+      std::max(m.rampStart + m.attack, smooth.rampStart + smooth.attack) +
+      m.rise;
+  const double floor = 0.01 * std::max(m.level, smooth.level);
+  double rawMiss = 0.0, smoothMiss = 0.0;
+
+  for (auto k = (size_t)std::max(0.0, std::floor(from / hop));
+       k < env.size() && (double)k * hop <= to; ++k) {
+    const double t = (double)k * hop;
+    const double at = toDb(std::max(env[k], floor));
+    rawMiss += std::pow(at - toDb(std::max(m.levelAt(t), floor)), 2.0);
+    smoothMiss += std::pow(at - toDb(std::max(smooth.levelAt(t), floor)), 2.0);
+  }
+
+  if (smoothMiss >= rawMiss)
+    return m;
+
+  m.offLevel = std::min(1.0, m.offLevel * m.level / smooth.level);
+  m.level = smooth.level;
+  m.rampStart = smooth.rampStart;
+  m.attack = smooth.attack;
+  m.decay = smooth.decay;
+  m.rise = smooth.rise;
   return m;
 }
 
@@ -3438,7 +3591,14 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   // a little apart or a tape's flutter move each partial on its own like
   // this.
   if (withCharacter) {
-    const double heldFrom = noteStart + longestAttack + kMotionMarginSeconds;
+    // Each partial is held from the end of its own attack, so one that
+    // fades in slowly leaves the others' held part as it is.
+    std::vector<double> heldFrom(kNumHarmonics);
+
+    for (int h = 0; h < kNumHarmonics; ++h)
+      heldFrom[(size_t)h] = std::max(noteStart, measured[(size_t)h].rampStart) +
+                            measured[(size_t)h].attack + kMotionMarginSeconds;
+
     const double heldTo = keyOffFrame >= 0 ? (double)keyOffFrame * hopSeconds -
                                                  kMotionMarginSeconds
                                            : (double)frames * hopSeconds;
@@ -3463,7 +3623,7 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     const auto steady = [&](int h, size_t r) {
       const auto f = r * (size_t)kMotionStride;
       const double at = (double)f * hopSeconds;
-      return heard[(size_t)h] && at >= heldFrom && at <= heldTo &&
+      return heard[(size_t)h] && at >= heldFrom[(size_t)h] && at <= heldTo &&
              f < envelopes[(size_t)h].size() &&
              envelopes[(size_t)h][f] >= 0.1 * tops[(size_t)h];
     };

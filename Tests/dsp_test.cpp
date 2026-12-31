@@ -17134,6 +17134,58 @@ void testResynthesisSwellingHold() {
 }
 
 // -----------------------------------------------------------------------------
+// A held note whose partials rise slowly while their levels flutter, as an
+// ensemble's do, starts every partial with the note and rises slowly, and a
+// partial that lets go before the key-off still holds until then.
+// -----------------------------------------------------------------------------
+void testResynthesisEnsembleRise() {
+  section("Resynthesis: slow rises through a fluttering level");
+
+  // Six partials rising over a second and held to 3.6 s, each fluttering
+  // 9 dB at its own rate. The second lets go 0.5 s before the rest.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, rise = 1.0, keyOff = 3.6, f0 = 220.0;
+  std::vector<float> x((size_t)(4.2 * sr));
+  std::array<double, 6> phases{};
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr;
+    const double up = std::clamp((t - start) / rise, 0.0, 1.0);
+    double sum = 0.0;
+
+    for (int h = 0; h < 6; ++h) {
+      const double end = h == 1 ? keyOff - 0.5 : keyOff;
+      const double off = std::exp(-std::max(0.0, t - end) * 60.0);
+      const double flutter =
+          1.0 + 0.5 * std::sin(twoPi * (5.0 + 2.0 * h) * t + h);
+      phases[(size_t)h] += twoPi * f0 * (h + 1) / sr;
+      sum += 0.15 / (h + 1) * up * off * flutter * std::sin(phases[(size_t)h]);
+    }
+
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+
+  for (int h = 0; h < 6; ++h) {
+    const auto &c = r.partials[(size_t)h];
+    // The level the envelope holds 2 s after the attack, against its peak.
+    const double k = std::log(100.0) / (double)c.decay;
+    const double held = c.sustain + (1.0 - c.sustain) * std::exp(-2.0 * k);
+
+    check(c.delay < 0.15f && c.attack > 0.5f && c.attack < 1.6f,
+          channelName(h) + " starts with the note and rises slowly (delay " +
+              std::to_string(c.delay) + " s, attack " +
+              std::to_string(c.attack) + " s)");
+    check(held > 0.5, channelName(h) + " holds (" +
+                          std::to_string(decibels(held)) +
+                          " dB 2 s after its attack)");
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads each partial's own level movement back as the Random
 // tremolo, partial by partial, and leaves the partials that hold still.
 // -----------------------------------------------------------------------------
@@ -17663,6 +17715,7 @@ int main() {
   testResynthesisPartialKeyOff();
   testResynthesisWander();
   testResynthesisSwellingHold();
+  testResynthesisEnsembleRise();
   testResynthesisFlutter();
   testResynthesisChorus();
   benchmark();
