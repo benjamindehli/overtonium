@@ -455,6 +455,18 @@ struct DecayFit {
 constexpr double kLowestOffsetDb = -3.0;
 constexpr double kHighestOffsetDb = 6.0;
 
+/// A spike over a ring, see ringUnder.
+constexpr std::array<double, 4> kRingSkips{0.03, 0.06, 0.12, 0.25};
+constexpr double kLeastRingSeconds = 0.3;
+constexpr double kRingGain = 0.8;
+constexpr double kRingLonger = 3.0;
+constexpr double kRingCleanShare = 0.25;
+constexpr double kRingMoveShare = 0.5;
+constexpr double kLeastSpikeDb = 6.0;
+constexpr double kLowestRingOffsetDb = -40.0;
+constexpr double kRingJudgeDb = 30.0;
+constexpr double kRingWholeSustainDb = -40.0;
+
 /// A decay fit's sustain when nothing is left, in place of minus infinity.
 /// Outside the function, since MSVC will not let a lambda that captures
 /// nothing read a local constant.
@@ -485,8 +497,11 @@ double decayModelSlope(double t, double decay, double sustain) noexcept {
 ///
 /// @param tracing  true when the peak lies before the points, behind the
 ///                 onset, so moving it costs nothing
+/// @param lowestOffset  how far under the measured peak the fitted one may
+///                 sit, in dB
 DecayFit fitDecay(const std::vector<double> &t, const std::vector<double> &db,
-                  bool fine, bool tracing = false) {
+                  bool fine, bool tracing = false,
+                  double lowestOffset = kLowestOffsetDb) {
   DecayFit fit;
 
   if (t.size() < 3)
@@ -541,7 +556,7 @@ DecayFit fitDecay(const std::vector<double> &t, const std::vector<double> &db,
     }
 
     const double offset =
-        std::clamp(sum / (double)at.size(), kLowestOffsetDb, kHighestOffsetDb);
+        std::clamp(sum / (double)at.size(), lowestOffset, kHighestOffsetDb);
     double e = 0.0;
 
     for (size_t j = 0; j < at.size(); ++j) {
@@ -1073,6 +1088,84 @@ void readAttack(const std::vector<double> &env, size_t peakAt, double level,
   }
 }
 
+/// The mean square miss of a decay fit over the points from `from` on that
+/// stand above `floorDb`, in decibels.
+double missFrom(const std::vector<double> &t, const std::vector<double> &db,
+                size_t from, const DecayFit &fit, double floorDb) {
+  double sum = 0.0, count = 0.0;
+
+  for (size_t i = from; i < t.size(); ++i)
+    if (db[i] >= floorDb) {
+      const double d =
+          db[i] - (decayModelDb(t[i], fit.decay, fit.sustain) + fit.offsetDb);
+      sum += d * d;
+      count += 1.0;
+    }
+
+  return sum / std::max(1.0, count);
+}
+
+/// A short spike at the strike over a slower ring, as a struck tine or bar
+/// makes on its upper partials: the fit of the ring alone from one of
+/// kRingSkips past the peak, traced back to the peak's time. A skip counts
+/// when it leaves at least kLeastRingSeconds, its ring misses the ring's top
+/// kRingJudgeDb by at most kRingGain of what the fit of the whole does there,
+/// and either lasts at least kRingLonger times the decay of the whole or
+/// misses by at most kRingCleanShare, and sits at least kLeastSpikeDb under the
+/// peak, with the spike that far over it on average. The first skip that
+/// counts is taken, and a later one in its place only when it misses by at
+/// most kRingMoveShare of that, since an early skip can still hold the spike
+/// as the window smears it. The decay is 0 when none counts. One decay cannot
+/// follow both, and the fit of the whole follows the spike and loses the ring,
+/// which carries the partial's sound. The spike is left to the thump. Looked
+/// for only when the whole's sustain is under kRingWholeSustainDb, since a
+/// higher one already holds the ring.
+DecayFit ringUnder(const std::vector<double> &t, const std::vector<double> &db,
+                   const DecayFit &whole) {
+  DecayFit best;
+  best.decay = 0.0;
+  double bestShare = 0.0;
+
+  for (const double skip : kRingSkips) {
+    size_t from = 0;
+
+    while (from < t.size() && t[from] - t.front() < skip)
+      ++from;
+
+    if (from < 4 || t.size() - from < 16 ||
+        t.back() - t[from] < kLeastRingSeconds)
+      continue;
+
+    const std::vector<double> tr(t.begin() + (long)from, t.end());
+    const std::vector<double> dr(db.begin() + (long)from, db.end());
+    const auto ring = fitDecay(tr, dr, true, true, kLowestRingOffsetDb);
+
+    // Judged over the ring's top kRingJudgeDb, since below that a recording
+    // soon meets its own floor.
+    const double floorDb = ring.offsetDb - kRingJudgeDb;
+    const double share = missFrom(t, db, from, ring, floorDb) /
+                         std::max(1e-9, missFrom(t, db, from, whole, floorDb));
+
+    if (ring.offsetDb > -kLeastSpikeDb || share > kRingGain ||
+        (ring.decay < kRingLonger * whole.decay && share > kRingCleanShare) ||
+        (best.decay > 0.0 && share > kRingMoveShare * bestShare))
+      continue;
+
+    double above = 0.0;
+
+    for (size_t i = 0; i < from; ++i)
+      above += db[i] -
+               (decayModelDb(t[i], ring.decay, ring.sustain) + ring.offsetDb);
+
+    if (above / (double)from >= kLeastSpikeDb) {
+      best = ring;
+      bestShare = share;
+    }
+  }
+
+  return best;
+}
+
 /// Reads one envelope: its peak, the linear attack that reaches it, the
 /// decay and sustain after it and, given a key-off, the release.
 ///
@@ -1177,6 +1270,8 @@ Measured measureOnce(const std::vector<double> &env, double hop,
           hop));
 
   const size_t fitEnd = ownFall(env, peakAt, end, peak, hop);
+  DecayFit ringing;
+  ringing.decay = 0.0;
 
   if (fitEnd > first + 3) {
     std::vector<double> t, db;
@@ -1189,6 +1284,9 @@ Measured measureOnce(const std::vector<double> &env, double hop,
     if (t.back() - t.front() >= 0.02)
       m.decay = fitDecay(t, db, true, traceBack);
 
+    if (!traceBack && toDb(m.decay.sustain) < kRingWholeSustainDb)
+      ringing = ringUnder(t, db, m.decay);
+
     // A level within a decibel of the peak is a held one, with the ripple a
     // little noise or a neighbour leaves on it.
     if (m.decay.sustain >= std::pow(10.0, -1.0 / 20.0)) {
@@ -1197,9 +1295,13 @@ Measured measureOnce(const std::vector<double> &env, double hop,
     }
   }
 
-  m.level = traceBack ? peak * std::pow(10.0, m.decay.offsetDb / 20.0)
-                      : peak / roundedPeak(m.attack, m.decay.decay,
-                                           m.decay.sustain, smoothing);
+  if (ringing.decay > 0.0)
+    m.decay = ringing;
+
+  m.level = traceBack || ringing.decay > 0.0
+                ? peak * std::pow(10.0, m.decay.offsetDb / 20.0)
+                : peak / roundedPeak(m.attack, m.decay.decay, m.decay.sustain,
+                                     smoothing);
 
   if (keyOffFrame >= 0 && (size_t)keyOffFrame + 3 < env.size()) {
     // A jump of kClackJump within kKeyOffSoundSeconds of the key-off, over

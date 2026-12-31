@@ -17307,6 +17307,64 @@ void testResynthesisFade() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads a partial that strikes in a short spike over a slower
+// ring, as a music box's upper partials do, by the ring, and leaves a partial
+// with one plain decay as it was made.
+// -----------------------------------------------------------------------------
+void testResynthesisSpikeOverRing() {
+  section("Resynthesis: a short spike over a slower ring");
+
+  // Partials 1 and 2 fall 20 dB a second. Partials 3 and 4 fall 400 dB a
+  // second from the strike, over a ring 30 dB under it that falls 25 dB a
+  // second, so 1.6 s to -40 dB.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 330.0, ringDb = -30.0;
+  std::vector<float> x((size_t)(3.0 * sr));
+  std::array<double, 4> phases{};
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr - start;
+    const double on = std::clamp(t / 0.002, 0.0, 1.0);
+    const double held = std::max(0.0, t);
+    double sum = 0.0;
+
+    for (int h = 0; h < 4; ++h) {
+      phases[(size_t)h] += twoPi * f0 * (h + 1) / sr;
+      const double shape =
+          h < 2 ? std::pow(10.0, -20.0 * held / 20.0)
+                : std::pow(10.0, -400.0 * held / 20.0) +
+                      std::pow(10.0, (ringDb - 25.0 * held) / 20.0);
+      sum += 0.2 / (h + 1) * on * shape * std::sin(phases[(size_t)h]);
+    }
+
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+
+  for (const int h : {0, 1}) {
+    const auto &c = r.partials[(size_t)h];
+    check(within(c.decay, 2.0, 0.4) &&
+              within(20.0 * std::log10(c.level / r.partials[0].level),
+                     20.0 * std::log10(1.0 / (h + 1)), 1.5),
+          channelName(h) + " keeps its plain decay (" +
+              std::to_string(c.decay) + " s)");
+  }
+
+  for (const int h : {2, 3}) {
+    const auto &c = r.partials[(size_t)h];
+    const double db = 20.0 * std::log10(c.level / r.partials[0].level);
+    const double made = 20.0 * std::log10(1.0 / (h + 1)) + ringDb;
+    check(within(c.decay, 1.6, 0.4) && within(db, made, 4.0),
+          channelName(h) + " follows the ring (decay " +
+              std::to_string(c.decay) + " s, level " + std::to_string(db) +
+              " dB, made " + std::to_string(made) + " dB)");
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a partial that swells and dips steadily on its own, as two
 // reeds a little apart beat, back as that partial's own sine tremolo, at the
 // top of its swing, and leaves the steady ones steady.
@@ -17835,6 +17893,7 @@ int main() {
   testResynthesisChorus();
   testResynthesisOwnTremolo();
   testResynthesisFade();
+  testResynthesisSpikeOverRing();
   benchmark();
   benchmarkLofi();
 
