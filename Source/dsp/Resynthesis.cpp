@@ -467,6 +467,31 @@ constexpr double kLowestRingOffsetDb = -40.0;
 constexpr double kRingJudgeDb = 30.0;
 constexpr double kRingWholeSustainDb = -40.0;
 
+/// How far a click at the strike stands over what a partial rings on with.
+/// See holdClick.
+constexpr double kLeastClickSpikeDb = 12.0;
+
+/// The partials the note's own pitch may sit on, lowest first, how long after
+/// the onset is read to choose, how close to a channel a tone counts as
+/// caught, the least power missed, under all the tones', that a higher root
+/// is tried for, and how far under that it must bring the miss, how far
+/// under the loudest a tone still counts, how near, as a share of the pitch,
+/// a louder bin keeps a bin from being a tone, and how far under the lowest
+/// channel of the highest root, as a share of it, tones are looked for. See
+/// chooseRoot.
+constexpr std::array<int, 3> kRoots{1, 2, 4};
+constexpr double kRootSeconds = 0.3;
+constexpr double kCaughtCents = 30.0;
+constexpr double kRootAudibleMissDb = -20.0;
+constexpr double kRootGainDb = 10.0;
+constexpr double kLowestToneShare = 0.75;
+constexpr double kRootQuietestDb = -40.0;
+constexpr double kPeakNeighbourhood = 0.1;
+
+/// How far a partial's own energy must stand over what the others leak into
+/// its window. See dropLeaked.
+constexpr double kOverLeakDb = 6.0;
+
 /// A decay fit's sustain when nothing is left, in place of minus infinity.
 /// Outside the function, since MSVC will not let a lambda that captures
 /// nothing read a local constant.
@@ -1386,6 +1411,48 @@ std::vector<double> smoothPower(const std::vector<double> &env, size_t half) {
   }
 
   return out;
+}
+
+/// A click at the strike, as a mallet or hammer makes across the whole
+/// spectrum, which a partial's window reads for about its own length: a peak
+/// within kThumpPeakSeconds of where the partial first comes within 40 dB of
+/// its loudest, standing at least kLeastClickSpikeDb over everything the
+/// partial does from one window after it. It is held down to that level, so
+/// the partial is read from what rings on and the click is left to the
+/// thump. A partial that hardly rings reads the click as its peak otherwise,
+/// and sounds as loud as the click for as long as its decay.
+void holdClick(std::vector<double> &env, double hop, double window) {
+  if (env.empty() || hop <= 0.0)
+    return;
+
+  const double top = *std::max_element(env.begin(), env.end());
+
+  if (top <= 0.0)
+    return;
+
+  size_t start = 0;
+
+  while (start < env.size() && env[start] < 0.01 * top)
+    ++start;
+
+  const size_t searchEnd = std::min(
+      env.size(), start + 1 + (size_t)std::lround(kThumpPeakSeconds / hop));
+  const auto peakAt = (size_t)(std::max_element(env.begin() + (long)start,
+                                                env.begin() + (long)searchEnd) -
+                               env.begin());
+  const size_t afterFrom = peakAt + (size_t)std::lround(window / hop);
+
+  if (afterFrom >= env.size())
+    return;
+
+  const double after =
+      *std::max_element(env.begin() + (long)afterFrom, env.end());
+
+  if (after <= 0.0 || toDb(env[peakAt] / after) < kLeastClickSpikeDb)
+    return;
+
+  for (size_t k = start; k < afterFrom; ++k)
+    env[k] = std::min(env[k], after);
 }
 
 /// measureOnce, with a slow rise read again through smoothPower: the level,
@@ -3006,6 +3073,292 @@ struct Motion {
   double heldFrom = 0.0, heldTo = 0.0;
 };
 
+/// The partials found in a spectrum, peak by peak from `root` up, each looked
+/// for where the series so far puts it, and the series fitted through them.
+struct SeriesSearch {
+  std::vector<Peak> peaks;
+  std::array<double, kNumHarmonics> partialHz{};
+  std::array<bool, kNumHarmonics> found{};
+  SeriesFit series;
+};
+
+SeriesSearch searchSeries(const std::vector<double> &magnitude, double binHz,
+                          double topHz, double fundamentalHz, int root) {
+  SeriesSearch out;
+  auto &peaks = out.peaks;
+  auto &partialHz = out.partialHz;
+  auto &found = out.found;
+  auto &series = out.series;
+  series.fundamentalHz = fundamentalHz;
+  double strongest = 0.0;
+
+  for (int h = 1; h <= kNumHarmonics; ++h) {
+    const double nh = (double)h;
+    const double expected =
+        nh * series.fundamentalHz *
+        std::sqrt(std::max(1.0e-9,
+                           1.0 + stiffnessFor(series.stretchCents) * nh * nh));
+
+    partialHz[(size_t)h - 1] = expected;
+
+    if (expected >= topHz || h < root)
+      continue;
+
+    const double reach = 0.25 * series.fundamentalHz;
+    const auto lo = (size_t)std::max(1.0, (expected - reach) / binHz);
+    const auto hi =
+        std::min(magnitude.size() - 2, (size_t)((expected + reach) / binHz));
+
+    if (hi <= lo + 2)
+      continue;
+
+    size_t at = lo;
+
+    for (size_t k = lo; k <= hi; ++k)
+      if (magnitude[k] > magnitude[at])
+        at = k;
+
+    // A peak at either end of the range is the slope of a neighbour.
+    if (at == lo || at == hi || magnitude[at] <= 0.0)
+      continue;
+
+    // And one that hardly stands above the median around it is noise.
+    {
+      std::vector<double> around(magnitude.begin() + (long)lo,
+                                 magnitude.begin() + (long)hi + 1);
+      std::nth_element(around.begin(), around.begin() + (long)around.size() / 2,
+                       around.end());
+
+      if (toDb(magnitude[at] / std::max(1.0e-300, around[around.size() / 2])) <
+          kProminenceDb)
+        continue;
+    }
+
+    const double a = std::log(std::max(1.0e-300, magnitude[at - 1]));
+    const double b = std::log(magnitude[at]);
+    const double c = std::log(std::max(1.0e-300, magnitude[at + 1]));
+    const double denominator = a - 2.0 * b + c;
+    const double offset =
+        std::abs(denominator) > 1.0e-12
+            ? std::clamp(0.5 * (a - c) / denominator, -0.5, 0.5)
+            : 0.0;
+
+    const double hz = ((double)at + offset) * binHz;
+    const double strength = magnitude[at];
+
+    strongest = std::max(strongest, strength);
+
+    if (strength < strongest * std::pow(10.0, kQuietestPartialDb / 20.0))
+      continue;
+
+    peaks.push_back({h, hz, strength});
+    partialHz[(size_t)h - 1] = hz;
+    found[(size_t)h - 1] = true;
+
+    series = fitSeries(peaks, peaks.size() >= 4);
+  }
+
+  return out;
+}
+
+/// How much of a tone a Hann window lets through, `bins` of its own
+/// bandwidth, one over its length, away from where it is tuned.
+double hannResponse(double bins) {
+  const double x = std::abs(bins);
+
+  if (x < 1.0e-9)
+    return 1.0;
+
+  if (std::abs(x - 1.0) < 1.0e-9)
+    return 0.5;
+
+  return std::abs(std::sin(kPi * x) / (kPi * x * (1.0 - x * x)));
+}
+
+/// Takes out of `found` each partial whose own energy over the note, up to
+/// the key-off, is less than kOverLeakDb over what the others leak into the
+/// window it is read through, from their own envelopes. The window cancels a
+/// neighbour a whole spacing away, but a faint peak found off its place,
+/// nearer a loud one, reads that one in its place, and for as long as it
+/// sounds.
+void dropLeaked(const std::array<std::vector<double>, kNumHarmonics> &envelopes,
+                const std::array<double, kNumHarmonics> &partialHz,
+                const std::array<int, kNumHarmonics> &lengths,
+                std::array<bool, kNumHarmonics> &found, int keyOffFrame,
+                double sampleRate) {
+  const auto before = found;
+
+  for (size_t h = 0; h < kNumHarmonics; ++h) {
+    if (!before[h] || envelopes[h].empty())
+      continue;
+
+    std::array<double, kNumHarmonics> through{};
+
+    for (size_t j = 0; j < kNumHarmonics; ++j)
+      if (j != h && before[j] && !envelopes[j].empty())
+        through[j] = hannResponse((partialHz[j] - partialHz[h]) *
+                                  (double)lengths[h] / sampleRate);
+
+    const size_t end = keyOffFrame >= 0
+                           ? std::min(envelopes[h].size(), (size_t)keyOffFrame)
+                           : envelopes[h].size();
+    double own = 0.0, leaked = 0.0;
+
+    for (size_t f = 0; f < end; ++f) {
+      own += envelopes[h][f] * envelopes[h][f];
+
+      for (size_t j = 0; j < kNumHarmonics; ++j)
+        if (through[j] > 0.0 && f < envelopes[j].size()) {
+          const double v = envelopes[j][f] * through[j];
+          leaked += v * v;
+        }
+    }
+
+    if (own < leaked * std::pow(10.0, kOverLeakDb / 10.0))
+      found[h] = false;
+  }
+}
+
+/// A windowed spectrum's magnitudes, padded four times over.
+std::vector<double>
+magnitudes(const float *x, const std::vector<double> &window, size_t &size) {
+  const auto length = (int)window.size();
+  size = 1;
+
+  while (size < (size_t)length * 4)
+    size <<= 1;
+
+  std::vector<Complex> spectrum(size, Complex(0.0, 0.0));
+
+  for (int i = 0; i < length; ++i)
+    spectrum[(size_t)i] = Complex((double)x[i] * window[(size_t)i], 0.0);
+
+  fft(spectrum);
+  std::vector<double> magnitude(size / 2);
+
+  for (size_t k = 0; k < size / 2; ++k)
+    magnitude[k] = std::abs(spectrum[k]);
+
+  return magnitude;
+}
+
+/// Which partial the note's own pitch sits on, one of kRoots. A struck bar or
+/// bell has tones between the harmonics, which no channel plays where they
+/// are, so with the pitch on a higher partial the channels sit closer and
+/// catch them, the ones under it left to the thump. Read from the first
+/// kRootSeconds after the onset, through the falling half of a Hann window,
+/// since such tones are loudest at the strike: the peaks within 40 dB of the
+/// loudest, up to as high as the highest root reaches, count as caught when
+/// a channel of the series searched from that root sits within
+/// kCaughtCents. A higher root is taken when the root before it misses
+/// kRootAudibleMissDb or more of their power and the higher one misses at
+/// least kRootGainDb less.
+int chooseRoot(const std::vector<float> &x, int onset, double sampleRate,
+               double pitchHz, double topHz) {
+  const int length = std::min((int)x.size() - onset,
+                              (int)std::lround(kRootSeconds * sampleRate));
+
+  if (length < 64)
+    return 1;
+
+  std::vector<double> window((size_t)length);
+
+  for (int i = 0; i < length; ++i)
+    window[(size_t)i] = 0.5 + 0.5 * std::cos(kPi * (double)i / (double)length);
+
+  size_t size = 0;
+  const auto magnitude = magnitudes(x.data() + onset, window, size);
+  const double binHz = sampleRate / (double)size;
+  const double reachHz =
+      std::min(topHz, pitchHz * (double)kNumHarmonics / (double)kRoots.back());
+  const auto neighbourhood =
+      std::max<size_t>(2, (size_t)(kPeakNeighbourhood * pitchHz / binHz));
+  const auto last = std::min(magnitude.size() - 1, (size_t)(reachHz / binHz));
+  double loudest = 0.0;
+
+  for (size_t k = 1; k <= last; ++k)
+    loudest = std::max(loudest, magnitude[k]);
+
+  std::vector<std::pair<double, double>> tones;
+  double total = 0.0;
+
+  const auto first =
+      (size_t)(kLowestToneShare * pitchHz / (double)kRoots.back() / binHz);
+
+  for (size_t k = std::max<size_t>(1, first); k <= last; ++k) {
+    if (magnitude[k] < loudest * std::pow(10.0, kRootQuietestDb / 20.0))
+      continue;
+
+    const size_t lo = k > neighbourhood ? k - neighbourhood : 0;
+    const size_t hi = std::min(magnitude.size() - 1, k + neighbourhood);
+    bool top = true;
+
+    for (size_t j = lo; j <= hi && top; ++j)
+      top = j == k || magnitude[j] < magnitude[k] ||
+            (exactly(magnitude[j], magnitude[k]) && j > k);
+
+    if (top) {
+      const double power = magnitude[k] * magnitude[k];
+      tones.emplace_back((double)k * binHz, power);
+      total += power;
+    }
+  }
+
+  if (total <= 0.0)
+    return 1;
+
+  int chosen = 1;
+  double chosenMissed = -1.0;
+
+  for (const int root : kRoots) {
+    const auto search =
+        searchSeries(magnitude, binHz, topHz, pitchHz / (double)root, root);
+
+    if (search.peaks.empty())
+      continue;
+
+    // What a series catches, as the fit places it, or as the plain harmonic
+    // series on the pitch does, whichever catches more, so a fit thrown by a
+    // vibrato smearing the peaks does not count against its root.
+    const auto catches = [&tones](double fundamentalHz, double stretchCents) {
+      const double b = stiffnessFor(stretchCents);
+      double caught = 0.0;
+
+      for (const auto &[hz, power] : tones)
+        for (int h = 1; h <= kNumHarmonics; ++h) {
+          const double nh = (double)h;
+          const double place = nh * fundamentalHz *
+                               std::sqrt(std::max(1.0e-9, 1.0 + b * nh * nh));
+
+          if (std::abs(1200.0 * std::log2(hz / place)) <= kCaughtCents) {
+            caught += power;
+            break;
+          }
+        }
+
+      return caught;
+    };
+    const double caught = std::max(
+        catches(search.series.fundamentalHz, search.series.stretchCents),
+        catches(pitchHz / (double)root, 0.0));
+
+    const double missed = std::max(0.0, 1.0 - caught / total);
+
+    const auto powerDb = [](double share) {
+      return 10.0 * std::log10(std::max(share, 1.0e-12));
+    };
+
+    if (chosenMissed < 0.0 ||
+        (powerDb(chosenMissed) >= kRootAudibleMissDb &&
+         powerDb(missed) <= powerDb(chosenMissed) - kRootGainDb)) {
+      chosen = root;
+      chosenMissed = missed;
+    }
+  }
+
+  return chosen;
+}
+
 /// The analysis itself. analyse runs it more than once: first to read the
 /// motion, then on the recording with the vibrato and tremolo taken out.
 ///
@@ -3178,80 +3531,15 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     magnitude[k] = std::abs(spectrum[k]);
 
   const double topHz = 0.45 * sampleRate;
-  std::vector<Peak> peaks;
-  std::array<double, kNumHarmonics> partialHz{};
-  std::array<bool, kNumHarmonics> found{};
-
-  SeriesFit series;
-  series.fundamentalHz = guess;
-
-  double strongest = 0.0;
-
-  for (int h = 1; h <= kNumHarmonics; ++h) {
-    const double nh = (double)h;
-    const double expected =
-        nh * series.fundamentalHz *
-        std::sqrt(std::max(1.0e-9,
-                           1.0 + stiffnessFor(series.stretchCents) * nh * nh));
-
-    partialHz[(size_t)h - 1] = expected;
-
-    if (expected >= topHz)
-      continue;
-
-    const double reach = 0.25 * series.fundamentalHz;
-    const auto lo = (size_t)std::max(1.0, (expected - reach) / binHz);
-    const auto hi =
-        std::min(magnitude.size() - 2, (size_t)((expected + reach) / binHz));
-
-    if (hi <= lo + 2)
-      continue;
-
-    size_t at = lo;
-
-    for (size_t k = lo; k <= hi; ++k)
-      if (magnitude[k] > magnitude[at])
-        at = k;
-
-    // A peak at either end of the range is the slope of a neighbour.
-    if (at == lo || at == hi || magnitude[at] <= 0.0)
-      continue;
-
-    // And one that hardly stands above the median around it is noise.
-    {
-      std::vector<double> around(magnitude.begin() + (long)lo,
-                                 magnitude.begin() + (long)hi + 1);
-      std::nth_element(around.begin(), around.begin() + (long)around.size() / 2,
-                       around.end());
-
-      if (toDb(magnitude[at] / std::max(1.0e-300, around[around.size() / 2])) <
-          kProminenceDb)
-        continue;
-    }
-
-    const double a = std::log(std::max(1.0e-300, magnitude[at - 1]));
-    const double b = std::log(magnitude[at]);
-    const double c = std::log(std::max(1.0e-300, magnitude[at + 1]));
-    const double denominator = a - 2.0 * b + c;
-    const double offset =
-        std::abs(denominator) > 1.0e-12
-            ? std::clamp(0.5 * (a - c) / denominator, -0.5, 0.5)
-            : 0.0;
-
-    const double hz = ((double)at + offset) * binHz;
-    const double strength = magnitude[at];
-
-    strongest = std::max(strongest, strength);
-
-    if (strength < strongest * std::pow(10.0, kQuietestPartialDb / 20.0))
-      continue;
-
-    peaks.push_back({h, hz, strength});
-    partialHz[(size_t)h - 1] = hz;
-    found[(size_t)h - 1] = true;
-
-    series = fitSeries(peaks, peaks.size() >= 4);
-  }
+  const int root = chooseRoot(x, (int)std::lround(onsetSeconds * sampleRate),
+                              sampleRate, guess, topHz);
+  result.rootPartial = root;
+  auto seriesFound =
+      searchSeries(magnitude, binHz, topHz, guess / (double)root, root);
+  auto &peaks = seriesFound.peaks;
+  auto &partialHz = seriesFound.partialHz;
+  auto &found = seriesFound.found;
+  const auto &series = seriesFound.series;
 
   if (peaks.empty()) {
     result.outcome = Outcome::NoPitch;
@@ -3487,6 +3775,12 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   // ---- the envelopes --------------------------------------------------------
   std::array<Measured, kNumHarmonics> measured{};
   double loudest = 0.0;
+
+  for (int h = 0; h < kNumHarmonics; ++h)
+    if (found[(size_t)h] && !envelopes[(size_t)h].empty())
+      holdClick(envelopes[(size_t)h], hopSeconds, smoothing[(size_t)h]);
+
+  dropLeaked(envelopes, partialHz, lengths, found, keyOffFrame, sampleRate);
 
   for (int h = 0; h < kNumHarmonics; ++h) {
     if (!found[(size_t)h] || envelopes[(size_t)h].empty())

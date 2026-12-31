@@ -55,8 +55,9 @@ enum class Outcome { Made, TooShort, Silent, NoPitch };
 struct Result {
   Outcome outcome = Outcome::Silent;
 
-  /// The note's fundamental, in hertz, as the stiff-string law places it: the
-  /// partials sit at n * fundamentalHz * sqrt(1 + B * n^2).
+  /// The first partial, in hertz, as the stiff-string law places it: the
+  /// partials sit at n * fundamentalHz * sqrt(1 + B * n^2). The note's own
+  /// pitch is on partial rootPartial.
   double fundamentalHz = 0.0;
 
   /// STRETCH, in cents on the 32nd partial. See inharmonicCents.
@@ -68,6 +69,11 @@ struct Result {
 
   /// Seconds from the start of the note to the key-off, when it was found.
   double keyOffSeconds = 0.0;
+
+  /// Which partial the note's own pitch sits on: 1, or 2 or 4 when the
+  /// recording has tones between its harmonics that channels closer together
+  /// catch. fundamentalHz is then that many times under the note.
+  int rootPartial = 1;
 
   std::array<Channel, kNumHarmonics> partials{};
 

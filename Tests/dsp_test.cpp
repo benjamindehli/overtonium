@@ -17365,6 +17365,123 @@ void testResynthesisSpikeOverRing() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis puts the pitch of a struck bar, whose tones sit between the
+// harmonics, on partial 4, so the channels sit a quarter of the pitch apart
+// and catch them, and leaves a plain harmonic note on partial 1.
+// -----------------------------------------------------------------------------
+void testResynthesisRoot() {
+  section("Resynthesis: a bar's tones between the harmonics");
+
+  // The pitch, and tones at 2.75 and 4.5 times it, each falling at its own
+  // rate, as a glockenspiel bar's are, or the pitch with its 3rd and 5th
+  // harmonics.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 880.0;
+
+  for (const bool bar : {true, false}) {
+    const std::array<double, 3> ratios =
+        bar ? std::array<double, 3>{1.0, 2.75, 4.5}
+            : std::array<double, 3>{1.0, 3.0, 5.0};
+    const std::array<double, 3> amps{0.3, 0.2, 0.05};
+    const std::array<double, 3> dbPerSecond{25.0, 80.0, 30.0};
+    std::vector<float> x((size_t)(2.0 * sr));
+    std::array<double, 3> phases{};
+
+    for (size_t i = 0; i < x.size(); ++i) {
+      const double t = (double)i / sr - start;
+      const double on = std::clamp(t / 0.001, 0.0, 1.0);
+      double sum = 0.0;
+
+      for (size_t k = 0; k < 3; ++k) {
+        phases[k] += twoPi * f0 * ratios[k] / sr;
+        sum += amps[k] * on *
+               std::pow(10.0, -dbPerSecond[k] * std::max(0.0, t) / 20.0) *
+               std::sin(phases[k]);
+      }
+
+      x[i] = (float)sum;
+    }
+
+    const auto r = resynthesis::analyse(x, sr);
+    check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+
+    if (!bar) {
+      check(r.rootPartial == 1 && within(r.fundamentalHz, f0, 2.0),
+            "a harmonic note stays on partial 1 (root " +
+                std::to_string(r.rootPartial) + ")");
+      continue;
+    }
+
+    check(r.rootPartial == 4 && within(r.fundamentalHz, f0 / 4.0, 1.0),
+          "the bar's pitch goes on partial 4 (root " +
+              std::to_string(r.rootPartial) + ", first partial " +
+              std::to_string(r.fundamentalHz) + " Hz)");
+
+    const auto relative = [&r](int partial) {
+      return 20.0 * std::log10(std::max(1.0e-9f,
+                                        r.partials[(size_t)partial - 1].level) /
+                               r.partials[3].level);
+    };
+
+    check(within(relative(11), 20.0 * std::log10(0.2 / 0.3), 3.0) &&
+              within(relative(18), 20.0 * std::log10(0.05 / 0.3), 4.0),
+          "partials 11 and 18 carry the tones at 2.75 and 4.5 times (" +
+              std::to_string(relative(11)) + " and " +
+              std::to_string(relative(18)) + " dB)");
+
+    bool quiet = true;
+
+    for (const int partial : {1, 2, 3, 5, 6, 12, 17, 19})
+      quiet = quiet && exactly(r.partials[(size_t)partial - 1].level, 0.0f);
+
+    check(quiet, "the partials with nothing of their own stay off");
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Resynthesis leaves a click at the strike, which every partial's window
+// reads, to the thump, and reads a quiet partial under it by what rings on.
+// -----------------------------------------------------------------------------
+void testResynthesisStrikeClick() {
+  section("Resynthesis: a click at the strike over a quiet partial");
+
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 220.0;
+  constexpr std::array<double, 4> amps{0.3, 0.15, 0.003, 0.1};
+  std::vector<float> x((size_t)(1.5 * sr));
+  std::array<double, 4> phases{};
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr - start;
+    const double on = std::clamp(t / 0.002, 0.0, 1.0);
+    const double fall = std::pow(10.0, -20.0 * std::max(0.0, t) / 20.0);
+    double sum = 0.0;
+
+    for (size_t k = 0; k < amps.size(); ++k) {
+      phases[k] += twoPi * f0 * (double)(k + 1) / sr;
+      sum += amps[k] * on * fall * std::sin(phases[k]);
+    }
+
+    // A click a millisecond long, as loud as the note.
+    if (t >= 0.0 && t < 0.001)
+      sum += 0.5 * std::sin(twoPi * t / 0.001);
+
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+  const double db = 20.0 * std::log10(std::max(1.0e-9f, r.partials[2].level) /
+                                      r.partials[0].level);
+  const double made = 20.0 * std::log10(0.003 / 0.3);
+  check(within(db, made, 4.0), "partial 3 is read by what rings on (" +
+                                   std::to_string(db) + " dB, made " +
+                                   std::to_string(made) + " dB)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a partial that swells and dips steadily on its own, as two
 // reeds a little apart beat, back as that partial's own sine tremolo, at the
 // top of its swing, and leaves the steady ones steady.
@@ -17894,6 +18011,8 @@ int main() {
   testResynthesisOwnTremolo();
   testResynthesisFade();
   testResynthesisSpikeOverRing();
+  testResynthesisRoot();
+  testResynthesisStrikeClick();
   benchmark();
   benchmarkLofi();
 
