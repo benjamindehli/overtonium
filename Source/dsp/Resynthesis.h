@@ -66,6 +66,13 @@ struct Result {
   float vibratoHz = 0.0f;
   float vibratoCents = 0.0f;
 
+  /// How each partial's pitch wanders on its own, as a chorus, two strings a
+  /// little apart or a tape's flutter move it, when there is no vibrato: the
+  /// rate and depth of the Random pitch shape, which wanders each partial its
+  /// own way. Zero depth when the partials hold still together.
+  float wanderHz = 0.0f;
+  float wanderCents = 0.0f;
+
   /// The tremolo every channel gets, the noise too: its rate and depth, as
   /// OscParams::amRateHz and amDepth. Zero depth when the level holds still.
   float tremoloHz = 0.0f;
@@ -92,20 +99,21 @@ inline constexpr double kQuietestNoiseDb = -60.0;
 /// level, and both are taken out of the recording before the rest is read.
 /// The partials are measured as plain sines, and a jump in a partial just
 /// after the key-off, such as a damper meeting a string, goes into its
-/// key-off stage. Then the result is rendered on
-/// every character, with the levels refit to the recording each time, and a
-/// character that matches its spectrum clearly better than Pure is chosen,
-/// with the levels moved by what its harmonics add. Last, a thump at the
-/// onset and a click at the key-off, beyond what the partials make, are read
-/// into the noise channel. That
-/// takes two to six seconds, so it belongs off the message thread.
+/// key-off stage. How far each partial's pitch wanders on its own while the
+/// note is held, as a chorus or tape flutter makes it, is read too. Then the
+/// result is rendered on every character, with the levels refit to the
+/// recording each time, and a character that matches its spectrum clearly
+/// better than Pure is chosen, with the levels moved by what its harmonics add.
+/// Last, a thump at the onset and a click at the key-off, beyond what the
+/// partials make, are read into the noise channel. That takes two to six
+/// seconds, so it belongs off the message thread.
 ///
 /// The loudest channel comes out at full level, the rest in proportion, and
 /// the noise in the same units, so the balance matches the recording whatever
 /// its level.
 ///
-/// A stereo recording also sets where each partial sits: on the side it is
-/// louder on, or spread left and right when its two sides are out of step.
+/// A stereo recording also sets where each partial sits, by how much of its
+/// power each side has.
 ///
 /// @param samples  the middle of the recording, at `sampleRate`: one channel,
 ///                 or the mean of a stereo file's two
@@ -118,9 +126,10 @@ Result analyse(const std::vector<float> &samples, double sampleRate,
 /// before colours the result: TUNE on just, no glide, drift, sync, strike,
 /// velocity, aftertouch or KEYBOARD row, every channel heard, the noise
 /// centred, and the noise string off. The key-off stages, the partials'
-/// places, the vibrato, the tremolo and the character are the ones measured,
-/// each a sine when there is one and off otherwise. Everything outside the
-/// channels stays as it is.
+/// places, the vibrato or wander, the tremolo and the character are the ones
+/// measured. The vibrato and tremolo are sines and the wander the Random
+/// shape, each off when there is none. Everything outside the channels stays
+/// as it is.
 void applyTo(const Result &, SynthParams &);
 
 } // namespace ovt::resynthesis

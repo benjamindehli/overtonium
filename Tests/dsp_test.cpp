@@ -17056,6 +17056,53 @@ void testResynthesisVibratoTremolo() {
   }
 }
 
+// -----------------------------------------------------------------------------
+// Resynthesis reads the partials' own pitch wander back as the Random pitch
+// shape, and a note whose partials hold still reads none.
+// -----------------------------------------------------------------------------
+void testResynthesisWander() {
+  section("Resynthesis: the partials' own pitch wander");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h)
+    p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+
+  const auto still = resynthesis::analyse(renderNote(p, 57, sr, 2.5, 2.9), sr);
+  check(exactly(still.wanderCents, 0.0f) && exactly(still.vibratoCents, 0.0f),
+        "partials that hold still read no wander (" +
+            std::to_string(still.wanderCents) + " cents)");
+
+  for (const auto [hz, cents] :
+       {std::pair{1.5f, 6.0f}, std::pair{4.0f, 4.0f}, std::pair{4.0f, 12.0f}}) {
+    for (int h = 0; h < 8; ++h) {
+      p.osc[(size_t)h].pmShape = LfoShape::Random;
+      p.osc[(size_t)h].pmRateHz = hz;
+      p.osc[(size_t)h].pmDepthCents = cents;
+    }
+
+    const auto r = resynthesis::analyse(renderNote(p, 57, sr, 2.5, 2.9), sr);
+    const auto what =
+        std::to_string(cents) + " cents at " + std::to_string(hz) + " Hz";
+
+    check(within(r.wanderCents, cents, 0.4 * cents),
+          what + ": the depth reads back (" + std::to_string(r.wanderCents) +
+              " cents)");
+    check(within(r.wanderHz, hz, 0.5 * hz), what + ": the rate reads back (" +
+                                                std::to_string(r.wanderHz) +
+                                                " Hz)");
+    check(exactly(r.vibratoCents, 0.0f), what + ": it is no vibrato");
+
+    auto again = resynthesisBase();
+    resynthesis::applyTo(r, again);
+    check(again.osc[1].pmShape == LfoShape::Random &&
+              exactly(again.osc[1].pmRateHz, r.wanderHz) &&
+              exactly(again.osc[1].pmDepthCents, r.wanderCents),
+          what + ": applyTo sets the Random pitch shape");
+  }
+}
+
 void testResynthesisWidth() {
   section("Resynthesis: where each partial sits in a stereo recording");
 
@@ -17097,8 +17144,8 @@ void testResynthesisWidth() {
   check(exactly(again.osc[1].pan, r.partials[1].pan), "applyTo sets the pan");
 
   // The same level on both sides, but the third partial a quarter of a
-  // cycle apart on them, as two microphones apart or a chorus leave it:
-  // wide, with no side to it, so spread out, and the rest in the middle.
+  // cycle apart on them, as two microphones apart or a chorus leave it. It
+  // is heard on both sides, so it stays in the middle with the rest.
   constexpr double twoPi = 6.283185307179586;
   const int length = (int)(1.0 * sr);
   const double f0 = 220.0;
@@ -17129,14 +17176,12 @@ void testResynthesisWidth() {
   side.resize((size_t)length);
   const auto wide = resynthesis::analyse(middle, sr, side);
 
-  check(std::abs(wide.partials[2].pan) > 0.9f,
-        "a partial out of step on the two sides is spread out (" +
-            std::to_string(wide.partials[2].pan) + ")");
-  check(std::abs(wide.partials[0].pan) < 0.05f &&
-            std::abs(wide.partials[1].pan) < 0.05f,
-        "the partials in step stay in the middle (" +
-            std::to_string(wide.partials[0].pan) + ", " +
-            std::to_string(wide.partials[1].pan) + ")");
+  check(
+      std::abs(wide.partials[2].pan) < 0.05f &&
+          std::abs(wide.partials[0].pan) < 0.05f,
+      "a partial as loud on both sides stays in the middle, in step or not (" +
+          std::to_string(wide.partials[2].pan) + ", " +
+          std::to_string(wide.partials[0].pan) + ")");
 
   // A recording with no side leaves every partial in the middle.
   const auto mono = resynthesis::analyse(middle, sr);
@@ -17437,6 +17482,7 @@ int main() {
   testResynthesisKeyClick();
   testResynthesisWidth();
   testResynthesisPartialKeyOff();
+  testResynthesisWander();
   benchmark();
   benchmarkLofi();
 

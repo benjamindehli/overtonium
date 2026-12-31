@@ -536,11 +536,21 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
   const Applier ap{apvts};
 
   // The vibrato and tremolo, a sine on every channel when the recording has
-  // one, and off otherwise.
+  // one, and off otherwise. A wander takes the pitch modulator's Random shape
+  // when there is no vibrato.
   const bool vibrato = result.vibratoCents > 0.0f;
+  const bool wander = !vibrato && result.wanderCents > 0.0f;
   const bool tremolo = result.tremoloDepth > 0.0f;
-  const float pmRate = vibrato ? result.vibratoHz : 4.0f;
-  const float pmDepth = vibrato ? result.vibratoCents : 0.0f;
+  const float pmRate = vibrato  ? result.vibratoHz
+                       : wander ? result.wanderHz
+                                : 4.0f;
+  const float pmDepth = vibrato  ? result.vibratoCents
+                        : wander ? result.wanderCents
+                                 : 0.0f;
+  const auto random = std::find(params::kPitchShapes.begin(),
+                                params::kPitchShapes.end(), LfoShape::Random) -
+                      params::kPitchShapes.begin();
+  const auto pmShape = wander ? (float)random : 0.0f;
   const float amRate = tremolo ? result.tremoloHz : 4.0f;
   const float amDepth = tremolo ? result.tremoloDepth : 0.0f;
 
@@ -550,7 +560,7 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
     ap.osc(params::tuneSuffix, i, 1.0f);
     ap.osc(params::glideSuffix, i, 0.0f);
     ap.osc(params::pmRateSuffix, i, pmRate);
-    ap.osc(params::pmShapeSuffix, i, 0.0f);
+    ap.osc(params::pmShapeSuffix, i, pmShape);
     ap.osc(params::pmDepthSuffix, i, pmDepth);
     ap.osc(params::driftSuffix, i, 0.0f);
     ap.osc(params::strikeSuffix, i, 0.0f);

@@ -19293,6 +19293,22 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
               near(noiseParamId(swellSuffix), engine.noise.swell) &&
               near(noiseParamId(amDepthSuffix), engine.noise.amDepth),
           "the noise's key-off stage and tremolo reach it");
+
+    // A wander with no vibrato takes the Random shape.
+    auto wandering = result;
+    wandering.wanderHz = 3.0f;
+    wandering.wanderCents = 6.0f;
+    ovt::presets::fromRecording(p.apvts, wandering);
+    ovt::resynthesis::applyTo(wandering, engine);
+    const auto random = std::find(kPitchShapes.begin(), kPitchShapes.end(),
+                                  ovt::LfoShape::Random) -
+                        kPitchShapes.begin();
+
+    check(engine.osc[1].pmShape == ovt::LfoShape::Random &&
+              near(oscParamId(pmShapeSuffix, 1), (float)random) &&
+              near(oscParamId(pmRateSuffix, 1), engine.osc[1].pmRateHz) &&
+              near(oscParamId(pmDepthSuffix, 1), engine.osc[1].pmDepthCents),
+          "a wander reaches the channels as the Random pitch shape");
   }
 
   // What cannot be read says why.

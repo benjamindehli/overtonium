@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 
@@ -11,6 +12,7 @@
 #include "BusDrive.h"
 #include "Character.h"
 #include "Exact.h"
+#include "Lfo.h"
 #include "SynthEngine.h"
 #include "Velocity.h"
 #include "dm/dsp/Filters.h"
@@ -83,6 +85,26 @@ constexpr double kGapSpacings = 8.0;
 
 /// How often each side is read for the width.
 constexpr double kWidthHopSeconds = 0.005;
+
+/// The partials' wander: read only from partials within 30 dB of the
+/// loudest, over at least kLeastWanderSeconds held, through a running mean
+/// kWanderSmoothSeconds each way, and set from kLeastWanderCents RMS. Its
+/// rate is one of kWanderRates from kSlowestWanderHz to kFastestWanderHz, the
+/// one whose crossings match among those with kLeastWanderTurns held, crossings
+/// counted kWanderBand of the RMS past the line, and its depth comes from what
+/// kWanderTrials partials of the Random shape at that rate read as over the
+/// same times, up to kMostWanderCents.
+constexpr double kLoudestWanderShare = 0.0316;
+constexpr double kLeastWanderSeconds = 0.5;
+constexpr double kWanderSmoothSeconds = 0.05;
+constexpr double kLeastWanderCents = 0.5;
+constexpr double kSlowestWanderHz = 0.25;
+constexpr double kFastestWanderHz = 8.0;
+constexpr int kWanderRates = 21;
+constexpr int kWanderTrials = 64;
+constexpr double kWanderBand = 0.25;
+constexpr double kLeastWanderTurns = 4.0;
+constexpr double kMostWanderCents = 50.0;
 constexpr double kAlignSeconds = 0.01;
 constexpr double kLeastBurstDb = -20.0;
 
@@ -1651,6 +1673,97 @@ std::vector<float> renderNote(SynthParams p, double sampleRate, double hz,
   return left;
 }
 
+/// How a pitch trace in cents moves about its straight line, after a running
+/// mean `smooth` readings each way takes out the reading's own jitter: as an
+/// RMS, and as how often a second it crosses the line. `t` is in seconds.
+struct Wander {
+  double rms = 0.0;
+  double crossings = 0.0;
+};
+
+Wander wanderOf(const std::vector<double> &t, const std::vector<double> &y,
+                size_t smooth) {
+  std::vector<double> z(y.size());
+
+  for (size_t i = 0; i < y.size(); ++i) {
+    const size_t a = i > smooth ? i - smooth : 0;
+    const size_t b = std::min(y.size(), i + smooth + 1);
+    double sum = 0.0;
+
+    for (size_t k = a; k < b; ++k)
+      sum += y[k];
+
+    z[i] = sum / (double)(b - a);
+  }
+
+  double mt = 0.0, mz = 0.0;
+
+  for (size_t i = 0; i < z.size(); ++i) {
+    mt += t[i];
+    mz += z[i];
+  }
+
+  mt /= (double)z.size();
+  mz /= (double)z.size();
+  double stt = 0.0, stz = 0.0;
+
+  for (size_t i = 0; i < z.size(); ++i) {
+    stt += (t[i] - mt) * (t[i] - mt);
+    stz += (t[i] - mt) * (z[i] - mz);
+  }
+
+  const double slope = stt > 0.0 ? stz / stt : 0.0;
+  double squares = 0.0;
+
+  for (size_t i = 0; i < z.size(); ++i) {
+    z[i] -= mz + slope * (t[i] - mt);
+    squares += z[i] * z[i];
+  }
+
+  const double rms = std::sqrt(squares / (double)z.size());
+
+  // A crossing counts once the trace is kWanderBand of its RMS past the
+  // line, so jitter about the line adds none.
+  int crossings = 0, sign = 0;
+
+  for (const double d : z)
+    if (std::abs(d) > kWanderBand * rms) {
+      const int now = d > 0.0 ? 1 : -1;
+
+      if (sign != 0 && now != sign)
+        ++crossings;
+
+      sign = now;
+    }
+
+  const double span = t.back() - t.front();
+  return {rms, span > 0.0 ? crossings / span : 0.0};
+}
+
+/// What the Random pitch shape at `hz` and one cent deep reads as through
+/// wanderOf over the times `t`: the mean over kWanderTrials partials, each
+/// starting on fresh points as a partial does at every note.
+Wander randomReading(const std::vector<double> &t, size_t smooth, double hz) {
+  Xorshift rng(1u);
+  std::vector<double> y(t.size());
+  Wander mean;
+
+  for (int trial = 0; trial < kWanderTrials; ++trial) {
+    Lfo lfo;
+    lfo.restart(rng);
+    y[0] = (double)lfo.value(LfoShape::Random);
+
+    for (size_t i = 1; i < t.size(); ++i)
+      y[i] = (double)lfo.advance(rng, hz * (t[i] - t[i - 1]), LfoShape::Random);
+
+    const auto w = wanderOf(t, y, smooth);
+    mean.rms += w.rms / kWanderTrials;
+    mean.crossings += w.crossings / kWanderTrials;
+  }
+
+  return mean;
+}
+
 /// The mean power halfway between neighbouring harmonics, through a
 /// Blackman-Harris window, whose sidelobes leave the partials out of it, up
 /// to the `count`th.
@@ -2124,6 +2237,24 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
 
   if (!real(click, keyOff - reach, std::min(n, clickEnd), leastClick))
     click = Burst{};
+
+  // A key-off sound stands kClackJump over what the recording held in the 50
+  // ms before the key-off, so a held note's own tail, coming down slower than
+  // the partials do, is not taken for one.
+  if (click.at >= 0 && keyOff >= 0) {
+    const int heldTo = std::clamp(keyOff - reach, 0, n);
+    const int heldFrom =
+        std::max(0, heldTo - (int)std::lround(0.05 * sampleRate));
+
+    if (heldTo > heldFrom) {
+      std::vector<double> held(ex.begin() + heldFrom, ex.begin() + heldTo);
+      const auto middle = held.begin() + (long)held.size() / 2;
+      std::nth_element(held.begin(), middle, held.end());
+
+      if (click.power < kClackJump * *middle)
+        click = Burst{};
+    }
+  }
 
   // An instrument whose key sounds as it comes up sounds as it goes down
   // too, so with a click the thump is looked for down to the click's floor.
@@ -2695,6 +2826,9 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   std::vector<double> centsSum(motion != nullptr ? readings : 0, 0.0);
   std::vector<double> centsWeight(centsSum.size(), 0.0);
 
+  // Each partial's own pitch over time, on the last pass, for its wander.
+  std::array<std::vector<double>, kNumHarmonics> partialCents{};
+
   for (int h = 1; h <= kNumHarmonics; ++h) {
     const double hz = partialHz[(size_t)h - 1];
 
@@ -2722,9 +2856,12 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     // Where the partial is, from how far its phase turns across an eighth of
     // the window. An eighth keeps the turn under half a cycle for anything
     // the window lets through.
-    if (motion != nullptr && found[(size_t)h - 1]) {
+    if ((motion != nullptr || withCharacter) && found[(size_t)h - 1]) {
       const int delta = std::max(1, length / 8);
       const double omega = kTwoPi * hz / sampleRate;
+
+      if (withCharacter)
+        partialCents[(size_t)h - 1].assign(readings, 0.0);
 
       for (int f = 0; f < frames; f += kMotionStride) {
         const int i = f * hop;
@@ -2733,9 +2870,16 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
         const double ratio = 1.0 + turned / (2.0 * (double)delta) / omega;
         const double power = env[(size_t)f] * env[(size_t)f];
 
-        if (ratio > 0.0) {
-          centsSum[(size_t)(f / kMotionStride)] +=
-              power * 1200.0 * std::log2(ratio);
+        if (ratio <= 0.0)
+          continue;
+
+        const double cents = 1200.0 * std::log2(ratio);
+
+        if (withCharacter)
+          partialCents[(size_t)h - 1][(size_t)(f / kMotionStride)] = cents;
+
+        if (motion != nullptr) {
+          centsSum[(size_t)(f / kMotionStride)] += power * cents;
           centsWeight[(size_t)(f / kMotionStride)] += power;
         }
       }
@@ -2857,7 +3001,9 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   // string, stands over the noise between the partials, and the partials
   // that jump make it. One that comes no more than kClackJump over the noise
   // beside them, taken together, is noise, such as a damper landing on a
-  // reed, and the noise channel makes it instead.
+  // reed, and the noise channel makes it instead, except under the noise
+  // channel's split, where its every colour is flat: a low thump stays with
+  // the partials there, which are what can make it dark.
   {
     double tops = 0.0, gaps = 0.0;
 
@@ -2868,8 +3014,9 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
       }
 
     if (tops <= kClackJump * kClackJump * gaps)
-      for (auto &m : measured)
-        if (m.offLevel > 0.0) {
+      for (int h = 0; h < kNumHarmonics; ++h)
+        if (auto &m = measured[(size_t)h];
+            m.offLevel > 0.0 && partialHz[(size_t)h] >= kNoiseTiltHz) {
           m.offLevel = 0.0;
           m.swell = Measured{}.swell;
           m.release = m.plainRelease;
@@ -3055,6 +3202,162 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     heldTo = std::min(heldTo, lastLoud);
     motion->heldFrom = heldFrom - padSeconds;
     motion->heldTo = heldTo - padSeconds;
+  }
+
+  // Each partial's wander: how far its own pitch moves about its trend and
+  // apart from the others while the note is held, where the partial is within
+  // 20 dB of its peak, read as the Random pitch shape. A chorus, two strings
+  // a little apart or a tape's flutter move each partial on its own like
+  // this.
+  if (withCharacter) {
+    const double heldFrom = noteStart + longestAttack + kMotionMarginSeconds;
+    const double heldTo = keyOffFrame >= 0 ? (double)keyOffFrame * hopSeconds -
+                                                 kMotionMarginSeconds
+                                           : (double)frames * hopSeconds;
+    const auto smooth =
+        std::max<size_t>(1, (size_t)std::lround(kWanderSmoothSeconds /
+                                                (kMotionStride * hopSeconds)));
+
+    // Only partials loud enough are read, each while it is within 20 dB of
+    // its peak.
+    std::vector<bool> heard(kNumHarmonics, false);
+    std::vector<double> tops(kNumHarmonics, 0.0);
+
+    for (int h = 0; h < kNumHarmonics; ++h)
+      if (!partialCents[(size_t)h].empty() &&
+          result.partials[(size_t)h].level > 0.0f &&
+          measured[(size_t)h].level >= kLoudestWanderShare * loudest) {
+        heard[(size_t)h] = true;
+        tops[(size_t)h] = *std::max_element(envelopes[(size_t)h].begin(),
+                                            envelopes[(size_t)h].end());
+      }
+
+    const auto steady = [&](int h, size_t r) {
+      const auto f = r * (size_t)kMotionStride;
+      const double at = (double)f * hopSeconds;
+      return heard[(size_t)h] && at >= heldFrom && at <= heldTo &&
+             f < envelopes[(size_t)h].size() &&
+             envelopes[(size_t)h][f] >= 0.1 * tops[(size_t)h];
+    };
+
+    // A partial is read when it holds steady long enough.
+    const auto held = [&](const std::vector<double> &t) {
+      return t.size() >= 2 * smooth + 2 &&
+             t.back() - t.front() >= kLeastWanderSeconds;
+    };
+
+    std::vector<bool> read(kNumHarmonics, false);
+
+    for (int h = 0; h < kNumHarmonics; ++h) {
+      std::vector<double> t;
+
+      for (size_t r = 0; r < partialCents[(size_t)h].size(); ++r)
+        if (steady(h, r))
+          t.push_back((double)(r * (size_t)kMotionStride) * hopSeconds);
+
+      read[(size_t)h] = held(t);
+    }
+
+    // What the partials read do together, a vibrato left over or the whole
+    // note bending, is not a partial's own, so their plain mean is taken out
+    // first. Weighting it by level would let the loudest partial take out
+    // its own wander.
+    std::vector<double> together(readings, 0.0), sharing(readings, 0.0);
+
+    for (int h = 0; h < kNumHarmonics; ++h)
+      if (read[(size_t)h])
+        for (size_t r = 0; r < partialCents[(size_t)h].size(); ++r)
+          if (steady(h, r)) {
+            together[r] += partialCents[(size_t)h][r];
+            sharing[r] += 1.0;
+          }
+
+    for (size_t r = 0; r < readings; ++r)
+      together[r] = sharing[r] > 0.0 ? together[r] / sharing[r] : 0.0;
+
+    // Read over all the partials together, as the Random shape sets one
+    // rate and depth for every partial and lets each wander its own way.
+    // Only where two or more are read, since one alone has nothing to be
+    // apart from. A partial is part of the mean it is set against, which
+    // takes 1 / n of its own wander out of n, so that is put back.
+    Wander heardWander;
+    std::vector<double> longest;
+    int partials = 0;
+
+    for (int h = 0; h < kNumHarmonics; ++h) {
+      if (!read[(size_t)h])
+        continue;
+
+      std::vector<double> t, y;
+
+      for (size_t r = 0; r < partialCents[(size_t)h].size(); ++r)
+        if (steady(h, r) && sharing[r] >= 2.0) {
+          t.push_back((double)(r * (size_t)kMotionStride) * hopSeconds);
+          y.push_back((partialCents[(size_t)h][r] - together[r]) *
+                      std::sqrt(sharing[r] / (sharing[r] - 1.0)));
+        }
+
+      if (!held(t))
+        continue;
+
+      const auto w = wanderOf(t, y, smooth);
+      heardWander.rms += w.rms;
+      heardWander.crossings += w.crossings;
+      ++partials;
+
+      if (t.size() > longest.size())
+        longest = std::move(t);
+    }
+
+    if (partials > 0 && heardWander.rms >= kLeastWanderCents * partials) {
+      heardWander.rms /= partials;
+      heardWander.crossings /= partials;
+
+      // The rate whose Random shape crosses its line as often, and the depth
+      // that reads as far over the same times, so a short note is set as
+      // deep as a long one.
+      double bestHz = 0.0, bestMiss = 0.0;
+      Wander best;
+
+      // A rate with fewer than kLeastWanderTurns over the note reads its
+      // depth too unsteadily to trust, so a slower wander is set at the
+      // slowest rate that has them, the shallower guess.
+      const double span = longest.back() - longest.front();
+      bool any = false, fastest = false;
+
+      for (int i = 0; i < kWanderRates; ++i) {
+        const double hz =
+            kSlowestWanderHz * std::pow(kFastestWanderHz / kSlowestWanderHz,
+                                        (double)i / (kWanderRates - 1));
+
+        if (hz * span < kLeastWanderTurns)
+          continue;
+
+        const auto w = randomReading(longest, smooth, hz);
+        const double miss =
+            w.crossings > 0.0 && heardWander.crossings > 0.0
+                ? std::abs(std::log(w.crossings / heardWander.crossings))
+                : std::numeric_limits<double>::infinity();
+
+        if (!any || miss < bestMiss) {
+          any = true;
+          bestHz = hz;
+          fastest = i == kWanderRates - 1;
+          bestMiss = miss;
+          best = w;
+        }
+      }
+
+      // Crossing faster than the fastest rate does is the reading's own
+      // jitter, which no one hears as a wander.
+      const bool jitter = fastest && heardWander.crossings > best.crossings;
+
+      if (any && !jitter && best.rms > 0.0) {
+        result.wanderHz = (float)bestHz;
+        result.wanderCents =
+            (float)std::min(kMostWanderCents, heardWander.rms / best.rms);
+      }
+    }
   }
 
   // A fader stops at one, so noise louder than that takes everything down
@@ -3275,14 +3578,9 @@ std::vector<float> holdLevel(std::vector<float> x, double sampleRate,
 /// Where each partial sits between the two sides of a stereo recording, as
 /// its pan. Each side is tuned in on the partial through the window its
 /// level was read with, every kWidthHopSeconds, and summed over the whole
-/// recording by power, so the loud part counts most.
-///
-/// A partial louder on one side is panned there by equal power, the way the
-/// engine pans it. One the same on both sides but not in step on them, from
-/// a stereo chorus or two microphones apart, has width without a side, which
-/// a channel can only give by its place: those partials are spread
-/// alternately left and right by how far out of step the sides are, so the
-/// spread of the whole note matches.
+/// recording by power, so the loud part counts most. A partial louder on one
+/// side is panned there by equal power, the way the engine pans it, so it
+/// keeps the share of its power each side has.
 void readWidth(Result &result, const std::vector<float> &left,
                const std::vector<float> &right, double sampleRate) {
   const double b = stiffnessFor((double)result.stretchCents);
@@ -3310,28 +3608,17 @@ void readWidth(Result &result, const std::vector<float> &left,
     onLeft.tune(omega, length);
     onRight.tune(omega, length);
 
-    double powerLeft = 0.0, powerRight = 0.0, together = 0.0;
+    double powerLeft = 0.0, powerRight = 0.0;
 
     for (int i = 0; i < n; i += hop) {
-      const auto l = onLeft.at(i), r = onRight.at(i);
-      powerLeft += std::norm(l);
-      powerRight += std::norm(r);
-      together += std::real(l * std::conj(r));
+      powerLeft += std::norm(onLeft.at(i));
+      powerRight += std::norm(onRight.at(i));
     }
 
     const double sum = powerLeft + powerRight;
 
-    if (sum <= 0.0)
-      continue;
-
-    const double side = (powerRight - powerLeft) / sum;
-    const double inStep =
-        together / std::max(1.0e-30, std::sqrt(powerLeft * powerRight));
-    const double spread =
-        std::clamp(1.0 - inStep, 0.0, 1.0) * (1.0 - std::abs(side));
-    const double sign = h % 2 == 1 ? -1.0 : 1.0;
-
-    c.pan = (float)std::clamp(side + sign * spread, -1.0, 1.0);
+    if (sum > 0.0)
+      c.pan = (float)std::clamp((powerRight - powerLeft) / sum, -1.0, 1.0);
   }
 }
 
@@ -3383,9 +3670,13 @@ Result analyse(const std::vector<float> &input, double sampleRate,
   if (result.outcome != Outcome::Made)
     return first;
 
+  // The pitch modulator plays a vibrato or a wander, and the vibrato is the
+  // steadier of the two.
   if (hasVibrato) {
     result.vibratoHz = (float)vibrato.hz;
     result.vibratoCents = (float)vibrato.amplitude;
+    result.wanderHz = 0.0f;
+    result.wanderCents = 0.0f;
   }
 
   // The tremolo takes away from the fader: full at the top of its swing and
@@ -3439,6 +3730,10 @@ void applyTo(const Result &result, SynthParams &p) {
     if (result.vibratoCents > 0.0f) {
       o.pmRateHz = result.vibratoHz;
       o.pmDepthCents = result.vibratoCents;
+    } else if (result.wanderCents > 0.0f) {
+      o.pmShape = LfoShape::Random;
+      o.pmRateHz = result.wanderHz;
+      o.pmDepthCents = result.wanderCents;
     }
 
     if (result.tremoloDepth > 0.0f) {
