@@ -19327,6 +19327,20 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
               near(oscParamId(amDepthSuffix, 0), 0.0f),
           "a partial's own level movement reaches it as the Random tremolo");
 
+    // A partial's own steady tremolo takes the sine in place of its
+    // flutter.
+    auto swelling = fluttering;
+    swelling.partials[1].tremoloHz = 0.7f;
+    swelling.partials[1].tremoloDepth = 0.8f;
+    ovt::presets::fromRecording(p.apvts, swelling);
+    ovt::resynthesis::applyTo(swelling, engine);
+
+    check(engine.osc[1].amShape == ovt::LfoShape::Sine &&
+              near(oscParamId(amShapeSuffix, 1), 0.0f) &&
+              near(oscParamId(amRateSuffix, 1), engine.osc[1].amRateHz) &&
+              near(oscParamId(amDepthSuffix, 1), 0.8f),
+          "a partial's own steady tremolo reaches it as the sine tremolo");
+
     // A partial's own pitch movement takes its Random pitch shape in place
     // of the wander, which the others keep.
     auto bending = wandering;

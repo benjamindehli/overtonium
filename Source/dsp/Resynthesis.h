@@ -28,6 +28,11 @@ struct Channel {
   /// How its level moves on its own, as two strings or a chorus beating
   /// make it, when there is no tremolo: the rate and depth of the Random
   /// tremolo shape. Zero depth when it follows its curve.
+  /// Its own steady tremolo, as a slow beat or a sweep through this partial
+  /// alone makes it, when the note has none: the rate and depth of the sine
+  /// tremolo shape, in place of the flutter. Zero depth when it has none.
+  float tremoloHz = 4.0f;
+  float tremoloDepth = 0.0f;
   float flutterHz = 4.0f;
   float flutter = 0.0f;
   /// How its pitch moves on its own, as the voices of a chorus add up to

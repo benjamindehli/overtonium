@@ -577,12 +577,20 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
     ap.osc(params::swellSuffix, i, c.swell);
     ap.osc(params::offLevelSuffix, i, c.offLevel);
     ap.osc(params::releaseSuffix, i, c.release);
-    // A partial whose level moves on its own takes the Random tremolo when
-    // there is no steady one.
-    const bool flutter = !tremolo && c.flutter > 0.0f;
-    ap.osc(params::amRateSuffix, i, flutter ? c.flutterHz : amRate);
+    // With no tremolo on the note, a partial that swells steadily on its
+    // own takes its own sine tremolo, and one whose level moves unsteadily
+    // takes the Random shape.
+    const bool own = !tremolo && c.tremoloDepth > 0.0f;
+    const bool flutter = !tremolo && !own && c.flutter > 0.0f;
+    ap.osc(params::amRateSuffix, i,
+           own       ? c.tremoloHz
+           : flutter ? c.flutterHz
+                     : amRate);
     ap.osc(params::amShapeSuffix, i, flutter ? (float)ampRandom : 0.0f);
-    ap.osc(params::amDepthSuffix, i, flutter ? c.flutter : amDepth);
+    ap.osc(params::amDepthSuffix, i,
+           own       ? c.tremoloDepth
+           : flutter ? c.flutter
+                     : amDepth);
     ap.osc(params::velSuffix, i, 0.0f);
     ap.osc(params::atSuffix, i, 0.0f);
     ap.osc(params::keySuffix, i, 0.0f);

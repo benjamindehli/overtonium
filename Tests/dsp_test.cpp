@@ -17200,8 +17200,10 @@ void testResynthesisFlutter() {
     p.osc[(size_t)h].sustain = 1.0f;
   }
 
-  // Two partials moving deep, one slow and one fast, the rest still.
-  for (const auto [h, hz] : {std::pair{3, 3.0f}, std::pair{7, 10.0f}}) {
+  // Two partials moving deep, the rest still. Faster than a few swings over
+  // the note, since a slow Random shape can swing like a steady sine for
+  // that long, and is then read as one. See testResynthesisOwnTremolo.
+  for (const auto [h, hz] : {std::pair{3, 6.0f}, std::pair{7, 10.0f}}) {
     auto &o = p.osc[(size_t)h];
     o.amShape = LfoShape::Random;
     o.amRateHz = hz;
@@ -17216,7 +17218,7 @@ void testResynthesisFlutter() {
           channelName(h) + " holds still (" +
               std::to_string(r.partials[(size_t)h].flutter) + ")");
 
-  for (const auto [h, hz] : {std::pair{3, 3.0f}, std::pair{7, 10.0f}}) {
+  for (const auto [h, hz] : {std::pair{3, 6.0f}, std::pair{7, 10.0f}}) {
     const auto &c = r.partials[(size_t)h];
     const double level =
         decibels(c.level / r.partials[0].level) - decibels(1.0 / (h + 1));
@@ -17237,6 +17239,54 @@ void testResynthesisFlutter() {
             exactly(again.osc[3].amRateHz, r.partials[3].flutterHz) &&
             exactly(again.osc[0].amDepth, 0.0f),
         "applyTo sets the Random tremolo on the partials that move");
+}
+
+// -----------------------------------------------------------------------------
+// Resynthesis reads a partial that swells and dips steadily on its own, as two
+// reeds a little apart beat, back as that partial's own sine tremolo, at the
+// top of its swing, and leaves the steady ones steady.
+// -----------------------------------------------------------------------------
+void testResynthesisOwnTremolo() {
+  section("Resynthesis: a partial's own steady tremolo");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h) {
+    p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+    p.osc[(size_t)h].sustain = 1.0f;
+  }
+
+  auto &o = p.osc[2];
+  o.amShape = LfoShape::Sine;
+  o.amRateHz = 0.8f;
+  o.amDepth = 0.9f;
+
+  const auto r = resynthesis::analyse(renderNote(p, 57, sr, 4.0, 4.4), sr);
+  check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+  check(exactly(r.tremoloDepth, 0.0f), "the note has no tremolo of its own");
+
+  for (const int h : {0, 1, 3, 4})
+    check(exactly(r.partials[(size_t)h].tremoloDepth, 0.0f),
+          channelName(h) + " holds steady (" +
+              std::to_string(r.partials[(size_t)h].tremoloDepth) + ")");
+
+  const auto &c = r.partials[2];
+  const double top =
+      decibels(c.level * c.sustain / r.partials[0].level) - decibels(1.0 / 3.0);
+  check(within(c.tremoloHz, 0.8, 0.1) && within(c.tremoloDepth, 0.9, 0.12),
+        "partial 3 swells as it was made (" + std::to_string(c.tremoloDepth) +
+            " deep at " + std::to_string(c.tremoloHz) + " Hz)");
+  check(std::abs(top) < 2.0, "partial 3 holds at the top of its swing (" +
+                                 std::to_string(top) + " dB)");
+
+  auto again = resynthesisBase();
+  resynthesis::applyTo(r, again);
+  check(again.osc[2].amShape == LfoShape::Sine &&
+            exactly(again.osc[2].amDepth, c.tremoloDepth) &&
+            exactly(again.osc[2].amRateHz, c.tremoloHz) &&
+            exactly(again.osc[0].amDepth, 0.0f),
+        "applyTo sets the sine tremolo on the partial that swells");
 }
 
 // -----------------------------------------------------------------------------
@@ -17718,6 +17768,7 @@ int main() {
   testResynthesisEnsembleRise();
   testResynthesisFlutter();
   testResynthesisChorus();
+  testResynthesisOwnTremolo();
   benchmark();
   benchmarkLofi();
 

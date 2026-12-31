@@ -195,6 +195,16 @@ constexpr double kLeastVibratoCents = 3.0;
 constexpr double kLeastTremoloDb = 0.5;
 constexpr double kLeastWobbleShare = 0.5;
 
+/// A partial's own steady tremolo, as two reeds or voices a little apart
+/// beating or a sweep through one partial make it: read from its own
+/// amplitude from the end of its attack, every frame however deep it dips,
+/// about a straight line, from kSlowestSwellHz, and set when it swings
+/// kLeastSwellShare of its mean each way and explains kLeastWobbleShare. In
+/// amplitude, since the tremolo is a sine there, and a dip that nearly
+/// cancels is a sharp notch in decibels that no sine fits.
+constexpr double kSlowestSwellHz = 0.5;
+constexpr double kLeastSwellShare = 0.25;
+
 /// How often the pitch is read, and how many times, from the loudest point.
 constexpr double kPitchStepSeconds = 0.1;
 constexpr int kPitchReadings = 20;
@@ -2843,6 +2853,19 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
   c.level = (float)fader;
 }
 
+/// A steady wobble found in a reading: y = amplitude * cos(2 pi hz t + phase),
+/// t in seconds into the recording.
+struct Wave {
+  double hz = 0.0, amplitude = 0.0, phase = 0.0;
+  /// The share of what is left once the trend is taken out that the wave
+  /// explains, 0 to 1.
+  double explains = 0.0;
+};
+
+Wave findWave(const std::vector<double> &seconds, const std::vector<double> &y,
+              double from, double to, int trendOrder,
+              double slowestHz = kSlowestWobbleHz);
+
 /// How the pitch and loudness of a note move, read on the way through
 /// analyseOnce for the vibrato and tremolo. Times are seconds into the
 /// recording as given, one reading every kMotionStride frames.
@@ -3874,6 +3897,55 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
       }
     }
 
+    // A partial that swells and dips steadily on its own, as a slow beat
+    // between two of its voices or a sweep through it alone makes it, takes
+    // its own sine tremolo in place of the flutter. Every frame counts,
+    // however deep it dips, and its level is held at the top of the swing,
+    // which is where the tremolo starts and returns to.
+    for (int h = 0; h < kNumHarmonics; ++h) {
+      if (!heard[(size_t)h])
+        continue;
+
+      const auto &env = envelopes[(size_t)h];
+      std::vector<double> t, y;
+      double mean = 0.0;
+
+      for (size_t f = 0; f < env.size(); f += (size_t)kMotionStride) {
+        const double at = (double)f * hopSeconds;
+
+        if (at >= heldFrom[(size_t)h] && at <= heldTo) {
+          t.push_back(at);
+          y.push_back(env[f]);
+          mean += env[f];
+        }
+      }
+
+      if (t.size() < 2 || mean <= 0.0)
+        continue;
+
+      mean /= (double)t.size();
+      const auto wave = findWave(t, y, t.front(), t.back(), 1, kSlowestSwellHz);
+
+      // At the slowest rate it is a curve the line leaves, not a swell.
+      const double slowest =
+          std::max(kSlowestSwellHz, 2.0 / (t.back() - t.front()));
+
+      if (wave.amplitude < kLeastSwellShare * mean ||
+          wave.explains < kLeastWobbleShare || wave.hz < 1.02 * slowest)
+        continue;
+
+      // The tremolo takes the level from the top of the swing down to the
+      // bottom.
+      const double swing = std::min(wave.amplitude, mean);
+      const double top = mean + swing;
+      auto &c = result.partials[(size_t)h];
+      c.tremoloHz = (float)wave.hz;
+      c.tremoloDepth = (float)(2.0 * swing / top);
+      c.flutter = 0.0f;
+      c.sustain = (float)std::clamp(
+          top / std::max(measured[(size_t)h].level, 1.0e-12), 0.0, 1.0);
+    }
+
     // And each partial's own pitch, apart from the mean of the partials as
     // the wander is, but smoothed as little as the level: the voices of a
     // chorus or an ensemble add up differently on each partial, so each
@@ -3988,20 +4060,11 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   return result;
 }
 
-/// A steady wobble found in a reading: y = amplitude * cos(2 pi hz t + phase),
-/// t in seconds into the recording.
-struct Wave {
-  double hz = 0.0, amplitude = 0.0, phase = 0.0;
-  /// The share of what is left once the trend is taken out that the wave
-  /// explains, 0 to 1.
-  double explains = 0.0;
-};
-
 /// The wave that best explains a reading over the held part, once a trend of
-/// the given order is taken out, searched from kSlowestWobbleHz to
+/// the given order is taken out, searched from `slowestHz` to
 /// kFastestWobbleHz and no slower than two cycles across what is held.
 Wave findWave(const std::vector<double> &seconds, const std::vector<double> &y,
-              double from, double to, int trendOrder) {
+              double from, double to, int trendOrder, double slowestHz) {
   std::vector<double> t, v;
 
   for (size_t i = 0; i < seconds.size(); ++i)
@@ -4110,7 +4173,7 @@ Wave findWave(const std::vector<double> &seconds, const std::vector<double> &y,
     return w;
   };
 
-  const double slowest = std::max(kSlowestWobbleHz, 2.0 / (to - from));
+  const double slowest = std::max(slowestHz, 2.0 / (to - from));
 
   for (double hz = slowest; hz <= kFastestWobbleHz; hz += 0.02) {
     const auto w = fitAt(hz);
@@ -4298,8 +4361,10 @@ Result analyse(const std::vector<float> &input, double sampleRate,
   // The tremolo and the partials' own level movement share the tremolo,
   // and the steady tremolo comes first.
   if (hasTremolo)
-    for (auto &c : result.partials)
+    for (auto &c : result.partials) {
       c.flutter = 0.0f;
+      c.tremoloDepth = 0.0f;
+    }
 
   // The tremolo takes away from the fader: full at the top of its swing and
   // 1 - depth at the bottom, which is twice its swing in decibels below.
@@ -4365,6 +4430,10 @@ void applyTo(const Result &result, SynthParams &p) {
     if (result.tremoloDepth > 0.0f) {
       o.amRateHz = result.tremoloHz;
       o.amDepth = result.tremoloDepth;
+    } else if (c.tremoloDepth > 0.0f) {
+      o.amShape = LfoShape::Sine;
+      o.amRateHz = c.tremoloHz;
+      o.amDepth = c.tremoloDepth;
     } else if (c.flutter > 0.0f) {
       o.amShape = LfoShape::Random;
       o.amRateHz = c.flutterHz;
