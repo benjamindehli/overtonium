@@ -17532,6 +17532,52 @@ void testResynthesisShortStrike() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis makes a key's noise that holds for a while at the strike and
+// then stops a burst that arrives at once and lasts as long, not one that
+// swells all through it and is cut off.
+// -----------------------------------------------------------------------------
+void testResynthesisHeldStrike() {
+  section("Resynthesis: a key's noise that holds and stops at the strike");
+
+  // Partials rising over 0.3 s, under 20 ms of noise whose last 2 ms are
+  // louder, so its loudest point is at its end.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 330.0, held = 0.02;
+  std::vector<float> x((size_t)(2.0 * sr));
+  std::array<double, 8> phases{};
+  uint32_t seed = 12345u;
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr - start;
+    const double on = std::clamp(t / 0.3, 0.0, 1.0);
+    double sum = 0.0;
+
+    for (size_t k = 0; k < phases.size(); ++k) {
+      phases[k] += twoPi * f0 * (double)(k + 1) / sr;
+      sum += 0.3 / (double)(k + 1) * on * std::sin(phases[k]);
+    }
+
+    seed = seed * 1664525u + 1013904223u;
+
+    if (t >= 0.0 && t < held)
+      sum += 0.1 * (t > held - 0.002 ? 1.4 : 1.0) *
+             ((double)(seed >> 8) / 8388608.0 - 1.0);
+
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+  check(r.noise.level > 0.0f && r.noise.delay <= 0.005f &&
+            r.noise.attack <= 0.005f && r.noise.decay >= 0.015f,
+        "the burst arrives at once and lasts (delay " +
+            std::to_string(r.noise.delay * 1000.0f) + " ms, attack " +
+            std::to_string(r.noise.attack * 1000.0f) + " ms, decay " +
+            std::to_string(r.noise.decay * 1000.0f) + " ms)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a partial that swells and dips steadily on its own, as two
 // reeds a little apart beat, back as that partial's own sine tremolo, at the
 // top of its swing, and leaves the steady ones steady.
@@ -18064,6 +18110,7 @@ int main() {
   testResynthesisRoot();
   testResynthesisStrikeClick();
   testResynthesisShortStrike();
+  testResynthesisHeldStrike();
   benchmark();
   benchmarkLofi();
 

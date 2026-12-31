@@ -2841,9 +2841,37 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
   // rise, its power is what stands over what holds through the rest of the
   // fall, and its length is what is left once the half period the average
   // spreads it by is taken off, as for the rise.
+  //
+  // One that rises for longer than it falls holds and then stops, as a key
+  // going down does for a few tens of milliseconds, and its loudest point is
+  // wherever on it a ripple happens to be highest. It counts from where it
+  // first comes within 3 dB of that after the onset, however far its ripples
+  // dip on the way, and lasts to where it stops, or else the channel swells
+  // all through it and is cut off at its end.
   const auto trimStrike = [&](Burst &b, const std::vector<double> &over) {
     if (b.at < 0)
       return;
+
+    if (b.rise > b.fall) {
+      const int end = b.at + b.fall;
+      int arrival = b.at;
+
+      for (int i = std::max(0, noteStart - reach); i < b.at; ++i)
+        if (over[(size_t)i] >= 0.5 * b.power) {
+          arrival = i;
+          break;
+        }
+
+      int j = arrival;
+
+      while (j > 0 && over[(size_t)j - 1] > 0.01 * b.power)
+        --j;
+
+      b.rise = arrival - j;
+      b.fall = std::max(0, end - arrival - period / 2);
+      b.at = arrival;
+      return;
+    }
 
     if (b.fall > b.rise) {
       std::vector<double> held(over.begin() + std::min(n, b.at + b.rise),
