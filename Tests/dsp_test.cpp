@@ -17487,6 +17487,51 @@ void testResynthesisStrikeClick() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis makes a strike's click a burst as short as the click, and
+// leaves a tone over the highest channel, which no channel plays, out of it.
+// -----------------------------------------------------------------------------
+void testResynthesisShortStrike() {
+  section("Resynthesis: a click at the strike over a tone no channel plays");
+
+  // A bar, as in testResynthesisRoot, struck with a click a millisecond
+  // long, and with a tone at 8.65 times the pitch gone within a tenth of a
+  // second, past the 32nd partial of a series on partial 4.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 880.0;
+  constexpr std::array<double, 5> ratios{1.0, 2.75, 4.5, 5.25, 8.65};
+  constexpr std::array<double, 5> amps{0.3, 0.2, 0.05, 0.1, 0.1};
+  constexpr std::array<double, 5> dbPerSecond{25.0, 80.0, 30.0, 400.0, 300.0};
+  std::vector<float> x((size_t)(2.0 * sr));
+  std::array<double, 5> phases{};
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr - start;
+    const double on = std::clamp(t / 0.001, 0.0, 1.0);
+    double sum = 0.0;
+
+    for (size_t k = 0; k < ratios.size(); ++k) {
+      phases[k] += twoPi * f0 * ratios[k] / sr;
+      sum += amps[k] * on *
+             std::pow(10.0, -dbPerSecond[k] * std::max(0.0, t) / 20.0) *
+             std::sin(phases[k]);
+    }
+
+    if (t >= 0.0 && t < 0.001)
+      sum += 0.5 * std::sin(twoPi * t / 0.001);
+
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  check(r.outcome == resynthesis::Outcome::Made && r.rootPartial == 4,
+        "it makes settings on partial 4");
+  check(r.noise.level > 0.0f && r.noise.decay <= 0.006f,
+        "the burst is as short as the click (decay " +
+            std::to_string(r.noise.decay * 1000.0f) + " ms)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a partial that swells and dips steadily on its own, as two
 // reeds a little apart beat, back as that partial's own sine tremolo, at the
 // top of its swing, and leaves the steady ones steady.
@@ -18018,6 +18063,7 @@ int main() {
   testResynthesisSpikeOverRing();
   testResynthesisRoot();
   testResynthesisStrikeClick();
+  testResynthesisShortStrike();
   benchmark();
   benchmarkLofi();
 

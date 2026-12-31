@@ -165,6 +165,10 @@ constexpr double kMostClickOverOnset = 10.0;
 /// a room, not a key. See readBursts.
 constexpr double kLongestBurstSeconds = 0.15;
 
+/// The least share of a strike's burst kept once what holds after it is
+/// taken off. See readBursts.
+constexpr double kLeastStrikeShare = 0.1;
+
 /// How far past a window's length after an envelope first comes near its
 /// held level the top of its rise is looked for, in seconds. See measure.
 constexpr double kRiseSearchSeconds = 0.05;
@@ -2830,6 +2834,35 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
             click.at >= 0 ? leastClick : least))
     thump = Burst{};
 
+  // The period's average spreads a strike's click as far after its peak as
+  // before it, so what lasts longer after it than it took to rise is
+  // something else, such as the tones of a struck bar that no channel
+  // plays, which a noise would only stand in for. The burst falls in its
+  // rise, its power is what stands over what holds through the rest of the
+  // fall, and its length is what is left once the half period the average
+  // spreads it by is taken off, as for the rise.
+  const auto trimStrike = [&](Burst &b, const std::vector<double> &over) {
+    if (b.at < 0)
+      return;
+
+    if (b.fall > b.rise) {
+      std::vector<double> held(over.begin() + std::min(n, b.at + b.rise),
+                               over.begin() + std::min(n, b.at + b.fall));
+
+      if (!held.empty()) {
+        const auto middle = held.begin() + (long)held.size() / 2;
+        std::nth_element(held.begin(), middle, held.end());
+        b.power = std::max(b.power - *middle, kLeastStrikeShare * b.power);
+      }
+
+      b.fall = b.rise;
+    }
+
+    b.fall = std::max(0, b.fall - period / 2);
+  };
+
+  trimStrike(thump, excess);
+
   // A key's knock or click at the onset is mostly above the partials, where
   // they rise with it and hide it in the whole band. Above the highest
   // partial within 40 dB of the loudest, it stands alone. It is taken down
@@ -2900,6 +2933,8 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
           4 * (thump.rise + thump.fall) >= period &&
           thump.fall <= (int)std::lround(kLongestBurstSeconds * sampleRate)))
       thump = Burst{};
+
+    trimStrike(thump, high);
   }
 
   if (thump.at < 0 && click.at < 0)
