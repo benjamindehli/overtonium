@@ -16772,6 +16772,34 @@ void testResynthesisCharacter() {
   }
 }
 
+// A bright note of 64 harmonics with nothing between them, as a stylophone
+// is, may take a character for what 32 partials cannot reach, but not Motor,
+// which sounds between the harmonics where this note is silent.
+void testResynthesisCleanGaps() {
+  section("Resynthesis: a character that sounds between the harmonics");
+
+  constexpr double sr = 48000.0, twoPi = 6.283185307179586, f0 = 261.63;
+  std::vector<float> x((size_t)(1.5 * sr));
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr;
+    const double envelope = std::clamp(t / 0.01, 0.0, 1.0) *
+                            (t < 1.2 ? 1.0 : std::exp(-(t - 1.2) * 60.0));
+    double sum = 0.0;
+
+    for (int h = 1; h <= 64; ++h)
+      sum += std::sin(twoPi * f0 * h * t) / h;
+
+    x[i] = (float)(0.15 * envelope * sum);
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  check(r.outcome == resynthesis::Outcome::Made &&
+            r.character != Character::Motor,
+        std::string("a clean bright series is not read as Motor (read as ") +
+            characterName(r.character) + ")");
+}
+
 // A held note whose key goes up with a click louder than the note, as a
 // damper or a key does, read from a real recording's shape: the pitch comes
 // from the note, not from the click, and the click is not taken for noise.
@@ -17524,6 +17552,7 @@ int main() {
   testResynthesisRefusals();
   testResynthesisRendersBack();
   testResynthesisCharacter();
+  testResynthesisCleanGaps();
   testResynthesisReleaseClick();
   testResynthesisMovingPartial();
   testResynthesisVibratoTremolo();

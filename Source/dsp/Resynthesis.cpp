@@ -1590,10 +1590,14 @@ constexpr double kCharacterShare = 0.8;
 /// The power in each harmonic's slot, from halfway down to the one below to
 /// halfway up to the one above, where the stiff-string law puts them. A slot
 /// holds the partial and the noise around it, so the comparison sees both.
+///
+/// @param gaps  when given, also the power in the outer half of each slot,
+///              more than a quarter of the way to the next harmonic, which
+///              holds what sounds between the harmonics and not the partial
 std::vector<double> slotPowers(const std::vector<float> &x, int from,
                                int length, double sampleRate,
                                double fundamentalHz, double stretchCents,
-                               int count) {
+                               int count, std::vector<double> *gaps = nullptr) {
   size_t size = 1;
 
   while (size < (size_t)length * 2)
@@ -1624,13 +1628,23 @@ std::vector<double> slotPowers(const std::vector<float> &x, int from,
 
   std::vector<double> power((size_t)count, 0.0);
 
+  if (gaps != nullptr)
+    gaps->assign((size_t)count, 0.0);
+
   for (int k = 1; k <= count; ++k) {
     const double lo = k == 1 ? 0.5 * place(1) : 0.5 * (place(k - 1) + place(k));
     const double hi = 0.5 * (place(k) + place(k + 1));
+    const double at = place(k);
 
     for (auto b = (size_t)std::ceil(lo / binHz);
-         b < size / 2 && (double)b * binHz < hi; ++b)
+         b < size / 2 && (double)b * binHz < hi; ++b) {
+      const double f = (double)b * binHz;
       power[(size_t)k - 1] += std::norm(spectrum[b]);
+
+      if (gaps != nullptr &&
+          (f < at - 0.5 * (at - lo) || f > at + 0.5 * (hi - at)))
+        (*gaps)[(size_t)k - 1] += std::norm(spectrum[b]);
+    }
   }
 
   return power;
@@ -1817,14 +1831,20 @@ double gapPower(const std::vector<float> &x, int from, int length,
 
 /// What a character's render of the result comes to against the recording.
 struct Match {
-  double mismatch = 0.0; ///< mean squared dB over the slots
+  /// Mean squared dB over the slots, and over what the render puts between
+  /// the harmonics beyond the recording.
+  double mismatch = 0.0;
   std::array<float, kNumHarmonics> levels{};
 };
 
 /// Renders the result on one character, refitting the 32 levels to the
-/// recording's slots, and scores the last render over every slot.
+/// recording's slots, and scores the last render over every slot. A
+/// character that sounds between the harmonics where the recording is
+/// quieter, as Motor's thirds and the hiss of some do, is marked down by
+/// how much louder it is there.
 Match matchOn(Character character, const Result &result,
-              const std::vector<double> &wanted, int from, int length,
+              const std::vector<double> &wanted,
+              const std::vector<double> &wantedGaps, int from, int length,
               int noteStart, double sampleRate, int refits = kRefits) {
   SynthParams p;
   applyTo(result, p);
@@ -1848,9 +1868,10 @@ Match matchOn(Character character, const Result &result,
   for (int pass = 0; pass <= refits; ++pass) {
     const auto y = renderNote(p, sampleRate, result.fundamentalHz,
                               offset + length, keyOff);
+    std::vector<double> gotGaps;
     const auto got =
         slotPowers(y, offset, length, sampleRate, result.fundamentalHz,
-                   result.stretchCents, count);
+                   result.stretchCents, count, &gotGaps);
 
     // The render's level against the recording's, from the channels that
     // are on.
@@ -1869,7 +1890,9 @@ Match matchOn(Character character, const Result &result,
 
       for (int k = 0; k < count; ++k) {
         const double d = asDb(wanted[(size_t)k]) - asDb(got[(size_t)k] * gain);
-        sum += d * d;
+        const double over = std::max(0.0, asDb(gotGaps[(size_t)k] * gain) -
+                                              asDb(wantedGaps[(size_t)k]));
+        sum += d * d + over * over;
       }
 
       match.mismatch = sum / (double)count;
@@ -1909,18 +1932,19 @@ void chooseCharacter(Result &result, const std::vector<float> &x, int from,
   // Held for the whole search, so each render does not build them again.
   const auto tables = CharacterTables::shared();
 
+  std::vector<double> wantedGaps;
   const auto wanted =
       slotPowers(x, from, length, sampleRate, result.fundamentalHz,
-                 result.stretchCents, count);
+                 result.stretchCents, count, &wantedGaps);
 
-  const auto pure = matchOn(Character::Pure, result, wanted, from, length,
-                            noteStart, sampleRate);
+  const auto pure = matchOn(Character::Pure, result, wanted, wantedGaps, from,
+                            length, noteStart, sampleRate);
   Character best = Character::Pure;
   Match bestMatch = pure;
 
   for (int c = 1; c < (int)Character::NumCharacters; ++c) {
-    const auto match = matchOn((Character)c, result, wanted, from, length,
-                               noteStart, sampleRate);
+    const auto match = matchOn((Character)c, result, wanted, wantedGaps, from,
+                               length, noteStart, sampleRate);
 
     if (match.mismatch < bestMatch.mismatch) {
       best = (Character)c;
@@ -1935,11 +1959,12 @@ void chooseCharacter(Result &result, const std::vector<float> &x, int from,
 
   // The levels kept come from a longer refit, on Pure as well, so the two
   // are compared alike.
-  const auto pureLevels = matchOn(Character::Pure, result, wanted, from, length,
-                                  noteStart, sampleRate, kFinalRefits)
-                              .levels;
-  bestMatch = matchOn(best, result, wanted, from, length, noteStart, sampleRate,
-                      kFinalRefits);
+  const auto pureLevels =
+      matchOn(Character::Pure, result, wanted, wantedGaps, from, length,
+              noteStart, sampleRate, kFinalRefits)
+          .levels;
+  bestMatch = matchOn(best, result, wanted, wantedGaps, from, length, noteStart,
+                      sampleRate, kFinalRefits);
 
   // What the character adds to each harmonic, as Pure's refit against its
   // own, applied to the levels the envelopes gave, so only the character's
