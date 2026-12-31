@@ -472,21 +472,25 @@ constexpr double kRingWholeSustainDb = -40.0;
 constexpr double kLeastClickSpikeDb = 12.0;
 
 /// The partials the note's own pitch may sit on, lowest first, how long after
-/// the onset is read to choose, how close to a channel a tone counts as
-/// caught, the least power missed, under all the tones', that a higher root
+/// the onset the strike's spectrum reads, how close to a channel a tone counts
+/// as caught, the least power missed, under all the tones', that a higher root
 /// is tried for, and how far under that it must bring the miss, how far
 /// under the loudest a tone still counts, how near, as a share of the pitch,
 /// a louder bin keeps a bin from being a tone, and how far under the lowest
 /// channel of the highest root, as a share of it, tones are looked for. See
 /// chooseRoot.
 constexpr std::array<int, 3> kRoots{1, 2, 4};
-constexpr double kRootSeconds = 0.3;
+constexpr double kStrikeSeconds = 0.3;
 constexpr double kCaughtCents = 30.0;
 constexpr double kRootAudibleMissDb = -20.0;
 constexpr double kRootGainDb = 10.0;
 constexpr double kLowestToneShare = 0.75;
 constexpr double kRootQuietestDb = -40.0;
 constexpr double kPeakNeighbourhood = 0.1;
+
+/// How far under the strike's loudest a partial the steady part did not show
+/// is still taken from the strike. See findAtStrike.
+constexpr double kStrikeQuietestDb = -40.0;
 
 /// How far a partial's own energy must stand over what the others leak into
 /// its window. See dropLeaked.
@@ -3073,6 +3077,55 @@ struct Motion {
   double heldFrom = 0.0, heldTo = 0.0;
 };
 
+/// The peak within `reach` of `expected` in a spectrum, when there is one: the
+/// highest bin there, away from either end of the range, where it would be
+/// the slope of a neighbour, and standing kProminenceDb over the median
+/// within `around` of it, or else it is noise. Its frequency is read between
+/// bins.
+bool peakNear(const std::vector<double> &magnitude, double binHz,
+              double expected, double reach, double around, double &hz,
+              double &strength) {
+  const auto lo = (size_t)std::max(1.0, (expected - reach) / binHz);
+  const auto hi =
+      std::min(magnitude.size() - 2, (size_t)((expected + reach) / binHz));
+
+  if (magnitude.size() < 4 || hi <= lo + 2)
+    return false;
+
+  size_t at = lo;
+
+  for (size_t k = lo; k <= hi; ++k)
+    if (magnitude[k] > magnitude[at])
+      at = k;
+
+  if (at == lo || at == hi || magnitude[at] <= 0.0)
+    return false;
+
+  const auto aroundLo = (size_t)std::max(1.0, (expected - around) / binHz);
+  const auto aroundHi =
+      std::min(magnitude.size() - 1, (size_t)((expected + around) / binHz));
+  std::vector<double> near(magnitude.begin() + (long)aroundLo,
+                           magnitude.begin() + (long)aroundHi + 1);
+  std::nth_element(near.begin(), near.begin() + (long)near.size() / 2,
+                   near.end());
+
+  if (toDb(magnitude[at] / std::max(1.0e-300, near[near.size() / 2])) <
+      kProminenceDb)
+    return false;
+
+  const double a = std::log(std::max(1.0e-300, magnitude[at - 1]));
+  const double b = std::log(magnitude[at]);
+  const double c = std::log(std::max(1.0e-300, magnitude[at + 1]));
+  const double denominator = a - 2.0 * b + c;
+  const double offset = std::abs(denominator) > 1.0e-12
+                            ? std::clamp(0.5 * (a - c) / denominator, -0.5, 0.5)
+                            : 0.0;
+
+  hz = ((double)at + offset) * binHz;
+  strength = magnitude[at];
+  return true;
+}
+
 /// The partials found in a spectrum, peak by peak from `root` up, each looked
 /// for where the series so far puts it, and the series fitted through them.
 struct SeriesSearch {
@@ -3104,47 +3157,11 @@ SeriesSearch searchSeries(const std::vector<double> &magnitude, double binHz,
     if (expected >= topHz || h < root)
       continue;
 
-    const double reach = 0.25 * series.fundamentalHz;
-    const auto lo = (size_t)std::max(1.0, (expected - reach) / binHz);
-    const auto hi =
-        std::min(magnitude.size() - 2, (size_t)((expected + reach) / binHz));
+    double hz = 0.0, strength = 0.0;
 
-    if (hi <= lo + 2)
+    if (!peakNear(magnitude, binHz, expected, 0.25 * series.fundamentalHz,
+                  0.25 * series.fundamentalHz, hz, strength))
       continue;
-
-    size_t at = lo;
-
-    for (size_t k = lo; k <= hi; ++k)
-      if (magnitude[k] > magnitude[at])
-        at = k;
-
-    // A peak at either end of the range is the slope of a neighbour.
-    if (at == lo || at == hi || magnitude[at] <= 0.0)
-      continue;
-
-    // And one that hardly stands above the median around it is noise.
-    {
-      std::vector<double> around(magnitude.begin() + (long)lo,
-                                 magnitude.begin() + (long)hi + 1);
-      std::nth_element(around.begin(), around.begin() + (long)around.size() / 2,
-                       around.end());
-
-      if (toDb(magnitude[at] / std::max(1.0e-300, around[around.size() / 2])) <
-          kProminenceDb)
-        continue;
-    }
-
-    const double a = std::log(std::max(1.0e-300, magnitude[at - 1]));
-    const double b = std::log(magnitude[at]);
-    const double c = std::log(std::max(1.0e-300, magnitude[at + 1]));
-    const double denominator = a - 2.0 * b + c;
-    const double offset =
-        std::abs(denominator) > 1.0e-12
-            ? std::clamp(0.5 * (a - c) / denominator, -0.5, 0.5)
-            : 0.0;
-
-    const double hz = ((double)at + offset) * binHz;
-    const double strength = magnitude[at];
 
     strongest = std::max(strongest, strength);
 
@@ -3242,24 +3259,53 @@ magnitudes(const float *x, const std::vector<double> &window, size_t &size) {
   return magnitude;
 }
 
-/// Which partial the note's own pitch sits on, one of kRoots. A struck bar or
-/// bell has tones between the harmonics, which no channel plays where they
-/// are, so with the pitch on a higher partial the channels sit closer and
-/// catch them, the ones under it left to the thump. Read from the first
-/// kRootSeconds after the onset, through the falling half of a Hann window,
-/// since such tones are loudest at the strike: the peaks within 40 dB of the
-/// loudest, up to as high as the highest root reaches, count as caught when
-/// a channel of the series searched from that root sits within
-/// kCaughtCents. A higher root is taken when the root before it misses
-/// kRootAudibleMissDb or more of their power and the higher one misses at
-/// least kRootGainDb less.
-int chooseRoot(const std::vector<float> &x, int onset, double sampleRate,
-               double pitchHz, double topHz) {
+/// Looks again in the spectrum of the strike for each partial from `root` up
+/// the steady part did not show, where the series puts it, and takes it when
+/// a peak stands there within kStrikeQuietestDb of the strike's loudest. A
+/// struck bar's tone that lands on a channel may be gone before the steady
+/// part starts. Such a tone's skirts are wide, so it is judged against the
+/// median over a whole spacing either side. The series stays as the steady
+/// part placed it.
+void findAtStrike(const std::vector<double> &strike, double binHz, double topHz,
+                  int root, SeriesSearch &search) {
+  if (strike.empty() || search.peaks.empty())
+    return;
+
+  const double loudest = *std::max_element(strike.begin(), strike.end());
+  const double b = stiffnessFor(search.series.stretchCents);
+  const double f = search.series.fundamentalHz;
+
+  for (int h = root; h <= kNumHarmonics; ++h) {
+    if (search.found[(size_t)h - 1])
+      continue;
+
+    const double nh = (double)h;
+    const double expected =
+        nh * f * std::sqrt(std::max(1.0e-9, 1.0 + b * nh * nh));
+    double hz = 0.0, strength = 0.0;
+
+    if (expected >= topHz ||
+        !peakNear(strike, binHz, expected, 0.25 * f, f, hz, strength) ||
+        strength < loudest * std::pow(10.0, kStrikeQuietestDb / 20.0))
+      continue;
+
+    search.peaks.push_back({h, hz, strength});
+    search.partialHz[(size_t)h - 1] = hz;
+    search.found[(size_t)h - 1] = true;
+  }
+}
+
+/// The spectrum of the strike: the first kStrikeSeconds after the onset,
+/// through the falling half of a Hann window, since what a strike sets
+/// ringing is loudest at once and may be gone in a tenth of a second. Empty
+/// when the recording is too short.
+std::vector<double> strikeSpectrum(const std::vector<float> &x, int onset,
+                                   double sampleRate, double &binHz) {
   const int length = std::min((int)x.size() - onset,
-                              (int)std::lround(kRootSeconds * sampleRate));
+                              (int)std::lround(kStrikeSeconds * sampleRate));
 
   if (length < 64)
-    return 1;
+    return {};
 
   std::vector<double> window((size_t)length);
 
@@ -3267,8 +3313,27 @@ int chooseRoot(const std::vector<float> &x, int onset, double sampleRate,
     window[(size_t)i] = 0.5 + 0.5 * std::cos(kPi * (double)i / (double)length);
 
   size_t size = 0;
-  const auto magnitude = magnitudes(x.data() + onset, window, size);
-  const double binHz = sampleRate / (double)size;
+  auto magnitude = magnitudes(x.data() + onset, window, size);
+  binHz = sampleRate / (double)size;
+  return magnitude;
+}
+
+/// Which partial the note's own pitch sits on, one of kRoots. A struck bar or
+/// bell has tones between the harmonics, which no channel plays where they
+/// are, so with the pitch on a higher partial the channels sit closer and
+/// catch them, the ones under it left to the thump. Read from the spectrum
+/// of the strike, since such tones are loudest there: the peaks within 40 dB
+/// of the
+/// loudest, up to as high as the highest root reaches, count as caught when
+/// a channel of the series searched from that root sits within
+/// kCaughtCents. A higher root is taken when the root before it misses
+/// kRootAudibleMissDb or more of their power and the higher one misses at
+/// least kRootGainDb less.
+int chooseRoot(const std::vector<double> &magnitude, double binHz,
+               double pitchHz, double topHz) {
+  if (magnitude.empty())
+    return 1;
+
   const double reachHz =
       std::min(topHz, pitchHz * (double)kNumHarmonics / (double)kRoots.back());
   const auto neighbourhood =
@@ -3531,11 +3596,14 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     magnitude[k] = std::abs(spectrum[k]);
 
   const double topHz = 0.45 * sampleRate;
-  const int root = chooseRoot(x, (int)std::lround(onsetSeconds * sampleRate),
-                              sampleRate, guess, topHz);
+  double strikeBinHz = 1.0;
+  const auto strike = strikeSpectrum(
+      x, (int)std::lround(onsetSeconds * sampleRate), sampleRate, strikeBinHz);
+  const int root = chooseRoot(strike, strikeBinHz, guess, topHz);
   result.rootPartial = root;
   auto seriesFound =
       searchSeries(magnitude, binHz, topHz, guess / (double)root, root);
+  findAtStrike(strike, strikeBinHz, topHz, root, seriesFound);
   auto &peaks = seriesFound.peaks;
   auto &partialHz = seriesFound.partialHz;
   auto &found = seriesFound.found;

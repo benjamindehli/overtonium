@@ -17373,27 +17373,27 @@ void testResynthesisRoot() {
   section("Resynthesis: a bar's tones between the harmonics");
 
   // The pitch, and tones at 2.75 and 4.5 times it, each falling at its own
-  // rate, as a glockenspiel bar's are, or the pitch with its 3rd and 5th
-  // harmonics.
+  // rate, as a glockenspiel bar's are, and one at 5.25 times gone within a
+  // tenth of a second, or the pitch with its 3rd, 5th and 7th harmonics.
   constexpr double sr = 48000.0;
   constexpr double twoPi = 6.283185307179586;
   constexpr double start = 0.05, f0 = 880.0;
 
   for (const bool bar : {true, false}) {
-    const std::array<double, 3> ratios =
-        bar ? std::array<double, 3>{1.0, 2.75, 4.5}
-            : std::array<double, 3>{1.0, 3.0, 5.0};
-    const std::array<double, 3> amps{0.3, 0.2, 0.05};
-    const std::array<double, 3> dbPerSecond{25.0, 80.0, 30.0};
+    const std::array<double, 4> ratios =
+        bar ? std::array<double, 4>{1.0, 2.75, 4.5, 5.25}
+            : std::array<double, 4>{1.0, 3.0, 5.0, 7.0};
+    const std::array<double, 4> amps{0.3, 0.2, 0.05, 0.1};
+    const std::array<double, 4> dbPerSecond{25.0, 80.0, 30.0, 400.0};
     std::vector<float> x((size_t)(2.0 * sr));
-    std::array<double, 3> phases{};
+    std::array<double, 4> phases{};
 
     for (size_t i = 0; i < x.size(); ++i) {
       const double t = (double)i / sr - start;
       const double on = std::clamp(t / 0.001, 0.0, 1.0);
       double sum = 0.0;
 
-      for (size_t k = 0; k < 3; ++k) {
+      for (size_t k = 0; k < ratios.size(); ++k) {
         phases[k] += twoPi * f0 * ratios[k] / sr;
         sum += amps[k] * on *
                std::pow(10.0, -dbPerSecond[k] * std::max(0.0, t) / 20.0) *
@@ -17429,6 +17429,11 @@ void testResynthesisRoot() {
           "partials 11 and 18 carry the tones at 2.75 and 4.5 times (" +
               std::to_string(relative(11)) + " and " +
               std::to_string(relative(18)) + " dB)");
+
+    check(r.partials[20].level > 0.0f &&
+              within(relative(21), 20.0 * std::log10(0.1 / 0.3), 4.0),
+          "partial 21 carries the tone gone within a tenth of a second (" +
+              std::to_string(relative(21)) + " dB)");
 
     bool quiet = true;
 
