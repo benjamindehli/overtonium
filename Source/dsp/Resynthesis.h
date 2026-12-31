@@ -33,6 +33,11 @@ struct Channel {
   /// tremolo shape, in place of the flutter. Zero depth when it has none.
   float tremoloHz = 4.0f;
   float tremoloDepth = 0.0f;
+  /// A decay that falls slowly at first and then faster, as a level faded
+  /// out in a straight line does, when the tremolo is free: the seconds over
+  /// which half a turn of a full-depth sine tremolo fades it out on top of
+  /// the decay. Zero when the decay alone fits.
+  float fadeSeconds = 0.0f;
   float flutterHz = 4.0f;
   float flutter = 0.0f;
   /// How its pitch moves on its own, as the voices of a chorus add up to

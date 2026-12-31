@@ -19341,6 +19341,19 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
               near(oscParamId(amDepthSuffix, 1), 0.8f),
           "a partial's own steady tremolo reaches it as the sine tremolo");
 
+    // A decay that falls in a curve takes half a turn of a slow sine at full
+    // depth.
+    auto fading = result;
+    fading.partials[1].fadeSeconds = 2.5f;
+    ovt::presets::fromRecording(p.apvts, fading);
+    ovt::resynthesis::applyTo(fading, engine);
+
+    check(engine.osc[1].amShape == ovt::LfoShape::Sine &&
+              near(oscParamId(amShapeSuffix, 1), 0.0f) &&
+              near(oscParamId(amRateSuffix, 1), 0.2f) &&
+              near(oscParamId(amDepthSuffix, 1), 1.0f),
+          "a curved decay reaches the channel as a slow sine at full depth");
+
     // A partial's own pitch movement takes its Random pitch shape in place
     // of the wander, which the others keep.
     auto bending = wandering;

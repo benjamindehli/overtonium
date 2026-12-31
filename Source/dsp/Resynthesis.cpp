@@ -205,6 +205,29 @@ constexpr double kLeastWobbleShare = 0.5;
 constexpr double kSlowestSwellHz = 0.5;
 constexpr double kLeastSwellShare = 0.25;
 
+/// A decay that falls slowly at first and then faster, as a level faded out
+/// in a straight line does, is made from the decay and half a turn of a slow
+/// sine tremolo at full depth, which starts each note at full level. Fitted
+/// in decibels from the end of the attack to the last frame above
+/// kFadeFloorDb, held at that floor, judged where the partial is within
+/// kFadeJudgeDb of its peak, and set when the straight decay misses by
+/// kLeastFadeMissDb and the fade takes kFadeGain of its error away. Past the
+/// fade the tremolo climbs back, so the decay must be kFadeSafeDb down by
+/// half a fade after it, where the tremolo is back at half level.
+constexpr double kFadeFloorDb = -60.0;
+constexpr double kFadeJudgeDb = -40.0;
+constexpr double kLeastFadeMissDb = 1.5;
+constexpr double kFadeGain = 0.36;
+constexpr double kFadeSafeDb = 66.0;
+constexpr int kFadeLengths = 120;
+/// How far a fade may move the peak, and how long the partial must stay
+/// within kFadeJudgeDb of it, for the fade to be fitting the fall and not
+/// the floor.
+constexpr double kFadeMostShiftDb = 3.0;
+constexpr double kLeastFadeJudgedSeconds = 0.5;
+/// The slowest the tremolo's RATE goes, which a fade may not be slower than.
+constexpr double kSlowestFadeHz = 0.01;
+
 /// How often the pitch is read, and how many times, from the loudest point.
 constexpr double kPitchStepSeconds = 0.1;
 constexpr int kPitchReadings = 20;
@@ -2887,8 +2910,11 @@ struct Motion {
 /// @param withCharacter  false to leave the character Pure and skip the
 ///                       search, which is most of the time it takes
 /// @param motion         filled in when not null
+/// @param tremoloFree    false when the note has a tremolo, which then
+///                       leaves no partial's tremolo free for a fade
 Result analyseOnce(const std::vector<float> &input, double sampleRate,
-                   bool withCharacter, Motion *motion) {
+                   bool withCharacter, Motion *motion,
+                   bool tremoloFree = true) {
   Result result;
 
   if (sampleRate <= 0.0 || input.size() < (size_t)(0.05 * sampleRate)) {
@@ -3946,6 +3972,132 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
           top / std::max(measured[(size_t)h].level, 1.0e-12), 0.0, 1.0);
     }
 
+    // A partial that decays slowly at first and then faster, with its
+    // tremolo free, takes the decay that fits with half a turn of a slow sine
+    // tremolo fading it out.
+    for (int h = 0; h < kNumHarmonics; ++h) {
+      auto &c = result.partials[(size_t)h];
+      const auto &m = measured[(size_t)h];
+
+      if (!tremoloFree || !found[(size_t)h] || c.level <= 0.0f ||
+          c.flutter > 0.0f || c.tremoloDepth > 0.0f || m.decay.sustain > 0.01 ||
+          m.level <= 0.0)
+        continue;
+
+      // Seconds since the end of the attack for the decay, since the note
+      // starts for the tremolo, and the level in decibels under the peak.
+      const auto &env = envelopes[(size_t)h];
+      const double from = std::max(noteStart, m.rampStart) + m.attack;
+      const auto last = keyOffFrame >= 0 ? (size_t)keyOffFrame : env.size();
+      std::vector<double> since, fromNote, y;
+      // Up to the last frame above the floor, so a partial that dips into a
+      // beat and comes back counts its return against a fade.
+      const double floor = m.level * std::pow(10.0, kFadeFloorDb / 20.0);
+      const auto first = (size_t)std::ceil(from / hopSeconds);
+      size_t end = std::min(last, env.size());
+
+      while (end > first && env[end - 1] < floor)
+        --end;
+
+      for (auto f = first; f < end; f += (size_t)kMotionStride) {
+        since.push_back((double)f * hopSeconds - from);
+        fromNote.push_back((double)f * hopSeconds - noteStart);
+        y.push_back(std::max(toDb(env[f] / m.level), kFadeFloorDb));
+      }
+
+      if (since.size() < 16)
+        continue;
+
+      // The line in decibels that fits best under `shape`, falling at least
+      // `least` dB a second, and its mean square miss over the top
+      // kFadeJudgeDb.
+      struct Line {
+        double at = 0.0, fall = 0.0, miss = 0.0;
+      };
+      const auto lineUnder = [&](const std::vector<double> &shape,
+                                 double least) {
+        double st = 0.0, sy = 0.0, stt = 0.0, sty = 0.0;
+        const auto points = (double)since.size();
+
+        for (size_t i = 0; i < since.size(); ++i) {
+          const double v = y[i] - shape[i];
+          st += since[i];
+          sy += v;
+          stt += since[i] * since[i];
+          sty += since[i] * v;
+        }
+
+        Line l;
+        const double den = points * stt - st * st;
+        l.fall = den > 0.0 ? -(points * sty - st * sy) / den : least;
+        l.fall = std::max(l.fall, least);
+        l.at = (sy + l.fall * st) / points;
+        double judged = 0.0;
+
+        for (size_t i = 0; i < since.size(); ++i)
+          if (y[i] >= kFadeJudgeDb) {
+            const double d =
+                y[i] -
+                std::max(l.at - l.fall * since[i] + shape[i], kFadeFloorDb);
+            l.miss += d * d;
+            judged += 1.0;
+          }
+
+        l.miss /= std::max(1.0, judged);
+        return l;
+      };
+
+      const std::vector<double> flat(since.size(), 0.0);
+      const auto straight = lineUnder(flat, 0.0);
+
+      if (straight.miss < kLeastFadeMissDb * kLeastFadeMissDb)
+        continue;
+
+      Line best;
+      double bestLength = 0.0;
+      std::vector<double> shape(since.size());
+      const double span = fromNote.back();
+
+      for (int i = 0; i < kFadeLengths; ++i) {
+        const double length =
+            span * (0.8 + 5.2 * (double)i / (double)(kFadeLengths - 1));
+
+        for (size_t k = 0; k < since.size(); ++k)
+          shape[k] = toDb(std::max(
+              0.5 * (1.0 + std::cos(kPi * std::min(fromNote[k] / length, 1.0))),
+              1.0e-4));
+
+        const auto l = lineUnder(shape, kFadeSafeDb / (1.5 * length));
+
+        if (bestLength <= 0.0 || l.miss < best.miss) {
+          best = l;
+          bestLength = length;
+        }
+      }
+
+      // A fade that moves the peak, or one judged over too short a fall, is
+      // fitting the floor.
+      double judgedFor = 0.0;
+
+      for (size_t k = 0; k < since.size(); ++k)
+        if (y[k] >= kFadeJudgeDb)
+          judgedFor = since[k];
+
+      if (best.miss > kFadeGain * straight.miss ||
+          std::abs(best.at) > kFadeMostShiftDb ||
+          judgedFor < kLeastFadeJudgedSeconds ||
+          0.5 / bestLength < kSlowestFadeHz)
+        continue;
+
+      c.fadeSeconds = (float)bestLength;
+      c.decay =
+          (float)std::clamp(kTimeDecibels / best.fall, (double)kShortestDecay,
+                            (double)kLongestDecay);
+      c.sustain = 0.0f;
+      c.level = (float)std::min(1.0, (double)c.level *
+                                         std::pow(10.0, best.at / 20.0));
+    }
+
     // And each partial's own pitch, apart from the mean of the partials as
     // the wander is, but smoothed as little as the level: the voices of a
     // chorus or an ensemble add up differently on each partial, so each
@@ -4341,7 +4493,7 @@ Result analyse(const std::vector<float> &input, double sampleRate,
   if (hasTremolo)
     steady = holdLevel(std::move(steady), sampleRate, tremolo);
 
-  auto result = analyseOnce(steady, sampleRate, true, nullptr);
+  auto result = analyseOnce(steady, sampleRate, true, nullptr, !hasTremolo);
 
   if (result.outcome != Outcome::Made)
     return first;
@@ -4434,6 +4586,10 @@ void applyTo(const Result &result, SynthParams &p) {
       o.amShape = LfoShape::Sine;
       o.amRateHz = c.tremoloHz;
       o.amDepth = c.tremoloDepth;
+    } else if (c.fadeSeconds > 0.0f) {
+      o.amShape = LfoShape::Sine;
+      o.amRateHz = 0.5f / c.fadeSeconds;
+      o.amDepth = 1.0f;
     } else if (c.flutter > 0.0f) {
       o.amShape = LfoShape::Random;
       o.amRateHz = c.flutterHz;

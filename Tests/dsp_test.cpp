@@ -17242,6 +17242,71 @@ void testResynthesisFlutter() {
 }
 
 // -----------------------------------------------------------------------------
+// A decay that falls slowly at first and then faster, as a level faded out
+// does, reads back as the decay with a slow sine tremolo fading it, and a
+// plain decay reads none.
+// -----------------------------------------------------------------------------
+void testResynthesisFade() {
+  section("Resynthesis: a decay that falls in a curve");
+
+  // Four partials decaying 20 dB a second, faded out over 2.5 s by half a
+  // raised cosine, as the tremolo's sine at full depth does, or not.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, fade = 2.5, f0 = 330.0;
+
+  for (const bool faded : {true, false}) {
+    std::vector<float> x((size_t)(3.2 * sr));
+    std::array<double, 4> phases{};
+
+    for (size_t i = 0; i < x.size(); ++i) {
+      const double t = (double)i / sr - start;
+      const double on = std::clamp(t / 0.003, 0.0, 1.0);
+      const double fall = std::pow(10.0, -20.0 * std::max(0.0, t) / 20.0);
+      const double shape =
+          faded ? 0.5 * (1.0 + std::cos(3.141592653589793 *
+                                        std::clamp(t / fade, 0.0, 1.0)))
+                : 1.0;
+      double sum = 0.0;
+
+      for (int h = 0; h < 4; ++h) {
+        phases[(size_t)h] += twoPi * f0 * (h + 1) / sr;
+        sum += 0.2 / (h + 1) * on * fall * shape * std::sin(phases[(size_t)h]);
+      }
+
+      x[i] = (float)sum;
+    }
+
+    const auto r = resynthesis::analyse(x, sr);
+    check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+
+    if (!faded) {
+      check(exactly(r.partials[0].fadeSeconds, 0.0f) &&
+                exactly(r.partials[1].fadeSeconds, 0.0f),
+            "a plain decay reads no fade (" +
+                std::to_string(r.partials[0].fadeSeconds) + " s)");
+      continue;
+    }
+
+    for (const int h : {0, 1}) {
+      const auto &c = r.partials[(size_t)h];
+      check(within(c.fadeSeconds, fade, 0.4) && within(c.decay, 2.0, 0.5) &&
+                c.sustain <= 0.0f,
+            channelName(h) + " fades as it was made (over " +
+                std::to_string(c.fadeSeconds) + " s, decay " +
+                std::to_string(c.decay) + " s)");
+    }
+
+    auto again = resynthesisBase();
+    resynthesis::applyTo(r, again);
+    check(again.osc[0].amShape == LfoShape::Sine &&
+              exactly(again.osc[0].amDepth, 1.0f) &&
+              exactly(again.osc[0].amRateHz, 0.5f / r.partials[0].fadeSeconds),
+          "applyTo fades it with half a turn of the sine tremolo");
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a partial that swells and dips steadily on its own, as two
 // reeds a little apart beat, back as that partial's own sine tremolo, at the
 // top of its swing, and leaves the steady ones steady.
@@ -17769,6 +17834,7 @@ int main() {
   testResynthesisFlutter();
   testResynthesisChorus();
   testResynthesisOwnTremolo();
+  testResynthesisFade();
   benchmark();
   benchmarkLofi();
 
