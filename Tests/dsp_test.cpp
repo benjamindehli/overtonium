@@ -17487,6 +17487,56 @@ void testResynthesisStrikeClick() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads a struck partial's attack from its jump halfway up, and
+// leaves a held partial's slow creep in its attack.
+// -----------------------------------------------------------------------------
+void testResynthesisJumpAttack() {
+  section("Resynthesis: a partial that jumps halfway up and creeps on");
+
+  // Partial 1 jumps to half its peak within a millisecond and creeps to the
+  // peak over 40 ms. Struck, the note then falls 20 dB a second, held, it
+  // stays.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 220.0;
+  constexpr std::array<double, 4> amps{0.3, 0.15, 0.1, 0.05};
+
+  const auto attackOf = [&](double dbPerSecond) {
+    std::vector<float> x((size_t)(3.0 * sr));
+    std::array<double, 4> phases{};
+
+    for (size_t i = 0; i < x.size(); ++i) {
+      const double t = (double)i / sr - start;
+      const double on = std::clamp(t / 0.001, 0.0, 1.0);
+      const double creep = 0.5 + 0.5 * std::clamp(t / 0.04, 0.0, 1.0);
+      const double fall =
+          std::pow(10.0, -dbPerSecond * std::max(0.0, t - 0.04) / 20.0);
+      double sum = 0.0;
+
+      for (size_t k = 0; k < amps.size(); ++k) {
+        phases[k] += twoPi * f0 * (double)(k + 1) / sr;
+        sum +=
+            amps[k] * on * (k == 0 ? creep : 1.0) * fall * std::sin(phases[k]);
+      }
+
+      x[i] = (float)sum;
+    }
+
+    const auto r = resynthesis::analyse(x, sr);
+    check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+    return (double)r.partials[0].attack;
+  };
+
+  const double struck = attackOf(20.0);
+  check(struck < 0.015, "a struck partial rises with its jump (" +
+                            std::to_string(struck * 1000.0) + " ms)");
+
+  const double held = attackOf(0.0);
+  check(held > 0.02, "a held partial keeps its creep (" +
+                         std::to_string(held * 1000.0) + " ms)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis makes a strike's click a burst as short as the click, and
 // leaves a tone over the highest channel, which no channel plays, out of it.
 // -----------------------------------------------------------------------------
@@ -18111,6 +18161,7 @@ int main() {
   testResynthesisStrikeClick();
   testResynthesisShortStrike();
   testResynthesisHeldStrike();
+  testResynthesisJumpAttack();
   benchmark();
   benchmarkLofi();
 

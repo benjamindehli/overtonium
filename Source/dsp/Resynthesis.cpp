@@ -471,6 +471,11 @@ constexpr double kLowestRingOffsetDb = -40.0;
 constexpr double kRingJudgeDb = 30.0;
 constexpr double kRingWholeSustainDb = -40.0;
 
+/// A partial that falls below kStruckSustainDb while the key is held was
+/// struck or plucked, and its rise is read from its jump. See measure.
+constexpr double kStruckSustainDb = -20.0;
+constexpr double kJumpCostDb = 1.0;
+
 /// How far a click at the strike stands over what a partial rings on with.
 /// See holdClick.
 constexpr double kLeastClickSpikeDb = 12.0;
@@ -972,6 +977,10 @@ struct Measured {
   double level = 0.0;
   double rampStart = 0.0; ///< seconds into the recording
   double attack = kShortestAttack;
+  /// The attack and start read from the rise to half the peak alone, as if
+  /// the rest of the rise took as long again.
+  double jumpAttack = kShortestAttack;
+  double jumpStart = 0.0;
   DecayFit decay{};
   double release = 0.4;
   bool hasRelease = false;
@@ -1115,9 +1124,14 @@ void readAttack(const std::vector<double> &env, size_t peakAt, double level,
   if (t10 >= 0.0 && t50 >= 0.0 && t90 >= 0.0) {
     m.attack = attackFromRise(t90 - t10, smoothing);
     m.rampStart = std::max(0.0, t50 - 0.5 * m.attack);
+    m.jumpAttack =
+        attackFromRise(std::min(t90 - t10, 2.0 * (t50 - t10)), smoothing);
+    m.jumpStart = std::max(0.0, t50 - 0.5 * m.jumpAttack);
   } else {
     m.attack = kShortestAttack;
     m.rampStart = startFallback;
+    m.jumpAttack = m.attack;
+    m.jumpStart = m.rampStart;
   }
 }
 
@@ -1330,6 +1344,20 @@ Measured measureOnce(const std::vector<double> &env, double hop,
 
   if (ringing.decay > 0.0)
     m.decay = ringing;
+
+  // A struck or plucked partial gets its energy at the strike, so when it
+  // jumps halfway up and then creeps to its peak, the creep is its
+  // neighbours beating on it or the window, and the jump is its attack. The
+  // decay then starts that much sooner, so the jump is only taken when that
+  // costs the peak at most kJumpCostDb. A body that holds before it falls,
+  // such as a drum's, keeps the slower rise that holds it up.
+  if (!traceBack && m.jumpAttack < m.attack &&
+      toDb(m.decay.sustain) < kStruckSustainDb &&
+      -decayModelDb(m.attack - m.jumpAttack, m.decay.decay, m.decay.sustain) <=
+          kJumpCostDb) {
+    m.attack = m.jumpAttack;
+    m.rampStart = m.jumpStart;
+  }
 
   m.level = traceBack || ringing.decay > 0.0
                 ? peak * std::pow(10.0, m.decay.offsetDb / 20.0)
