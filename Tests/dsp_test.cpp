@@ -17188,6 +17188,53 @@ void testResynthesisFlutter() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads a partial whose pitch bends fast on its own, as a chorus
+// bends it, back as that partial's Random pitch shape, and leaves the still
+// ones still.
+// -----------------------------------------------------------------------------
+void testResynthesisChorus() {
+  section("Resynthesis: each partial's own fast pitch movement");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h) {
+    p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+    p.osc[(size_t)h].sustain = 1.0f;
+  }
+
+  for (const int h : {3, 7}) {
+    auto &o = p.osc[(size_t)h];
+    o.pmShape = LfoShape::Random;
+    o.pmRateHz = 30.0f;
+    o.pmDepthCents = 12.0f;
+  }
+
+  const auto r = resynthesis::analyse(renderNote(p, 57, sr, 3.5, 3.9), sr);
+  check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+
+  for (const int h : {0, 2, 4, 6})
+    check(exactly(r.partials[(size_t)h].chorusCents, 0.0f),
+          channelName(h) + " holds its pitch (" +
+              std::to_string(r.partials[(size_t)h].chorusCents) + " cents)");
+
+  for (const int h : {3, 7}) {
+    const auto &c = r.partials[(size_t)h];
+    check(within(c.chorusCents, 12.0, 4.0) && c.chorusHz >= 15.0f,
+          channelName(h) + " bends as it was made (" +
+              std::to_string(c.chorusCents) + " cents at " +
+              std::to_string(c.chorusHz) + " Hz)");
+  }
+
+  auto again = resynthesisBase();
+  resynthesis::applyTo(r, again);
+  check(again.osc[3].pmShape == LfoShape::Random &&
+            exactly(again.osc[3].pmDepthCents, r.partials[3].chorusCents) &&
+            exactly(again.osc[3].pmRateHz, r.partials[3].chorusHz),
+        "applyTo sets the Random pitch shape on the partials that bend");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads the partials' own pitch wander back as the Random pitch
 // shape, and a note whose partials hold still reads none.
 // -----------------------------------------------------------------------------
@@ -17617,6 +17664,7 @@ int main() {
   testResynthesisWander();
   testResynthesisSwellingHold();
   testResynthesisFlutter();
+  testResynthesisChorus();
   benchmark();
   benchmarkLofi();
 

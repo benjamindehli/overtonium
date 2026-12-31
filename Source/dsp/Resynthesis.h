@@ -30,6 +30,12 @@ struct Channel {
   /// tremolo shape. Zero depth when it follows its curve.
   float flutterHz = 4.0f;
   float flutter = 0.0f;
+  /// How its pitch moves on its own, as the voices of a chorus add up to
+  /// bend it, when there is no vibrato: the rate and depth in cents of the
+  /// Random pitch shape, in place of the wander. Zero depth when it holds
+  /// its pitch.
+  float chorusHz = 4.0f;
+  float chorusCents = 0.0f;
 };
 
 /// Why a recording gave no settings.

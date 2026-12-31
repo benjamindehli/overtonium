@@ -19326,6 +19326,23 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
               near(oscParamId(amDepthSuffix, 1), engine.osc[1].amDepth) &&
               near(oscParamId(amDepthSuffix, 0), 0.0f),
           "a partial's own level movement reaches it as the Random tremolo");
+
+    // A partial's own pitch movement takes its Random pitch shape in place
+    // of the wander, which the others keep.
+    auto bending = wandering;
+    bending.partials[1].chorusHz = 30.0f;
+    bending.partials[1].chorusCents = 9.0f;
+    ovt::presets::fromRecording(p.apvts, bending);
+    ovt::resynthesis::applyTo(bending, engine);
+
+    check(engine.osc[1].pmShape == ovt::LfoShape::Random &&
+              near(oscParamId(pmShapeSuffix, 1), (float)random) &&
+              near(oscParamId(pmRateSuffix, 1), engine.osc[1].pmRateHz) &&
+              near(oscParamId(pmDepthSuffix, 1), engine.osc[1].pmDepthCents) &&
+              near(oscParamId(pmDepthSuffix, 1), 9.0f) &&
+              near(oscParamId(pmDepthSuffix, 0), bending.wanderCents),
+          "a partial's own pitch movement reaches it as the Random pitch "
+          "shape");
   }
 
   // What cannot be read says why.

@@ -562,9 +562,12 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
 
     ap.osc(params::tuneSuffix, i, 1.0f);
     ap.osc(params::glideSuffix, i, 0.0f);
-    ap.osc(params::pmRateSuffix, i, pmRate);
-    ap.osc(params::pmShapeSuffix, i, pmShape);
-    ap.osc(params::pmDepthSuffix, i, pmDepth);
+    // A partial whose pitch moves on its own takes the Random shape at its
+    // own rate and depth in place of the wander when there is no vibrato.
+    const bool chorus = !vibrato && c.chorusCents > 0.0f;
+    ap.osc(params::pmRateSuffix, i, chorus ? c.chorusHz : pmRate);
+    ap.osc(params::pmShapeSuffix, i, chorus ? (float)random : pmShape);
+    ap.osc(params::pmDepthSuffix, i, chorus ? c.chorusCents : pmDepth);
     ap.osc(params::driftSuffix, i, 0.0f);
     ap.osc(params::strikeSuffix, i, 0.0f);
     ap.osc(params::delaySuffix, i, c.delay);

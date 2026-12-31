@@ -122,6 +122,22 @@ constexpr double kFastestFlutterHz = 30.0;
 constexpr int kFlutterRates = 25;
 constexpr int kFlutterDepths = 19;
 constexpr double kFlutterTopHz = 40.0;
+
+/// The partials' own pitch movement, as a chorus makes it, read like the
+/// level movement but in cents apart from the partials' mean: set for a
+/// partial from kLeastChorusCents RMS, as the Random pitch shape no deeper
+/// than kMostWanderCents. Faster than the wander, which the smoothing it
+/// takes against the reading's jitter keeps under 10 Hz. A partial standing
+/// still reads under 2 cents here, one whose level moves included. Even the
+/// fastest rate moves slower than a chorus, so a partial moving faster takes
+/// it, unless half its movement lies above kChorusTopHz, the reading's own
+/// jitter as a still partial shows it.
+constexpr double kLeastChorusCents = 2.0;
+/// The pitch is read for the chorus only where the partial is within 10 dB
+/// of its peak. Near a dip its neighbours turn the phase, which reads as a
+/// bend.
+constexpr double kChorusShare = 0.316;
+constexpr double kChorusTopHz = 25.0;
 constexpr double kAlignSeconds = 0.01;
 constexpr double kLeastBurstDb = -20.0;
 
@@ -1891,6 +1907,30 @@ Wander flutterReading(const std::vector<double> &t, size_t smooth, double hz,
     mean.rms += wanderOf(t, flat, smooth).rms / kWanderTrials;
     if (withRate)
       mean.crossings += halfPowerHz(t, flat) / kWanderTrials;
+  }
+
+  return mean;
+}
+
+/// What the Random pitch shape at `hz` and one cent deep reads as through
+/// withoutCurve and wanderOf over the times `t`, with its halfPowerHz in
+/// place of the crossings, the mean over kWanderTrials partials.
+Wander chorusReading(const std::vector<double> &t, size_t smooth, double hz) {
+  Xorshift rng(1u);
+  std::vector<double> y(t.size());
+  Wander mean;
+
+  for (int trial = 0; trial < kWanderTrials; ++trial) {
+    Lfo lfo;
+    lfo.restart(rng);
+    y[0] = (double)lfo.value(LfoShape::Random);
+
+    for (size_t i = 1; i < t.size(); ++i)
+      y[i] = (double)lfo.advance(rng, hz * (t[i] - t[i - 1]), LfoShape::Random);
+
+    const auto flat = withoutCurve(t, y);
+    mean.rms += wanderOf(t, flat, smooth).rms / kWanderTrials;
+    mean.crossings += halfPowerHz(t, flat) / kWanderTrials;
   }
 
   return mean;
@@ -3673,6 +3713,104 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
             (float)(kMostFlutterDepth * (k - 1 + share) / (kFlutterDepths - 1));
       }
     }
+
+    // And each partial's own pitch, apart from the mean of the partials as
+    // the wander is, but smoothed as little as the level: the voices of a
+    // chorus or an ensemble add up differently on each partial, so each
+    // bends its own way, and faster than the wander can follow. Only where
+    // three or more are read, since with two each takes half the other's
+    // bend.
+    std::array<Wander, kNumHarmonics> bends{};
+    std::vector<double> chorusTimes;
+
+    for (int h = 0; h < kNumHarmonics; ++h) {
+      if (!read[(size_t)h])
+        continue;
+
+      std::vector<double> t, y;
+
+      for (size_t r = 0; r < partialCents[(size_t)h].size(); ++r)
+        if (steady(h, r) && sharing[r] >= 3.0 &&
+            envelopes[(size_t)h][r * (size_t)kMotionStride] >=
+                kChorusShare * tops[(size_t)h]) {
+          t.push_back((double)(r * (size_t)kMotionStride) * hopSeconds);
+          y.push_back((partialCents[(size_t)h][r] - together[r]) *
+                      std::sqrt(sharing[r] / (sharing[r] - 1.0)));
+        }
+
+      if (!held(t))
+        continue;
+
+      y = withoutCurve(t, y);
+      bends[(size_t)h] = wanderOf(t, y, flutterSmooth);
+      bends[(size_t)h].crossings = halfPowerHz(t, y);
+
+      if (bends[(size_t)h].rms >= kLeastChorusCents &&
+          t.size() > chorusTimes.size())
+        chorusTimes = std::move(t);
+    }
+
+    if (!chorusTimes.empty()) {
+      // What the Random shape at each rate reads as, one cent deep, since
+      // the pitch, unlike the level, reads in step with the depth. The same
+      // rates as the level, the same left out.
+      const double span = chorusTimes.back() - chorusTimes.front();
+      std::array<double, kFlutterRates> rateHz{};
+      std::array<Wander, kFlutterRates> rateReads{};
+      int slowest = -1;
+
+      for (int i = 0; i < kFlutterRates; ++i) {
+        rateHz[(size_t)i] =
+            kSlowestWanderHz * std::pow(kFastestFlutterHz / kSlowestWanderHz,
+                                        (double)i / (kFlutterRates - 1));
+
+        if (rateHz[(size_t)i] * span >= kLeastWanderTurns) {
+          rateReads[(size_t)i] =
+              chorusReading(chorusTimes, flutterSmooth, rateHz[(size_t)i]);
+
+          if (slowest < 0)
+            slowest = i;
+        }
+      }
+
+      for (int h = 0; h < kNumHarmonics; ++h) {
+        const auto &w = bends[(size_t)h];
+
+        if (w.rms < kLeastChorusCents || w.crossings <= 0.0)
+          continue;
+
+        int best = -1;
+        // Always the nearest rate, the fastest for anything faster.
+        double bestMiss = 0.0;
+
+        for (int i = 0; i < kFlutterRates; ++i)
+          if (rateReads[(size_t)i].crossings > 0.0) {
+            const double miss = std::abs(
+                std::log(rateReads[(size_t)i].crossings / w.crossings));
+
+            if (best < 0 || miss < bestMiss) {
+              best = i;
+              bestMiss = miss;
+            }
+          }
+
+        // Slower than the slowest is a drift the wander is there for, and
+        // the wander, read over all the partials, is the steadier reading of
+        // a bend it is fast enough to make.
+        if (best < 0 || w.crossings >= kChorusTopHz ||
+            (result.wanderCents > 0.0f &&
+             rateHz[(size_t)best] <= kFastestWanderHz) ||
+            (best == slowest &&
+             w.crossings < rateReads[(size_t)best].crossings) ||
+            rateReads[(size_t)best].rms <= 0.0)
+          continue;
+
+        auto &c = result.partials[(size_t)h];
+        c.chorusHz = (float)rateHz[(size_t)best];
+        c.chorusCents = (float)std::min(kMostWanderCents,
+                                        w.rms / rateReads[(size_t)best].rms);
+      }
+    }
   }
 
   // A fader stops at one, so noise louder than that takes everything down
@@ -3992,6 +4130,9 @@ Result analyse(const std::vector<float> &input, double sampleRate,
     result.vibratoCents = (float)vibrato.amplitude;
     result.wanderHz = 0.0f;
     result.wanderCents = 0.0f;
+
+    for (auto &c : result.partials)
+      c.chorusCents = 0.0f;
   }
 
   // The tremolo and the partials' own level movement share the tremolo,
@@ -4051,6 +4192,10 @@ void applyTo(const Result &result, SynthParams &p) {
     if (result.vibratoCents > 0.0f) {
       o.pmRateHz = result.vibratoHz;
       o.pmDepthCents = result.vibratoCents;
+    } else if (c.chorusCents > 0.0f) {
+      o.pmShape = LfoShape::Random;
+      o.pmRateHz = c.chorusHz;
+      o.pmDepthCents = c.chorusCents;
     } else if (result.wanderCents > 0.0f) {
       o.pmShape = LfoShape::Random;
       o.pmRateHz = result.wanderHz;
