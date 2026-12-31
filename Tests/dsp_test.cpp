@@ -17057,6 +17057,55 @@ void testResynthesisVibratoTremolo() {
 }
 
 // -----------------------------------------------------------------------------
+// A held note that swells until it is let go, loudest just before its end,
+// still holds and has its key-off found.
+// -----------------------------------------------------------------------------
+void testResynthesisSwellingHold() {
+  section("Resynthesis: a held note loudest just before its key-off");
+
+  // Four partials held level for three seconds and let go fast, with a
+  // quiet tail after, as a reed organ in a room is. The second swells by
+  // 9 dB over the hold, so the note is loudest as it is let go and the fall
+  // from there looks like a decay into a tail.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, keyOff = 3.05, f0 = 220.0;
+  std::vector<float> x((size_t)(3.6 * sr));
+  std::array<double, 4> phases{};
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr;
+    const double on = std::clamp((t - start) / 0.02, 0.0, 1.0);
+    const double since = std::max(0.0, t - keyOff);
+    const double off =
+        std::max(std::exp(-since * 115.0), 0.002 * std::exp(-since * 8.0));
+    const double rise = std::clamp((t - start) / (keyOff - start), 0.0, 1.0);
+    double sum = 0.0;
+
+    for (int h = 0; h < 4; ++h) {
+      const double level = h == 1
+                               ? 0.2 * std::pow(10.0, 9.0 * (rise - 1.0) / 20.0)
+                               : 0.12 / (h + 1);
+      phases[(size_t)h] += twoPi * f0 * (h + 1) / sr;
+      sum += level * on * off * std::sin(phases[(size_t)h]);
+    }
+
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+
+  for (const int h : {0, 2}) {
+    const auto &c = r.partials[(size_t)h];
+    check(c.sustain > 0.7f && c.release < 0.3f,
+          channelName(h) + " holds and stops at the key-off (sustain " +
+              std::to_string(decibels(c.sustain)) + " dB, release " +
+              std::to_string(c.release) + " s)");
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads the partials' own pitch wander back as the Random pitch
 // shape, and a note whose partials hold still reads none.
 // -----------------------------------------------------------------------------
@@ -17483,6 +17532,7 @@ int main() {
   testResynthesisWidth();
   testResynthesisPartialKeyOff();
   testResynthesisWander();
+  testResynthesisSwellingHold();
   benchmark();
   benchmarkLofi();
 

@@ -83,6 +83,9 @@ constexpr double kLeastPartialSwell = 0.01;
 /// partials is.
 constexpr double kGapSpacings = 8.0;
 
+/// Half the power, as an amplitude, 3 dB down.
+constexpr double kHalfPower = 0.7071067811865476;
+
 /// How often each side is read for the width.
 constexpr double kWidthHopSeconds = 0.005;
 
@@ -2917,35 +2920,56 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
 
   int keyOffFrame = -1;
   {
-    // From the loudest point. When that finds the key-off within
-    // kThumpSeconds of the onset, it has taken the fall of a thump for it,
-    // and it looks again from there on.
+    // From the loudest point, or, with `early`, from where the note first
+    // comes within 3 dB of it.
+    const auto search = [&](size_t searchFrom, bool early) {
+      const auto loudest =
+          std::max_element(total.begin() + (long)searchFrom, total.end());
+
+      if (*loudest <= 0.0)
+        return -1;
+
+      const auto top =
+          early ? std::find_if(
+                      total.begin() + (long)searchFrom, loudest,
+                      [&](double v) { return v >= kHalfPower * *loudest; })
+                : loudest;
+      const auto peakAt = (size_t)(top - total.begin());
+      std::vector<double> t, db;
+
+      for (size_t f = peakAt; f < total.size(); ++f) {
+        t.push_back((double)(f - peakAt) * hopSeconds);
+        db.push_back(toDb(total[f] / *loudest));
+      }
+
+      const int at = findKeyOff(t, db, hopSeconds);
+      return at >= 0 ? refineKeyOff(total, (int)peakAt, (int)peakAt + at,
+                                    hopSeconds)
+                     : -1;
+    };
+
+    // When the search finds the key-off within kThumpSeconds of the onset,
+    // it has taken the fall of a thump for it, and it looks again from there
+    // on.
     const auto thumpEnd = std::min(
         total.size() - 1,
         (size_t)std::lround((onsetSeconds + kThumpSeconds) / hopSeconds));
 
     for (const size_t searchFrom : {size_t{0}, thumpEnd}) {
-      const auto top =
-          std::max_element(total.begin() + (long)searchFrom, total.end());
-      const auto peakAt = (size_t)(top - total.begin());
-
-      if (*top <= 0.0)
-        break;
-
-      std::vector<double> t, db;
-
-      for (size_t f = peakAt; f < total.size(); ++f) {
-        t.push_back((double)(f - peakAt) * hopSeconds);
-        db.push_back(toDb(total[f] / *top));
-      }
-
-      const int at = findKeyOff(t, db, hopSeconds);
-      keyOffFrame = at >= 0 ? refineKeyOff(total, (int)peakAt, (int)peakAt + at,
-                                           hopSeconds)
-                            : -1;
+      keyOffFrame = search(searchFrom, false);
 
       if (keyOffFrame < 0 || (size_t)keyOffFrame > thumpEnd)
         break;
+    }
+
+    // A held note that swells can be loudest just before it ends, and from
+    // there no held part is left to tell its key-off from its decay, so it
+    // looks again from where the note first nears that.
+    if (keyOffFrame < 0 || (size_t)keyOffFrame <= thumpEnd) {
+      keyOffFrame = search(0, true);
+
+      if ((size_t)keyOffFrame <= thumpEnd)
+        keyOffFrame = -1;
     }
 
     if (keyOffFrame < 0)
