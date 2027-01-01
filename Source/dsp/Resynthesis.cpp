@@ -2181,8 +2181,50 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   for (size_t j = 0; j < points.size(); ++j)
     shape[j] = noisePower(lowpass[j], reading.colour);
 
+  // How far the body's mean in decibels sits under its mean as power, over
+  // the points that hold noise, as a share of power. Where the recording
+  // falls faster than the darkest colour, the loud low points lift the mean
+  // as power and the hiss above them comes out too loud. The level is taken
+  // down to the mean in decibels, which the colour's fit centres on, so the
+  // slope is missed as far under at the bottom as over at the top. Each
+  // octave's points are averaged as power first, and the octaves count by
+  // how many points they hold.
+  double inDecibels = 1.0;
+  {
+    std::vector<double> octaveSum, octaveCount;
+    double powerSum = 0.0;
+    int powerCount = 0;
+
+    for (size_t j = 0; j < points.size(); ++j)
+      if (used[j] && body[j] > 0.0) {
+        const auto o = (size_t)std::max(
+            0.0, std::floor(std::log2(points[j] / kLowestNoisePointHz)));
+
+        if (o >= octaveSum.size()) {
+          octaveSum.resize(o + 1, 0.0);
+          octaveCount.resize(o + 1, 0.0);
+        }
+
+        const double ratio = body[j] / shape[j];
+        octaveSum[o] += ratio;
+        octaveCount[o] += 1.0;
+        powerSum += ratio;
+        ++powerCount;
+      }
+
+    double logSum = 0.0;
+
+    for (size_t o = 0; o < octaveSum.size(); ++o)
+      if (octaveCount[o] > 0.0)
+        logSum += octaveCount[o] * std::log(octaveSum[o] / octaveCount[o]);
+
+    if (powerCount > 0 && powerSum > 0.0)
+      inDecibels = std::min(1.0, std::exp(logSum / (double)powerCount) /
+                                     (powerSum / (double)powerCount));
+  }
+
   // Each spectrum's level is the mean over the points that hold noise in
-  // it, so a tone on some of them does not set it.
+  // it, so a tone on some of them does not set it, brought down as above.
   reading.envelope.assign((size_t)frames, 0.0);
   std::vector<double> ratios(points.size());
 
@@ -2200,7 +2242,8 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
         ++count;
       }
 
-    reading.envelope[(size_t)f] = std::sqrt(sum / (double)std::max(1, count));
+    reading.envelope[(size_t)f] =
+        std::sqrt(inDecibels * sum / (double)std::max(1, count));
   }
 
   const auto lastFrame = std::min(lastClean, frames - 1);

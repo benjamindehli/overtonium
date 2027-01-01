@@ -16690,6 +16690,50 @@ void testResynthesisNoise() {
   }
 }
 
+// A hiss that falls faster than the darkest colour: each colour falls at
+// most 6 dB an octave above 1 kHz, and this one falls 12.
+void testResynthesisSteepHiss() {
+  section("Resynthesis: a hiss steeper than the darkest colour");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h)
+    p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+
+  p.noise.volume = 0.1f;
+  p.noise.colour = 0.0f;
+  auto x = renderNote(p, 60, sr, 1.0, 1.6);
+
+  // Only the noise is lowpassed a second time, rendered on its own, so the
+  // partials keep their levels.
+  auto partialsOnly = p;
+  partialsOnly.noise.volume = 0.0f;
+  const auto partials = renderNote(partialsOnly, 60, sr, 1.0, 1.6);
+  const double a = 1.0 - std::exp(-6.283185307179586 * 1000.0 / sr);
+  double state = 0.0;
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double noise = (double)x[i] - (double)partials[i];
+    state += a * (noise - state);
+    x[i] = (float)((double)partials[i] + state);
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+
+  // The noise against the fundamental at 0.5 is 0.2 below 1 kHz and falls
+  // 20 dB further than colour 0 does by 10 kHz. Its level is the mean in
+  // decibels over the points between the partials, most of which lie high,
+  // so it sits about 14 dB under 0.2. The mean as power sat 9 dB under,
+  // which left the hiss at the top that much louder.
+  check(decibels(r.noise.level) <= decibels(0.2) - 12.0 &&
+            decibels(r.noise.level) >= decibels(0.2) - 20.0,
+        "the noise level sits near the hiss at the top (" +
+            std::to_string(decibels(r.noise.level)) + " dB)");
+  check(r.noiseColour <= 0.05f,
+        "the colour is the darkest (" + std::to_string(r.noiseColour) + ")");
+}
+
 void testResynthesisRefusals() {
   section("Resynthesis: what gives no settings");
 
@@ -18660,6 +18704,7 @@ int main() {
   testResynthesisRippleAttack();
   testResynthesisBeatNotBend();
   testResynthesisHiddenRise();
+  testResynthesisSteepHiss();
   benchmark();
   benchmarkLofi();
 
