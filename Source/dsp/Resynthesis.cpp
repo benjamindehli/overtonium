@@ -571,14 +571,9 @@ constexpr double kThudLeastDb = -18.0;
 
 /// How far under the loudest partial the partials above the 16th must sit
 /// together for a thud to take their channels. Above that they are part of
-/// the note's tone, which a thud makes up for only when it is louder by
-/// kThudOverDroppedDb.
+/// the note's tone, which it keeps even against a thud as loud as its
+/// loudest partial, as a piano's is.
 constexpr double kThudDroppedDb = -30.0;
-
-/// How much louder than the partials above the 16th together a thud must be
-/// to take their channels when they are louder than kThudDroppedDb. It is
-/// then more of what is heard than they are.
-constexpr double kThudOverDroppedDb = 10.0;
 
 /// How far under the strike's loudest a partial the steady part did not show
 /// is still taken from the strike. See findAtStrike.
@@ -3423,8 +3418,7 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
   // little there too, which passes within a period of the channel under the
   // pitch, too soon to be played as a tone. The thud takes that channel, on
   // a root on partial 2, when the partials above the 16th, which the root
-  // leaves no channel for, sit kThudDroppedDb under the loudest together,
-  // or the thud is louder than they are by kThudOverDroppedDb.
+  // leaves no channel for, sit kThudDroppedDb under the loudest together.
   if (result.rootPartial == 1 &&
       kThudShare * result.fundamentalHz >= kLowestThudHz) {
     const auto lowOf = [&](const std::vector<float> &s0) {
@@ -3495,9 +3489,7 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
 
     if (b.at >= 0 && toDb(std::sqrt(share)) >= kThudLeastDb &&
         lasts >= 2 * period &&
-        (10.0 * std::log10(dropped + 1.0e-30) < kThudDroppedDb ||
-         10.0 * std::log10(share / std::max(dropped, 1.0e-30)) >=
-             kThudOverDroppedDb)) {
+        10.0 * std::log10(dropped + 1.0e-30) < kThudDroppedDb) {
       thud.found = true;
       thud.power = b.power;
       thud.at = b.at;
