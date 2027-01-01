@@ -17487,6 +17487,76 @@ void testResynthesisStrikeClick() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis puts a thud under the pitch on the channel under it, on a root
+// on partial 2, and leaves a note without one on partial 1.
+// -----------------------------------------------------------------------------
+void testResynthesisThud() {
+  section("Resynthesis: a thud under the pitch");
+
+  // A plucked note at 220 Hz, and a thud at 100 Hz that rises for 20 ms
+  // and dies away within 60 ms of that, as a hammer and soundboard make.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 220.0;
+  constexpr std::array<double, 6> amps{0.3, 0.2, 0.12, 0.08, 0.05, 0.03};
+
+  const auto make = [&](double thud) {
+    std::vector<float> x((size_t)(2.5 * sr));
+    std::array<double, 6> phases{};
+    double thudPhase = 0.0;
+
+    for (size_t i = 0; i < x.size(); ++i) {
+      const double t = (double)i / sr - start;
+      const double on = std::clamp(t / 0.002, 0.0, 1.0);
+      const double fall = std::pow(10.0, -12.0 * std::max(0.0, t) / 20.0);
+      double sum = 0.0;
+
+      for (size_t k = 0; k < amps.size(); ++k) {
+        phases[k] += twoPi * f0 * (double)(k + 1) / sr;
+        sum += amps[k] * on * fall * std::sin(phases[k]);
+      }
+
+      thudPhase += twoPi * 100.0 / sr;
+      const double swell =
+          t < 0.0    ? 0.0
+          : t < 0.02 ? t / 0.02
+                     : std::pow(10.0, -40.0 * (t - 0.02) / 0.06 / 20.0);
+      sum += thud * swell * std::sin(thudPhase);
+      x[i] = (float)sum;
+    }
+
+    return resynthesis::analyse(x, sr);
+  };
+
+  const auto with = make(0.2);
+  check(with.outcome == resynthesis::Outcome::Made, "it makes settings");
+  check(with.rootPartial == 2 && within(with.fundamentalHz, 110.0, 2.0),
+        "the thud puts the root on partial 2 (root " +
+            std::to_string(with.rootPartial) + ", channel 1 at " +
+            std::to_string(with.fundamentalHz) + " Hz)");
+  const auto &c = with.partials[0];
+  const double db =
+      20.0 * std::log10(std::max(1.0e-9f, c.level) / with.partials[1].level);
+  const double made = 20.0 * std::log10(0.2 / 0.3);
+  check(within(db, made, 4.0), "the thud is as loud as it was made (" +
+                                   std::to_string(db) + " dB, made " +
+                                   std::to_string(made) + " dB)");
+  check(c.sustain == 0.0f && within(c.delay + c.attack, 0.02, 0.01) &&
+            c.decay < 0.2f,
+        "the thud rises and dies away (delay " + std::to_string(c.delay) +
+            ", attack " + std::to_string(c.attack) + ", decay " +
+            std::to_string(c.decay) + " s)");
+  check(with.partials[1].level > 0.0f && with.partials[3].level > 0.0f &&
+            with.partials[2].level == 0.0f,
+        "the partials move to the even channels");
+
+  const auto without = make(0.0);
+  check(without.rootPartial == 1 && within(without.fundamentalHz, 220.0, 2.0),
+        "without a thud the root stays on partial 1 (root " +
+            std::to_string(without.rootPartial) + ")");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a struck partial's attack from its jump halfway up, and
 // leaves a held partial's slow creep in its attack.
 // -----------------------------------------------------------------------------
@@ -18162,6 +18232,7 @@ int main() {
   testResynthesisShortStrike();
   testResynthesisHeldStrike();
   testResynthesisJumpAttack();
+  testResynthesisThud();
   benchmark();
   benchmarkLofi();
 

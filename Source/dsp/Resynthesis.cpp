@@ -497,6 +497,20 @@ constexpr double kLowestToneShare = 0.75;
 constexpr double kRootQuietestDb = -40.0;
 constexpr double kPeakNeighbourhood = 0.1;
 
+/// A thud under the pitch, see readBursts: below kThudShare of the pitch,
+/// and no lower than kLowestThudHz, peaking within kThudSeconds of the
+/// note's start, within kThudLeastDb of the loudest partial, and lasting at
+/// least a period of the channel that plays it.
+constexpr double kThudShare = 0.6;
+constexpr double kLowestThudHz = 40.0;
+constexpr double kThudSeconds = 0.1;
+constexpr double kThudLeastDb = -18.0;
+
+/// How far under the loudest partial the partials above the 16th must sit
+/// together for a thud to take their channels. Above that they are part of
+/// the note's tone, which a thud does not make up for.
+constexpr double kThudDroppedDb = -30.0;
+
 /// How far under the strike's loudest a partial the steady part did not show
 /// is still taken from the strike. See findAtStrike.
 constexpr double kStrikeQuietestDb = -40.0;
@@ -2667,6 +2681,16 @@ Burst findBurst(const std::vector<double> &excess, int from, int to) {
   return b;
 }
 
+/// A thud under the note's pitch at the strike, such as a piano's hammer and
+/// soundboard make: its power through the period's average, where it
+/// peaks, and how long it rises from 20 dB under its peak and falls back
+/// there, in samples into the recording.
+struct Thud {
+  bool found = false;
+  double power = 0.0;
+  int at = 0, rise = 0, fall = 0;
+};
+
 /// A thump as the key goes down and a click as it comes up, read into the
 /// noise channel's envelope and its key-off stage, over the hiss already
 /// read in the gaps.
@@ -2691,9 +2715,11 @@ Burst findBurst(const std::vector<double> &excess, int from, int to) {
 /// @param loudest       the loudest partial's amplitude in the recording,
 ///                      whose channel the levels were measured against
 /// @param loudestIndex  which partial that is
+/// @param thud          set to a thud under the pitch, see below, when the
+///                      root is on partial 1
 void readBursts(Result &result, const std::vector<float> &x, int keyOff,
                 int noteStart, int from, int length, double loudest,
-                int loudestIndex, double sampleRate) {
+                int loudestIndex, double sampleRate, Thud &thud) {
   const int n = (int)x.size();
   const int count = std::min(
       kNumHarmonics, (int)(std::min(kHighestComparedHz, 0.45 * sampleRate) /
@@ -2797,6 +2823,86 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
 
   if (partialsPeak <= 0.0)
     return;
+
+  // A thud under the pitch: what the recording has below kThudShare of the
+  // pitch, where no partial sits, over what the partials' render leaks
+  // there through the filter, onsets and all, by at least as much again.
+  // The onset of a note whose attacks are faster than the render's leaves a
+  // little there too, which passes within a period of the channel under the
+  // pitch, too soon to be played as a tone. The thud takes that channel, on
+  // a root on partial 2, when the partials above the 16th, which the root
+  // leaves no channel for, sit kThudDroppedDb under the loudest together.
+  if (result.rootPartial == 1 &&
+      kThudShare * result.fundamentalHz >= kLowestThudHz) {
+    const auto lowOf = [&](const std::vector<float> &s0) {
+      std::vector<float> out(s0);
+
+      // Eighth-order Butterworth, as four sections.
+      for (const double q : {0.5098, 0.6013, 0.9000, 2.5629}) {
+        dm::filters::Biquad f;
+        dm::filters::lowPass(f, kThudShare * result.fundamentalHz, q,
+                             sampleRate);
+
+        for (auto &v : out)
+          v = (float)f.run((double)v);
+      }
+
+      return out;
+    };
+
+    const auto lx = powerOf(lowOf(x), 1.0);
+    const auto lz = powerOf(lowOf(z), gain2);
+    std::vector<double> under((size_t)n, 0.0);
+
+    for (int i = 0; i < n; ++i)
+      if (lx[(size_t)i] > 2.0 * lz[(size_t)i])
+        under[(size_t)i] = lx[(size_t)i] - lz[(size_t)i];
+
+    auto b = findBurst(under, noteStart,
+                       noteStart + (int)std::lround(kThudSeconds * sampleRate));
+
+    // It lasts as long as it stands over the render. Its rise and fall then
+    // count all it has over the render, so the fall runs on while it comes
+    // down through what the render leaks.
+    const int lasts = b.rise + b.fall;
+
+    if (b.at >= 0) {
+      for (int i = 0; i < n; ++i)
+        under[(size_t)i] = std::max(0.0, lx[(size_t)i] - lz[(size_t)i]);
+
+      const auto all = findBurst(under, b.at, b.at + 1);
+      b.fall = all.fall;
+
+      // Its rise is read from where it comes within 10 dB, since a slow
+      // swell from far under it is the render's leak giving way, as a
+      // straight rise in level that has a third of the way to go there.
+      int j = b.at;
+
+      while (j > 0 && under[(size_t)j - 1] > 0.1 * b.power)
+        --j;
+
+      b.rise = (int)std::lround((double)(b.at - j) / (1.0 - std::sqrt(0.1)));
+    }
+    double dropped = 0.0;
+
+    for (int h = kNumHarmonics / 2; h < kNumHarmonics; ++h)
+      dropped +=
+          std::pow((double)result.partials[(size_t)h].level /
+                       (double)result.partials[(size_t)loudestIndex].level,
+                   2.0);
+
+    const double share = 2.0 * b.power / (loudest * loudest);
+
+    if (b.at >= 0 && toDb(std::sqrt(share)) >= kThudLeastDb &&
+        lasts >= 2 * period &&
+        10.0 * std::log10(dropped + 1.0e-30) < kThudDroppedDb) {
+      thud.found = true;
+      thud.power = b.power;
+      thud.at = b.at;
+      thud.rise = b.rise;
+      thud.fall = b.fall;
+    }
+  }
 
   std::vector<double> excess((size_t)n, 0.0);
 
@@ -4042,6 +4148,13 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
             std::max(longestFastAttack, measured[(size_t)h].attack);
     }
 
+  // A thud under the pitch, see readBursts, and the loudest partial, which
+  // the channels' levels are measured against. The channels move to make
+  // room for the thud once everything else is read, since that is read
+  // partial by partial.
+  Thud thud;
+  int loudestIndex = 0;
+
   // ---- the noise
   // ------------------------------------------------------------- Through the
   // onset the gaps between the partials catch the skirts of their onsets, which
@@ -4133,8 +4246,6 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
         n - compareFrom, (int)std::lround(kCompareSeconds * sampleRate));
 
     if (withCharacter) {
-      int loudestIndex = 0;
-
       for (int h = 0; h < kNumHarmonics; ++h)
         if (result.partials[(size_t)h].level >
             result.partials[(size_t)loudestIndex].level)
@@ -4144,7 +4255,7 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
                       sampleRate);
       readBursts(result, x, keyOffFrame >= 0 ? keyOffFrame * hop : -1,
                  noteStartSample, compareFrom, compareLength, loudest,
-                 loudestIndex, sampleRate);
+                 loudestIndex, sampleRate, thud);
     }
   }
 
@@ -4750,6 +4861,41 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
                                         w.rms / rateReads[(size_t)best].rms);
       }
     }
+  }
+
+  // Partial n becomes channel 2n, with the stretch kept on every partial,
+  // and the channel under the pitch plays the thud: a sine of its power, in
+  // the partials' units, rising and falling as it does, less the half
+  // period the average spreads it by.
+  if (thud.found) {
+    const double perAmplitude =
+        (double)result.partials[(size_t)loudestIndex].level / loudest;
+    const auto before = result.partials;
+    result.partials = {};
+
+    for (int h = 0; h < kNumHarmonics / 2; ++h)
+      result.partials[(size_t)(2 * h + 1)] = before[(size_t)h];
+
+    const double b = stiffnessFor((double)result.stretchCents) / 4.0;
+    const double cents =
+        600.0 * std::log2(1.0 + b * (double)(kNumHarmonics * kNumHarmonics));
+    result.stretchCents =
+        std::abs(cents) < 0.5 ? 0.0f : (float)(std::round(cents * 10.0) / 10.0);
+    result.fundamentalHz *= 0.5;
+    result.rootPartial = 2;
+
+    const double spread = 0.25 / result.fundamentalHz;
+    const double rise = std::max(0.0, (double)thud.rise / sampleRate - spread);
+    auto &c = result.partials[0];
+    c.level = (float)std::min(1.0, std::sqrt(2.0 * thud.power) * perAmplitude);
+    c.delay = (float)std::clamp((double)thud.at / sampleRate - rise - noteStart,
+                                0.0, kLongestDelay);
+    c.attack = (float)std::max((double)kShortestAttack, rise);
+    c.decay = (float)std::clamp(
+        2.0 * std::max(0.0, (double)thud.fall / sampleRate - spread),
+        kShortestDecay, kLongestDecay);
+    c.sustain = 0.0f;
+    c.release = c.decay;
   }
 
   // A fader stops at one, so noise louder than that takes everything down
