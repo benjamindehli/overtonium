@@ -5,6 +5,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <limits>
 
 #include <memory>
@@ -113,6 +114,17 @@ constexpr int kWanderTrials = 64;
 constexpr double kWanderBand = 0.25;
 constexpr double kLeastWanderTurns = 4.0;
 constexpr double kMostWanderCents = 50.0;
+/// The wander, and the mean of the partials it is read apart from, take a
+/// partial's pitch only near the tops of its beats: where its level over its
+/// power's running mean, over kDipWindowSeconds either way, is within
+/// kDipShare of the highest that ratio reaches over the same span. Two close
+/// tones beating in one partial turn its phase at each dip, and the pitch
+/// reading's window spreads that into the frames beside it, which reads as a
+/// bend where nothing bends. Dividing by the mean takes out the decay, so a
+/// steady or decaying partial keeps every frame. The chorus reads the dips,
+/// since the beating of an ensemble's voices is what it stands in for.
+constexpr double kDipWindowSeconds = 0.3;
+constexpr double kDipShare = 0.708;
 
 /// The partials' own level movement, read like the wander, in decibels about
 /// each partial's own curve, through a running mean kFlutterSmoothSeconds
@@ -1504,6 +1516,31 @@ Measured measureOnce(const std::vector<double> &env, double hop,
   }
 
   return m;
+}
+
+/// The highest value within `half` entries either way of each entry.
+std::vector<double> runningMax(const std::vector<double> &v, size_t half) {
+  std::vector<double> out(v.size());
+  std::deque<size_t> window;
+  size_t next = 0;
+
+  for (size_t k = 0; k < v.size(); ++k) {
+    const size_t to = std::min(v.size(), k + half + 1);
+
+    for (; next < to; ++next) {
+      while (!window.empty() && v[window.back()] <= v[next])
+        window.pop_back();
+
+      window.push_back(next);
+    }
+
+    while (window.front() + half < k)
+      window.pop_front();
+
+    out[k] = v[window.front()];
+  }
+
+  return out;
 }
 
 /// The envelope's power through a running mean `half` frames each way, as
@@ -5022,6 +5059,32 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
              envelopes[(size_t)h][f] >= 0.1 * tops[(size_t)h];
     };
 
+    // Each partial's level over its running mean, and the highest that
+    // reaches nearby, for steadyOutOfDips.
+    std::vector<std::vector<double>> overMean(kNumHarmonics),
+        nearTops(kNumHarmonics);
+    const auto dipHalf = (size_t)std::lround(kDipWindowSeconds / hopSeconds);
+
+    for (int h = 0; h < kNumHarmonics; ++h)
+      if (heard[(size_t)h]) {
+        const auto &env = envelopes[(size_t)h];
+        const auto mean = smoothPower(env, dipHalf);
+        auto &ratio = overMean[(size_t)h];
+        ratio.resize(env.size());
+
+        for (size_t f = 0; f < env.size(); ++f)
+          ratio[f] = mean[f] > 0.0 ? env[f] / mean[f] : 0.0;
+
+        nearTops[(size_t)h] = runningMax(ratio, dipHalf);
+      }
+
+    // Steady, and out of the dips of a beat. See kDipWindowSeconds.
+    const auto steadyOutOfDips = [&](int h, size_t r) {
+      const auto f = r * (size_t)kMotionStride;
+      return steady(h, r) &&
+             overMean[(size_t)h][f] >= kDipShare * nearTops[(size_t)h][f];
+    };
+
     // A partial is read when it holds steady long enough.
     const auto held = [&](const std::vector<double> &t) {
       return t.size() >= 2 * smooth + 2 &&
@@ -5045,6 +5108,8 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     // first. Weighting it by level would let the loudest partial take out
     // its own wander.
     std::vector<double> together(readings, 0.0), sharing(readings, 0.0);
+    std::vector<double> togetherClear(readings, 0.0),
+        sharingClear(readings, 0.0);
 
     for (int h = 0; h < kNumHarmonics; ++h)
       if (read[(size_t)h])
@@ -5052,10 +5117,18 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
           if (steady(h, r)) {
             together[r] += partialCents[(size_t)h][r];
             sharing[r] += 1.0;
+
+            if (steadyOutOfDips(h, r)) {
+              togetherClear[r] += partialCents[(size_t)h][r];
+              sharingClear[r] += 1.0;
+            }
           }
 
-    for (size_t r = 0; r < readings; ++r)
+    for (size_t r = 0; r < readings; ++r) {
       together[r] = sharing[r] > 0.0 ? together[r] / sharing[r] : 0.0;
+      togetherClear[r] =
+          sharingClear[r] > 0.0 ? togetherClear[r] / sharingClear[r] : 0.0;
+    }
 
     // Read over all the partials together, as the Random shape sets one
     // rate and depth for every partial and lets each wander its own way.
@@ -5073,10 +5146,10 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
       std::vector<double> t, y;
 
       for (size_t r = 0; r < partialCents[(size_t)h].size(); ++r)
-        if (steady(h, r) && sharing[r] >= 2.0) {
+        if (steadyOutOfDips(h, r) && sharingClear[r] >= 2.0) {
           t.push_back((double)(r * (size_t)kMotionStride) * hopSeconds);
-          y.push_back((partialCents[(size_t)h][r] - together[r]) *
-                      std::sqrt(sharing[r] / (sharing[r] - 1.0)));
+          y.push_back((partialCents[(size_t)h][r] - togetherClear[r]) *
+                      std::sqrt(sharingClear[r] / (sharingClear[r] - 1.0)));
         }
 
       if (!held(t))

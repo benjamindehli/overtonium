@@ -17797,6 +17797,45 @@ void testResynthesisFullVibrato() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads no wander from partials that beat without bending.
+
+void testResynthesisBeatNotBend() {
+  section("Resynthesis: a beat is not a bend");
+
+  // Two partials of note 57 with nothing bending, each beside a second tone
+  // that dies away faster: 2 Hz off the first and 3.4 Hz off the second,
+  // with a little hiss. The phase turns at each dip, which read as a wander
+  // of 7 to 8 cents before the dips were left out.
+  constexpr double sr = 48000.0;
+  constexpr double f0 = 220.0;
+  constexpr double twoPi = 6.283185307179586;
+  std::vector<float> x((size_t)(2.5 * sr));
+  std::mt19937 gen(7);
+  std::normal_distribution<double> hiss(0.0, 1.0);
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr;
+    const double on = std::min(1.0, t / 0.002);
+    double sum = 0.0;
+
+    for (int k = 1; k <= 2; ++k) {
+      const double a = 0.25 / k * on * std::exp(-t / 1.5);
+      const double offHz = k == 1 ? 2.0 : 3.4;
+      sum += a * std::sin(twoPi * k * f0 * t);
+      sum +=
+          0.9 * a * std::exp(-t / 0.6) * std::sin(twoPi * (k * f0 + offHz) * t);
+    }
+
+    x[i] = (float)(sum + 0.002 * hiss(gen));
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+
+  check(r.wanderCents <= 0.0f,
+        "no wander is read (" + std::to_string(r.wanderCents) + " cents)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads the attack of a partial that comes up at once and then
 // ripples from where it first comes up.
 
@@ -18581,6 +18620,7 @@ int main() {
   testResynthesisNoiseHit();
   testResynthesisFullVibrato();
   testResynthesisRippleAttack();
+  testResynthesisBeatNotBend();
   benchmark();
   benchmarkLofi();
 
