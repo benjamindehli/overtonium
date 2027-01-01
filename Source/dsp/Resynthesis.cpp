@@ -86,9 +86,6 @@ constexpr double kKeyOffSoundSeconds = 0.3;
 /// The least a partial's key-off swell reaches, as a share of its peak, to
 /// be read: 40 dB under it.
 constexpr double kLeastPartialSwell = 0.01;
-/// How many of the spacing long the window that reads the noise between two
-/// partials is.
-constexpr double kGapSpacings = 8.0;
 
 /// Half the power, as an amplitude, 3 dB down.
 constexpr double kHalfPower = 0.7071067811865476;
@@ -1003,12 +1000,6 @@ struct Measured {
   /// `level`, and the seconds it takes. Zero when there is none.
   double offLevel = 0.0;
   double swell = 0.005;
-  /// The top of that jump, what noise read beside the partial around it,
-  /// and the release as it would be with no jump.
-  double swellTop = 0.0;
-  double gapAtTop = 0.0;
-  double plainRelease = 0.4;
-  bool plainHasRelease = false;
   /// The seconds from where the envelope first reaches a tenth of its peak
   /// to the peak.
   double rise = 0.0;
@@ -1248,8 +1239,7 @@ DecayFit ringUnder(const std::vector<double> &t, const std::vector<double> &db,
 ///                       which leaves the onset's timing out of it.
 Measured measureOnce(const std::vector<double> &env, double hop,
                      double smoothing, int keyOffFrame, double fitFrom,
-                     double startFallback, bool traceBack,
-                     const std::vector<double> *gap) {
+                     double startFallback, bool traceBack) {
   Measured m;
 
   if (env.empty())
@@ -1419,27 +1409,13 @@ Measured measureOnce(const std::vector<double> &env, double hop,
     };
 
     releaseFrom(k0, m.release, m.hasRelease);
-    m.plainRelease = m.release;
-    m.plainHasRelease = m.hasRelease;
 
     if (*jumpTop > kClackJump * before &&
         *jumpTop >= kLeastPartialSwell * m.level) {
       const auto jumpAt = (size_t)(jumpTop - env.begin());
       m.offLevel = std::min(1.0, *jumpTop / m.level);
       m.swell = std::max(0.001, (double)(jumpAt - k0) * hop);
-      m.swellTop = *jumpTop;
       releaseFrom(jumpAt, m.release, m.hasRelease);
-
-      // What the window between this partial and the next reads around the
-      // top, to tell a sound with the note's pitch from noise.
-      if (gap != nullptr) {
-        const size_t from = jumpAt > halfWindow ? jumpAt - halfWindow : 0;
-        const size_t to = std::min(gap->size(), jumpAt + halfWindow + 1);
-
-        if (from < to)
-          m.gapAtTop = *std::max_element(gap->begin() + (long)from,
-                                         gap->begin() + (long)to);
-      }
     }
   }
 
@@ -1509,10 +1485,9 @@ void holdClick(std::vector<double> &env, double hop, double window) {
 /// attack and decay from there, the key-off from the envelope as it is.
 Measured measure(const std::vector<double> &env, double hop, double smoothing,
                  int keyOffFrame, double fitFrom = 0.0,
-                 double startFallback = 0.0, bool traceBack = false,
-                 const std::vector<double> *gap = nullptr) {
+                 double startFallback = 0.0, bool traceBack = false) {
   auto m = measureOnce(env, hop, smoothing, keyOffFrame, fitFrom, startFallback,
-                       traceBack, gap);
+                       traceBack);
 
   if (m.rise <= kSlowRiseSeconds || m.level <= 0.0)
     return m;
@@ -1524,7 +1499,7 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
   const auto smooth =
       measureOnce(smoothPower(env, half), hop,
                   std::sqrt(smoothing * smoothing + 2.55 * box * box),
-                  keyOffFrame, fitFrom, startFallback, traceBack, nullptr);
+                  keyOffFrame, fitFrom, startFallback, traceBack);
 
   if (smooth.level <= 0.0)
     return m;
@@ -2689,6 +2664,16 @@ struct Thud {
   bool found = false;
   double power = 0.0;
   int at = 0, rise = 0, fall = 0;
+  /// The same band's sound at the key-off, over what the partials make
+  /// there, which the thud's channel swells to: its power, where it peaks
+  /// and how long it takes to fall 20 dB. No power when there is none.
+  double offPower = 0.0;
+  int offAt = 0, offFall = 0;
+  /// The key-off sound between partials k and k + 1, index k - 1, which
+  /// the channel between them, on the root on partial 2, makes. No power
+  /// where there is none.
+  std::array<double, kNumHarmonics / 2> gapPower{};
+  std::array<int, kNumHarmonics / 2> gapAt{}, gapFall{};
 };
 
 /// A thump as the key goes down and a click as it comes up, read into the
@@ -2901,6 +2886,111 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
       thud.at = b.at;
       thud.rise = b.rise;
       thud.fall = b.fall;
+
+      // A damper or a key coming up sounds in the band too, as the note's
+      // partials do not, and the channel under the pitch is what can make
+      // it.
+      if (keyOff >= 0) {
+        for (int i = 0; i < n; ++i)
+          under[(size_t)i] = lx[(size_t)i] > 2.0 * lz[(size_t)i]
+                                 ? lx[(size_t)i] - lz[(size_t)i]
+                                 : 0.0;
+
+        const int reachOff = (int)std::lround(kAlignSeconds * sampleRate);
+        const auto off = findBurst(
+            under, keyOff - reachOff,
+            keyOff + (int)std::lround(kKeyOffSoundSeconds * sampleRate));
+
+        // A key-off sound in a band stands kClackJump over what the
+        // recording held there in the 50 ms before the key-off, in level, as
+        // a click does, so a held note's partials, spread into the band by the
+        // filter and coming down a little unlike the render's, are not
+        // taken for one.
+        const auto standsOut = [&](const std::vector<double> &band, int at) {
+          const int heldTo = std::clamp(keyOff - reachOff, 1, n);
+          const int heldFrom =
+              std::max(0, heldTo - (int)std::lround(0.05 * sampleRate));
+          std::vector<double> held(band.begin() + heldFrom,
+                                   band.begin() + heldTo);
+          const auto middle = held.begin() + (long)held.size() / 2;
+          std::nth_element(held.begin(), middle, held.end());
+          return band[(size_t)at] >= kClackJump * kClackJump * *middle;
+        };
+
+        if (off.at >= 0 && standsOut(lx, off.at)) {
+          thud.offPower = off.power;
+          thud.offAt = off.at;
+          thud.offFall = off.fall;
+        }
+
+        // Between the partials the same: a key-off sound with a pitch of
+        // its own, off the note's, over what the partials make there. Read
+        // from the middle three fifths of each gap, over the key-off alone.
+        const int sliceFrom =
+            std::max(0, keyOff - (int)std::lround(0.3 * sampleRate));
+        const int sliceTo =
+            std::min(n, keyOff + (int)std::lround((kKeyOffSoundSeconds + 0.3) *
+                                                  sampleRate));
+        const double leastGap =
+            partialsPeak * std::pow(10.0, kLeastClickDb / 10.0);
+
+        for (int k = 1; k <= kNumHarmonics / 2 - 1 && sliceTo > sliceFrom;
+             ++k) {
+          const double lo = ((double)k + 0.2) * result.fundamentalHz;
+          const double hi = ((double)k + 0.8) * result.fundamentalHz;
+
+          if (hi >= 0.45 * sampleRate)
+            break;
+
+          const auto bandOf = [&](const std::vector<float> &s0) {
+            std::vector<float> out((size_t)n, 0.0f);
+            std::array<dm::filters::Biquad, 8> f;
+
+            for (size_t j = 0; j < 4; ++j) {
+              const double q =
+                  std::array<double, 4>{0.5098, 0.6013, 0.9000, 2.5629}[j];
+              dm::filters::highPass(f[j], lo, q, sampleRate);
+              dm::filters::lowPass(f[j + 4], hi, q, sampleRate);
+            }
+
+            for (int i = sliceFrom; i < sliceTo; ++i) {
+              double v = (double)s0[(size_t)i];
+
+              for (auto &g : f)
+                v = g.run(v);
+
+              out[(size_t)i] = (float)v;
+            }
+
+            return out;
+          };
+
+          const auto bx = powerOf(bandOf(x), 1.0);
+          const auto bz = powerOf(bandOf(z), gain2);
+
+          for (int i = 0; i < n; ++i)
+            under[(size_t)i] =
+                i >= keyOff - reachOff && bx[(size_t)i] > 2.0 * bz[(size_t)i]
+                    ? bx[(size_t)i] - bz[(size_t)i]
+                    : 0.0;
+
+          const auto g = findBurst(
+              under, keyOff - reachOff,
+              keyOff + (int)std::lround(kKeyOffSoundSeconds * sampleRate));
+
+          if (g.at >= 0 && g.power >= leastGap && standsOut(bx, g.at)) {
+            // Its fall is the recording's in the gap, since the skirts of
+            // the partials' own key-off swells, spread there by the filter,
+            // soon cover what stands over them.
+            for (int i = g.at; i < sliceTo; ++i)
+              under[(size_t)i] = bx[(size_t)i];
+
+            thud.gapPower[(size_t)k - 1] = g.power;
+            thud.gapAt[(size_t)k - 1] = g.at;
+            thud.gapFall[(size_t)k - 1] = findBurst(under, g.at, g.at + 1).fall;
+          }
+        }
+      }
     }
   }
 
@@ -2938,6 +3028,17 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
       keyOff + (int)std::lround(kKeyOffSoundSeconds * sampleRate);
 
   const double leastClick = partialsPeak * std::pow(10.0, kLeastClickDb / 10.0);
+
+  // What the channel under the pitch and the channels between the partials
+  // make at the key-off is not the noise channel's to make as well.
+  if (click.at >= 0 && thud.found) {
+    double made = thud.offPower;
+
+    for (const double g : thud.gapPower)
+      made += g;
+
+    click.power = std::max(0.0, click.power - made);
+  }
 
   if (!real(click, keyOff - reach, std::min(n, clickEnd), leastClick))
     click = Burst{};
@@ -4051,33 +4152,8 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     if (!found[(size_t)h] || envelopes[(size_t)h].empty())
       continue;
 
-    // With a key-off, the noise halfway to the next partial, to tell a
-    // sound at the key-off with the note's pitch from noise. The window is
-    // kGapSpacings of the spacing long, so the partials either side sit in
-    // its sidelobes, and its readings are scaled to what the partial's own
-    // window reads from the same noise.
-    std::vector<double> gap;
-
-    if (keyOffFrame >= 0) {
-      const double hz = partialHz[(size_t)h];
-      const double above =
-          h + 1 < kNumHarmonics
-              ? partialHz[(size_t)h + 1]
-              : 2.0 * hz - (h > 0 ? partialHz[(size_t)h - 1] : 0.0);
-      const int length =
-          (int)std::lround(kGapSpacings / 3.0 * (double)lengths[(size_t)h]);
-      const double toPartial =
-          std::sqrt((double)length / (double)lengths[(size_t)h]);
-      tuned.tune(kTwoPi * 0.5 * (hz + above) / sampleRate, length);
-      gap.assign((size_t)frames, 0.0);
-
-      for (int f = 0; f < frames; ++f)
-        gap[(size_t)f] = 2.0 * std::abs(tuned.at(f * hop)) * toPartial;
-    }
-
-    measured[(size_t)h] =
-        measure(envelopes[(size_t)h], hopSeconds, smoothing[(size_t)h],
-                keyOffFrame, 0.0, 0.0, false, gap.empty() ? nullptr : &gap);
+    measured[(size_t)h] = measure(envelopes[(size_t)h], hopSeconds,
+                                  smoothing[(size_t)h], keyOffFrame);
 
     if (found[(size_t)h])
       loudest = std::max(loudest, measured[(size_t)h].level);
@@ -4086,33 +4162,6 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   if (loudest <= 0.0) {
     result.outcome = Outcome::Silent;
     return result;
-  }
-
-  // A sound at the key-off with the note's pitch, such as a damper meeting a
-  // string, stands over the noise between the partials, and the partials
-  // that jump make it. One that comes no more than kClackJump over the noise
-  // beside them, taken together, is noise, such as a damper landing on a
-  // reed, and the noise channel makes it instead, except under the noise
-  // channel's split, where its every colour is flat: a low thump stays with
-  // the partials there, which are what can make it dark.
-  {
-    double tops = 0.0, gaps = 0.0;
-
-    for (const auto &m : measured)
-      if (m.offLevel > 0.0) {
-        tops += m.swellTop * m.swellTop;
-        gaps += m.gapAtTop * m.gapAtTop;
-      }
-
-    if (tops <= kClackJump * kClackJump * gaps)
-      for (int h = 0; h < kNumHarmonics; ++h)
-        if (auto &m = measured[(size_t)h];
-            m.offLevel > 0.0 && partialHz[(size_t)h] >= kNoiseTiltHz) {
-          m.offLevel = 0.0;
-          m.swell = Measured{}.swell;
-          m.release = m.plainRelease;
-          m.hasRelease = m.plainHasRelease;
-        }
   }
 
   // No partial starts before the recording does. A partial whose level
@@ -4896,6 +4945,38 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
         kShortestDecay, kLongestDecay);
     c.sustain = 0.0f;
     c.release = c.decay;
+
+    // The channels between the partials sound only at the key-off. They
+    // start at full level and fall at once, a millisecond that the note's
+    // own onset covers, and swell back at the key-off.
+    for (int k = 1; k < kNumHarmonics / 2 && result.keyOffFound; ++k)
+      if (const double power = thud.gapPower[(size_t)k - 1]; power > 0.0) {
+        auto &g = result.partials[(size_t)(2 * k)];
+        g = Channel{};
+        g.level = (float)std::min(1.0, std::sqrt(2.0 * power) * perAmplitude);
+        g.attack = (float)kShortestAttack;
+        g.decay = (float)kShortestDecay;
+        g.sustain = 0.0f;
+        g.offLevel = 1.0f;
+        g.swell = (float)std::max(0.001, (double)thud.gapAt[(size_t)k - 1] /
+                                                 sampleRate -
+                                             noteStart - result.keyOffSeconds);
+        g.release = (float)std::clamp(
+            2.0 *
+                std::max(0.0, (double)thud.gapFall[(size_t)k - 1] / sampleRate -
+                                  spread),
+            kShortestDecay, kLongestDecay);
+      }
+
+    if (thud.offPower > 0.0 && result.keyOffFound) {
+      const double offAmplitude = std::sqrt(2.0 * thud.offPower) * perAmplitude;
+      c.offLevel = (float)std::clamp(offAmplitude / (double)c.level, 0.0, 1.0);
+      c.swell = (float)std::max(0.001, (double)thud.offAt / sampleRate -
+                                           noteStart - result.keyOffSeconds);
+      c.release = (float)std::clamp(
+          2.0 * std::max(0.0, (double)thud.offFall / sampleRate - spread),
+          kShortestDecay, kLongestDecay);
+    }
   }
 
   // A fader stops at one, so noise louder than that takes everything down

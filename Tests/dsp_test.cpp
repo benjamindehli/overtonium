@@ -17557,6 +17557,83 @@ void testResynthesisThud() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis plays a key-off sound under the pitch on channel 1, and one
+// between two partials on the channel between them.
+// -----------------------------------------------------------------------------
+void testResynthesisKeyOffUnderAndBetween() {
+  section("Resynthesis: key-off sounds under and between the partials");
+
+  // The plucked note at 220 Hz with its thud at 100 Hz, held for 1.5 s as
+  // it falls 12 dB a second, and let go with a release of 60 ms. At the
+  // key-off come a burst at 100 Hz, under the pitch, and one at 330 Hz,
+  // halfway between partials 1 and 2, each rising for 5 ms and falling 40 dB
+  // in 60 ms. Each stands more than 10 dB over what the note leaks into its
+  // band before the key-off.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, keyOff = 1.55, f0 = 220.0;
+  constexpr std::array<double, 6> amps{0.3, 0.2, 0.12, 0.08, 0.05, 0.03};
+
+  const auto make = [&](double burst) {
+    std::vector<float> x((size_t)(2.5 * sr));
+    std::array<double, 6> phases{};
+    double lowPhase = 0.0, gapPhase = 0.0;
+
+    const auto shape = [](double t, double rise, double fall) {
+      return t < 0.0    ? 0.0
+             : t < rise ? t / rise
+                        : std::pow(10.0, -40.0 * (t - rise) / fall / 20.0);
+    };
+
+    for (size_t i = 0; i < x.size(); ++i) {
+      const double t = (double)i / sr - start;
+      const double on = std::clamp(t / 0.002, 0.0, 1.0);
+      const double fall =
+          std::pow(10.0, -12.0 * std::max(0.0, t) / 20.0) *
+          std::pow(10.0,
+                   -60.0 * std::max(0.0, t + start - keyOff) / 0.06 / 20.0);
+      double sum = 0.0;
+
+      for (size_t k = 0; k < amps.size(); ++k) {
+        phases[k] += twoPi * f0 * (double)(k + 1) / sr;
+        sum += amps[k] * on * fall * std::sin(phases[k]);
+      }
+
+      lowPhase += twoPi * 100.0 / sr;
+      gapPhase += twoPi * 330.0 / sr;
+      const double off = t + start - keyOff;
+      sum += (0.2 * shape(t, 0.02, 0.06) + burst * shape(off, 0.005, 0.06)) *
+             std::sin(lowPhase);
+      sum += burst * shape(off, 0.005, 0.06) * std::sin(gapPhase);
+      x[i] = (float)sum;
+    }
+
+    return resynthesis::analyse(x, sr);
+  };
+
+  const auto with = make(0.1);
+  check(with.outcome == resynthesis::Outcome::Made && with.keyOffFound &&
+            with.rootPartial == 2,
+        "it makes settings with the root on partial 2 and a key-off");
+  const auto &under = with.partials[0];
+  check(under.offLevel > 0.0f && under.swell < 0.05f,
+        "channel 1 swells at the key-off (to " +
+            std::to_string(under.offLevel) + " in " +
+            std::to_string(under.swell) + " s)");
+  const auto &between = with.partials[2];
+  check(between.level > 0.0f && between.offLevel == 1.0f &&
+            between.swell < 0.05f && between.sustain == 0.0f,
+        "channel 3, between partials 1 and 2, sounds at the key-off (level " +
+            std::to_string(between.level) + ", swell " +
+            std::to_string(between.swell) + " s)");
+
+  const auto without = make(0.0);
+  check(without.rootPartial == 2 && without.partials[0].offLevel == 0.0f &&
+            without.partials[2].level == 0.0f,
+        "without them channel 1 has no key-off and channel 3 stays off");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a struck partial's attack from its jump halfway up, and
 // leaves a held partial's slow creep in its attack.
 // -----------------------------------------------------------------------------
@@ -18233,6 +18310,7 @@ int main() {
   testResynthesisHeldStrike();
   testResynthesisJumpAttack();
   testResynthesisThud();
+  testResynthesisKeyOffUnderAndBetween();
   benchmark();
   benchmarkLofi();
 
