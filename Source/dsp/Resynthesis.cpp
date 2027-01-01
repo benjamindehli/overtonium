@@ -189,6 +189,15 @@ constexpr double kHitExplains = 0.8;
 /// held level the top of its rise is looked for, in seconds. See measure.
 constexpr double kRiseSearchSeconds = 0.05;
 
+/// A partial that first reaches nine tenths of its peak within this many
+/// seconds of reaching a tenth of it, and then dips back under a half or
+/// nine tenths before its peak, is up by then and ripples. Read back from
+/// the peak, as a detuned ensemble's level makes it, the half and nine
+/// tenths fall on the last ripple and read a slow attack. Its attack is
+/// read from the first crossings instead, from the rise to half as the
+/// jump is, since a ripple can reach that far down.
+constexpr double kRippleRiseSeconds = 0.1;
+
 /// A rise from a tenth of the peak to the peak that takes longer than this
 /// is read again through a running mean of the power a quarter of it each
 /// way. A slow rise keeps its shape through that, and a level that flutters
@@ -951,6 +960,26 @@ double crossingBefore(const std::vector<double> &env, size_t peakAt,
   return -1.0;
 }
 
+/// The time an envelope first crosses `level` going up between `from`
+/// seconds and `peakAt`, interpolated between frames.
+///
+/// @returns seconds, or -1 when it stays below `level`
+double crossingAfter(const std::vector<double> &env, double from, size_t peakAt,
+                     double level, double hop) {
+  const size_t last = std::min(peakAt, env.size() - 1);
+
+  for (auto k = std::max<size_t>(1, (size_t)std::ceil(from / hop)); k <= last;
+       ++k) {
+    if (env[k] >= level) {
+      const double a = env[k - 1], b = env[k];
+      const double share = b > a ? (level - a) / (b - a) : 0.0;
+      return ((double)(k - 1) + share) * hop;
+    }
+  }
+
+  return -1.0;
+}
+
 /// A linear ramp from nought to one over `attack`, starting at nought, as a
 /// centred Hann window `window` long reads it, at `t`.
 double smoothedRamp(double t, double attack, double window) noexcept {
@@ -1025,6 +1054,14 @@ struct Measured {
   /// the rest of the rise took as long again.
   double jumpAttack = kShortestAttack;
   double jumpStart = 0.0;
+  /// Whether the rise ripples, see kRippleRiseSeconds, and then the attack
+  /// and start read from where the level first comes up through each share.
+  /// The channel takes them when that attack is the shorter one. The noise
+  /// is still read from where the attack read back from the peak ends, once
+  /// the ripple has settled.
+  bool ripples = false;
+  double firstAttack = kShortestAttack;
+  double firstStart = 0.0;
   DecayFit decay{};
   double release = 0.4;
   bool hasRelease = false;
@@ -1158,6 +1195,20 @@ void readAttack(const std::vector<double> &env, size_t peakAt, double level,
   const double t10 = crossingBefore(env, peakAt, 0.1 * level, hop);
   const double t50 = crossingBefore(env, peakAt, 0.5 * level, hop);
   const double t90 = crossingBefore(env, peakAt, 0.9 * level, hop);
+
+  if (t10 >= 0.0) {
+    const double first50 = crossingAfter(env, t10, peakAt, 0.5 * level, hop);
+    const double first90 = crossingAfter(env, t10, peakAt, 0.9 * level, hop);
+
+    if (first50 >= 0.0 && first90 >= 0.0 &&
+        (first50 < t50 - hop || first90 < t90 - hop) &&
+        first90 - t10 <= kRippleRiseSeconds) {
+      m.ripples = true;
+      m.firstAttack = attackFromRise(
+          std::min(first90 - t10, 2.0 * (first50 - t10)), smoothing);
+      m.firstStart = std::max(0.0, first50 - 0.5 * m.firstAttack);
+    }
+  }
 
   if (t10 >= 0.0 && t50 >= 0.0 && t90 >= 0.0) {
     m.attack = attackFromRise(t90 - t10, smoothing);
@@ -1622,10 +1673,18 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
   // The reading whose attack runs closer to the envelope in decibels, from
   // where either starts to a rise after where either ends. A beat that
   // peaks after the attack has ended reads as a longer attack through the
-  // mean, and is left out this way.
-  const double from = std::min(m.rampStart, smooth.rampStart);
+  // mean, and is left out this way. The raw reading's attack is the one its
+  // channel takes, from the first crossings when the rise ripples.
+  auto raw = m;
+
+  if (m.ripples && m.firstAttack < m.attack) {
+    raw.rampStart = m.firstStart;
+    raw.attack = m.firstAttack;
+  }
+
+  const double from = std::min(raw.rampStart, smooth.rampStart);
   const double to =
-      std::max(m.rampStart + m.attack, smooth.rampStart + smooth.attack) +
+      std::max(raw.rampStart + raw.attack, smooth.rampStart + smooth.attack) +
       m.rise;
   const double floor = 0.01 * std::max(m.level, smooth.level);
   double rawMiss = 0.0, smoothMiss = 0.0;
@@ -1634,13 +1693,15 @@ Measured measure(const std::vector<double> &env, double hop, double smoothing,
        k < env.size() && (double)k * hop <= to; ++k) {
     const double t = (double)k * hop;
     const double at = toDb(std::max(env[k], floor));
-    rawMiss += std::pow(at - toDb(std::max(m.levelAt(t), floor)), 2.0);
+    rawMiss += std::pow(at - toDb(std::max(raw.levelAt(t), floor)), 2.0);
     smoothMiss += std::pow(at - toDb(std::max(smooth.levelAt(t), floor)), 2.0);
   }
 
   if (smoothMiss >= rawMiss)
     return m;
 
+  // The mean has taken the ripple out, so the rise is slow for real.
+  m.ripples = false;
   m.offLevel = std::min(1.0, m.offLevel * m.level / smooth.level);
   m.level = smooth.level;
   m.rampStart = smooth.rampStart;
@@ -4736,6 +4797,12 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
                           m.rampStart + m.attack - onsetSeconds);
       m.rampStart = onsetSeconds;
     }
+
+    if (found[(size_t)h] && m.ripples && m.firstStart < onsetSeconds) {
+      m.firstAttack = std::max((double)kShortestAttack,
+                               m.firstStart + m.firstAttack - onsetSeconds);
+      m.firstStart = onsetSeconds;
+    }
   }
 
   // The start of the note is the earliest ramp among the partials that carry
@@ -4788,15 +4855,18 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
 
   const auto place = [&](const Measured &m, Channel &c, double level,
                          double window) {
+    // A rise that ripples comes up where it first crosses its shares.
+    const bool first = m.ripples && m.firstAttack < m.attack;
+    const double start = first ? m.firstStart : m.rampStart;
     c.level = (float)level;
-    c.delay = (float)std::clamp(m.rampStart - noteStart, 0.0, kLongestDelay);
+    c.delay = (float)std::clamp(start - noteStart, 0.0, kLongestDelay);
 
     // Inside half a window the onsets of the partials run into each other,
     // so a delay that short cannot be told from the start of the note.
     if (c.delay < 0.5f * (float)window)
       c.delay = 0.0f;
 
-    c.attack = (float)m.attack;
+    c.attack = (float)(first ? m.firstAttack : m.attack);
     c.decay = (float)m.decay.decay;
     c.sustain = (float)std::clamp(m.decay.sustain, 0.0, 1.0);
 

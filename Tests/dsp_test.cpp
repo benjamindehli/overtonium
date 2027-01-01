@@ -17797,6 +17797,46 @@ void testResynthesisFullVibrato() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads the attack of a partial that comes up at once and then
+// ripples from where it first comes up.
+
+void testResynthesisRippleAttack() {
+  section("Resynthesis: an attack read through a ripple");
+
+  // Six partials of note 57 that come up in 3 ms. The third ripples 16 times
+  // a second from its top, dipping to half and coming back a little higher.
+  // Read back from the higher top, it took 36 ms to come up.
+  constexpr double sr = 48000.0;
+  constexpr double f0 = 220.0;
+  constexpr double twoPi = 6.283185307179586;
+  std::vector<float> x((size_t)(2.5 * sr));
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr;
+    const double on = std::min(1.0, t / 0.003);
+    double sum = 0.0;
+
+    for (int k = 1; k <= 6; ++k) {
+      double a = 0.2 / k * on;
+
+      if (k == 3)
+        a *= 1.0 +
+             0.25 * std::cos(twoPi * 16.0 * t) * std::min(1.3, 1.0 + t / 0.1);
+
+      sum += a * std::sin(twoPi * k * f0 * t);
+    }
+
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+
+  check(r.partials[2].attack < 0.01f,
+        "the rippling partial comes up at once (" +
+            std::to_string(r.partials[2].attack * 1000.0f) + " ms)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a hit at the start of a noise over its hiss into the Fall
 // shape on the noise's level.
 
@@ -18540,6 +18580,7 @@ int main() {
   testResynthesisFall();
   testResynthesisNoiseHit();
   testResynthesisFullVibrato();
+  testResynthesisRippleAttack();
   benchmark();
   benchmarkLofi();
 
