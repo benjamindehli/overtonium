@@ -571,8 +571,14 @@ constexpr double kThudLeastDb = -18.0;
 
 /// How far under the loudest partial the partials above the 16th must sit
 /// together for a thud to take their channels. Above that they are part of
-/// the note's tone, which a thud does not make up for.
+/// the note's tone, which a thud makes up for only when it is louder by
+/// kThudOverDroppedDb.
 constexpr double kThudDroppedDb = -30.0;
+
+/// How much louder than the partials above the 16th together a thud must be
+/// to take their channels when they are louder than kThudDroppedDb. It is
+/// then more of what is heard than they are.
+constexpr double kThudOverDroppedDb = 10.0;
 
 /// How far under the strike's loudest a partial the steady part did not show
 /// is still taken from the strike. See findAtStrike.
@@ -3417,7 +3423,8 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
   // little there too, which passes within a period of the channel under the
   // pitch, too soon to be played as a tone. The thud takes that channel, on
   // a root on partial 2, when the partials above the 16th, which the root
-  // leaves no channel for, sit kThudDroppedDb under the loudest together.
+  // leaves no channel for, sit kThudDroppedDb under the loudest together,
+  // or the thud is louder than they are by kThudOverDroppedDb.
   if (result.rootPartial == 1 &&
       kThudShare * result.fundamentalHz >= kLowestThudHz) {
     const auto lowOf = [&](const std::vector<float> &s0) {
@@ -3456,7 +3463,14 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
       for (int i = 0; i < n; ++i)
         under[(size_t)i] = std::max(0.0, lx[(size_t)i] - lz[(size_t)i]);
 
-      const auto all = findBurst(under, b.at, b.at + 1);
+      // A period of the pitch is shorter than one of the thud's own, whose
+      // power then drops to nothing at each of its crossings, which would
+      // end its fall at the first and its rise at the last. Its rise and
+      // fall are read with those dips filled, by the highest power within a
+      // quarter of a period of the lowest thud either way.
+      const auto held = runningMax(
+          under, (size_t)std::lround(0.25 * sampleRate / kLowestThudHz));
+      const auto all = findBurst(held, b.at, b.at + 1);
       b.fall = all.fall;
 
       // Its rise is read from where it comes within 10 dB, since a slow
@@ -3464,7 +3478,7 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
       // straight rise in level that has a third of the way to go there.
       int j = b.at;
 
-      while (j > 0 && under[(size_t)j - 1] > 0.1 * b.power)
+      while (j > 0 && held[(size_t)j - 1] > 0.1 * b.power)
         --j;
 
       b.rise = (int)std::lround((double)(b.at - j) / (1.0 - std::sqrt(0.1)));
@@ -3481,7 +3495,9 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
 
     if (b.at >= 0 && toDb(std::sqrt(share)) >= kThudLeastDb &&
         lasts >= 2 * period &&
-        10.0 * std::log10(dropped + 1.0e-30) < kThudDroppedDb) {
+        (10.0 * std::log10(dropped + 1.0e-30) < kThudDroppedDb ||
+         10.0 * std::log10(share / std::max(dropped, 1.0e-30)) >=
+             kThudOverDroppedDb)) {
       thud.found = true;
       thud.power = b.power;
       thud.at = b.at;

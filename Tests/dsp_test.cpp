@@ -17583,6 +17583,55 @@ void testResynthesisStrikeClick() {
 // Resynthesis puts a thud under the pitch on the channel under it, on a root
 // on partial 2, and leaves a note without one on partial 1.
 // -----------------------------------------------------------------------------
+// A low thud that rings on after it peaks, under a note with bright
+// partials, as a piano's soundboard gives under a hard hammer.
+void testResynthesisRingingThud() {
+  section("Resynthesis: a thud that rings on under a bright note");
+
+  // A note at 330 Hz with all 32 partials, the ones above the 16th at -21 dB
+  // together, and a thud at 45 Hz as loud as the loudest partial that rises
+  // in 20 ms and falls 40 dB over 300 ms. Its power over a period of the
+  // pitch dropped to nothing at the thud's first crossing, which ended its
+  // fall after a few milliseconds, and the partials above the 16th kept it
+  // out.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 330.0;
+  std::vector<float> x((size_t)(2.5 * sr));
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr - start;
+    const double on = std::clamp(t / 0.002, 0.0, 1.0);
+    const double fall = std::pow(10.0, -12.0 * std::max(0.0, t) / 20.0);
+    double sum = 0.0;
+
+    for (int k = 1; k <= 32; ++k) {
+      const double amp = k <= 16 ? 0.3 / k : 0.006;
+
+      if (k * f0 < 0.45 * sr)
+        sum += amp * on * fall * std::sin(twoPi * f0 * k * (double)i / sr);
+    }
+
+    const double swell = t < 0.0 ? 0.0
+                         : t < 0.02
+                             ? t / 0.02
+                             : std::pow(10.0, -40.0 * (t - 0.02) / 0.3 / 20.0);
+    sum += 0.3 * swell * std::sin(twoPi * 45.0 * (double)i / sr);
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  const auto &c = r.partials[0];
+
+  check(r.rootPartial == 2, "the thud takes channel 1 (root " +
+                                std::to_string(r.rootPartial) + ")");
+  check(c.level > 0.0f && c.decay >= 0.15f && c.decay <= 0.6f,
+        "the thud rings on (decay " + std::to_string(c.decay) + " s)");
+  check(c.delay + c.attack <= 0.035f,
+        "the thud peaks near where it does (delay " + std::to_string(c.delay) +
+            ", attack " + std::to_string(c.attack) + " s)");
+}
+
 void testResynthesisThud() {
   section("Resynthesis: a thud under the pitch");
 
@@ -18755,6 +18804,7 @@ int main() {
   testResynthesisHiddenRise();
   testResynthesisSteepHiss();
   testResynthesisBandEdge();
+  testResynthesisRingingThud();
   benchmark();
   benchmarkLofi();
 
