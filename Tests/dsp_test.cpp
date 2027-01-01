@@ -17203,7 +17203,7 @@ void testResynthesisFlutter() {
   // Two partials moving deep, the rest still. Faster than a few swings over
   // the note, since a slow Random shape can swing like a steady sine for
   // that long, and is then read as one. See testResynthesisOwnTremolo.
-  for (const auto [h, hz] : {std::pair{3, 6.0f}, std::pair{7, 10.0f}}) {
+  for (const auto &[h, hz] : {std::pair{3, 6.0f}, std::pair{7, 10.0f}}) {
     auto &o = p.osc[(size_t)h];
     o.amShape = LfoShape::Random;
     o.amRateHz = hz;
@@ -17218,7 +17218,7 @@ void testResynthesisFlutter() {
           channelName(h) + " holds still (" +
               std::to_string(r.partials[(size_t)h].flutter) + ")");
 
-  for (const auto [h, hz] : {std::pair{3, 6.0f}, std::pair{7, 10.0f}}) {
+  for (const auto &[h, hz] : {std::pair{3, 6.0f}, std::pair{7, 10.0f}}) {
     const auto &c = r.partials[(size_t)h];
     const double level =
         decibels(c.level / r.partials[0].level) - decibels(1.0 / (h + 1));
@@ -17766,6 +17766,68 @@ void testResynthesisFall() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads a hit at the start of a noise over its hiss into the Fall
+// shape on the noise's level.
+
+void testResynthesisNoiseHit() {
+  section("Resynthesis: a hit at the start of the hiss");
+
+  // Four partials of note 50 that ring down over a second, over a quiet
+  // hiss that dies away as slowly. The hit is the plugin's own Fall shape on
+  // the noise's level, which leaves half the hiss after it.
+  constexpr double sr = 48000.0;
+
+  const auto make = [&](float hitDepth) {
+    auto p = resynthesisBase();
+
+    for (int h = 0; h < 4; ++h) {
+      auto &o = p.osc[(size_t)h];
+      o.volume = 0.5f / (float)(h + 1);
+      o.attack = 0.001f;
+      o.decay = 1.0f;
+      o.sustain = 0.0f;
+    }
+
+    p.noise.volume = 0.05f;
+    p.noise.attack = 0.001f;
+    p.noise.decay = 1.0f;
+    p.noise.sustain = 0.0f;
+    p.noise.amShape = LfoShape::Fall;
+    p.noise.amRateHz = 20.0f;
+    p.noise.amDepth = hitDepth;
+    return resynthesis::analyse(renderNote(p, 50, sr, 1.5, 2.0), sr);
+  };
+
+  // The hiss's level against the loudest partial, in decibels, with what
+  // the Fall leaves after the hit.
+  const auto held = [](const resynthesis::Result &r) {
+    float loudest = 0.0f;
+
+    for (const auto &c : r.partials)
+      loudest = std::max(loudest, c.level);
+
+    return decibels((double)r.noise.level *
+                    (1.0 - 0.5 * (double)r.noiseHitDepth) / (double)loudest);
+  };
+
+  const auto hit = make(1.0f);
+  check(hit.noiseHitDepth >= 0.5f && within(hit.noiseHitHz, 20.0, 10.0),
+        "a hit on the hiss reads as the Fall shape (" +
+            std::to_string(hit.noiseHitDepth) + " deep at " +
+            std::to_string(hit.noiseHitHz) + " Hz)");
+
+  const auto plain = make(0.0f);
+  check(plain.noiseHitDepth <= 0.0f, "a plain hiss has no hit (" +
+                                         std::to_string(plain.noiseHitDepth) +
+                                         ")");
+
+  // The plain hiss is twice what the Fall leaves of the hit's.
+  check(within(held(hit), held(plain) - 6.0, 3.0),
+        "the hiss after the hit holds its level (" + std::to_string(held(hit)) +
+            " dB against " + std::to_string(held(plain) - 6.0) + " dB)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a struck partial's attack from its jump halfway up, and
 // leaves a held partial's slow creep in its attack.
 // -----------------------------------------------------------------------------
@@ -18019,7 +18081,7 @@ void testResynthesisWander() {
         "partials that hold still read no wander (" +
             std::to_string(still.wanderCents) + " cents)");
 
-  for (const auto [hz, cents] :
+  for (const auto &[hz, cents] :
        {std::pair{1.5f, 6.0f}, std::pair{4.0f, 4.0f}, std::pair{4.0f, 12.0f}}) {
     for (int h = 0; h < 8; ++h) {
       p.osc[(size_t)h].pmShape = LfoShape::Random;
@@ -18445,6 +18507,7 @@ int main() {
   testResynthesisKeyOffUnderAndBetween();
   testResynthesisClickBeforeRise();
   testResynthesisFall();
+  testResynthesisNoiseHit();
   benchmark();
   benchmarkLofi();
 

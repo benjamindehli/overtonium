@@ -42,15 +42,6 @@ constexpr float kBulbFullScale = 0.25f;
 /// since 32 oscillators move together.
 constexpr float kBulbDepth = 0.25f;
 
-/// What the tremolo leaves of the fader. It only takes away: a shape of 1
-/// keeps the whole fader and -1 removes the whole depth.
-///
-/// Clamped because Random is a spline that overshoots its points by a few
-/// percent, which would otherwise lift a partial above its own fader.
-inline float tremoloGain(float shape, float depth) noexcept {
-  return std::clamp(1.0f - depth * 0.5f * (1.0f - shape), 0.0f, 1.0f);
-}
-
 /// How high a partial whose phase another one moves may reach, as a share of
 /// the sample rate, so its highest pair of tones stays under Nyquist with room
 /// for the fade the tables already have.

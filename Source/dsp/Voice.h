@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -84,6 +85,18 @@ inline float slideDisplacement(float rest, float now) noexcept {
 /// Here, outside the voice, because the engine reads the same shapes
 /// when a channel's modulator is shared, and the two have to agree.
 inline constexpr double kAmpShapeOffset = 0.25;
+
+/// What the tremolo leaves of the fader. It only takes away: a shape of 1
+/// keeps the whole fader and -1 removes the whole depth.
+///
+/// Clamped because Random is a spline that overshoots its points by a few
+/// percent, which would otherwise lift a partial above its own fader.
+///
+/// Here, outside the voice, because a recording's noise is fitted with the
+/// same gain the voice plays. See resynthesis::analyse.
+inline float tremoloGain(float shape, float depth) noexcept {
+  return std::clamp(1.0f - depth * 0.5f * (1.0f - shape), 0.0f, 1.0f);
+}
 
 /// The modulator values every voice on a channel reads, when that channel's
 /// modulator is shared by every note.

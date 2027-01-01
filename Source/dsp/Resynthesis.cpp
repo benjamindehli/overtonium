@@ -11,6 +11,7 @@
 
 #include "BusDrive.h"
 #include "Character.h"
+#include "Envelope.h"
 #include "Exact.h"
 #include "Lfo.h"
 #include "SynthEngine.h"
@@ -165,6 +166,24 @@ constexpr double kLongestBurstSeconds = 0.15;
 /// The least share of a strike's burst kept once what holds after it is
 /// taken off. See readBursts.
 constexpr double kLeastStrikeShare = 0.1;
+
+/// A hit at the start of the hiss, see readHit. The band above the partials
+/// is read through kHitWindowSeconds, far shorter than a period, since no
+/// partials beat there, every kHitStepSeconds from the onset to the key-off,
+/// or for kHitSeconds without one, where it is within 40 dB of its peak. The
+/// peak, within kThumpPeakSeconds of the onset, stands kClackJump over the
+/// band from kHitAfterSeconds to kHitAfterToSeconds after it. The rate runs
+/// down from kFastestHitHz, the top of the control, in quarter octaves to a
+/// hit that lasts kLongestBurstSeconds, the depth in kHitDepthStep steps,
+/// and the hit is set when it leaves kHitExplains of the miss.
+constexpr double kHitWindowSeconds = 0.002;
+constexpr double kHitStepSeconds = 0.0005;
+constexpr double kHitSeconds = 1.0;
+constexpr double kHitAfterSeconds = 0.015;
+constexpr double kHitAfterToSeconds = 0.025;
+constexpr double kFastestHitHz = 30.0;
+constexpr double kHitDepthStep = 0.05;
+constexpr double kHitExplains = 0.8;
 
 /// How far past a window's length after an envelope first comes near its
 /// held level the top of its rise is looked for, in seconds. See measure.
@@ -2757,6 +2776,201 @@ Burst findBurst(const std::vector<double> &excess, int from, int to) {
   return b;
 }
 
+/// A hit at the start of the hiss, over the envelope it was read with, as a
+/// drum's head gives before its snares settle, played by the Fall shape on
+/// the noise's level. One envelope cannot fall fast from a hit and then
+/// slowly with the hiss, and the Fall takes up to half the level away over
+/// one period of its rate, so the envelope keeps the hiss and the fader is
+/// raised by what the Fall ends down, which puts the hit on top.
+///
+/// Read in the band above the partials, over what the partials' render
+/// spreads there at their onset, which leaves the noise alone, against the
+/// envelope and its Fall over the same window, in decibels with the level
+/// free. Each reading counts in proportion to how soon after the onset it
+/// comes, so the first few milliseconds, where a hit is, count as much as the
+/// held hiss after them. Only a hit the recording shows is looked for, and
+/// the tremolo, when there is one, has the shape to itself.
+///
+/// Above `cutoff` through an eighth-order high-pass, steep enough that the
+/// partials under it, beating as they leak through, stay under a quiet hiss.
+///
+/// @param x        the recording
+/// @param made     the partials' render, lined up with it
+/// @param gain2    what the render's power is scaled by to match
+/// @param end      where the reading stops, in samples into `x`
+void readHit(Result &result, const std::vector<float> &x,
+             const std::vector<float> &made, double gain2, double cutoff,
+             int noteStart, int end, double sampleRate) {
+  auto &c = result.noise;
+  const int n = (int)x.size();
+  const int window =
+      std::max(1, (int)std::lround(kHitWindowSeconds * sampleRate));
+  end = std::min(end, n);
+
+  if (c.level <= 0.0f || result.tremoloDepth > 0.0f || noteStart < 0 ||
+      end - noteStart < 2 * window)
+    return;
+
+  // Running sums of the power above the cutoff.
+  const auto sumAbove = [&](const std::vector<float> &s0, double scale) {
+    std::array<dm::filters::Biquad, 4> f;
+    const std::array<double, 4> q{0.5098, 0.6013, 0.9000, 2.5629};
+
+    for (size_t j = 0; j < f.size(); ++j)
+      dm::filters::highPass(f[j], cutoff, q[j], sampleRate);
+
+    std::vector<double> out((size_t)n + 1, 0.0);
+
+    for (int i = 0; i < n; ++i) {
+      double v = (double)s0[(size_t)i];
+
+      for (auto &g : f)
+        v = g.run(v);
+
+      out[(size_t)i + 1] = out[(size_t)i] + v * v * scale;
+    }
+
+    return out;
+  };
+
+  const auto sum = sumAbove(x, 1.0);
+  const auto partials = sumAbove(made, gain2);
+
+  // Power through the window, centred.
+  const auto windowed = [&](const std::vector<double> &s0, int i) {
+    const int size = (int)s0.size() - 1;
+    const int a = std::clamp(i - window / 2, 0, size);
+    const int b = std::clamp(a + window, 0, size);
+    return (s0[(size_t)b] - s0[(size_t)a]) / (double)window;
+  };
+
+  // The recording's over the partials'.
+  const auto noiseAt = [&](int i) {
+    return std::max(0.0, windowed(sum, i) - windowed(partials, i));
+  };
+
+  int peak = noteStart;
+
+  for (int i = noteStart;
+       i < std::min(end, noteStart +
+                             (int)std::lround(kThumpPeakSeconds * sampleRate));
+       ++i)
+    if (noiseAt(i) > noiseAt(peak))
+      peak = i;
+
+  const int afterFrom = peak + (int)std::lround(kHitAfterSeconds * sampleRate);
+  const int afterTo = peak + (int)std::lround(kHitAfterToSeconds * sampleRate);
+
+  if (afterTo > n || afterTo <= afterFrom)
+    return;
+
+  std::vector<double> after;
+
+  for (int i = afterFrom; i < afterTo; ++i)
+    after.push_back(noiseAt(i));
+
+  const auto middle = after.begin() + (long)after.size() / 2;
+  std::nth_element(after.begin(), middle, after.end());
+
+  // It stands kClackJump over the band after it, and the recording stands 3
+  // dB over the partials at it, as a burst must, so what is left of the
+  // partials' own onset there is not taken for one.
+  if (noiseAt(peak) < kClackJump * *middle ||
+      windowed(sum, peak) < 2.0 * windowed(partials, peak))
+    return;
+
+  double top = 0.0;
+
+  for (int i = noteStart; i < end; ++i)
+    top = std::max(top, noiseAt(i));
+
+  const int step = std::max(1, (int)std::lround(kHitStepSeconds * sampleRate));
+  std::vector<int> at;
+  std::vector<double> wanted, weight;
+
+  for (int i = noteStart; i < end; i += step) {
+    const double power = noiseAt(i);
+
+    if (power > 0.0 && power >= 1.0e-4 * top) {
+      at.push_back(i - noteStart);
+      wanted.push_back(10.0 * std::log10(power));
+      weight.push_back(1.0 / (double)(i - noteStart + window));
+    }
+  }
+
+  if (at.size() < 2)
+    return;
+
+  const int length = end - noteStart + window;
+  std::vector<double> hiss((size_t)length, 0.0);
+  {
+    Envelope e;
+    e.setSampleRate(sampleRate);
+    e.configure(c.delay, c.attack, c.decay, c.sustain, c.swell, c.offLevel,
+                c.release);
+    e.noteOn(true);
+
+    for (auto &v : hiss)
+      v = (double)e.tick();
+  }
+
+  std::vector<double> shaped((size_t)length + 1, 0.0);
+  const auto miss = [&](double rate, double depth) {
+    for (int i = 0; i < length; ++i) {
+      const double gain = (double)tremoloGain(
+          Lfo::oneShotLevel((double)i * rate / sampleRate), (float)depth);
+      const double v = hiss[(size_t)i] * gain;
+      shaped[(size_t)i + 1] = shaped[(size_t)i] + v * v;
+    }
+
+    std::vector<double> apart(at.size());
+    double mean = 0.0, total = 0.0;
+
+    for (size_t k = 0; k < at.size(); ++k) {
+      apart[k] = wanted[k] -
+                 10.0 * std::log10(std::max(1.0e-12, windowed(shaped, at[k])));
+      mean += weight[k] * apart[k];
+      total += weight[k];
+    }
+
+    mean /= total;
+    double spread = 0.0;
+
+    for (size_t k = 0; k < at.size(); ++k)
+      spread += weight[k] * (apart[k] - mean) * (apart[k] - mean);
+
+    return std::sqrt(spread / total);
+  };
+
+  const double without = miss(0.0, 0.0);
+  double best = without, bestHz = 0.0, bestDepth = 0.0;
+
+  for (int r = 0;; ++r) {
+    const double hz = kFastestHitHz * std::pow(2.0, -(double)r / 4.0);
+
+    if (hz < 1.0 / kLongestBurstSeconds)
+      break;
+
+    for (int d = 1; (double)d * kHitDepthStep <= 1.0 + 1.0e-9; ++d) {
+      const double depth = (double)d * kHitDepthStep;
+      const double m = miss(hz, depth);
+
+      if (m < best) {
+        best = m;
+        bestHz = hz;
+        bestDepth = depth;
+      }
+    }
+  }
+
+  if (bestDepth <= 0.0 || best > kHitExplains * without)
+    return;
+
+  result.noiseHitHz = (float)bestHz;
+  result.noiseHitDepth = (float)bestDepth;
+  c.level = (float)((double)c.level / (1.0 - 0.5 * bestDepth));
+}
+
 /// A thud under the note's pitch at the strike, such as a piano's hammer and
 /// soundboard make: its power through the period's average, where it
 /// peaks, and how long it rises from 20 dB under its peak and falls back
@@ -3274,7 +3488,17 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
                        sampleRate));
   }
 
-  if (thump.at < 0) {
+  // With no thump over the partials, a hit at the start of the hiss is the
+  // burst at the onset, on top of the hiss's own envelope, and no knock is
+  // read over it.
+  if (thump.at < 0)
+    readHit(result, x, z, gain2, cutoff, noteStart,
+            keyOff >= 0
+                ? keyOff
+                : noteStart + (int)std::lround(kHitSeconds * sampleRate),
+            sampleRate);
+
+  if (thump.at < 0 && result.noiseHitDepth <= 0.0f) {
     const double leastKnock =
         partialsPeak *
         std::pow(10.0,
@@ -5732,6 +5956,10 @@ void applyTo(const Result &result, SynthParams &p) {
   if (result.tremoloDepth > 0.0f) {
     p.noise.amRateHz = result.tremoloHz;
     p.noise.amDepth = result.tremoloDepth;
+  } else if (result.noiseHitDepth > 0.0f) {
+    p.noise.amShape = LfoShape::Fall;
+    p.noise.amRateHz = result.noiseHitHz;
+    p.noise.amDepth = result.noiseHitDepth;
   }
 
   p.global.stretchCents = result.stretchCents;

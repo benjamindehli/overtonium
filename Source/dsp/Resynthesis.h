@@ -81,6 +81,12 @@ struct Result {
   /// NoiseParams::colour.
   Channel noise{};
   float noiseColour = 0.5f;
+  /// A hit at the onset of the noise over the envelope of its hiss, as a
+  /// drum's head gives before its snares settle: the rate and depth of the
+  /// Fall shape on the noise's level, which a fader raised by as much as the
+  /// shape ends down puts on top of the hiss. Zero depth when there is none.
+  float noiseHitHz = 0.0f;
+  float noiseHitDepth = 0.0f;
 
   /// The oscillator every partial is. Pure unless another character's own
   /// harmonics bring the render clearly closer to the recording, above the
@@ -141,7 +147,8 @@ inline constexpr double kQuietestNoiseDb = -60.0;
 /// recording each time, and a character that matches its spectrum clearly
 /// better than Pure is chosen, with the levels moved by what its harmonics add.
 /// Last, a thump at the onset and a click at the key-off, beyond what the
-/// partials make, are read into the noise channel. That takes two to six
+/// partials make, are read into the noise channel, and a hit at the start of
+/// its hiss into its level's Fall shape. That takes two to six
 /// seconds, so it belongs off the message thread.
 ///
 /// The loudest channel comes out at full level, the rest in proportion, and
@@ -163,9 +170,9 @@ Result analyse(const std::vector<float> &samples, double sampleRate,
 /// velocity, aftertouch or KEYBOARD row, every channel heard, the noise
 /// centred, and the noise string off. The key-off stages, the partials'
 /// places, the vibrato or wander, the tremolo and the character are the ones
-/// measured. The vibrato and tremolo are sines and the wander the Random
-/// shape, each off when there is none. Everything outside the channels stays
-/// as it is.
+/// measured. The vibrato and tremolo are sines, the wander the Random shape
+/// and the noise's hit the Fall shape, each off when there is none. Everything
+/// outside the channels stays as it is.
 void applyTo(const Result &, SynthParams &);
 
 } // namespace ovt::resynthesis
