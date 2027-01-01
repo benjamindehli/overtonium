@@ -476,6 +476,12 @@ constexpr double kJumpCostDb = 1.0;
 /// How far a click at the strike stands over what a partial rings on with.
 /// See holdClick.
 constexpr double kLeastClickSpikeDb = 12.0;
+/// How far a held partial's onset click and what it holds stand over the
+/// dip between them, how close to its loudest it holds, and how soon after
+/// the partial starts the dip comes. See holdClickBeforeRise.
+constexpr double kClickDipDb = 10.0;
+constexpr double kHeldWithinDb = 6.0;
+constexpr double kClickDipSeconds = 0.06;
 
 /// The partials the note's own pitch may sit on, lowest first, how long after
 /// the onset the strike's spectrum reads, how close to a channel a tone counts
@@ -1479,6 +1485,88 @@ void holdClick(std::vector<double> &env, double hop, double window) {
 
   for (size_t k = start; k < afterFrom; ++k)
     env[k] = std::min(env[k], after);
+}
+
+/// A click at the onset of a held partial, such as a key going down before a
+/// reed speaks: a peak within kThumpPeakSeconds of where the partial first
+/// comes within 40 dB of its loudest, then a dip within kClickDipSeconds of
+/// that start at least kClickDipDb under both the peak and what the partial
+/// holds, the median from the dip to the key-off, and the partial then
+/// holding within kHeldWithinDb of its loudest after the dip. Neither the
+/// peak nor the dip may sit on the last frame searched, where the partial is
+/// still on its way, and a window longer than kThumpPeakSeconds cannot show
+/// the dip, so such a partial is left as it is.
+///
+/// The click is held down to the dip, so the partial's attack is read from
+/// where it grows in and the click is left to the noise burst. A partial
+/// that decays, such as a struck string's, keeps its peak, since the dips of
+/// a beat between strings are not a click.
+void holdClickBeforeRise(std::vector<double> &env, double hop, double window,
+                         int keyOffFrame) {
+  if (env.empty() || hop <= 0.0 || window > kThumpPeakSeconds)
+    return;
+
+  const double top = *std::max_element(env.begin(), env.end());
+
+  if (top <= 0.0)
+    return;
+
+  size_t start = 0;
+
+  while (start < env.size() && env[start] < 0.01 * top)
+    ++start;
+
+  // Read through a running mean one window long, so the narrow notches a
+  // click leaves as it beats with the partial do not count as the dip.
+  const auto sm = smoothPower(env, (size_t)std::lround(0.5 * window / hop));
+  const size_t end =
+      keyOffFrame > 0 ? std::min(env.size(), (size_t)keyOffFrame) : env.size();
+  const size_t searchEnd =
+      std::min(end, start + 1 + (size_t)std::lround(kThumpPeakSeconds / hop));
+
+  if (searchEnd <= start)
+    return;
+
+  const auto peakAt = (size_t)(std::max_element(sm.begin() + (long)start,
+                                                sm.begin() + (long)searchEnd) -
+                               sm.begin());
+  const size_t laterFrom = peakAt + (size_t)std::lround(window / hop);
+
+  if (peakAt + 1 >= searchEnd || laterFrom >= end)
+    return;
+
+  const auto laterTopAt =
+      (size_t)(std::max_element(sm.begin() + (long)laterFrom,
+                                sm.begin() + (long)end) -
+               sm.begin());
+  const size_t dipEnd = std::min(
+      laterTopAt + 1, start + 1 + (size_t)std::lround(kClickDipSeconds / hop));
+
+  if (dipEnd <= peakAt + 1)
+    return;
+
+  const auto dipAt = (size_t)(std::min_element(sm.begin() + (long)peakAt,
+                                               sm.begin() + (long)dipEnd) -
+                              sm.begin());
+  const double dip = sm[dipAt];
+
+  if (dipAt + 1 >= dipEnd)
+    return;
+
+  std::vector<double> held(sm.begin() + (long)dipAt, sm.begin() + (long)end);
+  const auto middle = held.begin() + (long)held.size() / 2;
+  std::nth_element(held.begin(), middle, held.end());
+  const double heldLevel = *middle;
+  const double laterTop =
+      *std::max_element(sm.begin() + (long)dipAt, sm.begin() + (long)end);
+
+  if (toDb(sm[peakAt] / std::max(dip, 1.0e-30)) < kClickDipDb ||
+      toDb(heldLevel / std::max(dip, 1.0e-30)) < kClickDipDb ||
+      toDb(laterTop / std::max(heldLevel, 1.0e-30)) > kHeldWithinDb)
+    return;
+
+  for (size_t k = start; k < dipAt; ++k)
+    env[k] = std::min(env[k], dip);
 }
 
 /// measureOnce, with a slow rise read again through smoothPower: the level,
@@ -4143,8 +4231,11 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   double loudest = 0.0;
 
   for (int h = 0; h < kNumHarmonics; ++h)
-    if (found[(size_t)h] && !envelopes[(size_t)h].empty())
+    if (found[(size_t)h] && !envelopes[(size_t)h].empty()) {
       holdClick(envelopes[(size_t)h], hopSeconds, smoothing[(size_t)h]);
+      holdClickBeforeRise(envelopes[(size_t)h], hopSeconds,
+                          smoothing[(size_t)h], keyOffFrame);
+    }
 
   dropLeaked(envelopes, partialHz, lengths, found, keyOffFrame, sampleRate);
 

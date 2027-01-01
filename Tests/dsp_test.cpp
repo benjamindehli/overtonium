@@ -17634,6 +17634,59 @@ void testResynthesisKeyOffUnderAndBetween() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads a held partial's attack from where it grows in, past a
+// click at the onset.
+// -----------------------------------------------------------------------------
+void testResynthesisClickBeforeRise() {
+  section("Resynthesis: a click before a held partial grows in");
+
+  // A held note at 330 Hz whose partials come in within 20 ms, except
+  // partial 5: a 6 ms click at the onset at twice what it holds, silence,
+  // then a rise from 40 to 100 ms to the level it holds, as a reed's upper
+  // partials do after the key goes down. Read from the click, it starts at
+  // once and falls 14 dB within 7 ms.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, keyOff = 1.55, f0 = 330.0;
+  constexpr std::array<double, 6> amps{0.3, 0.2, 0.12, 0.08, 0.05, 0.03};
+
+  std::vector<float> x((size_t)(2.0 * sr));
+  std::array<double, 6> phases{};
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr - start;
+    const double on = std::clamp(t / 0.02, 0.0, 1.0);
+    const double off =
+        std::pow(10.0, -60.0 * std::max(0.0, t + start - keyOff) / 0.06 / 20.0);
+    const double click = t >= 0.0 && t < 0.006 ? 2.0 : 0.0;
+    const double rise = std::clamp((t - 0.04) / 0.06, 0.0, 1.0);
+    double sum = 0.0;
+
+    for (size_t k = 0; k < amps.size(); ++k) {
+      phases[k] += twoPi * f0 * (double)(k + 1) / sr;
+      const double shape = k == 4 ? std::max(click, rise) : on;
+      sum += amps[k] * shape * off * std::sin(phases[k]);
+    }
+
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  check(r.outcome == resynthesis::Outcome::Made, "it makes settings");
+  const int channel = 5 * r.rootPartial - 1;
+  const auto &c = r.partials[(size_t)channel];
+  check(c.delay + c.attack > 0.04f && c.sustain > 0.5f,
+        "partial 5 grows in rather than starting at its click (delay " +
+            std::to_string(c.delay) + ", attack " + std::to_string(c.attack) +
+            " s, sustain " + std::to_string(c.sustain) + ")");
+  const auto &first = r.partials[(size_t)r.rootPartial - 1];
+  check(first.delay + first.attack < 0.03f,
+        "partial 1 keeps its own fast rise (delay " +
+            std::to_string(first.delay) + ", attack " +
+            std::to_string(first.attack) + " s)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a struck partial's attack from its jump halfway up, and
 // leaves a held partial's slow creep in its attack.
 // -----------------------------------------------------------------------------
@@ -18311,6 +18364,7 @@ int main() {
   testResynthesisJumpAttack();
   testResynthesisThud();
   testResynthesisKeyOffUnderAndBetween();
+  testResynthesisClickBeforeRise();
   benchmark();
   benchmarkLofi();
 
