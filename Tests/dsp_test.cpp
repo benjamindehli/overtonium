@@ -17766,6 +17766,37 @@ void testResynthesisFall() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads a vibrato whose upper partials swing far at its full
+// depth, and leaves nothing of it to read as noise.
+
+void testResynthesisFullVibrato() {
+  section("Resynthesis: a wide vibrato read in full");
+
+  // Thirty-two partials of middle C at one level, on one 34-cent vibrato at
+  // 6 Hz. Read once, the vibrato came out at 11 cents, and the upper
+  // partials it left swinging read as noise at full level.
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < kNumHarmonics; ++h) {
+    auto &o = p.osc[(size_t)h];
+    o.volume = 0.3f;
+    o.pmRateHz = 6.0f;
+    o.pmDepthCents = 34.0f;
+  }
+
+  p.global.pitchModInPhase = true;
+  const auto r = resynthesis::analyse(renderNote(p, 60, sr, 2.5, 2.9), sr);
+
+  check(within(r.vibratoHz, 6.0, 0.05) && within(r.vibratoCents, 34.0, 2.0),
+        "the vibrato is read at its depth (" + std::to_string(r.vibratoHz) +
+            " Hz, " + std::to_string(r.vibratoCents) + " cents)");
+  check(r.noise.level < 0.05f, "the partials are not read as noise (" +
+                                   std::to_string(decibels(r.noise.level)) +
+                                   " dB)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a hit at the start of a noise over its hiss into the Fall
 // shape on the noise's level.
 
@@ -18508,6 +18539,7 @@ int main() {
   testResynthesisClickBeforeRise();
   testResynthesisFall();
   testResynthesisNoiseHit();
+  testResynthesisFullVibrato();
   benchmark();
   benchmarkLofi();
 

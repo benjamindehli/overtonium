@@ -215,6 +215,14 @@ constexpr double kLeastVibratoCents = 3.0;
 constexpr double kLeastTremoloDb = 0.5;
 constexpr double kLeastWobbleShare = 0.5;
 
+/// A vibrato is read again from the recording it was taken out of, up to
+/// kVibratoRereads times, and what is left at its rate added to it, until
+/// less than kVibratoLeftCents is left. The first reading can come out a
+/// tenth short, and what it leaves smears the upper partials into the gaps,
+/// where it reads as noise.
+constexpr int kVibratoRereads = 3;
+constexpr double kVibratoLeftCents = 0.5;
+
 /// A partial's own steady tremolo, as two reeds or voices a little apart
 /// beating or a sweep through one partial make it: read from its own
 /// amplitude from the end of its attack, every frame however deep it dips,
@@ -3701,7 +3709,7 @@ struct Wave {
 
 Wave findWave(const std::vector<double> &seconds, const std::vector<double> &y,
               double from, double to, int trendOrder,
-              double slowestHz = kSlowestWobbleHz);
+              double slowestHz = kSlowestWobbleHz, double onlyHz = 0.0);
 
 /// How the pitch and loudness of a note move, read on the way through
 /// analyseOnce for the vibrato and tremolo. Times are seconds into the
@@ -5548,9 +5556,11 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
 
 /// The wave that best explains a reading over the held part, once a trend of
 /// the given order is taken out, searched from `slowestHz` to
-/// kFastestWobbleHz and no slower than two cycles across what is held.
+/// kFastestWobbleHz and no slower than two cycles across what is held, or
+/// at `onlyHz` alone when that is set.
 Wave findWave(const std::vector<double> &seconds, const std::vector<double> &y,
-              double from, double to, int trendOrder, double slowestHz) {
+              double from, double to, int trendOrder, double slowestHz,
+              double onlyHz) {
   std::vector<double> t, v;
 
   for (size_t i = 0; i < seconds.size(); ++i)
@@ -5658,6 +5668,9 @@ Wave findWave(const std::vector<double> &seconds, const std::vector<double> &y,
     w.explains = (a * cy + b * sy) / variance;
     return w;
   };
+
+  if (onlyHz > 0.0)
+    return fitAt(onlyHz);
 
   const double slowest = std::max(slowestHz, 2.0 / (to - from));
 
@@ -5802,14 +5815,35 @@ Result analyse(const std::vector<float> &input, double sampleRate,
   // The vibrato, from the pitch. Taken out before anything else is read, so
   // the partials stand still in their windows and leave the gaps between
   // them to the noise.
-  const auto vibrato =
+  auto vibrato =
       findWave(motion.seconds, motion.cents, motion.heldFrom, motion.heldTo, 1);
   const bool hasVibrato = vibrato.amplitude >= kLeastVibratoCents &&
                           vibrato.explains >= kLeastWobbleShare;
 
   if (hasVibrato) {
-    steady = holdPitch(steady, sampleRate, vibrato);
+    const auto raw = steady;
+    steady = holdPitch(raw, sampleRate, vibrato);
     analyseOnce(steady, sampleRate, false, &motion);
+
+    // What is left at its rate, added as the same wave, with the recording
+    // held again from the start each time.
+    for (int k = 0; k < kVibratoRereads; ++k) {
+      const auto left =
+          findWave(motion.seconds, motion.cents, motion.heldFrom, motion.heldTo,
+                   1, kSlowestWobbleHz, vibrato.hz);
+
+      if (left.amplitude < kVibratoLeftCents)
+        break;
+
+      const double re = vibrato.amplitude * std::cos(vibrato.phase) +
+                        left.amplitude * std::cos(left.phase);
+      const double im = vibrato.amplitude * std::sin(vibrato.phase) +
+                        left.amplitude * std::sin(left.phase);
+      vibrato.amplitude = std::hypot(re, im);
+      vibrato.phase = std::atan2(im, re);
+      steady = holdPitch(raw, sampleRate, vibrato);
+      analyseOnce(steady, sampleRate, false, &motion);
+    }
   }
 
   // The tremolo, from the loudness in decibels, with the decay taken out as
