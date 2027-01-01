@@ -17687,6 +17687,85 @@ void testResynthesisClickBeforeRise() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis reads a fall onto the note, or a rise, as the Fall or Rise
+// pitch shape, and a noise that starts at once with a short attack.
+// -----------------------------------------------------------------------------
+void testResynthesisFall() {
+  section("Resynthesis: a fall onto the note");
+
+  // Eight partials of note 50 that ring down over a second, every one on
+  // the plugin's own Fall or Rise shape, 600 cents deep at 5 Hz.
+  constexpr double sr = 48000.0;
+
+  const auto make = [&](LfoShape shape, float cents) {
+    auto p = resynthesisBase();
+
+    for (int h = 0; h < 8; ++h) {
+      auto &o = p.osc[(size_t)h];
+      o.volume = 0.5f / (float)(h + 1);
+      o.attack = 0.001f;
+      o.decay = 1.0f;
+      o.sustain = 0.0f;
+      o.pmShape = shape;
+      o.pmRateHz = 5.0f;
+      o.pmDepthCents = cents;
+    }
+
+    return resynthesis::analyse(renderNote(p, 50, sr, 1.5, 2.0), sr);
+  };
+
+  const auto fall = make(LfoShape::Fall, 600.0f);
+  check(within(fall.fallCents, 600.0, 100.0) && within(fall.fallHz, 5.0, 1.5),
+        "a fall reads as one (" + std::to_string(fall.fallCents) +
+            " cents at " + std::to_string(fall.fallHz) + " Hz)");
+  // Read at a fixed pitch, partial 2 reads a 29 ms attack and partial 4 is
+  // 3 dB loud, as each slides into its window.
+  for (int h = 0; h < 4; ++h) {
+    const auto &c = fall.partials[(size_t)h];
+    const double db = decibels(c.level / fall.partials[0].level);
+    const double made = decibels(1.0 / (double)(h + 1));
+    check(c.delay + c.attack < 0.01f && within(db, made, 2.0),
+          "partial " + std::to_string(h + 1) +
+              " is read along the fall (attack " + std::to_string(c.attack) +
+              " s, " + std::to_string(db) + " dB, made " +
+              std::to_string(made) + " dB)");
+  }
+
+  const auto rise = make(LfoShape::Rise, 600.0f);
+  check(within(rise.fallCents, -600.0, 100.0),
+        "a rise reads as a negative fall (" + std::to_string(rise.fallCents) +
+            " cents)");
+
+  const auto steady = make(LfoShape::Sine, 0.0f);
+  check(steady.fallCents == 0.0f, "a note on its pitch has no fall (" +
+                                      std::to_string(steady.fallCents) +
+                                      " cents)");
+
+  // Noise that starts at once and dies away over a second, over partials
+  // that die away within 0.15 s, as a snare's does. The hiss is read in
+  // steps of about 20 ms here, which reads it rising over 16 ms, and its
+  // attack is read again above the partials.
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 4; ++h) {
+    auto &o = p.osc[(size_t)h];
+    o.volume = 0.5f / (float)(h + 1);
+    o.attack = 0.001f;
+    o.decay = 0.15f;
+    o.sustain = 0.0f;
+  }
+
+  p.noise.volume = 0.2f;
+  p.noise.attack = 0.001f;
+  p.noise.decay = 1.0f;
+  p.noise.sustain = 0.0f;
+  const auto hiss = resynthesis::analyse(renderNote(p, 50, sr, 1.5, 2.0), sr);
+  check(hiss.noise.attack < 0.008f,
+        "a noise that starts at once reads a short attack (" +
+            std::to_string(hiss.noise.attack) + " s)");
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads a struck partial's attack from its jump halfway up, and
 // leaves a held partial's slow creep in its attack.
 // -----------------------------------------------------------------------------
@@ -18365,6 +18444,7 @@ int main() {
   testResynthesisThud();
   testResynthesisKeyOffUnderAndBetween();
   testResynthesisClickBeforeRise();
+  testResynthesisFall();
   benchmark();
   benchmarkLofi();
 

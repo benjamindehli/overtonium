@@ -100,6 +100,15 @@ struct Result {
   float wanderHz = 0.0f;
   float wanderCents = 0.0f;
 
+  /// How far above the note every partial starts, in cents, and the rate of
+  /// the Fall pitch shape that brings it onto the note, as a drum's tone or
+  /// a plucked string pulled sharp by the strike falls. Below the note, as a
+  /// negative depth, it is the Rise shape. Zero depth when the note starts
+  /// on its pitch. It takes the pitch modulator when there is no vibrato, in
+  /// place of the wander.
+  float fallHz = 0.0f;
+  float fallCents = 0.0f;
+
   /// The tremolo every channel gets, the noise too: its rate and depth, as
   /// OscParams::amRateHz and amDepth. Zero depth when the level holds still.
   float tremoloHz = 0.0f;

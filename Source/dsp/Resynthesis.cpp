@@ -2003,24 +2003,37 @@ public:
       : x(signal), plain(signal.size() + 1), up(signal.size() + 1),
         down(signal.size() + 1) {}
 
-  void tune(double omega, int windowLength) {
+  /// @param warp  when given, how many samples of the note's own pitch have
+  ///               passed at each sample, so the tuning follows a pitch that
+  ///               moves, such as a fall onto the note. See readFall.
+  void tune(double omega, int windowLength,
+            const std::vector<double> *warp = nullptr) {
     length = std::max(2, windowLength);
     turn = kTwoPi / (double)length;
 
     plain[0] = up[0] = down[0] = Complex(0.0, 0.0);
 
     // Both rotations are stepped by a multiply each sample and set again
-    // from the exact angle every 1024, before rounding can build up.
+    // from the exact angle every 1024, before rounding can build up. A
+    // warped phase is set from its angle every sample.
     const Complex phaseStep(std::cos(omega), -std::sin(omega));
     const Complex turnStep(std::cos(turn), std::sin(turn));
     Complex phase, rotation;
 
     for (size_t i = 0; i < x.size(); ++i) {
-      if ((i & 1023) == 0) {
-        const double p = std::fmod(omega * (double)i, kTwoPi);
-        const double a = std::fmod(turn * (double)i, kTwoPi);
+      if (warp != nullptr) {
+        const double p = std::fmod(omega * (*warp)[i], kTwoPi);
         phase = Complex(std::cos(p), -std::sin(p));
+      }
+
+      if ((i & 1023) == 0) {
+        const double a = std::fmod(turn * (double)i, kTwoPi);
         rotation = Complex(std::cos(a), std::sin(a));
+
+        if (warp == nullptr) {
+          const double p = std::fmod(omega * (double)i, kTwoPi);
+          phase = Complex(std::cos(p), -std::sin(p));
+        }
       }
 
       const Complex d = (double)x[i] * phase;
@@ -2788,11 +2801,13 @@ struct Thud {
 /// @param loudest       the loudest partial's amplitude in the recording,
 ///                      whose channel the levels were measured against
 /// @param loudestIndex  which partial that is
+/// @param noiseHop      the step the hiss was read in, in seconds
 /// @param thud          set to a thud under the pitch, see below, when the
 ///                      root is on partial 1
 void readBursts(Result &result, const std::vector<float> &x, int keyOff,
                 int noteStart, int from, int length, double loudest,
-                int loudestIndex, double sampleRate, Thud &thud) {
+                int loudestIndex, double sampleRate, double noiseHop,
+                Thud &thud) {
   const int n = (int)x.size();
   const int count = std::min(
       kNumHarmonics, (int)(std::min(kHighestComparedHz, 0.45 * sampleRate) /
@@ -3219,35 +3234,51 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
   // partial within 40 dB of the loudest, it stands alone. It is taken down
   // to kLeastKnockDb with a click at the key-off to match, and to
   // kLeastHighThumpDb without.
+  int top = 0;
+
+  for (int h = 0; h < count; ++h)
+    if (result.partials[(size_t)h].level >= 0.01 * loudest)
+      top = h;
+
+  const double cutoff = std::clamp(result.fundamentalHz * ((double)top + 1.5),
+                                   kLowestKnockHz, 0.4 * sampleRate);
+  const auto highOf = [&](const std::vector<float> &s0) {
+    std::vector<float> out(s0);
+
+    // Fourth-order Butterworth, as two sections.
+    for (const double q : {0.5412, 1.3066}) {
+      dm::filters::Biquad f;
+      dm::filters::highPass(f, cutoff, q, sampleRate);
+
+      for (auto &v : out)
+        v = (float)f.run((double)v);
+    }
+
+    return out;
+  };
+  const auto hx = powerOf(highOf(x), 1.0);
+
+  // The hiss is read in steps of noiseHop, too coarse for an attack shorter
+  // than one. Above the partials the recording has the hiss alone, so an
+  // attack that short is read again there, from where the power rises from
+  // 20 dB under its first peak, less the half period the period's average
+  // spreads it by. It is only ever shortened.
+  if (result.noise.level > 0.0f && result.noise.attack < noiseHop) {
+    const auto rise = findBurst(hx, noteStart - reach, thumpEnd);
+
+    if (rise.at >= 0)
+      result.noise.attack = (float)std::min(
+          (double)result.noise.attack,
+          std::max((double)kShortestAttack,
+                   std::max(0.0, (double)rise.rise - 0.5 * (double)period) /
+                       sampleRate));
+  }
+
   if (thump.at < 0) {
-    int top = 0;
-
-    for (int h = 0; h < count; ++h)
-      if (result.partials[(size_t)h].level >= 0.01 * loudest)
-        top = h;
-
-    const double cutoff = std::clamp(result.fundamentalHz * ((double)top + 1.5),
-                                     kLowestKnockHz, 0.4 * sampleRate);
-    const auto highOf = [&](const std::vector<float> &s0) {
-      std::vector<float> out(s0);
-
-      // Fourth-order Butterworth, as two sections.
-      for (const double q : {0.5412, 1.3066}) {
-        dm::filters::Biquad f;
-        dm::filters::highPass(f, cutoff, q, sampleRate);
-
-        for (auto &v : out)
-          v = (float)f.run((double)v);
-      }
-
-      return out;
-    };
-
     const double leastKnock =
         partialsPeak *
         std::pow(10.0,
                  (click.at >= 0 ? kLeastKnockDb : kLeastHighThumpDb) / 10.0);
-    const auto hx = powerOf(highOf(x), 1.0);
     const auto hz = powerOf(highOf(z), gain2);
     std::vector<double> high((size_t)n, 0.0);
 
@@ -3810,6 +3841,189 @@ int chooseRoot(const std::vector<double> &magnitude, double binHz,
   return chosen;
 }
 
+// ---- a fall onto the note --------------------------------------------------
+
+/// The least depth a fall onto the note is taken at, in cents, and the share
+/// of the pitch's movement over the onset, about the note, its curve must
+/// explain.
+constexpr double kLeastFallCents = 50.0;
+constexpr double kFallExplains = 0.8;
+/// How far either side of the note the pitch is looked for, in cents, in
+/// steps of kFallStepCents, and over how long after the onset.
+constexpr double kFallReachCents = 1000.0;
+constexpr double kFallStepCents = 2.0;
+constexpr double kFallSeconds = 1.0;
+/// The shortest and longest falls tried, as periods of the Fall shape.
+constexpr double kShortestFall = 0.02;
+constexpr double kLongestFall = 1.0;
+
+/// A fall onto the note: its depth in cents, negative for a rise, and the
+/// rate of the Fall shape that plays it. No depth when there is none.
+struct Fall {
+  double cents = 0.0;
+  double hz = 0.0;
+};
+
+/// How far above the note a recording starts, from how the Fall shape's
+/// curve, Lfo::oneShotLevel, fits its pitch over the first kFallSeconds.
+///
+/// The pitch is read every 2 ms through a Hann window three periods of the
+/// note long, at least 10 ms, as the one scale of the whole series, within
+/// kFallReachCents of the note, that lines the found partials up best with
+/// the spectrum, each counting by its level in the steady part. Every
+/// partial votes, so a neighbour is not followed in place of the partial.
+/// Each reading counts by the power of the series where it lines up, so a
+/// reading where the partials have died under a noise or another tone
+/// counts for little, and those more than 20 dB under the strongest not at
+/// all. Of the curves from kShortestFall, and at least two windows, to
+/// kLongestFall long, the one that misses least is taken when its depth
+/// comes between kLeastFallCents and kFallReachCents and it explains
+/// kFallExplains of how far the readings stand from the note.
+///
+/// @param onset      where the note starts, in samples into `x`
+/// @param magnitude  the steady part's spectrum, in bins binHz wide
+Fall readFall(const std::vector<float> &x, double sampleRate, int onset,
+              double fundamentalHz, const std::array<double, kNumHarmonics> &hz,
+              const std::array<bool, kNumHarmonics> &found,
+              const std::vector<double> &magnitude, double binHz) {
+  Fall fall;
+  const int n = (int)x.size();
+
+  if (fundamentalHz <= 0.0 || onset < 0 || onset >= n)
+    return fall;
+
+  const double highest =
+      0.45 * sampleRate / std::exp2(kFallReachCents / 1200.0);
+  std::vector<std::pair<double, double>> series;
+
+  for (int h = 0; h < kNumHarmonics; ++h)
+    if (found[(size_t)h] && hz[(size_t)h] < highest) {
+      const auto bin = (size_t)std::lround(hz[(size_t)h] / binHz);
+
+      if (bin < magnitude.size())
+        series.emplace_back(hz[(size_t)h], magnitude[bin]);
+    }
+
+  if (series.empty())
+    return fall;
+
+  const int length = std::clamp(
+      (int)std::lround(3.0 * sampleRate / fundamentalHz),
+      (int)std::lround(0.01 * sampleRate), (int)std::lround(0.1 * sampleRate));
+  size_t size = 1;
+
+  while (size < (size_t)length * 8)
+    size <<= 1;
+
+  const double frameBinHz = sampleRate / (double)size;
+  const int step = std::max(1, (int)std::lround(0.002 * sampleRate));
+  const int last =
+      std::min(n - length, onset + (int)std::lround(kFallSeconds * sampleRate));
+  const int steps = (int)std::lround(kFallReachCents / kFallStepCents);
+  std::vector<double> scales((size_t)(2 * steps + 1));
+
+  for (int k = -steps; k <= steps; ++k)
+    scales[(size_t)(k + steps)] =
+        std::exp2((double)k * kFallStepCents / 1200.0);
+
+  std::vector<double> times, cents, powers;
+  std::vector<Complex> spectrum(size);
+  std::vector<double> frame(size / 2);
+
+  for (int from = onset; from <= last; from += step) {
+    std::fill(spectrum.begin(), spectrum.end(), Complex(0.0, 0.0));
+
+    for (int i = 0; i < length; ++i) {
+      const double w =
+          0.5 - 0.5 * std::cos(kTwoPi * (double)i / (double)(length - 1));
+      spectrum[(size_t)i] = Complex((double)x[(size_t)(from + i)] * w, 0.0);
+    }
+
+    fft(spectrum);
+
+    for (size_t k = 0; k < frame.size(); ++k)
+      frame[k] = std::abs(spectrum[k]);
+
+    const auto at = [&](double f) {
+      const double b = f / frameBinHz;
+      const auto k = (size_t)b;
+
+      if (k + 1 >= frame.size())
+        return 0.0;
+
+      const double t = b - (double)k;
+      return (1.0 - t) * frame[k] + t * frame[k + 1];
+    };
+
+    double bestScore = -1.0, bestCents = 0.0;
+
+    for (int k = -steps; k <= steps; ++k) {
+      double score = 0.0;
+
+      for (const auto &[f, level] : series)
+        score += level * at(scales[(size_t)(k + steps)] * f);
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestCents = (double)k * kFallStepCents;
+      }
+    }
+
+    times.push_back((double)(from + length / 2 - onset) / sampleRate);
+    cents.push_back(bestCents);
+    powers.push_back(bestScore * bestScore);
+  }
+
+  if (times.empty())
+    return fall;
+
+  const double loudest = *std::max_element(powers.begin(), powers.end());
+  double spread = 0.0;
+
+  for (size_t k = 0; k < powers.size(); ++k) {
+    if (powers[k] < 0.01 * loudest)
+      powers[k] = 0.0;
+
+    spread += powers[k] * cents[k] * cents[k];
+  }
+
+  if (spread <= 0.0)
+    return fall;
+
+  double bestMiss = spread;
+
+  for (double period =
+           std::max(kShortestFall, 2.0 * (double)length / sampleRate);
+       period <= kLongestFall; period *= std::exp2(0.125)) {
+    double across = 0.0, along = 0.0;
+
+    for (size_t k = 0; k < times.size(); ++k) {
+      const double b = (double)Lfo::oneShotLevel(times[k] / period);
+      across += powers[k] * b * cents[k];
+      along += powers[k] * b * b;
+    }
+
+    if (along <= 0.0)
+      continue;
+
+    const double depth = across / along;
+    const double miss = spread - depth * across;
+
+    if (miss < bestMiss) {
+      bestMiss = miss;
+      fall.cents = depth;
+      fall.hz = 1.0 / period;
+    }
+  }
+
+  if (std::abs(fall.cents) < kLeastFallCents ||
+      std::abs(fall.cents) > kFallReachCents ||
+      bestMiss > (1.0 - kFallExplains) * spread)
+    return Fall{};
+
+  return fall;
+}
+
 /// The analysis itself. analyse runs it more than once: first to read the
 /// motion, then on the recording with the vibrato and tremolo taken out.
 ///
@@ -4066,6 +4280,28 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     }
   }
 
+  // ---- a fall onto the note -----------------------------------------------
+  // Read before the partials, whose windows then follow it, so a partial
+  // sliding down onto its place is read from the start.
+  const int onsetSample = (int)std::lround(onsetSeconds * sampleRate);
+  const auto fall = readFall(x, sampleRate, onsetSample, series.fundamentalHz,
+                             partialHz, found, magnitude, binHz);
+  result.fallCents = (float)fall.cents;
+  result.fallHz = (float)fall.hz;
+  std::vector<double> warp;
+
+  if (std::abs(fall.cents) > 0.0) {
+    warp.resize((size_t)n);
+    double passed = 0.0;
+
+    for (int i = 0; i < n; ++i) {
+      warp[(size_t)i] = passed;
+      const double turns = (double)(i - onsetSample) * fall.hz / sampleRate;
+      passed +=
+          std::exp2(fall.cents * (double)Lfo::oneShotLevel(turns) / 1200.0);
+    }
+  }
+
   // ---- each partial over time ---------------------------------------------
   // Tuned in on its own frequency and read through a Hann window three of its
   // spacings long. That puts the neighbours in the window's sidelobes, where
@@ -4098,7 +4334,8 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     lengths[(size_t)h - 1] = length;
     smoothing[(size_t)h - 1] = (double)length / sampleRate;
 
-    tuned.tune(kTwoPi * hz / sampleRate, length);
+    tuned.tune(kTwoPi * hz / sampleRate, length,
+               warp.empty() ? nullptr : &warp);
 
     auto &env = envelopes[(size_t)h - 1];
     env.assign((size_t)frames, 0.0);
@@ -4395,7 +4632,7 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
                       sampleRate);
       readBursts(result, x, keyOffFrame >= 0 ? keyOffFrame * hop : -1,
                  noteStartSample, compareFrom, compareLength, loudest,
-                 loudestIndex, sampleRate, thud);
+                 loudestIndex, sampleRate, noiseReading.hopSeconds, thud);
     }
   }
 
@@ -5371,11 +5608,16 @@ Result analyse(const std::vector<float> &input, double sampleRate,
   if (result.outcome != Outcome::Made)
     return first;
 
-  // The pitch modulator plays a vibrato or a wander, and the vibrato is the
-  // steadier of the two.
+  // The pitch modulator plays a vibrato, a fall onto the note or a wander,
+  // in that order, from the steadiest.
   if (hasVibrato) {
     result.vibratoHz = (float)vibrato.hz;
     result.vibratoCents = (float)vibrato.amplitude;
+    result.fallHz = 0.0f;
+    result.fallCents = 0.0f;
+  }
+
+  if (hasVibrato || std::abs(result.fallCents) > 0.0f) {
     result.wanderHz = 0.0f;
     result.wanderCents = 0.0f;
 
@@ -5442,6 +5684,10 @@ void applyTo(const Result &result, SynthParams &p) {
     if (result.vibratoCents > 0.0f) {
       o.pmRateHz = result.vibratoHz;
       o.pmDepthCents = result.vibratoCents;
+    } else if (std::abs(result.fallCents) > 0.0f) {
+      o.pmShape = result.fallCents > 0.0f ? LfoShape::Fall : LfoShape::Rise;
+      o.pmRateHz = result.fallHz;
+      o.pmDepthCents = std::abs(result.fallCents);
     } else if (c.chorusCents > 0.0f) {
       o.pmShape = LfoShape::Random;
       o.pmRateHz = c.chorusHz;
