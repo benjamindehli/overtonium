@@ -1916,6 +1916,10 @@ constexpr size_t kToneNeighbours = 3;
 /// The lowest the noise is read below the first partial.
 constexpr double kLowestNoisePointHz = 150.0;
 
+/// How far under the loudest octave of the noise a point is taken to hold
+/// none, see readNoise.
+constexpr double kEmptyOctaveDb = 40.0;
+
 /// An attack at least this long rises too slowly to reach the gaps between
 /// the partials, so the noise is read through it.
 constexpr double kSlowAttackSeconds = 0.15;
@@ -2188,7 +2192,10 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
   // down to the mean in decibels, which the colour's fit centres on, so the
   // slope is missed as far under at the bottom as over at the top. Each
   // octave's points are averaged as power first, and the octaves count by
-  // how many points they hold.
+  // how many points they hold. A point more than kEmptyOctaveDb under the
+  // loudest octave is where the recording stops, such as above a sampler's
+  // band, and holds no noise to centre on, so it is left out of the mean in
+  // decibels.
   double inDecibels = 1.0;
   {
     std::vector<double> octaveSum, octaveCount;
@@ -2212,14 +2219,34 @@ NoiseReading readNoise(const std::vector<float> &x, double sampleRate,
         ++powerCount;
       }
 
-    double logSum = 0.0;
+    double loudestOctave = 0.0;
 
     for (size_t o = 0; o < octaveSum.size(); ++o)
       if (octaveCount[o] > 0.0)
-        logSum += octaveCount[o] * std::log(octaveSum[o] / octaveCount[o]);
+        loudestOctave = std::max(loudestOctave, octaveSum[o] / octaveCount[o]);
 
-    if (powerCount > 0 && powerSum > 0.0)
-      inDecibels = std::min(1.0, std::exp(logSum / (double)powerCount) /
+    const double emptyBelow =
+        loudestOctave * std::pow(10.0, -kEmptyOctaveDb / 10.0);
+    std::vector<double> keptSum(octaveSum.size()), keptCount(octaveSum.size());
+
+    for (size_t j = 0; j < points.size(); ++j)
+      if (used[j] && body[j] >= emptyBelow * shape[j]) {
+        const auto o = (size_t)std::max(
+            0.0, std::floor(std::log2(points[j] / kLowestNoisePointHz)));
+        keptSum[o] += body[j] / shape[j];
+        keptCount[o] += 1.0;
+      }
+
+    double logSum = 0.0, logCount = 0.0;
+
+    for (size_t o = 0; o < keptSum.size(); ++o)
+      if (keptCount[o] > 0.0) {
+        logSum += keptCount[o] * std::log(keptSum[o] / keptCount[o]);
+        logCount += keptCount[o];
+      }
+
+    if (powerCount > 0 && powerSum > 0.0 && logCount > 0.0)
+      inDecibels = std::min(1.0, std::exp(logSum / logCount) /
                                      (powerSum / (double)powerCount));
   }
 

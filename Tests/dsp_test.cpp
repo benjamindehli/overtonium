@@ -16734,6 +16734,55 @@ void testResynthesisSteepHiss() {
         "the colour is the darkest (" + std::to_string(r.noiseColour) + ")");
 }
 
+// A hiss of the darkest colour in a recording whose band stops at 9 kHz, as
+// a sampler's does. Above it the points between the partials read next to
+// nothing, which is no hiss to fit.
+void testResynthesisBandEdge() {
+  section("Resynthesis: a hiss in a recording whose band stops");
+
+  constexpr double sr = 48000.0;
+  auto p = resynthesisBase();
+
+  for (int h = 0; h < 8; ++h)
+    p.osc[(size_t)h].volume = 0.5f / (float)(h + 1);
+
+  p.noise.volume = 0.1f;
+  p.noise.colour = 0.0f;
+  auto x = renderNote(p, 60, sr, 1.0, 1.6);
+
+  // The whole recording through twelve Butterworth lowpasses at 9 kHz,
+  // which take 36 dB off there and 58 dB a quarter of an octave above it,
+  // far above the partials of middle C.
+  const double w = std::tan(3.141592653589793 * 9000.0 / sr);
+  const double norm = 1.0 / (1.0 + std::sqrt(2.0) * w + w * w);
+  const double b0 = w * w * norm, b1 = 2.0 * b0, b2 = b0;
+  const double a1 = 2.0 * (w * w - 1.0) * norm;
+  const double a2 = (1.0 - std::sqrt(2.0) * w + w * w) * norm;
+
+  for (int pass = 0; pass < 12; ++pass) {
+    double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+
+    for (auto &v : x) {
+      const double in = (double)v;
+      const double out = b0 * in + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1;
+      x1 = in;
+      y2 = y1;
+      y1 = out;
+      v = (float)out;
+    }
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+
+  // 0.1 against the fundamental at 0.5, as in testResynthesisNoise, less
+  // what the band's edge takes from the points just under it.
+  check(within(decibels(r.noise.level), decibels(0.2), 4.0),
+        "the noise level is read from the band that holds it (" +
+            std::to_string(decibels(r.noise.level)) + " dB, colour " +
+            std::to_string(r.noiseColour) + ")");
+}
+
 void testResynthesisRefusals() {
   section("Resynthesis: what gives no settings");
 
@@ -18705,6 +18754,7 @@ int main() {
   testResynthesisBeatNotBend();
   testResynthesisHiddenRise();
   testResynthesisSteepHiss();
+  testResynthesisBandEdge();
   benchmark();
   benchmarkLofi();
 
