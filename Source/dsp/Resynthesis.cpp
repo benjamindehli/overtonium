@@ -210,6 +210,18 @@ constexpr double kRiseSearchSeconds = 0.05;
 /// jump is, since a ripple can reach that far down.
 constexpr double kRippleRiseSeconds = 0.1;
 
+/// A partial's window three of its spacings long reads any attack shorter
+/// than about a third of its length as no attack at all, which plays as a
+/// click. A partial whose attack reads as the shortest takes the rise of the
+/// whole note instead, see readNoteRise, no longer than the longest attack
+/// whose rise through its own window comes within this share of an instant
+/// attack's, see hiddenAttack, since its window would have read a longer
+/// one.
+constexpr double kHiddenShare = 0.1;
+
+/// How far after the onset readNoteRise looks for the top of the note's rise.
+constexpr double kNoteRiseSearchSeconds = 0.15;
+
 /// A rise from a tenth of the peak to the peak that takes longer than this
 /// is read again through a running mean of the power a quarter of it each
 /// way. A slow rise keeps its shape through that, and a level that flutters
@@ -993,10 +1005,13 @@ double crossingAfter(const std::vector<double> &env, double from, size_t peakAt,
 }
 
 /// A linear ramp from nought to one over `attack`, starting at nought, as a
-/// centred Hann window `window` long reads it, at `t`.
-double smoothedRamp(double t, double attack, double window) noexcept {
-  const auto ramp = [attack](double u) {
-    return std::clamp(u / attack, 0.0, 1.0);
+/// centred Hann window `window` long reads it, at `t`. With `power`, the
+/// window reads its square and the root of that is returned.
+double smoothedRamp(double t, double attack, double window,
+                    bool power = false) noexcept {
+  const auto ramp = [attack, power](double u) {
+    const double share = std::clamp(u / attack, 0.0, 1.0);
+    return power ? share * share : share;
   };
 
   // Midpoint sums of the ramp under the window, which is smooth enough that
@@ -1011,16 +1026,17 @@ double smoothedRamp(double t, double attack, double window) noexcept {
     sum += ramp(t - u) * weight * width;
   }
 
-  return sum;
+  return power ? std::sqrt(sum) : sum;
 }
 
 /// When smoothedRamp first reaches `level`.
-double smoothedCrossing(double level, double attack, double window) noexcept {
+double smoothedCrossing(double level, double attack, double window,
+                        bool power = false) noexcept {
   double lo = -0.5 * window, hi = attack + 0.5 * window;
 
   for (int i = 0; i < 30; ++i) {
     const double mid = 0.5 * (lo + hi);
-    (smoothedRamp(mid, attack, window) < level ? lo : hi) = mid;
+    (smoothedRamp(mid, attack, window, power) < level ? lo : hi) = mid;
   }
 
   return 0.5 * (lo + hi);
@@ -1029,11 +1045,12 @@ double smoothedCrossing(double level, double attack, double window) noexcept {
 /// The linear attack whose 10% to 90% rise, read through a centred Hann
 /// window `window` long, takes `rise` seconds. The window turns even an instant
 /// attack into a ramp of its own length, so a rise shorter than the
-/// shortest that leaves is the shortest attack.
-double attackFromRise(double rise, double window) noexcept {
-  const auto riseOf = [window](double attack) {
-    return smoothedCrossing(0.9, attack, window) -
-           smoothedCrossing(0.1, attack, window);
+/// shortest that leaves is the shortest attack. With `power`, the window
+/// reads the square of the level, see smoothedRamp.
+double attackFromRise(double rise, double window, bool power = false) noexcept {
+  const auto riseOf = [window, power](double attack) {
+    return smoothedCrossing(0.9, attack, window, power) -
+           smoothedCrossing(0.1, attack, window, power);
   };
 
   double lo = (double)kShortestAttack, hi = (double)kMaxAttackSeconds;
@@ -1052,6 +1069,97 @@ double attackFromRise(double rise, double window) noexcept {
   }
 
   return std::sqrt(lo * hi);
+}
+
+/// The longest attack whose 10% to 90% rise through a centred Hann window
+/// `window` long comes within kHiddenShare of an instant attack's. The window
+/// reads any attack up to it as the shortest.
+double hiddenAttack(double window) noexcept {
+  const double instant =
+      smoothedCrossing(0.9, (double)kShortestAttack, window) -
+      smoothedCrossing(0.1, (double)kShortestAttack, window);
+  return attackFromRise((1.0 + kHiddenShare) * instant, window);
+}
+
+/// The rise of the whole note, see kHiddenShare.
+struct NoteRise {
+  double attack = 0.0; ///< seconds, nought when it could not be read
+  double start = 0.0;  ///< seconds into the recording
+  double window = 0.0; ///< the length of the window that read it, in seconds
+};
+
+/// Reads the rise of the whole note from its power through a centred Hann
+/// window two periods of `keyHz` long, whose nulls fall on every partial of
+/// the key, so their beating leaves no ripple. It rises from `onsetSeconds`
+/// to the first frame near the highest level in the kNoteRiseSearchSeconds
+/// after it, and the attack and start are read from the rise to half of
+/// that as Measured::jumpAttack is.
+NoteRise readNoteRise(const std::vector<float> &x, double sampleRate,
+                      double keyHz, double onsetSeconds) {
+  NoteRise rise;
+  const int n = (int)x.size();
+  const int length =
+      std::max(8, (int)std::lround(2.0 * sampleRate / std::max(1.0, keyHz)));
+  const int hop = std::max(1, (int)std::lround(kHopSeconds * sampleRate));
+  const double hopSeconds = (double)hop / sampleRate;
+  const int onset = (int)std::lround(onsetSeconds * sampleRate);
+  const int from = std::max(0, onset - length);
+  const int to = std::min(
+      n, onset + (int)std::lround(kNoteRiseSearchSeconds * sampleRate));
+
+  if (to <= onset)
+    return rise;
+
+  rise.window = (double)length / sampleRate;
+  std::vector<double> window((size_t)length);
+  double weights = 0.0;
+
+  for (int i = 0; i < length; ++i) {
+    window[(size_t)i] =
+        0.5 - 0.5 * std::cos(kTwoPi * ((double)i + 0.5) / (double)length);
+    weights += window[(size_t)i];
+  }
+
+  std::vector<double> env;
+
+  for (int centre = from; centre < to; centre += hop) {
+    double power = 0.0;
+
+    for (int i = 0; i < length; ++i) {
+      const int at = centre - length / 2 + i;
+
+      if (at >= 0 && at < n)
+        power +=
+            window[(size_t)i] * (double)x[(size_t)at] * (double)x[(size_t)at];
+    }
+
+    env.push_back(std::sqrt(power / weights));
+  }
+
+  const auto onsetFrame = (size_t)((onset - from) / hop);
+
+  if (onsetFrame >= env.size())
+    return rise;
+
+  const double top =
+      *std::max_element(env.begin() + (long)onsetFrame, env.end());
+  size_t peakAt = onsetFrame;
+
+  while (peakAt + 1 < env.size() && env[peakAt] < 0.97 * top)
+    ++peakAt;
+
+  const double level = env[peakAt];
+  const double t10 = crossingBefore(env, peakAt, 0.1 * level, hopSeconds);
+  const double t50 = crossingBefore(env, peakAt, 0.5 * level, hopSeconds);
+  const double t90 = crossingBefore(env, peakAt, 0.9 * level, hopSeconds);
+
+  if (level <= 0.0 || t10 < 0.0 || t50 < 0.0 || t90 < 0.0)
+    return rise;
+
+  rise.attack =
+      attackFromRise(std::min(t90 - t10, 2.0 * (t50 - t10)), rise.window, true);
+  rise.start = (double)from / sampleRate + t50 - 0.5 * rise.attack;
+  return rise;
 }
 
 /// What a channel's envelope measured, before the times are put against the
@@ -4822,24 +4930,60 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     return result;
   }
 
-  // No partial starts before the recording does. A partial whose level
-  // wavers, from a vibrato or a beat, reads a slow rise, and a slow rise
-  // traced back from its middle starts in the silence before the note. Its
-  // attack keeps its end and starts at the onset.
+  // The rise of the whole note, see kHiddenShare.
+  const auto noteRise = readNoteRise(
+      x, sampleRate, partialHz[(size_t)std::max(1, root) - 1], onsetSeconds);
+
+  // No partial starts before the recording does, or before the note's power
+  // starts to rise, which its short window reads more closely than a
+  // partial's window does. A partial whose level wavers, from a vibrato or a
+  // beat, reads a slow rise, and a slow rise traced back from its middle
+  // starts in the silence before the note. Its attack keeps its end and
+  // starts there.
+  const double earliest = noteRise.attack > 0.0
+                              ? std::max(onsetSeconds, noteRise.start)
+                              : onsetSeconds;
+
   for (int h = 0; h < kNumHarmonics; ++h) {
     auto &m = measured[(size_t)h];
 
-    if (found[(size_t)h] && m.rampStart < onsetSeconds) {
-      m.attack = std::max((double)kShortestAttack,
-                          m.rampStart + m.attack - onsetSeconds);
-      m.rampStart = onsetSeconds;
+    if (found[(size_t)h] && m.rampStart < earliest) {
+      m.attack =
+          std::max((double)kShortestAttack, m.rampStart + m.attack - earliest);
+      m.rampStart = earliest;
     }
 
-    if (found[(size_t)h] && m.ripples && m.firstStart < onsetSeconds) {
+    if (found[(size_t)h] && m.ripples && m.firstStart < earliest) {
       m.firstAttack = std::max((double)kShortestAttack,
-                               m.firstStart + m.firstAttack - onsetSeconds);
-      m.firstStart = onsetSeconds;
+                               m.firstStart + m.firstAttack - earliest);
+      m.firstStart = earliest;
     }
+  }
+
+  // A partial whose attack reads as the shortest takes the rise of the whole
+  // note, see kHiddenShare, about the same middle, so a partial that comes
+  // in late still does. The note's window is shorter than its own, so its
+  // delay is kept however short.
+  std::array<bool, kNumHarmonics> riseFromNote{};
+
+  for (int h = 0; h < kNumHarmonics && noteRise.attack > 0.0; ++h) {
+    auto &m = measured[(size_t)h];
+
+    if (!found[(size_t)h])
+      continue;
+
+    const double read =
+        m.ripples ? std::min(m.attack, m.firstAttack) : m.attack;
+    const double attack =
+        std::min(noteRise.attack, hiddenAttack(smoothing[(size_t)h]));
+
+    if (read > 1.01 * (double)kShortestAttack || attack <= read)
+      continue;
+
+    m.rampStart = std::max(earliest, m.rampStart + 0.5 * read - 0.5 * attack);
+    m.attack = attack;
+    m.ripples = false;
+    riseFromNote[(size_t)h] = true;
   }
 
   // The start of the note is the earliest ramp among the partials that carry
@@ -4926,7 +5070,7 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
       continue;
 
     place(m, result.partials[(size_t)h], m.level / loudest,
-          smoothing[(size_t)h]);
+          riseFromNote[(size_t)h] ? 0.0 : smoothing[(size_t)h]);
   }
 
   // The noise in the units the partials are in: the fader is what the

@@ -17836,6 +17836,44 @@ void testResynthesisBeatNotBend() {
 }
 
 // -----------------------------------------------------------------------------
+// Resynthesis gives a partial whose window reads its rise as instant the rise
+// of the whole note.
+
+void testResynthesisHiddenRise() {
+  section("Resynthesis: a rise too short for a partial's window");
+
+  // Six partials of note 45 that come up over 6 ms and fall back to about
+  // half within 20 ms. Each partial's window is 27 ms long, which reads the
+  // rise as instant, and every partial took the shortest attack.
+  constexpr double sr = 48000.0;
+  constexpr double f0 = 110.0;
+  constexpr double twoPi = 6.283185307179586;
+  std::vector<float> x((size_t)(2.0 * sr));
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr;
+    const double on = std::min(1.0, t / 0.006) *
+                      (0.55 + 0.45 * std::exp(-t / 0.012)) * std::exp(-t / 2.0);
+    double sum = 0.0;
+
+    for (int k = 1; k <= 6; ++k)
+      sum += 0.2 / k * on * std::sin(twoPi * k * f0 * t);
+
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+
+  for (int h = 0; h < 6; ++h) {
+    const auto &c = r.partials[(size_t)h];
+    check(c.attack >= 0.0015f && c.delay + c.attack <= 0.008f,
+          "partial " + std::to_string(h + 1) + " rises over " +
+              std::to_string(1000.0f * c.attack) + " ms from " +
+              std::to_string(1000.0f * c.delay) + " ms");
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Resynthesis reads the attack of a partial that comes up at once and then
 // ripples from where it first comes up.
 
@@ -18621,6 +18659,7 @@ int main() {
   testResynthesisFullVibrato();
   testResynthesisRippleAttack();
   testResynthesisBeatNotBend();
+  testResynthesisHiddenRise();
   benchmark();
   benchmarkLofi();
 
