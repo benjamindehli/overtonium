@@ -46,6 +46,12 @@ struct Channel {
   /// its pitch.
   float chorusHz = 4.0f;
   float chorusCents = 0.0f;
+  /// How far under its place the channel sounds, in cents, up to an octave:
+  /// the depth of the Rise pitch shape at its slowest rate, which a channel
+  /// that dies away within a second barely moves up from, in place of every
+  /// other pitch shape. A thud's channel takes it to sound at the thud's
+  /// own pitch. Zero when it sounds at its place.
+  float lowerCents = 0.0f;
 };
 
 /// Why a recording gave no settings.
@@ -133,6 +139,10 @@ inline constexpr double kHighestHz = 2100.0;
 /// left off.
 inline constexpr double kQuietestPartialDb = -70.0;
 inline constexpr double kQuietestNoiseDb = -60.0;
+
+/// The slowest pitch modulator rate, in hertz, which Channel::lowerCents
+/// plays the Rise shape at: it takes 100 seconds to reach the note.
+inline constexpr float kSlowestPitchModHz = 0.01f;
 
 /// Measures a recording of one note and works out the channel settings that
 /// come closest to it.

@@ -550,6 +550,12 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
   const auto random = std::find(params::kPitchShapes.begin(),
                                 params::kPitchShapes.end(), LfoShape::Random) -
                       params::kPitchShapes.begin();
+  const auto oneShot = [](LfoShape shape) {
+    return (float)params::pitchOneShotIndex(
+        (int)(std::find(params::kPitchOneShots.begin(),
+                        params::kPitchOneShots.end(), shape) -
+              params::kPitchOneShots.begin()));
+  };
   const auto pmShape = wander ? (float)random : 0.0f;
   const auto ampRandom = std::find(params::kAmpShapes.begin(),
                                    params::kAmpShapes.end(), LfoShape::Random) -
@@ -562,12 +568,29 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
 
     ap.osc(params::tuneSuffix, i, 1.0f);
     ap.osc(params::glideSuffix, i, 0.0f);
-    // A partial whose pitch moves on its own takes the Random shape at its
-    // own rate and depth in place of the wander when there is no vibrato.
-    const bool chorus = !vibrato && c.chorusCents > 0.0f;
-    ap.osc(params::pmRateSuffix, i, chorus ? c.chorusHz : pmRate);
-    ap.osc(params::pmShapeSuffix, i, chorus ? (float)random : pmShape);
-    ap.osc(params::pmDepthSuffix, i, chorus ? c.chorusCents : pmDepth);
+    // The pitch modulator plays, from the first that applies: the Rise shape
+    // at its slowest for a channel that sounds under its place, the
+    // vibrato, a fall or rise onto the note, the partial's own Random pitch
+    // movement, then the wander. As resynthesis::applyTo.
+    const bool lower = c.lowerCents > 0.0f;
+    const bool fall = !lower && !vibrato && std::abs(result.fallCents) > 0.0f;
+    const bool chorus = !lower && !vibrato && !fall && c.chorusCents > 0.0f;
+    ap.osc(params::pmRateSuffix, i,
+           lower    ? resynthesis::kSlowestPitchModHz
+           : fall   ? result.fallHz
+           : chorus ? c.chorusHz
+                    : pmRate);
+    ap.osc(params::pmShapeSuffix, i,
+           lower    ? oneShot(LfoShape::Rise)
+           : fall   ? oneShot(result.fallCents > 0.0f ? LfoShape::Fall
+                                                      : LfoShape::Rise)
+           : chorus ? (float)random
+                    : pmShape);
+    ap.osc(params::pmDepthSuffix, i,
+           lower    ? c.lowerCents
+           : fall   ? std::abs(result.fallCents)
+           : chorus ? c.chorusCents
+                    : pmDepth);
     ap.osc(params::driftSuffix, i, 0.0f);
     ap.osc(params::strikeSuffix, i, 0.0f);
     ap.osc(params::delaySuffix, i, c.delay);

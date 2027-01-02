@@ -575,6 +575,10 @@ constexpr double kThudLeastDb = -18.0;
 /// loudest partial, as a piano's is.
 constexpr double kThudDroppedDb = -30.0;
 
+/// How far under its place a channel can sound, in cents: the deepest the
+/// Rise pitch shape reaches. See Channel::lowerCents.
+constexpr double kMostLowerCents = 1200.0;
+
 /// How far under the strike's loudest a partial the steady part did not show
 /// is still taken from the strike. See findAtStrike.
 constexpr double kStrikeQuietestDb = -40.0;
@@ -3264,6 +3268,8 @@ struct Thud {
   bool found = false;
   double power = 0.0;
   int at = 0, rise = 0, fall = 0;
+  /// Its pitch, where its power sits in its band on average in octaves.
+  double hz = 0.0;
   /// The same band's sound at the key-off, over what the partials make
   /// there, which the thud's channel swells to: its power, where it peaks
   /// and how long it takes to fall 20 dB. No power when there is none.
@@ -3275,6 +3281,53 @@ struct Thud {
   std::array<double, kNumHarmonics / 2> gapPower{};
   std::array<int, kNumHarmonics / 2> gapAt{}, gapFall{};
 };
+
+/// The pitch of a thud in `low`, the recording under `topHz`, between
+/// samples `from` and `to`: where its power sits on average in octaves,
+/// from kLowestThudHz down an octave up to `topHz`, through a Hann window
+/// over that span.
+///
+/// @returns hertz, or 0 when the span holds nothing
+double thudPitch(const std::vector<float> &low, int from, int to,
+                 double sampleRate, double topHz) {
+  from = std::max(0, from);
+  to = std::min((int)low.size(), std::max(to, from + 1));
+  const int length = to - from;
+
+  if (length < 8)
+    return 0.0;
+
+  size_t size = 1;
+
+  while (size < (size_t)length * 4)
+    size <<= 1;
+
+  std::vector<Complex> spectrum(size, Complex(0.0, 0.0));
+
+  for (int i = 0; i < length; ++i) {
+    const double w =
+        0.5 - 0.5 * std::cos(kTwoPi * ((double)i + 0.5) / (double)length);
+    spectrum[(size_t)i] = Complex((double)low[(size_t)(from + i)] * w, 0.0);
+  }
+
+  fft(spectrum);
+
+  const double binHz = sampleRate / (double)size;
+  double sum = 0.0, weight = 0.0;
+
+  for (size_t k = 1; k < size / 2; ++k) {
+    const double hz = (double)k * binHz;
+
+    if (hz < 0.5 * kLowestThudHz || hz > topHz)
+      continue;
+
+    const double power = std::norm(spectrum[k]);
+    sum += power * std::log2(hz);
+    weight += power;
+  }
+
+  return weight > 0.0 ? std::exp2(sum / weight) : 0.0;
+}
 
 /// A thump as the key goes down and a click as it comes up, read into the
 /// noise channel's envelope and its key-off stage, over the hiss already
@@ -3437,7 +3490,8 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
       return out;
     };
 
-    const auto lx = powerOf(lowOf(x), 1.0);
+    const auto low = lowOf(x);
+    const auto lx = powerOf(low, 1.0);
     const auto lz = powerOf(lowOf(z), gain2);
     std::vector<double> under((size_t)n, 0.0);
 
@@ -3495,6 +3549,8 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
       thud.at = b.at;
       thud.rise = b.rise;
       thud.fall = b.fall;
+      thud.hz = thudPitch(low, b.at - b.rise, b.at + b.fall, sampleRate,
+                          kThudShare * result.fundamentalHz);
 
       // A damper or a key coming up sounds in the band too, as the note's
       // partials do not, and the channel under the pitch is what can make
@@ -5871,6 +5927,13 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     c.sustain = 0.0f;
     c.release = c.decay;
 
+    // It sounds at the thud's own pitch when that lies under its place, as
+    // far down as the Rise shape reaches.
+    if (thud.hz > 0.0)
+      c.lowerCents =
+          (float)std::clamp(1200.0 * std::log2(result.fundamentalHz / thud.hz),
+                            0.0, kMostLowerCents);
+
     // The channels between the partials sound only at the key-off. They
     // start at full level and fall at once, a millisecond that the note's
     // own onset covers, and swell back at the key-off.
@@ -6304,7 +6367,11 @@ void applyTo(const Result &result, SynthParams &p) {
     o.pan = c.pan;
     o.audible = true;
 
-    if (result.vibratoCents > 0.0f) {
+    if (c.lowerCents > 0.0f) {
+      o.pmShape = LfoShape::Rise;
+      o.pmRateHz = kSlowestPitchModHz;
+      o.pmDepthCents = c.lowerCents;
+    } else if (result.vibratoCents > 0.0f) {
       o.pmRateHz = result.vibratoHz;
       o.pmDepthCents = result.vibratoCents;
     } else if (std::abs(result.fallCents) > 0.0f) {

@@ -19370,6 +19370,49 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
               near(oscParamId(pmDepthSuffix, 0), bending.wanderCents),
           "a partial's own pitch movement reaches it as the Random pitch "
           "shape");
+
+    // A fall onto the note takes the Fall shape on every channel, and a rise
+    // the Rise shape.
+    const auto oneShot = [](ovt::LfoShape shape) {
+      return (float)pitchOneShotIndex(
+          (int)(std::find(kPitchOneShots.begin(), kPitchOneShots.end(), shape) -
+                kPitchOneShots.begin()));
+    };
+
+    for (const float cents : {80.0f, -60.0f}) {
+      auto falling = result;
+      falling.fallHz = 3.0f;
+      falling.fallCents = cents;
+      ovt::presets::fromRecording(p.apvts, falling);
+      ovt::resynthesis::applyTo(falling, engine);
+      const auto shape =
+          cents > 0.0f ? ovt::LfoShape::Fall : ovt::LfoShape::Rise;
+
+      check(engine.osc[1].pmShape == shape &&
+                near(oscParamId(pmShapeSuffix, 1), oneShot(shape)) &&
+                near(oscParamId(pmShapeSuffix, 0), oneShot(shape)) &&
+                near(oscParamId(pmRateSuffix, 1), engine.osc[1].pmRateHz) &&
+                near(oscParamId(pmDepthSuffix, 1), engine.osc[1].pmDepthCents),
+            cents > 0.0f ? "a fall onto the note reaches the channels"
+                         : "a rise onto the note reaches the channels");
+    }
+
+    // A channel that sounds under its place takes the Rise shape at the
+    // slowest rate, and the rest keep the wander.
+    auto lowered = wandering;
+    lowered.partials[0].lowerCents = 500.0f;
+    ovt::presets::fromRecording(p.apvts, lowered);
+    ovt::resynthesis::applyTo(lowered, engine);
+
+    check(
+        engine.osc[0].pmShape == ovt::LfoShape::Rise &&
+            near(oscParamId(pmShapeSuffix, 0), oneShot(ovt::LfoShape::Rise)) &&
+            near(oscParamId(pmRateSuffix, 0), engine.osc[0].pmRateHz) &&
+            near(oscParamId(pmRateSuffix, 0), 0.01f) &&
+            near(oscParamId(pmDepthSuffix, 0), 500.0f) &&
+            near(oscParamId(pmShapeSuffix, 1), (float)random) &&
+            near(oscParamId(pmDepthSuffix, 1), lowered.wanderCents),
+        "a channel under its place reaches it as the slowest Rise shape");
   }
 
   // What cannot be read says why.

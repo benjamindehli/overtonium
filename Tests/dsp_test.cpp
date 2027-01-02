@@ -17633,6 +17633,11 @@ void testResynthesisRingingThud() {
   check(c.delay + c.attack <= 0.035f,
         "the thud peaks near where it does (delay " + std::to_string(c.delay) +
             ", attack " + std::to_string(c.attack) + " s)");
+  // Its channel sits at 165 Hz, well over an octave above it, so it
+  // sounds as low as the Rise shape takes it.
+  check(within(c.lowerCents, 1200.0f, 1.0f),
+        "the thud sounds an octave under its channel (" +
+            std::to_string(c.lowerCents) + " cents)");
 
   // The partials above the 16th are part of the note's tone, which keeps
   // their channels.
@@ -17701,6 +17706,10 @@ void testResynthesisThud() {
   check(with.partials[1].level > 0.0f && with.partials[3].level > 0.0f &&
             with.partials[2].level == 0.0f,
         "the partials move to the even channels");
+  // Its channel sits at 110 Hz, 165 cents above the thud.
+  check(within(c.lowerCents, 165.0f, 50.0f),
+        "the thud sounds at its own pitch (" + std::to_string(c.lowerCents) +
+            " cents under its channel)");
 
   const auto without = make(0.0);
   check(without.rootPartial == 1 && within(without.fundamentalHz, 220.0, 2.0),
