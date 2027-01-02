@@ -11906,6 +11906,159 @@ void testTempo() {
   }
 }
 
+/// Fall and Rise on amplitude, a level envelope: Fall starts at the fader and
+/// ends the depth under it, Rise starts the depth under it and ends at it,
+/// both after one period of the rate. They start again with every note, on
+/// the noise channel too, and stay with each note when the keyboard shares
+/// one modulator.
+void testAmpFallAndRise() {
+  section("Fall and Rise on amplitude");
+
+  constexpr double sr = 48000.0;
+  constexpr int kBlock = 480; // 10 ms
+
+  // The gain the voice plays, at the note and after one period.
+  check(std::abs(ampModGain(LfoShape::Fall, Lfo::oneShotLevel(0.0), 1.0f) -
+                 1.0f) < 1.0e-6f &&
+            ampModGain(LfoShape::Fall, Lfo::oneShotLevel(1.0), 1.0f) <= 0.0f &&
+            ampModGain(LfoShape::Rise, -Lfo::oneShotLevel(0.0), 1.0f) <=
+                1.0e-6f &&
+            std::abs(ampModGain(LfoShape::Rise, -Lfo::oneShotLevel(1.0), 1.0f) -
+                     1.0f) < 1.0e-6f,
+        "at full depth Fall goes from the fader to silence, and Rise from "
+        "silence to the fader");
+  check(std::abs(ampModGain(LfoShape::Fall, 0.0f, 0.5f) - 0.5f) < 1.0e-6f &&
+            std::abs(ampModGain(LfoShape::Rise, -1.0f, 0.5f) - 0.5f) < 1.0e-6f,
+        "at half depth each reaches half the fader");
+
+  // Partial 1 alone, or the noise alone, at full depth, arriving after half a
+  // second.
+  const auto paramsFor = [](LfoShape shape, bool noise) {
+    auto p = makeFlatParams(0.0f);
+
+    if (noise) {
+      for (auto &o : p.osc)
+        o.audible = false;
+
+      p.noise.audible = true;
+      p.noise.volume = 0.5f;
+      p.noise.attack = 0.001f;
+      p.noise.sustain = 1.0f;
+      p.noise.amShape = shape;
+      p.noise.amRateHz = 2.0f;
+      p.noise.amDepth = 1.0f;
+    } else {
+      p.osc[0].volume = 0.5f;
+      p.osc[0].amShape = shape;
+      p.osc[0].amRateHz = 2.0f;
+      p.osc[0].amDepth = 1.0f;
+    }
+
+    return p;
+  };
+
+  // The output's RMS over each 10 ms block.
+  const auto run = [&](SynthEngine &engine, const SynthParams &p, int blocks) {
+    std::vector<float> l((size_t)kBlock), r((size_t)kBlock), rms;
+
+    for (int b = 0; b < blocks; ++b) {
+      engine.render(l.data(), r.data(), kBlock, p);
+      double sum = 0.0;
+
+      for (auto v : l)
+        sum += (double)v * (double)v;
+
+      rms.push_back((float)std::sqrt(sum / kBlock));
+    }
+
+    return rms;
+  };
+
+  // The RMS over the last 200 ms, steady enough for the noise.
+  const auto tail = [](const std::vector<float> &rms) {
+    double sum = 0.0;
+
+    for (size_t b = rms.size() - 20; b < rms.size(); ++b)
+      sum += (double)rms[b] * (double)rms[b];
+
+    return (float)std::sqrt(sum / 20.0);
+  };
+
+  for (bool noise : {false, true})
+    for (auto shape : {LfoShape::Fall, LfoShape::Rise}) {
+      const auto name = std::string(noise ? "the noise's " : "") +
+                        (shape == LfoShape::Fall ? "Fall" : "Rise");
+      const auto p = paramsFor(shape, noise);
+
+      // Its level with the shape held still at the fader.
+      auto still = p;
+      (noise ? still.noise.amDepth : still.osc[0].amDepth) = 0.0f;
+      const auto heldOwner = std::make_unique<SynthEngine>();
+      heldOwner->prepare(sr);
+      heldOwner->noteOn(57, 1.0f, still);
+      const auto full = tail(run(*heldOwner, still, 80));
+
+      const auto owner = std::make_unique<SynthEngine>();
+      auto &engine = *owner;
+      engine.prepare(sr);
+      // One voice, so the next note plays on the voice that played this one.
+      engine.setPolyphony(1);
+      engine.noteOn(57, 1.0f, p);
+      const auto level = run(engine, p, 80);
+
+      // The second block, past the attack, and the last, past the curve.
+      const auto start = level[1] / full;
+      const auto end = tail(level) / full;
+
+      if (shape == LfoShape::Fall)
+        check(start > 0.7f && end < 0.01f,
+              name + " starts near the fader and falls to silence (" +
+                  std::to_string(start) + " then " + std::to_string(end) + ")");
+      else
+        check(start < 0.3f && std::abs(end - 1.0f) < 0.05f,
+              name + " starts near silence and rises to the fader (" +
+                  std::to_string(start) + " then " + std::to_string(end) + ")");
+
+      // The key struck again while it still sounds starts the curve again.
+      engine.noteOn(57, 1.0f, p);
+      run(engine, p, 1);
+      const auto again = run(engine, p, 1).front() / full;
+
+      check(std::abs(again - start) < 0.15f,
+            name + " starts again with the next note (" +
+                std::to_string(again) + " against " + std::to_string(start) +
+                ")");
+    }
+
+  // Shared by all notes leaves Fall with each note, so a note that starts a
+  // second in still starts at the fader.
+  {
+    auto p = paramsFor(LfoShape::Fall, false);
+    p.global.ampModInPhase = true;
+
+    const auto owner = std::make_unique<SynthEngine>();
+    auto &engine = *owner;
+    engine.prepare(sr);
+    engine.setPolyphony(8);
+    run(engine, p, 100);
+
+    auto still = p;
+    still.osc[0].amDepth = 0.0f;
+    const auto heldOwner = std::make_unique<SynthEngine>();
+    heldOwner->prepare(sr);
+    heldOwner->noteOn(57, 1.0f, still);
+    const auto full = tail(run(*heldOwner, still, 80));
+
+    engine.noteOn(57, 1.0f, p);
+    const auto level = run(engine, p, 2);
+
+    check(level[1] / full > 0.7f,
+          "with the modulator shared, a note a second in still starts near the "
+          "fader (" +
+              std::to_string(level[1] / full) + ")");
+  }
+}
+
 /// Every shape keeps the output step-free, the square ones included, since the
 /// gain ramps across a control block and an edge arrives as a slew of two
 /// thirds of a millisecond. Measured against the slope of the tone itself.
@@ -11918,9 +12071,7 @@ void testEveryAmpShapeIsClickFree() {
   int worstShape = -1;
   float aboveFader = 0.0f;
 
-  // The cycling shapes, which are the ones the tremolo offers. Fall and Rise
-  // are pitch shapes.
-  for (int s = 0; s < (int)LfoShape::Fall; ++s) {
+  for (int s = 0; s < kNumLfoShapes; ++s) {
     const auto engineOwner = std::make_unique<SynthEngine>();
     auto &engine = *engineOwner;
     engine.prepare(sr);
@@ -18083,7 +18234,7 @@ void testResynthesisNoiseHit() {
 
   // Four partials of note 50 that ring down over a second, over a quiet
   // hiss that dies away as slowly. The hit is the plugin's own Fall shape on
-  // the noise's level, which leaves half the hiss after it.
+  // the noise's level, half deep, which leaves half the hiss after it.
   constexpr double sr = 48000.0;
 
   const auto make = [&](float hitDepth) {
@@ -18115,12 +18266,13 @@ void testResynthesisNoiseHit() {
     for (const auto &c : r.partials)
       loudest = std::max(loudest, c.level);
 
-    return decibels((double)r.noise.level *
-                    (1.0 - 0.5 * (double)r.noiseHitDepth) / (double)loudest);
+    return decibels((double)r.noise.level * (1.0 - (double)r.noiseHitDepth) /
+                    (double)loudest);
   };
 
-  const auto hit = make(1.0f);
-  check(hit.noiseHitDepth >= 0.5f && within(hit.noiseHitHz, 20.0, 10.0),
+  const auto hit = make(0.5f);
+  check(within(hit.noiseHitDepth, 0.5, 0.2) &&
+            within(hit.noiseHitHz, 20.0, 10.0),
         "a hit on the hiss reads as the Fall shape (" +
             std::to_string(hit.noiseHitDepth) + " deep at " +
             std::to_string(hit.noiseHitHz) + " Hz)");
@@ -18746,6 +18898,7 @@ int main() {
   testPoolExhaustion();
   testLfoShapes();
   testFallAndRise();
+  testAmpFallAndRise();
   testSyncToTheNote();
   testEveryAmpShapeIsClickFree();
   testModulation();

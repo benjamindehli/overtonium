@@ -65,7 +65,7 @@
                     "width": 1200,
                     "height": 630
                 },
-                "dateModified": "2026-12-23",
+                "dateModified": "2027-01-02",
                 "breadcrumb": {
                     "@id": "https://benjamindehli.github.io/overtonium/controls/#breadcrumb"
                 }
@@ -357,8 +357,8 @@
                                 <tr>
                                     <td>Fall, Rise</td>
                                     <td>
-                                        Pitch only. A pitch envelope that plays once per note: the partial starts above the note, or below it, and
-                                        settles onto it
+                                        An envelope that plays once per note. On pitch, the partial starts above the note, or below it, and settles
+                                        onto it. On amplitude, the level falls from the fader, or rises up to it
                                     </td>
                                 </tr>
                             </tbody>
@@ -372,6 +372,14 @@
                         arrives, like the envelope's decay. A key struck again starts the curve again, and a legato note carries it on with the
                         envelope. Shared by all notes leaves Fall and Rise alone, since they belong to each note. A struck partial that bends into
                         tune, a brass-like scoop from below and a falling drum all come from these.
+                    </p>
+
+                    <p>
+                        <strong>On amplitude, Fall and Rise are a second envelope on the level.</strong> Fall starts at the fader and falls, and Rise
+                        starts under the fader and rises to it. DEPTH sets how far under the fader the curve ends or starts, so at 100% Fall dies away
+                        to silence and Rise swells up from it. RATE is the time it takes, as on pitch, and the curve has the same shape. The noise
+                        channel offers them too. Fall on the noise with a raised fader puts a burst at the start of a held hiss, the way a drum's head
+                        sounds before its snares settle.
                     </p>
 
                     <p>

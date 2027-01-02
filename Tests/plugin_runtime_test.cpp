@@ -266,7 +266,7 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
     pitchShapes +=
         entriesOf(ovt::params::oscParamId(ovt::params::pmShapeSuffix, i)) == 43;
     ampShapes +=
-        entriesOf(ovt::params::oscParamId(ovt::params::amShapeSuffix, i)) == 40;
+        entriesOf(ovt::params::oscParamId(ovt::params::amShapeSuffix, i)) == 42;
   }
 
   check(pitchShapes == ovt::kNumHarmonics,
@@ -276,13 +276,14 @@ void testChoiceParameterCounts(OvertoniumProcessor &p) {
             std::to_string(ovt::kNumHarmonics) + ")");
 
   check(ampShapes == ovt::kNumHarmonics,
-        "every channel's amplitude modulator offers 7 shapes, 32 partials "
-        "and the noise channel (" +
+        "every channel's amplitude modulator offers 7 shapes, 32 partials, "
+        "the noise channel, Fall and Rise (" +
             std::to_string(ampShapes) + " of " +
             std::to_string(ovt::kNumHarmonics) + ")");
 
-  check(entriesOf(ovt::params::noiseParamId(ovt::params::amShapeSuffix)) == 39,
-        "and the noise channel's the 7 shapes and the 32 partials");
+  check(entriesOf(ovt::params::noiseParamId(ovt::params::amShapeSuffix)) == 41,
+        "and the noise channel's the 7 shapes, the 32 partials, Fall and "
+        "Rise");
 
   // The amplitude has one shape fewer on purpose, since a unipolar square moves
   // in one direction only.
@@ -7906,9 +7907,10 @@ void testNoiseAsSource(OvertoniumProcessor &p) {
             ovt::params::ampSourcePartial(
                 ovt::params::ampSourceIndex(kNoiseSource)) == kNoiseSource,
         "Noise follows the partials in both stored lists and reads back");
-  check(ovt::params::noiseAmpSourceNames().size() == 39 &&
+  check(ovt::params::noiseAmpSourceNames().size() == 41 &&
             !ovt::params::noiseAmpSourceNames().contains("Noise"),
-        "and the noise channel's list has the partials but not itself");
+        "and the noise channel's list has the partials, Fall and Rise, but "
+        "not itself");
 
   struct NoLink final : ovt::ui::LinkTarget {
     bool isLinkEnabled() const override { return false; }
@@ -8634,6 +8636,170 @@ void testFallAndRiseOnThePanel(OvertoniumProcessor &p) {
   button.setBounds(0, 0, 34, 22);
   auto image = button.createComponentSnapshot(button.getLocalBounds());
   check(image.isValid(), "and the screen paints the curve");
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
+}
+
+/// Fall and Rise on the amplitude panels, a partial's and the noise
+/// channel's: where each parameter keeps them, the menus, "Set every channel
+/// to", RATE reading as a time, and the snapshot the engine plays.
+void testAmpFallAndRiseOnThePanel(OvertoniumProcessor &p) {
+  section("Fall and Rise on the amplitude panels");
+
+  namespace params = ovt::params;
+  using ovt::LfoShape;
+
+  const auto names = params::ampSourceNames();
+  const auto noiseNames = params::noiseAmpSourceNames();
+
+  check(names[0] == "Sine" && names[params::ampSourceIndex(0)] == "Partial 1" &&
+            names[params::ampSourceIndex(ovt::kNoiseSource)] == "Noise" &&
+            noiseNames[params::ampSourceIndex(ovt::kNumHarmonics - 1)] ==
+                "Partial 32",
+        "every older amplitude entry keeps its place, so saved sessions read "
+        "the same");
+
+  check(names[params::ampOneShotIndex(0)] == "Fall" &&
+            names[params::ampOneShotIndex(1)] == "Rise" &&
+            names.size() == params::ampOneShotIndex(1) + 1 &&
+            noiseNames[params::noiseAmpOneShotIndex(0)] == "Fall" &&
+            noiseNames[params::noiseAmpOneShotIndex(1)] == "Rise" &&
+            noiseNames.size() == params::noiseAmpOneShotIndex(1) + 1,
+        "Fall and Rise come last in both lists");
+
+  check(params::ampSourcePartial(params::ampOneShotIndex(0)) == -1 &&
+            params::ampSourcePartial(params::ampOneShotIndex(1)) == -1 &&
+            params::noiseAmpSourcePartial(params::noiseAmpOneShotIndex(0)) ==
+                -1 &&
+            params::noiseAmpSourcePartial(params::noiseAmpOneShotIndex(1)) ==
+                -1 &&
+            params::noiseAmpSourcePartial(params::ampSourceIndex(
+                ovt::kNumHarmonics - 1)) == ovt::kNumHarmonics - 1,
+        "and neither reads as a partial to follow");
+
+  struct NoLink final : ovt::ui::LinkTarget {
+    bool isLinkEnabled() const override { return false; }
+    void linkDragStarted(ovt::ui::Role, int) override {}
+    void linkValueChanged(ovt::ui::Role, int, float) override {}
+    void linkDragEnded(ovt::ui::Role, int) override {}
+    void showLinkMenu(const juce::String &) override {}
+    bool scrollParameters(int) override { return false; }
+    bool drawStarted(juce::Point<int>) override { return false; }
+    void drawMovedTo(juce::Point<int>) override {}
+    void drawEnded() override {}
+  };
+
+  struct NoHover final : ovt::ui::HoverTarget {
+    void hoverChanged(int, ovt::ui::Row) override {}
+  };
+
+  ovt::presets::apply(p.apvts, presetIndex("Init"));
+  p.undo().clearUndoHistory();
+
+  NoLink link;
+  NoHover hover;
+  juce::Component popupParent;
+  ovt::ui::ChannelStrip strip(p.apvts, link, hover, popupParent, 0);
+  ovt::ui::NoiseStrip noise(p.apvts, hover, popupParent);
+  auto &button = strip.getAmShape();
+  auto &noiseButton = noise.getAmShape();
+
+  const auto stored = [&](const juce::String &id) {
+    auto *param = p.apvts.getParameter(id);
+    return juce::roundToInt(param->convertFrom0to1(param->getValue()));
+  };
+  const auto channel = [&](int i) {
+    return stored(params::oscParamId(params::amShapeSuffix, i));
+  };
+  const auto noiseStored = [&] {
+    return stored(params::noiseParamId(params::amShapeSuffix));
+  };
+
+  // The menu's own entries and the "Set every channel to" list, by name.
+  struct Found {
+    int fall = 0, rise = 0, everyRise = 0;
+  };
+
+  const auto read = [](const ovt::ui::ShapeButton &b) {
+    Found f;
+    auto menu = b.buildMenu();
+
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();) {
+      const auto &item = it.getItem();
+
+      if (item.text == "Fall")
+        f.fall = item.itemID;
+
+      if (item.text == "Rise")
+        f.rise = item.itemID;
+
+      if (item.text == "Set every channel to" && item.subMenu != nullptr)
+        for (juce::PopupMenu::MenuItemIterator sub(*item.subMenu); sub.next();)
+          if (sub.getItem().text == "Rise")
+            f.everyRise = sub.getItem().itemID;
+    }
+
+    return f;
+  };
+
+  const auto found = read(button);
+  const auto noiseFound = read(noiseButton);
+
+  check(found.fall > 0 && found.rise > 0 && found.everyRise > 0 &&
+            noiseFound.fall > 0 && noiseFound.rise > 0 &&
+            noiseFound.everyRise > 0,
+        "both amplitude menus offer Fall and Rise, and so do their \"Set "
+        "every channel to\" lists");
+
+  button.chooseFromMenu(found.fall);
+  noiseButton.chooseFromMenu(noiseFound.fall);
+
+  {
+    ovt::SynthParams out;
+    p.parameters().snapshot(out, 0.0f);
+
+    check(channel(0) == params::ampOneShotIndex(0) &&
+              noiseStored() == params::noiseAmpOneShotIndex(0),
+          "picking Fall stores it at the end of each list");
+    check(button.selectedShape() == LfoShape::Fall &&
+              button.selectedPartial() == -1 &&
+              button.currentName() == "Fall" &&
+              noiseButton.selectedShape() == LfoShape::Fall &&
+              noiseButton.selectedPartial() == -1 &&
+              noiseButton.currentName() == "Fall",
+          "and each button reads it as Fall, with no partial followed");
+    check(out.osc[0].amShape == LfoShape::Fall && out.osc[0].amSource == -1 &&
+              out.noise.amShape == LfoShape::Fall && out.noise.amSource == -1,
+          "and the engine plays Fall on both");
+  }
+
+  check(strip.getAmRate().textFromValueFunction(2.0) == "500 ms" &&
+            noise.getAmRate().textFromValueFunction(0.5) == "2.00 s" &&
+            ringLit(strip.getAmRate()) && ringLit(noise.getAmRate()),
+        "with Fall, RATE reads as the time one period takes, and stays lit (" +
+            strip.getAmRate().textFromValueFunction(2.0).toStdString() + ")");
+
+  p.undo().clearUndoHistory();
+  button.chooseFromMenu(found.everyRise);
+
+  bool allRise = true;
+  for (int i = 0; i < ovt::kNumHarmonics; ++i)
+    allRise = allRise && channel(i) == params::ampOneShotIndex(1);
+
+  check(allRise && noiseStored() == params::noiseAmpOneShotIndex(1),
+        "\"Set every channel to\" Rise sets it on all 32 channels and the "
+        "noise channel, each at its own place");
+
+  check(p.undo().undo() && channel(1) == 0 &&
+            channel(0) == params::ampOneShotIndex(0) &&
+            noiseStored() == params::noiseAmpOneShotIndex(0) &&
+            !p.undo().canUndo(),
+        "and one undo puts every channel back");
+
+  button.setBounds(0, 0, 34, 22);
+  check(button.createComponentSnapshot(button.getLocalBounds()).isValid(),
+        "and the screen paints the curve");
 
   ovt::presets::apply(p.apvts, presetIndex("Init"));
   p.undo().clearUndoHistory();
@@ -14589,20 +14755,15 @@ void testChannelCopyAndPaste(OvertoniumProcessor &p) {
 
   // The pitch shape a plain shape, and the amplitude shape following the
   // channel itself, which is feedback. The partials follow the shapes in the
-  // list and the noise channel follows them.
+  // list.
   auto *pitchShape = apvts.getParameter("h03_pmShape");
   auto *ampShape = apvts.getParameter("h03_amShape");
-  const auto lastOf = [](juce::RangedAudioParameter *param) {
-    return juce::roundToInt(param->getNormalisableRange().end);
-  };
-  const auto selfOn = [&lastOf](juce::RangedAudioParameter *param,
-                                int channel) {
-    return lastOf(param) - (ovt::kNumHarmonics - channel);
+  const auto selfOn = [](int channel) {
+    return ovt::params::ampSourceIndex(channel);
   };
 
   pitchShape->setValueNotifyingHost(pitchShape->convertTo0to1(1.0f));
-  ampShape->setValueNotifyingHost(
-      ampShape->convertTo0to1((float)selfOn(ampShape, 2)));
+  ampShape->setValueNotifyingHost(ampShape->convertTo0to1((float)selfOn(2)));
 
   check(ovt::params::ampSourcePartial(juce::roundToInt(
             ampShape->convertFrom0to1(ampShape->getValue()))) == 2,
@@ -14665,7 +14826,7 @@ void testChannelCopyAndPaste(OvertoniumProcessor &p) {
         ovt::params::oscParamId(ovt::params::amShapeSuffix, channel));
 
     return juce::roundToInt(shape->convertFrom0to1(shape->getValue())) ==
-           selfOn(shape, channel);
+           selfOn(channel);
   };
 
   auto fresh = std::make_unique<OvertoniumProcessor>();
@@ -19413,6 +19574,33 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
             near(oscParamId(pmShapeSuffix, 1), (float)random) &&
             near(oscParamId(pmDepthSuffix, 1), lowered.wanderCents),
         "a channel under its place reaches it as the slowest Rise shape");
+
+    // A hit at the onset of the noise takes the Fall shape on its level,
+    // when there is no tremolo for the noise to take.
+    auto hit = result;
+    hit.noise.level = 0.1f;
+    hit.noiseHitHz = 20.0f;
+    hit.noiseHitDepth = 0.6f;
+    ovt::presets::fromRecording(p.apvts, hit);
+    ovt::resynthesis::applyTo(hit, engine);
+    ovt::SynthParams played;
+    p.parameters().snapshot(played, 0.0f);
+
+    check(
+        engine.noise.amShape == ovt::LfoShape::Fall &&
+            near(noiseParamId(amShapeSuffix), (float)noiseAmpOneShotIndex(0)) &&
+            near(noiseParamId(amRateSuffix), engine.noise.amRateHz) &&
+            near(noiseParamId(amDepthSuffix), engine.noise.amDepth) &&
+            played.noise.amShape == ovt::LfoShape::Fall &&
+            played.noise.amSource == -1,
+        "a hit at the onset of the noise reaches it as the Fall shape");
+
+    hit.tremoloHz = 4.5f;
+    hit.tremoloDepth = 0.3f;
+    ovt::presets::fromRecording(p.apvts, hit);
+    check(near(noiseParamId(amShapeSuffix), 0.0f) &&
+              near(noiseParamId(amDepthSuffix), 0.3f),
+          "and a tremolo on the note takes its place");
   }
 
   // What cannot be read says why.
@@ -19508,6 +19696,7 @@ int main(int argc, char **argv) {
   testModulatorsInPhase(processor);
   testShapeTraceFollowsTheKnobs(processor);
   testFallAndRiseOnThePanel(processor);
+  testAmpFallAndRiseOnThePanel(processor);
   testSyncOnThePanel(processor);
   testSettingsMenu(processor);
   testFitAllChannels(processor);

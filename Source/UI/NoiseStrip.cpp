@@ -6,6 +6,7 @@
 
 #include "../PluginParameters.h"
 #include "LookAndFeel.h"
+#include "SettingsMenus.h"
 
 namespace ovt::ui {
 
@@ -85,11 +86,24 @@ NoiseStrip::NoiseStrip(juce::AudioProcessorValueTreeState &state,
   // A partial as the source sets its own rate, so the knob's lights go off.
   amShape.followKnobs(params::noiseParamId(params::amRateSuffix),
                       params::noiseParamId(params::amDepthSuffix));
+  amShape.offerOneShots(params::kAmpOneShots, params::ampOneShotNames(),
+                        params::noiseAmpOneShotIndex(0));
 
   amShape.onChange = [this] {
     setIdle(amRate, amShape.selectedPartial() >= 0);
   };
   amShape.onChange();
+
+  // With Fall or Rise, RATE is the time the curve takes. See ChannelStrip.
+  amRate.textFromValueFunction =
+      [this, hertz = amRate.textFromValueFunction](double value) {
+        if (amShape.selectedOneShot() >= 0 &&
+            !settings::isOn(apvts, params::amTempoId))
+          return params::oneShotTimeText((float)value);
+
+        return hertz != nullptr ? hertz(value) : juce::String(value);
+      };
+
   setUpKnob(velocity, params::velSuffix, colour,
             "How much key velocity scales the noise. Negative inverts it.");
   setUpKnob(keyboard, params::keySuffix, colour,

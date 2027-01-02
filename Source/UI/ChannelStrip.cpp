@@ -317,6 +317,8 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
                       params::oscParamId(params::pmDepthSuffix, index0));
   pmShape.offerOneShots(params::kPitchOneShots, params::pitchOneShotNames(),
                         params::pitchOneShotIndex(0));
+  amShape.offerOneShots(params::kAmpOneShots, params::ampOneShotNames(),
+                        params::ampOneShotIndex(0));
 
   // A partial as the source sets its own rate, so the knob's lights go off.
   amShape.onChange = [this] {
@@ -337,6 +339,16 @@ ChannelStrip::ChannelStrip(juce::AudioProcessorValueTreeState &state,
       [this, hertz = pmRate.textFromValueFunction](double value) {
         if (pmShape.selectedOneShot() >= 0 &&
             !settings::isOn(apvts, params::pmTempoId))
+          return params::oneShotTimeText((float)value);
+
+        return hertz != nullptr ? hertz(value) : juce::String(value);
+      };
+
+  // The same for amplitude.
+  amRate.textFromValueFunction =
+      [this, hertz = amRate.textFromValueFunction](double value) {
+        if (amShape.selectedOneShot() >= 0 &&
+            !settings::isOn(apvts, params::amTempoId))
           return params::oneShotTimeText((float)value);
 
         return hertz != nullptr ? hertz(value) : juce::String(value);

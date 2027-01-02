@@ -582,6 +582,7 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
     // for, sounding or not. A legato note carries the envelope on, and with
     // it the curve.
     pt.pitchLfo.restartOneShot();
+    pt.ampLfo.restartOneShot();
 
     // The lamp reads the pitch of the note this partial now plays, so a reused
     // voice opens in balance, free of the sag of an earlier note's bend. Only
@@ -665,6 +666,9 @@ void Voice::noteOn(int channel, int note, float velocity, const SynthParams &p,
     const bool fresh = noise.env.getLevel() <= kSilent;
 
     noise.env.noteOn(fresh && p.global.phaseReset);
+
+    // Fall and Rise start again with every note, as the partials' do.
+    noise.ampLfo.restartOneShot();
 
     if (fresh && p.global.phaseReset)
       noise.ampLfo.restart(noise.rng);
@@ -1473,7 +1477,9 @@ void Voice::render(float *left, float *right, int numSamples,
       const auto ownEnd = pt.ampLfo.advance(rng, amPhaseInc * (double)len,
                                             op.amShape, kAmpShapeOffset);
 
-      const auto sharedAmp = shared.amp != nullptr;
+      // Fall and Rise belong to each note, so they always read the
+      // partial's own.
+      const auto sharedAmp = shared.amp != nullptr && !isOneShot(op.amShape);
       const auto at = (size_t)(i * shared.stride + block);
 
       // A partial modulated by another skips its own tremolo. The other
@@ -1484,12 +1490,14 @@ void Voice::render(float *left, float *right, int numSamples,
       const float amStart =
           noTremolo
               ? 1.0f
-              : tremoloGain(sharedAmp ? shared.amp[at] : ownStart, op.amDepth);
+              : ampModGain(op.amShape, sharedAmp ? shared.amp[at] : ownStart,
+                           op.amDepth);
 
       const float amEnd =
-          noTremolo ? 1.0f
-                    : tremoloGain(sharedAmp ? shared.amp[at + 1] : ownEnd,
-                                  op.amDepth);
+          noTremolo
+              ? 1.0f
+              : ampModGain(op.amShape, sharedAmp ? shared.amp[at + 1] : ownEnd,
+                           op.amDepth);
 
       const float nyq = foldAliases ? 1.0f : nyquistGain(freq, sampleRate);
 
@@ -2489,18 +2497,21 @@ bool Voice::renderNoise(float *left, float *right, int len,
 
   const auto at = (size_t)(kNumHarmonics * shared.stride + block);
 
+  // Fall and Rise belong to each note, so they always read the note's own.
+  const auto sharedAmp = shared.amp != nullptr && !isOneShot(np.amShape);
+
   // Following a partial, which takes the tremolo's place.
   const float amStart =
       ringFrom >= 0
           ? 1.0f
-          : tremoloGain(shared.amp != nullptr ? shared.amp[at] : ownStart,
-                        np.amDepth);
+          : ampModGain(np.amShape, sharedAmp ? shared.amp[at] : ownStart,
+                       np.amDepth);
 
   const float amEnd =
       ringFrom >= 0
           ? 1.0f
-          : tremoloGain(shared.amp != nullptr ? shared.amp[at + 1] : ownEnd,
-                        np.amDepth);
+          : ampModGain(np.amShape, sharedAmp ? shared.amp[at + 1] : ownEnd,
+                       np.amDepth);
 
   // A block's step of its glide, taken before the block's pitch and key are
   // read. The noise is drawn after the partials, which have taken this

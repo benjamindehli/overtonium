@@ -643,9 +643,16 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
   noise(params::swellSuffix, n.swell);
   noise(params::offLevelSuffix, n.offLevel);
   noise(params::releaseSuffix, n.release);
-  noise(params::amRateSuffix, amRate);
-  noise(params::amShapeSuffix, 0.0f);
-  noise(params::amDepthSuffix, amDepth);
+  // The noise takes the tremolo, or with none the hit at its onset, the Fall
+  // shape on its level. As resynthesis::applyTo.
+  const bool hit = !tremolo && result.noiseHitDepth > 0.0f;
+  const auto fallIndex = std::find(params::kAmpOneShots.begin(),
+                                   params::kAmpOneShots.end(), LfoShape::Fall) -
+                         params::kAmpOneShots.begin();
+  noise(params::amRateSuffix, hit ? result.noiseHitHz : amRate);
+  noise(params::amShapeSuffix,
+        hit ? (float)params::noiseAmpOneShotIndex((int)fallIndex) : 0.0f);
+  noise(params::amDepthSuffix, hit ? result.noiseHitDepth : amDepth);
   noise(params::velSuffix, 0.0f);
   noise(params::atSuffix, 0.0f);
   noise(params::keySuffix, 0.0f);

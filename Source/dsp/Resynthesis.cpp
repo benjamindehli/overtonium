@@ -186,8 +186,9 @@ constexpr double kLeastStrikeShare = 0.1;
 /// peak, within kThumpPeakSeconds of the onset, stands kClackJump over the
 /// band from kHitAfterSeconds to kHitAfterToSeconds after it. The rate runs
 /// down from kFastestHitHz, the top of the control, in quarter octaves to a
-/// hit that lasts kLongestBurstSeconds, the depth in kHitDepthStep steps,
-/// and the hit is set when it leaves kHitExplains of the miss.
+/// hit that lasts kLongestBurstSeconds, the depth in kHitDepthStep steps up
+/// to kDeepestHit, and the hit is set when it leaves kHitExplains of the
+/// miss. The deepest hit starts 26 dB over the hiss it falls to.
 constexpr double kHitWindowSeconds = 0.002;
 constexpr double kHitStepSeconds = 0.0005;
 constexpr double kHitSeconds = 1.0;
@@ -195,6 +196,7 @@ constexpr double kHitAfterSeconds = 0.015;
 constexpr double kHitAfterToSeconds = 0.025;
 constexpr double kFastestHitHz = 30.0;
 constexpr double kHitDepthStep = 0.05;
+constexpr double kDeepestHit = 0.95;
 constexpr double kHitExplains = 0.8;
 
 /// How far past a window's length after an envelope first comes near its
@@ -3206,8 +3208,9 @@ void readHit(Result &result, const std::vector<float> &x,
   std::vector<double> shaped((size_t)length + 1, 0.0);
   const auto miss = [&](double rate, double depth) {
     for (int i = 0; i < length; ++i) {
-      const double gain = (double)tremoloGain(
-          Lfo::oneShotLevel((double)i * rate / sampleRate), (float)depth);
+      const double gain = (double)ampModGain(
+          LfoShape::Fall, Lfo::oneShotLevel((double)i * rate / sampleRate),
+          (float)depth);
       const double v = hiss[(size_t)i] * gain;
       shaped[(size_t)i + 1] = shaped[(size_t)i] + v * v;
     }
@@ -3240,7 +3243,7 @@ void readHit(Result &result, const std::vector<float> &x,
     if (hz < 1.0 / kLongestBurstSeconds)
       break;
 
-    for (int d = 1; (double)d * kHitDepthStep <= 1.0 + 1.0e-9; ++d) {
+    for (int d = 1; (double)d * kHitDepthStep <= kDeepestHit + 1.0e-9; ++d) {
       const double depth = (double)d * kHitDepthStep;
       const double m = miss(hz, depth);
 
@@ -3257,7 +3260,7 @@ void readHit(Result &result, const std::vector<float> &x,
 
   result.noiseHitHz = (float)bestHz;
   result.noiseHitDepth = (float)bestDepth;
-  c.level = (float)((double)c.level / (1.0 - 0.5 * bestDepth));
+  c.level = (float)((double)c.level / (1.0 - bestDepth));
 }
 
 /// A thud under the note's pitch at the strike, such as a piano's hammer and

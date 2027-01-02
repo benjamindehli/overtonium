@@ -289,29 +289,52 @@ inline const std::array<LfoShape, 7> kAmpShapes{
 inline const std::array<LfoShape, 2> kPitchOneShots{LfoShape::Fall,
                                                     LfoShape::Rise};
 
+/// The amplitude modulator's one-shot shapes, a level envelope. Each list
+/// stores them at its end, after the partials on the noise channel's and after
+/// the noise channel on a partial's, so every older index keeps its meaning.
+/// The menu shows them with the shapes.
+inline const std::array<LfoShape, 2> kAmpOneShots{LfoShape::Fall,
+                                                  LfoShape::Rise};
+
 /// What the menus call them. Indexed the same as the lists above.
 juce::StringArray pitchShapeNames();
 juce::StringArray ampShapeNames();
 juce::StringArray pitchOneShotNames();
+juce::StringArray ampOneShotNames();
 
 /// What a harmonic channel's amplitude modulator can follow: the shapes in
 /// kAmpShapes, then each of the partials, "Partial 1" to "Partial 32", then
-/// the noise channel, "Noise".
+/// the noise channel, "Noise", then the shapes in kAmpOneShots.
 juce::StringArray ampSourceNames();
 
 /// What the noise channel's amplitude modulator can follow: the shapes and the
-/// partials, which is the same list with "Noise" removed.
+/// partials, then the shapes in kAmpOneShots. The same list with "Noise"
+/// removed.
 juce::StringArray noiseAmpSourceNames();
 
 /// The source, 0 to 31 for a partial or kNoiseSource for the noise channel,
-/// that a stored amplitude shape index stands for, or -1 for one of the
-/// shapes.
+/// that a stored amplitude shape index on a partial's channel stands for, or
+/// -1 for one of the shapes.
 int ampSourcePartial(int index);
+
+/// The same on the noise channel, whose list holds the partials only: 0 to 31,
+/// or -1 for one of the shapes.
+int noiseAmpSourcePartial(int index);
 
 /// The stored index that stands for partial @p index0, or for the noise
 /// channel at kNoiseSource.
 inline int ampSourceIndex(int index0) {
   return (int)kAmpShapes.size() + index0;
+}
+
+/// The stored index of kAmpOneShots[@p k] on a partial's channel.
+inline int ampOneShotIndex(int k) {
+  return ampSourceIndex(kNoiseSource) + 1 + k;
+}
+
+/// The same on the noise channel, whose list ends at the last partial.
+inline int noiseAmpOneShotIndex(int k) {
+  return ampSourceIndex(kNumHarmonics - 1) + 1 + k;
 }
 
 /// The same for the pitch modulator: the shapes in kPitchShapes, then each of
@@ -329,7 +352,7 @@ inline int pitchOneShotIndex(int k) {
 }
 
 /// The time a one-shot shape takes at a rate of @p hz, one period, as the RATE
-/// readout shows it while Fall or Rise is chosen.
+/// readout shows it while Fall or Rise is chosen, for pitch or amplitude.
 juce::String oneShotTimeText(float hz);
 
 /// "h07_tune" for index0 == 6. Zero-padded so the IDs sort naturally.

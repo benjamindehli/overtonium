@@ -925,15 +925,17 @@ juce::String rowHelp(Row r) {
     return "The shape the tremolo traces. Click the drawing on a channel to "
            "choose one, or choose another partial or the noise channel, whose "
            "wave then multiplies this one. The noise channel can follow a "
-           "partial the same way.";
+           "partial the same way. Fall and Rise play once per note, Fall "
+           "from the fader down and Rise up to the fader.";
   case Row::AmRate:
-    return "How fast the tremolo moves, from 0.01 to 30 Hz. Not used while a "
-           "partial or the noise channel is the source.";
+    return "How fast the tremolo moves, from 0.01 to 30 Hz. With Fall or "
+           "Rise, how long the curve takes, from 33 ms to 100 s. Not used "
+           "while a partial or the noise channel is the source.";
   case Row::AmDepth:
-    return "How far the tremolo lowers the level, up to 100%. With a partial "
-           "or the noise channel as the source, how much of the product is "
-           "heard, up to ring "
-           "modulation.";
+    return "How far the tremolo lowers the level, up to 100%. With Fall or "
+           "Rise, how far under the fader the curve ends or starts. With a "
+           "partial or the noise channel as the source, how much of the "
+           "product is heard, up to ring modulation.";
   case Row::OutputHeading:
     return "How each partial answers the keys, where it sits and how loud it "
            "is." +

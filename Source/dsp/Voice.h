@@ -98,6 +98,22 @@ inline float tremoloGain(float shape, float depth) noexcept {
   return std::clamp(1.0f - depth * 0.5f * (1.0f - shape), 0.0f, 1.0f);
 }
 
+/// What the amplitude modulator leaves of the fader, for any shape. Fall and
+/// Rise are a level envelope rather than a cycle, so depth is how far under
+/// the fader the curve reaches: Fall starts at the fader and ends @p depth
+/// under it, and Rise starts @p depth under it and ends at it. At full depth
+/// each reaches silence. @p shape is Lfo::value, which is the one-shot level
+/// for Fall and its negative for Rise.
+inline float ampModGain(LfoShape which, float shape, float depth) noexcept {
+  if (which == LfoShape::Fall)
+    return std::clamp(1.0f - depth * (1.0f - shape), 0.0f, 1.0f);
+
+  if (which == LfoShape::Rise)
+    return std::clamp(1.0f + depth * shape, 0.0f, 1.0f);
+
+  return tremoloGain(shape, depth);
+}
+
 /// The modulator values every voice on a channel reads, when that channel's
 /// modulator is shared by every note.
 ///

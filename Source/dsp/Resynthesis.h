@@ -91,6 +91,7 @@ struct Result {
   /// drum's head gives before its snares settle: the rate and depth of the
   /// Fall shape on the noise's level, which a fader raised by as much as the
   /// shape ends down puts on top of the hiss. Zero depth when there is none.
+  /// See ampModGain.
   float noiseHitHz = 0.0f;
   float noiseHitDepth = 0.0f;
 

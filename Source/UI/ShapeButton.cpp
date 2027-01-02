@@ -581,6 +581,29 @@ void ShapeButton::applyToEveryChannel(int index) {
   params::moveAsOneStep(moves);
 }
 
+void ShapeButton::applyOneShotToEveryChannel(int k) {
+  std::vector<juce::RangedAudioParameter *> every;
+
+  for (int i = 0; i < kNumHarmonics; ++i)
+    every.push_back(apvts.getParameter(params::oscParamId(sharedSuffix, i)));
+
+  every.push_back(apvts.getParameter(params::noiseParamId(sharedSuffix)));
+
+  std::vector<params::Move> moves;
+
+  // Every list ends with the one-shot shapes, and the noise channel's list is
+  // shorter than a partial's, so each is counted from its own end.
+  for (auto *param : every)
+    if (param != nullptr) {
+      const auto end = param->getNormalisableRange().end;
+      moves.emplace_back(
+          param,
+          param->convertTo0to1(end - (float)((int)oneShots.size() - 1 - k)));
+    }
+
+  params::moveAsOneStep(moves);
+}
+
 void ShapeButton::applyNoiseToEveryChannel() {
   std::vector<params::Move> moves;
 
@@ -642,7 +665,7 @@ void ShapeButton::chooseFromMenu(int result) {
     else if (selectedPartial() == kNoiseSource && offersNoise())
       applyNoiseToEveryChannel();
     else if (selectedOneShot() >= 0)
-      applyToEveryChannel(oneShotFrom + selectedOneShot());
+      applyOneShotToEveryChannel(selectedOneShot());
     else if (selectedPartial() < 0)
       applyToEveryChannel(selectedIndex());
 
@@ -688,7 +711,7 @@ void ShapeButton::chooseFromMenu(int result) {
 
   if (result >= kEveryChannelOneShot &&
       result < kEveryChannelOneShot + (int)oneShots.size())
-    return applyToEveryChannel(oneShotFrom + result - kEveryChannelOneShot);
+    return applyOneShotToEveryChannel(result - kEveryChannelOneShot);
 
   if (result >= kOneShotFrom && result < kOneShotFrom + (int)oneShots.size()) {
     if (attachment != nullptr)

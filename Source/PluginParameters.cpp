@@ -824,6 +824,7 @@ juce::StringArray namesOf(const std::array<LfoShape, N> &shapes) {
 juce::StringArray pitchShapeNames() { return namesOf(kPitchShapes); }
 juce::StringArray ampShapeNames() { return namesOf(kAmpShapes); }
 juce::StringArray pitchOneShotNames() { return namesOf(kPitchOneShots); }
+juce::StringArray ampOneShotNames() { return namesOf(kAmpOneShots); }
 
 juce::String oneShotTimeText(float hz) {
   return timeText(1.0f / juce::jmax(hz, 1.0e-6f), 0);
@@ -853,15 +854,24 @@ int partialPast(int index, size_t shapes) {
 } // namespace
 
 juce::StringArray ampSourceNames() {
-  return withNoise(withPartials(ampShapeNames()));
+  auto names = withNoise(withPartials(ampShapeNames()));
+  names.addArray(ampOneShotNames());
+  return names;
 }
 
 juce::StringArray noiseAmpSourceNames() {
-  return withPartials(ampShapeNames());
+  auto names = withPartials(ampShapeNames());
+  names.addArray(ampOneShotNames());
+  return names;
 }
 
 int ampSourcePartial(int index) {
   return partialPast(index, kAmpShapes.size());
+}
+
+int noiseAmpSourcePartial(int index) {
+  const auto partial = partialPast(index, kAmpShapes.size());
+  return partial < kNumHarmonics ? partial : -1;
 }
 
 juce::StringArray pitchSourceNames() {
@@ -887,7 +897,14 @@ LfoShape pitchShapeAt(int index) {
                                            index)];
 }
 
-LfoShape ampShapeAt(int index) {
+/// The same for amplitude, whose one-shot shapes start at @p oneShotFrom,
+/// which differs between a partial's list and the noise channel's.
+LfoShape ampShapeAt(int index, int oneShotFrom) {
+  const auto oneShot = index - oneShotFrom;
+
+  if (oneShot >= 0 && oneShot < (int)kAmpOneShots.size())
+    return kAmpOneShots[(size_t)oneShot];
+
   return kAmpShapes[(size_t)juce::jlimit(0, (int)kAmpShapes.size() - 1, index)];
 }
 } // namespace
@@ -2057,11 +2074,9 @@ Cache::Sources Cache::modulationSources() const {
 
   // The noise channel's list holds the partials only. Noise is unpitched, so
   // its pitch source is -1.
-  from[kNoiseSource] = {
-      live(std::min(ampSourcePartial((int)noise.amShape->load()),
-                    kNumHarmonics - 1),
-           noise.amDepth, kNoiseSource),
-      -1};
+  from[kNoiseSource] = {live(noiseAmpSourcePartial((int)noise.amShape->load()),
+                             noise.amDepth, kNoiseSource),
+                        -1};
 
   return from;
 }
@@ -2154,7 +2169,7 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
     // A partial as the source leaves the shape at the last of the shapes,
     // whose LFO still steps underneath, unheard.
     const auto amIndex = (int)c.amShape->load();
-    o.amShape = ampShapeAt(amIndex);
+    o.amShape = ampShapeAt(amIndex, ampOneShotIndex(0));
     o.amSource = ampSourcePartial(amIndex);
 
     const bool muted = c.mute->load() > 0.5f;
@@ -2173,9 +2188,9 @@ void Cache::snapshot(SynthParams &out, float bendNormalised) const {
         n.*row.field = (noise.*row.cached)->load();
 
     const auto noiseAmIndex = (int)noise.amShape->load();
-    n.amShape = ampShapeAt(noiseAmIndex);
+    n.amShape = ampShapeAt(noiseAmIndex, noiseAmpOneShotIndex(0));
     // Always a partial, since the noise channel's list holds partials only.
-    n.amSource = std::min(ampSourcePartial(noiseAmIndex), kNumHarmonics - 1);
+    n.amSource = noiseAmpSourcePartial(noiseAmIndex);
 
     const bool muted = noise.mute->load() > 0.5f;
     const bool soloed = noise.solo->load() > 0.5f;

@@ -50,9 +50,10 @@ public:
   static void drawShape(juce::Graphics &, juce::Rectangle<float> area, LfoShape,
                         juce::Colour, float turns = 1.0f, float depth = 1.0f);
 
-  /// Adds shapes the parameter stores after its partials and its noise
-  /// channel, from @p fromIndex on, and lists them in the menu after the other
-  /// shapes. The pitch modulator's Fall and Rise. See params::kPitchOneShots.
+  /// Adds shapes the parameter stores at the end of its list, after its
+  /// partials and its noise channel, from @p fromIndex on, and lists them in
+  /// the menu after the other shapes. Fall and Rise, on pitch and amplitude.
+  /// See params::kPitchOneShots and params::kAmpOneShots.
   void offerOneShots(juce::Span<const LfoShape> shapes,
                      juce::StringArray shapeNames, int fromIndex);
 
@@ -110,6 +111,10 @@ private:
   /// this control, as one step in the undo history. What both "Set every
   /// channel" entries in the menu do.
   void applyToEveryChannel(int index);
+
+  /// Sets one-shot shape @p k on every channel that has this control, as one
+  /// step in the undo history. Each channel's list stores it at its own place.
+  void applyOneShotToEveryChannel(int k);
 
   /// Sets every channel to follow its own partial, as feedback, as one step
   /// in the undo history.

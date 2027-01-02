@@ -1,6 +1,6 @@
 Page: Overtonium controls: every knob on a channel strip
 URL: https://benjamindehli.github.io/overtonium/controls/
-Last changed: 2026-12-23
+Last changed: 2027-01-02
 
 # Overtonium controls
 
@@ -49,9 +49,11 @@ The first eight channels on the eight cycling pitch shapes.
 | Square                     | Two values and a jump between them. On pitch it is a trill. It comes in a bipolar form, which goes the same distance above and below the note, and a unipolar form, which only goes up |
 | Sample & Hold              | A new random value each cycle, held until the next. On pitch, with the depth at full, it plays random notes anywhere within an octave above or below                                   |
 | Random                     | The same random values, moving smoothly from one to the next. It is the contour DRIFT follows, at a rate you set                                                                       |
-| Fall, Rise                 | Pitch only. A pitch envelope that plays once per note: the partial starts above the note, or below it, and settles onto it                                                             |
+| Fall, Rise                 | An envelope that plays once per note. On pitch, the partial starts above the note, or below it, and settles onto it. On amplitude, the level falls from the fader, or rises up to it   |
 
 **Fall and Rise are a pitch envelope.** Each starts when the note starts. DEPTH sets how far from the note the partial begins, up to an octave. RATE sets how long it takes to arrive, one period of the rate, so 2 Hz arrives in half a second. While Fall or Rise is chosen, RATE shows that time, from 33 ms to 100 s. The curve moves fast at first and slows as it arrives, like the envelope's decay. A key struck again starts the curve again, and a legato note carries it on with the envelope. Shared by all notes leaves Fall and Rise alone, since they belong to each note. A struck partial that bends into tune, a brass-like scoop from below and a falling drum all come from these.
+
+**On amplitude, Fall and Rise are a second envelope on the level.** Fall starts at the fader and falls, and Rise starts under the fader and rises to it. DEPTH sets how far under the fader the curve ends or starts, so at 100% Fall dies away to silence and Rise swells up from it. RATE is the time it takes, as on pitch, and the curve has the same shape. The noise channel offers them too. Fall on the noise with a raised fader puts a burst at the start of a held hiss, the way a drum's head sounds before its snares settle.
 
 **Amplitude has only one square.** A tremolo only ever lowers the level set by the fader, so it already moves in one direction, as a unipolar shape does. The one square switches across the whole depth. For the same reason, every amplitude shape starts a quarter of a cycle ahead. A note begins at full level and then dips. Starting from the middle of the cycle would leave it half attenuated.
 
