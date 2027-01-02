@@ -17786,9 +17786,9 @@ void testResynthesisRingingThud() {
             ", attack " + std::to_string(c.attack) + " s)");
   // Its channel sits at 165 Hz, well over an octave above it, so it
   // sounds as low as the Rise shape takes it.
-  check(within(c.lowerCents, 1200.0f, 1.0f),
+  check(within(c.shiftCents, -1200.0f, 1.0f),
         "the thud sounds an octave under its channel (" +
-            std::to_string(c.lowerCents) + " cents)");
+            std::to_string(c.shiftCents) + " cents)");
 
   // The partials above the 16th are part of the note's tone, which keeps
   // their channels.
@@ -17858,9 +17858,9 @@ void testResynthesisThud() {
             with.partials[2].level == 0.0f,
         "the partials move to the even channels");
   // Its channel sits at 110 Hz, 165 cents above the thud.
-  check(within(c.lowerCents, 165.0f, 50.0f),
-        "the thud sounds at its own pitch (" + std::to_string(c.lowerCents) +
-            " cents under its channel)");
+  check(within(c.shiftCents, -165.0f, 50.0f),
+        "the thud sounds at its own pitch (" + std::to_string(c.shiftCents) +
+            " cents from its channel)");
 
   const auto without = make(0.0);
   check(without.rootPartial == 1 && within(without.fundamentalHz, 220.0, 2.0),
@@ -17936,6 +17936,111 @@ void testResynthesisFastThud() {
   check(within(fallDb, -40.0, 8.0),
         "and falls 40 dB in 60 ms, as it was made (" + std::to_string(fallDb) +
             " dB)");
+}
+
+// -----------------------------------------------------------------------------
+// Resynthesis plays a tone between the partials on a free channel, moved to
+// it by its pitch shape, and leaves a noisy strike's peaks alone.
+// -----------------------------------------------------------------------------
+void testResynthesisToneBetween() {
+  section("Resynthesis: a tone between the partials takes a free channel");
+
+  // A struck tine at 700 Hz with its second and third harmonics, a tone at
+  // 1.42 times its pitch 23.5 dB under it that rings nearly as long, and a
+  // ping at 11.3 times its pitch that dies in 80 ms, over a 3 ms click. Or
+  // the harmonics alone under a loud burst of noise.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 700.0;
+  const auto make = [&](bool tones) {
+    std::vector<float> x((size_t)(2.5 * sr));
+    std::array<double, 5> phases{};
+    const std::array<double, 5> ratios{1.0, 2.0, 3.0, 1.42, 11.3};
+    const std::array<double, 5> amps{0.3, 0.03, 0.01, 0.02, 0.05};
+    const std::array<double, 5> fallDbPerSecond{18.0, 27.0, 17.0, 22.0, 500.0};
+    uint32_t seed = 12345u;
+    double last = 0.0;
+
+    for (size_t i = 0; i < x.size(); ++i) {
+      const double t = (double)i / sr - start;
+      const double on = std::clamp(t / 0.001, 0.0, 1.0);
+      double sum = 0.0;
+
+      for (size_t k = 0; k < phases.size(); ++k) {
+        phases[k] += twoPi * f0 * ratios[k] / sr;
+
+        if (k < 3 || tones)
+          sum += amps[k] * on *
+                 std::pow(10.0, -fallDbPerSecond[k] * std::max(0.0, t) / 20.0) *
+                 std::sin(phases[k]);
+      }
+
+      // Noise with its low end taken out, so it brings no thud.
+      seed = seed * 1664525u + 1013904223u;
+      const double white = (double)(seed >> 8) / 8388608.0 - 1.0;
+      const double high = white - last;
+      last = white;
+      const double burst = tones ? (t >= 0.0 && t < 0.003 ? 0.05 : 0.0)
+                                 : (t >= 0.0 ? 0.5 * std::exp(-t / 0.05) : 0.0);
+      x[i] = (float)(sum + burst * high);
+    }
+
+    return resynthesis::analyse(x, sr);
+  };
+
+  // Where a channel sounds, its place moved by its pitch shape.
+  const auto soundsAt = [](const resynthesis::Result &r, size_t h) {
+    const auto n = (double)(h + 1);
+    const double b = stiffnessFor((double)r.stretchCents);
+    return n * r.fundamentalHz * std::sqrt(1.0 + b * n * n) *
+           std::exp2((double)r.partials[h].shiftCents / 1200.0);
+  };
+  const auto channelNear = [&soundsAt](const resynthesis::Result &r,
+                                       double hz) {
+    for (size_t h = 0; h < kNumHarmonics; ++h)
+      if (r.partials[h].level > 0.0f &&
+          std::abs(1200.0 * std::log2(soundsAt(r, h) / hz)) <= 10.0)
+        return (int)h;
+    return -1;
+  };
+
+  const auto r = make(true);
+  check(r.rootPartial == 2, "the pitch moves to partial 2, which leaves a "
+                            "channel free near the tone (root " +
+                                std::to_string(r.rootPartial) + ")");
+
+  const int pitch = channelNear(r, f0);
+  const int between = channelNear(r, 1.42 * f0);
+  check(pitch >= 0 && between >= 0 &&
+            r.partials[(size_t)between].shiftCents < 0.0f,
+        "the tone sounds on a channel moved down to it (channel " +
+            std::to_string(between + 1) + ")");
+
+  if (pitch >= 0 && between >= 0) {
+    const double db = 20.0 * std::log10(r.partials[(size_t)between].level /
+                                        r.partials[(size_t)pitch].level);
+    const double made = 20.0 * std::log10(0.02 / 0.3);
+    check(within(db, made, 6.0), "and as loud as it was made (" +
+                                     std::to_string(db) + " dB, made " +
+                                     std::to_string(made) + " dB)");
+    check(within(r.partials[(size_t)between].decay, 40.0 / 22.0, 0.6),
+          "and rings as long (decay " +
+              std::to_string(r.partials[(size_t)between].decay) + " s)");
+  }
+
+  const int ping = channelNear(r, 11.3 * f0);
+  check(ping >= 0 && r.partials[(size_t)ping].decay < 0.2f,
+        "the ping sounds and dies away (decay " +
+            std::to_string(ping >= 0 ? r.partials[(size_t)ping].decay : 0.0f) +
+            " s)");
+
+  const auto noisy = make(false);
+  bool held = true;
+
+  for (const auto &c : noisy.partials)
+    held = held && std::abs(c.shiftCents) <= 0.0f;
+
+  check(held, "the peaks of a noisy strike take no channel");
 }
 
 // -----------------------------------------------------------------------------
@@ -19037,6 +19142,7 @@ int main() {
   testResynthesisJumpAttack();
   testResynthesisThud();
   testResynthesisFastThud();
+  testResynthesisToneBetween();
   testResynthesisKeyOffUnderAndBetween();
   testResynthesisClickBeforeRise();
   testResynthesisFall();

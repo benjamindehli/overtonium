@@ -568,26 +568,29 @@ void fromRecording(APVTS &apvts, const resynthesis::Result &result) {
 
     ap.osc(params::tuneSuffix, i, 1.0f);
     ap.osc(params::glideSuffix, i, 0.0f);
-    // The pitch modulator plays, from the first that applies: the Rise shape
-    // at its slowest for a channel that sounds under its place, the
+    // The pitch modulator plays, from the first that applies: the Rise or
+    // Fall shape at its slowest for a channel that sounds off its place, the
     // vibrato, a fall or rise onto the note, the partial's own Random pitch
     // movement, then the wander. As resynthesis::applyTo.
-    const bool lower = c.lowerCents > 0.0f;
-    const bool fall = !lower && !vibrato && std::abs(result.fallCents) > 0.0f;
-    const bool chorus = !lower && !vibrato && !fall && c.chorusCents > 0.0f;
+    const bool shift = std::abs(c.shiftCents) > 0.0f;
+    const bool fall = !shift && !vibrato && std::abs(result.fallCents) > 0.0f;
+    const bool chorus = !shift && !vibrato && !fall && c.chorusCents > 0.0f;
     ap.osc(params::pmRateSuffix, i,
-           lower    ? resynthesis::kSlowestPitchModHz
+           shift    ? resynthesis::kSlowestPitchModHz
            : fall   ? result.fallHz
            : chorus ? c.chorusHz
                     : pmRate);
+    const auto shiftShape =
+        c.shiftCents < 0.0f ? LfoShape::Rise : LfoShape::Fall;
+    const auto fallShape =
+        result.fallCents > 0.0f ? LfoShape::Fall : LfoShape::Rise;
     ap.osc(params::pmShapeSuffix, i,
-           lower    ? oneShot(LfoShape::Rise)
-           : fall   ? oneShot(result.fallCents > 0.0f ? LfoShape::Fall
-                                                      : LfoShape::Rise)
+           shift    ? oneShot(shiftShape)
+           : fall   ? oneShot(fallShape)
            : chorus ? (float)random
                     : pmShape);
     ap.osc(params::pmDepthSuffix, i,
-           lower    ? c.lowerCents
+           shift    ? std::abs(c.shiftCents)
            : fall   ? std::abs(result.fallCents)
            : chorus ? c.chorusCents
                     : pmDepth);

@@ -19559,9 +19559,10 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
     }
 
     // A channel that sounds under its place takes the Rise shape at the
-    // slowest rate, and the rest keep the wander.
+    // slowest rate, one over it the Fall shape, and the rest keep the wander.
     auto lowered = wandering;
-    lowered.partials[0].lowerCents = 500.0f;
+    lowered.partials[0].shiftCents = -500.0f;
+    lowered.partials[2].shiftCents = 90.0f;
     ovt::presets::fromRecording(p.apvts, lowered);
     ovt::resynthesis::applyTo(lowered, engine);
 
@@ -19574,6 +19575,14 @@ void testMakingAPresetFromARecording(OvertoniumProcessor &p) {
             near(oscParamId(pmShapeSuffix, 1), (float)random) &&
             near(oscParamId(pmDepthSuffix, 1), lowered.wanderCents),
         "a channel under its place reaches it as the slowest Rise shape");
+    check(
+        engine.osc[2].pmShape == ovt::LfoShape::Fall &&
+            near(oscParamId(pmShapeSuffix, 2), oneShot(ovt::LfoShape::Fall)) &&
+            near(oscParamId(pmRateSuffix, 2), engine.osc[2].pmRateHz) &&
+            near(oscParamId(pmRateSuffix, 2), 0.01f) &&
+            near(oscParamId(pmDepthSuffix, 2), 90.0f) &&
+            near(oscParamId(pmDepthSuffix, 2), engine.osc[2].pmDepthCents),
+        "a channel over its place reaches it as the slowest Fall shape");
 
     // A hit at the onset of the noise takes the Fall shape on its level,
     // when there is no tremolo for the noise to take.

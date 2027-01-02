@@ -556,7 +556,24 @@ constexpr double kClickDipSeconds = 0.06;
 constexpr std::array<int, 3> kRoots{1, 2, 4};
 constexpr double kStrikeSeconds = 0.3;
 constexpr double kCaughtCents = 30.0;
+/// How far from its place a channel is moved to sound a tone between the
+/// partials, in cents. Its pitch shape moves it back by about 7% of that
+/// each second. See channelsFor.
+constexpr double kMostToneShiftCents = 150.0;
+/// How far over the spectrum around it a tone of the strike stands, in the
+/// strike or in the steady part, to count as ringing, and how near, in
+/// cents, the steady part is searched for it. See strikeTones.
+constexpr double kClearToneDb = 15.0;
+/// How many spacings of the partials around it a tone between them is read
+/// through, where a partial is read through three.
+constexpr double kToneWindowSpacings = 12.0;
+constexpr double kClearToneCents = 10.0;
 constexpr double kRootAudibleMissDb = -20.0;
+/// The least power missed, under all the strike's tones', that a higher root
+/// is tried for once channels off their places catch tones too, and how far
+/// under that it must bring the miss. See chooseRoot.
+constexpr double kShiftedMissDb = -30.0;
+constexpr double kShiftedGainDb = 3.0;
 constexpr double kRootGainDb = 10.0;
 constexpr double kLowestToneShare = 0.75;
 constexpr double kRootQuietestDb = -40.0;
@@ -588,7 +605,7 @@ constexpr double kThudShiftSeconds = 0.004;
 constexpr double kThudSmoothSeconds = 0.002;
 
 /// How far under its place a channel can sound, in cents: the deepest the
-/// Rise pitch shape reaches. See Channel::lowerCents.
+/// Rise pitch shape reaches. See Channel::shiftCents.
 constexpr double kMostLowerCents = 1200.0;
 
 /// How far under the strike's loudest a partial the steady part did not show
@@ -4499,34 +4516,71 @@ std::vector<double> strikeSpectrum(const std::vector<float> &x, int onset,
   return magnitude;
 }
 
-/// Which partial the note's own pitch sits on, one of kRoots. A struck bar or
-/// bell has tones between the harmonics, which no channel plays where they
-/// are, so with the pitch on a higher partial the channels sit closer and
-/// catch them, the ones under it left to the thump. Read from the spectrum
-/// of the strike, since such tones are loudest there: the peaks within 40 dB
-/// of the
-/// loudest, up to as high as the highest root reaches, count as caught when
-/// a channel of the series searched from that root sits within
-/// kCaughtCents. A higher root is taken when the root before it misses
-/// kRootAudibleMissDb or more of their power and the higher one misses at
-/// least kRootGainDb less.
-int chooseRoot(const std::vector<double> &magnitude, double binHz,
-               double pitchHz, double topHz) {
-  if (magnitude.empty())
-    return 1;
+/// A tone of the strike: where it is, its power, and whether it stands
+/// kClearToneDb over the median of the spectrum within a quarter of the
+/// pitch either way, in the strike or in the steady part, as a ringing
+/// tone does and a peak of noise does not.
+struct StrikeTone {
+  double hz = 0.0;
+  double power = 0.0;
+  bool clear = false;
+};
 
-  const double reachHz =
-      std::min(topHz, pitchHz * (double)kNumHarmonics / (double)kRoots.back());
+/// The tones of the strike, loudest first: the peaks within kRootQuietestDb
+/// of the loudest, from kLowestToneShare of the lowest channel of the
+/// highest root up to `reachHz`, each the loudest bin within
+/// kPeakNeighbourhood of the pitch either way.
+std::vector<StrikeTone> strikeTones(const std::vector<double> &magnitude,
+                                    double binHz,
+                                    const std::vector<double> &steady,
+                                    double steadyBinHz, double pitchHz,
+                                    double reachHz) {
+  std::vector<StrikeTone> tones;
+
+  if (magnitude.empty())
+    return tones;
+
   const auto neighbourhood =
       std::max<size_t>(2, (size_t)(kPeakNeighbourhood * pitchHz / binHz));
+  std::vector<double> near;
+
+  // How far the loudest bin within kClearToneCents of `hz` stands over the
+  // median within a quarter of the pitch either way, when it is within
+  // kRootQuietestDb of the spectrum's loudest, where a peak is more than a
+  // loud partial's skirt between its nulls.
+  const auto standsOver = [&near, pitchHz](const std::vector<double> &spectrum,
+                                           double bin, double hz) {
+    if (spectrum.size() < 3)
+      return 0.0;
+
+    const double loudestBin =
+        *std::max_element(spectrum.begin() + 1, spectrum.end());
+
+    const double spread = std::exp2(kClearToneCents / 1200.0);
+    const auto last = spectrum.size() - 1;
+    const auto lo = std::min(last, (size_t)(hz / spread / bin));
+    const auto hi = std::min(last, (size_t)std::ceil(hz * spread / bin));
+    size_t peak = lo;
+
+    for (size_t k = lo; k <= hi; ++k)
+      if (spectrum[k] > spectrum[peak])
+        peak = k;
+
+    if (spectrum[peak] < loudestBin * std::pow(10.0, kRootQuietestDb / 20.0))
+      return 0.0;
+
+    const auto around = std::max<size_t>(2, (size_t)(0.25 * pitchHz / bin));
+    near.assign(spectrum.begin() + (long)(peak > around ? peak - around : 0),
+                spectrum.begin() + (long)std::min(last, peak + around) + 1);
+    std::nth_element(near.begin(), near.begin() + (long)near.size() / 2,
+                     near.end());
+    return toDb(spectrum[peak] / std::max(1.0e-300, near[near.size() / 2]));
+  };
   const auto last = std::min(magnitude.size() - 1, (size_t)(reachHz / binHz));
   double loudest = 0.0;
 
   for (size_t k = 1; k <= last; ++k)
     loudest = std::max(loudest, magnitude[k]);
-
-  std::vector<std::pair<double, double>> tones;
-  double total = 0.0;
 
   const auto first =
       (size_t)(kLowestToneShare * pitchHz / (double)kRoots.back() / binHz);
@@ -4543,17 +4597,178 @@ int chooseRoot(const std::vector<double> &magnitude, double binHz,
       top = j == k || magnitude[j] < magnitude[k] ||
             (exactly(magnitude[j], magnitude[k]) && j > k);
 
-    if (top) {
-      const double power = magnitude[k] * magnitude[k];
-      tones.emplace_back((double)k * binHz, power);
-      total += power;
+    if (!top)
+      continue;
+
+    const double hz = (double)k * binHz;
+    const bool clear = standsOver(magnitude, binHz, hz) >= kClearToneDb ||
+                       standsOver(steady, steadyBinHz, hz) >= kClearToneDb;
+    tones.push_back({hz, magnitude[k] * magnitude[k], clear});
+  }
+
+  std::stable_sort(tones.begin(), tones.end(),
+                   [](const StrikeTone &a, const StrikeTone &b) {
+                     return a.power > b.power;
+                   });
+  return tones;
+}
+
+/// What a channel plays: nothing yet, a partial on its place, or a tone
+/// off it that its pitch shape moves it to.
+enum class Holds { Nothing, Partial, Tone };
+
+/// Which channel each of `tones`, loudest first, takes: the one whose place
+/// in `places` lies nearest it, when the tone is within kCaughtCents of that
+/// place and no tone off it holds the channel, or when nothing holds the
+/// channel yet and a clear tone is within `mostShiftCents` of the place.
+/// `holds` says what each channel plays and is kept up to date. -1 for a
+/// tone no channel takes.
+std::vector<int> channelsFor(const std::vector<StrikeTone> &tones,
+                             const std::array<double, kNumHarmonics> &places,
+                             std::array<Holds, kNumHarmonics> &holds,
+                             double mostShiftCents) {
+  std::vector<int> taken(tones.size(), -1);
+
+  for (size_t i = 0; i < tones.size(); ++i) {
+    size_t nearest = 0;
+    double cents = 0.0;
+
+    for (size_t h = 0; h < kNumHarmonics; ++h) {
+      const double c = 1200.0 * std::log2(tones[i].hz / places[h]);
+
+      if (h == 0 || std::abs(c) < std::abs(cents)) {
+        nearest = h;
+        cents = c;
+      }
+    }
+
+    auto &held = holds[nearest];
+
+    if (held != Holds::Tone && std::abs(cents) <= kCaughtCents) {
+      if (held == Holds::Nothing)
+        held = Holds::Partial;
+      taken[i] = (int)nearest;
+    } else if (held == Holds::Nothing && tones[i].clear &&
+               std::abs(cents) <= mostShiftCents) {
+      held = Holds::Tone;
+      taken[i] = (int)nearest;
     }
   }
 
-  if (total <= 0.0)
-    return 1;
+  return taken;
+}
 
-  int chosen = 1;
+/// The stretch, in cents on the 32nd partial, that keeps every partial
+/// where it is when each moves `spread` channels up and the fundamental
+/// that many times down.
+double spreadStretch(double stretchCents, int spread) {
+  const double q = (double)spread;
+  const double b = stiffnessFor(stretchCents) / (q * q);
+  return 600.0 * std::log2(1.0 + b * (double)(kNumHarmonics * kNumHarmonics));
+}
+
+/// Moves partial n of a series to channel n * `spread`, with the fundamental
+/// that many times down and the stretch that keeps each where it is. The
+/// channels between are left to be found or placed.
+void spreadSeries(SeriesSearch &search, int spread) {
+  if (spread <= 1)
+    return;
+
+  const auto partialHz = search.partialHz;
+  const auto found = search.found;
+  search.partialHz = {};
+  search.found = {};
+
+  for (int n = 1; n * spread <= kNumHarmonics; ++n) {
+    search.partialHz[(size_t)(n * spread - 1)] = partialHz[(size_t)n - 1];
+    search.found[(size_t)(n * spread - 1)] = found[(size_t)n - 1];
+  }
+
+  for (auto &peak : search.peaks)
+    peak.number *= spread;
+
+  search.series.stretchCents =
+      spreadStretch(search.series.stretchCents, spread);
+  search.series.fundamentalHz /= (double)spread;
+}
+
+/// Which partials the note's own pitch sits on: the one its series is
+/// searched from, and the one it ends on once the partials are spread to
+/// leave channels free between them, each one of kRoots.
+struct Root {
+  int series = 1;
+  int channels = 1;
+};
+
+/// Which partial the note's own pitch sits on. A struck bar or bell has
+/// tones between the harmonics, which no channel plays where they are, so
+/// with the pitch on a higher partial the channels sit closer and catch
+/// them, the ones under it left to the thump. Read from the spectrum of the
+/// strike, since such tones are loudest there, first with the tones up to as
+/// high as the highest root reaches caught only on a channel's place: the
+/// series is searched from a higher root when the root before it misses
+/// kRootAudibleMissDb or more of their power and the higher one misses at
+/// least kRootGainDb less. Then with every clear tone, one that rings,
+/// caught by a channel off its place too (see channelsFor), the ones over
+/// the top channel counting against it: the partials are spread to every
+/// other channel when the root chosen misses kShiftedMissDb or more and
+/// twice it at least kShiftedGainDb less. Only once, since each spread
+/// halves how high the channels reach.
+Root chooseRoot(const std::vector<double> &magnitude, double binHz,
+                const std::vector<double> &steady, double steadyBinHz,
+                double pitchHz, double topHz) {
+  // The share of the tones' power that channels on the places each series
+  // puts them, fundamental and stretch, catch least of.
+  const auto missedBy = [](const std::vector<StrikeTone> &tones,
+                           const std::vector<SeriesFit> &fits,
+                           double mostShiftCents) {
+    double total = 0.0;
+
+    for (const auto &tone : tones)
+      total += tone.power;
+
+    if (total <= 0.0)
+      return -1.0;
+
+    double caught = 0.0;
+
+    for (const auto &fit : fits) {
+      const double b = stiffnessFor(fit.stretchCents);
+      std::array<double, kNumHarmonics> places{};
+
+      for (size_t h = 0; h < kNumHarmonics; ++h) {
+        const auto nh = (double)(h + 1);
+        places[h] = nh * fit.fundamentalHz *
+                    std::sqrt(std::max(1.0e-9, 1.0 + b * nh * nh));
+      }
+
+      std::array<Holds, kNumHarmonics> holds{};
+      const auto taken = channelsFor(tones, places, holds, mostShiftCents);
+      double sum = 0.0;
+
+      for (size_t i = 0; i < tones.size(); ++i)
+        if (taken[i] >= 0)
+          sum += tones[i].power;
+
+      caught = std::max(caught, sum);
+    }
+
+    return std::max(0.0, 1.0 - caught / total);
+  };
+
+  const auto powerDb = [](double share) {
+    return 10.0 * std::log10(std::max(share, 1.0e-12));
+  };
+
+  // What a series catches, as the fit places it, or as the plain harmonic
+  // series on the pitch does, whichever catches more, so a fit thrown by a
+  // vibrato smearing the peaks does not count against its root.
+  const double reachHz =
+      std::min(topHz, pitchHz * (double)kNumHarmonics / (double)kRoots.back());
+  const auto reached =
+      strikeTones(magnitude, binHz, steady, steadyBinHz, pitchHz, reachHz);
+  Root chosen;
+  SeriesFit chosenFit{pitchHz, 0.0};
   double chosenMissed = -1.0;
 
   for (const int root : kRoots) {
@@ -4563,43 +4778,47 @@ int chooseRoot(const std::vector<double> &magnitude, double binHz,
     if (search.peaks.empty())
       continue;
 
-    // What a series catches, as the fit places it, or as the plain harmonic
-    // series on the pitch does, whichever catches more, so a fit thrown by a
-    // vibrato smearing the peaks does not count against its root.
-    const auto catches = [&tones](double fundamentalHz, double stretchCents) {
-      const double b = stiffnessFor(stretchCents);
-      double caught = 0.0;
+    const double missed =
+        missedBy(reached, {search.series, {pitchHz / (double)root, 0.0}}, 0.0);
 
-      for (const auto &[hz, power] : tones)
-        for (int h = 1; h <= kNumHarmonics; ++h) {
-          const double nh = (double)h;
-          const double place = nh * fundamentalHz *
-                               std::sqrt(std::max(1.0e-9, 1.0 + b * nh * nh));
-
-          if (std::abs(1200.0 * std::log2(hz / place)) <= kCaughtCents) {
-            caught += power;
-            break;
-          }
-        }
-
-      return caught;
-    };
-    const double caught = std::max(
-        catches(search.series.fundamentalHz, search.series.stretchCents),
-        catches(pitchHz / (double)root, 0.0));
-
-    const double missed = std::max(0.0, 1.0 - caught / total);
-
-    const auto powerDb = [](double share) {
-      return 10.0 * std::log10(std::max(share, 1.0e-12));
-    };
+    if (missed < 0.0)
+      continue;
 
     if (chosenMissed < 0.0 ||
         (powerDb(chosenMissed) >= kRootAudibleMissDb &&
          powerDb(missed) <= powerDb(chosenMissed) - kRootGainDb)) {
-      chosen = root;
+      chosen = {root, root};
+      chosenFit = search.series;
       chosenMissed = missed;
     }
+  }
+
+  // The chosen series spread to a higher root keeps its partials where they
+  // are and leaves channels free between them.
+  auto every =
+      strikeTones(magnitude, binHz, steady, steadyBinHz, pitchHz, topHz);
+  every.erase(std::remove_if(every.begin(), every.end(),
+                             [](const StrikeTone &t) { return !t.clear; }),
+              every.end());
+  const auto spreadMissed = [&](int root) {
+    const int spread = root / chosen.series;
+    return missedBy(every,
+                    {{chosenFit.fundamentalHz / (double)spread,
+                      spreadStretch(chosenFit.stretchCents, spread)},
+                     {pitchHz / (double)root, 0.0}},
+                    kMostToneShiftCents);
+  };
+  chosenMissed = spreadMissed(chosen.series);
+
+  const int spread = 2 * chosen.series;
+
+  if (chosenMissed >= 0.0 &&
+      std::find(kRoots.begin(), kRoots.end(), spread) != kRoots.end()) {
+    const double missed = spreadMissed(spread);
+
+    if (missed >= 0.0 && powerDb(chosenMissed) >= kShiftedMissDb &&
+        powerDb(missed) <= powerDb(chosenMissed) - kShiftedGainDb)
+      chosen.channels = spread;
   }
 
   return chosen;
@@ -4963,11 +5182,13 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   double strikeBinHz = 1.0;
   const auto strike = strikeSpectrum(
       x, (int)std::lround(onsetSeconds * sampleRate), sampleRate, strikeBinHz);
-  const int root = chooseRoot(strike, strikeBinHz, guess, topHz);
-  result.rootPartial = root;
-  auto seriesFound =
-      searchSeries(magnitude, binHz, topHz, guess / (double)root, root);
-  findAtStrike(strike, strikeBinHz, topHz, root, seriesFound);
+  const auto root =
+      chooseRoot(strike, strikeBinHz, magnitude, binHz, guess, topHz);
+  result.rootPartial = root.channels;
+  auto seriesFound = searchSeries(magnitude, binHz, topHz,
+                                  guess / (double)root.series, root.series);
+  findAtStrike(strike, strikeBinHz, topHz, root.series, seriesFound);
+  spreadSeries(seriesFound, root.channels / root.series);
   auto &peaks = seriesFound.peaks;
   auto &partialHz = seriesFound.partialHz;
   auto &found = seriesFound.found;
@@ -5044,6 +5265,43 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     }
   }
 
+  // ---- tones between the partials ------------------------------------------
+  // A struck bar or tine has tones off the series. Each clear one takes the
+  // nearest channel no partial holds, which its pitch shape moves to the
+  // tone.
+  std::array<double, kNumHarmonics> shiftCents{};
+  std::array<bool, kNumHarmonics> tone{};
+  {
+    std::array<Holds, kNumHarmonics> holds{};
+
+    for (size_t h = 0; h < kNumHarmonics; ++h)
+      holds[h] = found[h] ? Holds::Partial : Holds::Nothing;
+
+    const auto before = holds;
+    const auto tones =
+        strikeTones(strike, strikeBinHz, magnitude, binHz, guess, topHz);
+    const auto taken =
+        channelsFor(tones, partialHz, holds, kMostToneShiftCents);
+
+    // A partial over the 32nd is not a tone between the partials.
+    const auto upper = [&upperHz](double hz) {
+      return std::any_of(upperHz.begin(), upperHz.end(), [hz](double at) {
+        return std::abs(1200.0 * std::log2(hz / at)) <= kCaughtCents;
+      });
+    };
+
+    for (size_t i = 0; i < tones.size(); ++i)
+      if (const int h = taken[i]; h >= 0 && tones[i].clear &&
+                                  before[(size_t)h] == Holds::Nothing &&
+                                  !found[(size_t)h] && !upper(tones[i].hz)) {
+        shiftCents[(size_t)h] =
+            1200.0 * std::log2(tones[i].hz / partialHz[(size_t)h]);
+        partialHz[(size_t)h] = tones[i].hz;
+        found[(size_t)h] = true;
+        tone[(size_t)h] = true;
+      }
+  }
+
   // ---- a fall onto the note -----------------------------------------------
   // Read before the partials, whose windows then follow it, so a partial
   // sliding down onto its place is read from the start.
@@ -5093,8 +5351,12 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
         h < kNumHarmonics ? partialHz[(size_t)h] : 2.0 * hz - below;
     const double spacing =
         h > 1 ? 0.5 * (above - below) : std::max(above - hz, hz);
+    // A tone between the partials is quieter than they are, so it is read
+    // through a longer window, over which the strike's click and its
+    // neighbours' leak average away.
+    const double spacings = tone[(size_t)h - 1] ? kToneWindowSpacings : 3.0;
     const int length = std::max(
-        8, (int)std::lround(3.0 * sampleRate / std::max(1.0, spacing)));
+        8, (int)std::lround(spacings * sampleRate / std::max(1.0, spacing)));
     lengths[(size_t)h - 1] = length;
     smoothing[(size_t)h - 1] = (double)length / sampleRate;
 
@@ -5231,8 +5493,10 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
   std::array<Measured, kNumHarmonics> measured{};
   double loudest = 0.0;
 
+  // A tone between the partials is read through a window long enough to
+  // average the click away, and a short one would read as a click itself.
   for (int h = 0; h < kNumHarmonics; ++h)
-    if (found[(size_t)h] && !envelopes[(size_t)h].empty()) {
+    if (found[(size_t)h] && !tone[(size_t)h] && !envelopes[(size_t)h].empty()) {
       holdClick(envelopes[(size_t)h], hopSeconds, smoothing[(size_t)h]);
       holdClickBeforeRise(envelopes[(size_t)h], hopSeconds,
                           smoothing[(size_t)h], keyOffFrame);
@@ -5258,7 +5522,8 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
 
   // The rise of the whole note, see kHiddenShare.
   const auto noteRise = readNoteRise(
-      x, sampleRate, partialHz[(size_t)std::max(1, root) - 1], onsetSeconds);
+      x, sampleRate, partialHz[(size_t)std::max(1, root.channels) - 1],
+      onsetSeconds);
 
   // No partial starts before the recording does, or before the note's power
   // starts to rise, which its short window reads more closely than a
@@ -5397,6 +5662,7 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
 
     place(m, result.partials[(size_t)h], m.level / loudest,
           riseFromNote[(size_t)h] ? 0.0 : smoothing[(size_t)h]);
+    result.partials[(size_t)h].shiftCents = (float)shiftCents[(size_t)h];
   }
 
   // The noise in the units the partials are in: the fader is what the
@@ -6131,9 +6397,9 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     // It sounds at the thud's own pitch when that lies under its place, as
     // far down as the Rise shape reaches.
     if (thud.hz > 0.0)
-      c.lowerCents =
-          (float)std::clamp(1200.0 * std::log2(result.fundamentalHz / thud.hz),
-                            0.0, kMostLowerCents);
+      c.shiftCents =
+          -(float)std::clamp(1200.0 * std::log2(result.fundamentalHz / thud.hz),
+                             0.0, kMostLowerCents);
 
     // The channels between the partials sound only at the key-off. They
     // start at full level and fall at once, a millisecond that the note's
@@ -6568,10 +6834,10 @@ void applyTo(const Result &result, SynthParams &p) {
     o.pan = c.pan;
     o.audible = true;
 
-    if (c.lowerCents > 0.0f) {
-      o.pmShape = LfoShape::Rise;
+    if (std::abs(c.shiftCents) > 0.0f) {
+      o.pmShape = c.shiftCents < 0.0f ? LfoShape::Rise : LfoShape::Fall;
       o.pmRateHz = kSlowestPitchModHz;
-      o.pmDepthCents = c.lowerCents;
+      o.pmDepthCents = std::abs(c.shiftCents);
     } else if (result.vibratoCents > 0.0f) {
       o.pmRateHz = result.vibratoHz;
       o.pmDepthCents = result.vibratoCents;
