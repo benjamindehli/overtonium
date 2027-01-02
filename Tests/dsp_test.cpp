@@ -17868,6 +17868,76 @@ void testResynthesisThud() {
             std::to_string(without.rootPartial) + ")");
 }
 
+// Resynthesis places a short thud where it was, at its own speed, however
+// the low-pass it is read through delays and spreads it.
+void testResynthesisFastThud() {
+  section("Resynthesis: a short thud keeps its timing");
+
+  // The plucked note at 220 Hz, and a thud at 100 Hz that rises in 2 ms and
+  // falls 40 dB in 60 ms, as a drum's head does.
+  constexpr double sr = 48000.0;
+  constexpr double twoPi = 6.283185307179586;
+  constexpr double start = 0.05, f0 = 220.0;
+  constexpr std::array<double, 6> amps{0.3, 0.2, 0.12, 0.08, 0.05, 0.03};
+
+  std::vector<float> x((size_t)(2.5 * sr));
+  std::array<double, 6> phases{};
+  double thudPhase = 0.0;
+
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double t = (double)i / sr - start;
+    const double on = std::clamp(t / 0.002, 0.0, 1.0);
+    const double fall = std::pow(10.0, -12.0 * std::max(0.0, t) / 20.0);
+    double sum = 0.0;
+
+    for (size_t k = 0; k < amps.size(); ++k) {
+      phases[k] += twoPi * f0 * (double)(k + 1) / sr;
+      sum += amps[k] * on * fall * std::sin(phases[k]);
+    }
+
+    thudPhase += twoPi * 100.0 / sr;
+    const double swell =
+        t < 0.0     ? 0.0
+        : t < 0.002 ? t / 0.002
+                    : std::pow(10.0, -40.0 * (t - 0.002) / 0.06 / 20.0);
+    sum += 0.2 * swell * std::sin(thudPhase);
+    x[i] = (float)sum;
+  }
+
+  const auto r = resynthesis::analyse(x, sr);
+  check(r.rootPartial == 2, "the thud takes channel 1 (root " +
+                                std::to_string(r.rootPartial) + ")");
+
+  const auto &c = r.partials[0];
+  check(c.delay + c.attack < 0.007f,
+        "it peaks within a few milliseconds of the note's start, as it was "
+        "made (delay " +
+            std::to_string(c.delay * 1000.0f) + " ms, attack " +
+            std::to_string(c.attack * 1000.0f) + " ms)");
+
+  const double db =
+      20.0 * std::log10(std::max(1.0e-9f, c.level) / r.partials[1].level);
+  const double made = 20.0 * std::log10(0.2 / 0.3);
+  check(within(db, made, 3.0), "and is as loud as it was made (" +
+                                   std::to_string(db) + " dB, made " +
+                                   std::to_string(made) + " dB)");
+
+  // The envelope's level 60 ms after its peak, with no sustain.
+  Envelope e;
+  e.setSampleRate(sr);
+  e.configure(0.0f, c.attack, c.decay, 0.0f, 0.001f, 0.0f, c.decay);
+  e.noteOn(true);
+  float later = 0.0f;
+
+  for (int i = 0; i < (int)std::lround((c.attack + 0.06) * sr); ++i)
+    later = e.tick();
+
+  const double fallDb = 20.0 * std::log10(std::max(1.0e-9f, later));
+  check(within(fallDb, -40.0, 8.0),
+        "and falls 40 dB in 60 ms, as it was made (" + std::to_string(fallDb) +
+            " dB)");
+}
+
 // -----------------------------------------------------------------------------
 // Resynthesis plays a key-off sound under the pitch on channel 1, and one
 // between two partials on the channel between them.
@@ -18966,6 +19036,7 @@ int main() {
   testResynthesisHeldStrike();
   testResynthesisJumpAttack();
   testResynthesisThud();
+  testResynthesisFastThud();
   testResynthesisKeyOffUnderAndBetween();
   testResynthesisClickBeforeRise();
   testResynthesisFall();

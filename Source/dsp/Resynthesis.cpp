@@ -577,6 +577,16 @@ constexpr double kThudLeastDb = -18.0;
 /// loudest partial, as a piano's is.
 constexpr double kThudDroppedDb = -30.0;
 
+/// The attacks and decays a thud's envelope is fitted from, and how far its
+/// start may move from where its reading peaks with the recording's, see
+/// fitThud.
+constexpr double kShortestThudAttack = 0.0005;
+constexpr double kLongestThudAttack = 0.1;
+constexpr double kShortestThudDecay = 0.005;
+constexpr double kLongestThudDecay = 2.0;
+constexpr double kThudShiftSeconds = 0.004;
+constexpr double kThudSmoothSeconds = 0.002;
+
 /// How far under its place a channel can sound, in cents: the deepest the
 /// Rise pitch shape reaches. See Channel::lowerCents.
 constexpr double kMostLowerCents = 1200.0;
@@ -3070,7 +3080,7 @@ Burst findBurst(const std::vector<double> &excess, int from, int to) {
 /// A hit at the start of the hiss, over the envelope it was read with, as a
 /// drum's head gives before its snares settle, played by the Fall shape on
 /// the noise's level. One envelope cannot fall fast from a hit and then
-/// slowly with the hiss, and the Fall takes up to half the level away over
+/// slowly with the hiss, and the Fall takes up to all of the level away over
 /// one period of its rate, so the envelope keeps the hiss and the fader is
 /// raised by what the Fall ends down, which puts the hit on top.
 ///
@@ -3273,6 +3283,11 @@ struct Thud {
   int at = 0, rise = 0, fall = 0;
   /// Its pitch, where its power sits in its band on average in octaves.
   double hz = 0.0;
+  /// The envelope its channel plays it with, fitted through the same filter
+  /// and averages it was read through, see fitThud: the delay from the
+  /// note's start, the attack and decay in seconds, and the amplitude of
+  /// its sine, in the recording's units.
+  double delay = 0.0, attack = 0.0, decay = 0.0, amplitude = 0.0;
   /// The same band's sound at the key-off, over what the partials make
   /// there, which the thud's channel swells to: its power, where it peaks
   /// and how long it takes to fall 20 dB. No power when there is none.
@@ -3284,6 +3299,132 @@ struct Thud {
   std::array<double, kNumHarmonics / 2> gapPower{};
   std::array<int, kNumHarmonics / 2> gapAt{}, gapFall{};
 };
+
+/// The envelope a thud's channel plays it with. `reading` is the thud as
+/// read through `read`, which a burst of many pitches comes through with a
+/// shape a single sine does not. So the channel's own sine at `hz` is put
+/// through the same `read` and compared with it, rather than the thud's
+/// timing being taken from the reading. Its attack and decay run through
+/// half octaves from kShortestThudAttack and kShortestThudDecay, then
+/// quarter octaves around the best, each placed so its reading peaks where
+/// the recording's does, then up to kThudShiftSeconds either way, and no
+/// sooner than the note. The one that matches best in decibels, with its
+/// level free, where the reading is within 20 dB of its peak from `from` to
+/// `to`, sets the delay, attack, decay and amplitude.
+///
+/// @param read  what the recording went through, from a signal to a reading
+///              of its amplitude squared, the same length
+template <typename Read>
+void fitThud(Thud &thud, const std::vector<double> &reading, int from, int to,
+             int noteStart, double hz, double sampleRate, const Read &read) {
+  const int n = (int)reading.size();
+  from = std::max(from, noteStart);
+  to = std::min(to, n);
+
+  if (to - from < 2 || hz <= 0.0)
+    return;
+
+  double peak = 0.0;
+  int peakAt = from;
+
+  for (int i = from; i < to; ++i)
+    if (reading[(size_t)i] > peak) {
+      peak = reading[(size_t)i];
+      peakAt = i;
+    }
+
+  std::vector<int> at;
+  std::vector<double> wanted;
+  const int step = std::max(1, (int)std::lround(0.0005 * sampleRate));
+
+  for (int i = from; i < to; i += step)
+    if (reading[(size_t)i] >= 0.01 * peak) {
+      at.push_back(i);
+      wanted.push_back(10.0 * std::log10(reading[(size_t)i]));
+    }
+
+  if (at.size() < 4)
+    return;
+
+  const int shift = (int)std::lround(kThudShiftSeconds * sampleRate);
+  const int length =
+      to - noteStart + shift + (int)std::lround(0.1 * sampleRate);
+
+  // Led in by silence, since a filter run both ways answers a little before
+  // what it is given.
+  const int pad = (int)std::lround(0.05 * sampleRate);
+  double best = std::numeric_limits<double>::max();
+
+  const auto tryOne = [&](double attack, double decay) {
+    Envelope e;
+    e.setSampleRate(sampleRate);
+    e.configure(0.0f, (float)attack, (float)decay, 0.0f, 0.001f, 0.0f,
+                (float)decay);
+    e.noteOn(true);
+
+    std::vector<float> tone((size_t)(pad + length), 0.0f);
+
+    for (int i = 0; i < length; ++i)
+      tone[(size_t)(pad + i)] =
+          e.tick() *
+          (float)std::sin(6.283185307179586 * hz * (double)i / sampleRate);
+
+    const auto got = read(tone);
+    const int gotPeak =
+        (int)(std::max_element(got.begin(), got.end()) - got.begin()) - pad;
+
+    // Started at the note's start, its reading peaks at gotPeak, so it
+    // starts that much before the recording's peak.
+    for (int d = -shift; d <= shift; d += step) {
+      const int start = peakAt - noteStart - gotPeak + d;
+
+      if (start < 0)
+        continue;
+
+      std::vector<double> apart(at.size());
+      double mean = 0.0;
+
+      for (size_t k = 0; k < at.size(); ++k) {
+        const int i = at[k] - noteStart - start + pad;
+        const double v = i >= 0 && i < pad + length ? got[(size_t)i] : 0.0;
+        apart[k] = wanted[k] - 10.0 * std::log10(std::max(1.0e-30, v));
+        mean += apart[k];
+      }
+
+      mean /= (double)at.size();
+      double miss = 0.0;
+
+      for (const double a : apart)
+        miss += (a - mean) * (a - mean);
+
+      if (miss < best) {
+        best = miss;
+        thud.delay = (double)start / sampleRate;
+        thud.attack = attack;
+        thud.decay = decay;
+        thud.amplitude = std::sqrt(std::pow(10.0, mean / 10.0));
+      }
+    }
+  };
+
+  const double half = std::sqrt(2.0), quarter = std::pow(2.0, 0.25);
+
+  for (double attack = kShortestThudAttack; attack <= kLongestThudAttack;
+       attack *= half)
+    for (double decay = kShortestThudDecay; decay <= kLongestThudDecay;
+         decay *= half)
+      tryOne(attack, decay);
+
+  if (thud.amplitude <= 0.0)
+    return;
+
+  const double attack = thud.attack, decay = thud.decay;
+
+  for (int ea = -1; ea <= 1; ++ea)
+    for (int ed = -1; ed <= 1; ++ed)
+      if (ea != 0 || ed != 0)
+        tryOne(attack * std::pow(quarter, ea), decay * std::pow(quarter, ed));
+}
 
 /// The pitch of a thud in `low`, the recording under `topHz`, between
 /// samples `from` and `to`: where its power sits on average in octaves,
@@ -3554,6 +3695,54 @@ void readBursts(Result &result, const std::vector<float> &x, int keyOff,
       thud.fall = b.fall;
       thud.hz = thudPitch(low, b.at - b.rise, b.at + b.fall, sampleRate,
                           kThudShare * result.fundamentalHz);
+
+      // Its channel's envelope, fitted through a reading of the band that
+      // keeps the thud's shape. Its channel sounds at its pitch, as far down
+      // as an octave under the channel, a quarter of the pitch. The reading
+      // is its amplitude squared, as a sine at that pitch has it: the signal
+      // squared and its slope squared over the pitch's, which sum to the
+      // same at every point of a cycle. The filter runs forward and back, so
+      // every frequency in the band comes out where it went in, and steep
+      // enough that the partials over the band stay far under the thud. It
+      // is averaged over kThudSmoothSeconds, which smooths the beating of a
+      // thud of more than one pitch.
+      const double chHz = std::max(thud.hz, 0.25 * result.fundamentalHz);
+      const double omega = 6.283185307179586 * chHz / sampleRate;
+      const int box =
+          std::max(1, (int)std::lround(kThudSmoothSeconds * sampleRate));
+      const auto readThud = [&](const std::vector<float> &s0) {
+        auto filtered = lowOf(s0);
+        std::reverse(filtered.begin(), filtered.end());
+        filtered = lowOf(filtered);
+        std::reverse(filtered.begin(), filtered.end());
+
+        const int m = (int)filtered.size();
+        std::vector<double> sum((size_t)m + 1, 0.0), out((size_t)m);
+
+        for (int i = 0; i < m; ++i) {
+          const double slope = i > 0 && i + 1 < m
+                                   ? 0.5 *
+                                         ((double)filtered[(size_t)i + 1] -
+                                          (double)filtered[(size_t)i - 1]) /
+                                         omega
+                                   : 0.0;
+          sum[(size_t)i + 1] =
+              sum[(size_t)i] +
+              (double)filtered[(size_t)i] * (double)filtered[(size_t)i] +
+              slope * slope;
+        }
+
+        for (int i = 0; i < m; ++i) {
+          const int a = std::clamp(i - box / 2, 0, m);
+          const int e = std::clamp(a + box, 0, m);
+          out[(size_t)i] = (sum[(size_t)e] - sum[(size_t)a]) / (double)box;
+        }
+
+        return out;
+      };
+
+      fitThud(thud, readThud(x), b.at - b.rise, b.at + b.fall, noteStart, chHz,
+              sampleRate, readThud);
 
       // A damper or a key coming up sounds in the band too, as the note's
       // partials do not, and the channel under the pitch is what can make
@@ -5927,6 +6116,15 @@ Result analyseOnce(const std::vector<float> &input, double sampleRate,
     c.decay = (float)std::clamp(
         2.0 * std::max(0.0, (double)thud.fall / sampleRate - spread),
         kShortestDecay, kLongestDecay);
+
+    // The envelope fitted through what the recording was read through,
+    // when there is one.
+    if (thud.amplitude > 0.0) {
+      c.level = (float)std::min(1.0, thud.amplitude * perAmplitude);
+      c.delay = (float)std::min(thud.delay, kLongestDelay);
+      c.attack = (float)std::max((double)kShortestAttack, thud.attack);
+      c.decay = (float)thud.decay;
+    }
     c.sustain = 0.0f;
     c.release = c.decay;
 
